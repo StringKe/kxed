@@ -8,106 +8,10 @@
     display: inline-block;
   }
 
-  /* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
   .kxed-overlay-panel {
     --kxed-anchor-gap: var(--kxed-space-2);
     position: absolute;
     z-index: var(--kxed-z-dropdown);
-    white-space: normal;
-  }
-
-  .kxed-tooltip-panel {
-    --kxed-anchor-gap: var(--kxed-tooltip-offset);
-    position: absolute;
-    z-index: var(--kxed-z-tooltip);
-    white-space: normal;
-  }
-
-  .kxed-tooltip-panel[hidden] {
-    display: none;
-  }
-
-  /* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */
-  .kxed-action-tooltip:has([aria-expanded="true"]) > .kxed-tooltip-panel {
-    display: none;
-  }
-
-  /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
-  .kxed-overlay-panel[data-placement="bottom"],
-  .kxed-tooltip-panel[data-placement="bottom"] {
-    top: calc(100% + var(--kxed-anchor-gap));
-    left: 50%;
-    translate: -50% 0;
-    transform-origin: top center;
-  }
-
-  .kxed-overlay-panel[data-placement="top"],
-  .kxed-tooltip-panel[data-placement="top"] {
-    bottom: calc(100% + var(--kxed-anchor-gap));
-    left: 50%;
-    translate: -50% 0;
-    transform-origin: bottom center;
-  }
-
-  .kxed-overlay-panel[data-placement="start"],
-  .kxed-overlay-panel[data-placement="end"],
-  .kxed-tooltip-panel[data-placement="start"],
-  .kxed-tooltip-panel[data-placement="end"] {
-    top: 50%;
-    translate: 0 -50%;
-  }
-
-  .kxed-overlay-panel[data-placement="start"],
-  .kxed-tooltip-panel[data-placement="start"] {
-    inset-inline-end: calc(100% + var(--kxed-anchor-gap));
-    transform-origin: center right;
-  }
-
-  .kxed-overlay-panel[data-placement="end"],
-  .kxed-tooltip-panel[data-placement="end"] {
-    inset-inline-start: calc(100% + var(--kxed-anchor-gap));
-    transform-origin: center left;
-  }
-
-  /* transform-origin 没有逻辑方向关键字，从右到左书写时左右两向的原点对调，仍指向触发器。 */
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
-    transform-origin: center left;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
-    transform-origin: center right;
-  }
-
-  /* 打开后由 runtime 的 floating-ui 接管成视口坐标的 fixed 定位，翻转、贴边与越出滚动区都在那里算；上面的绝对定位只管接管前的一帧。 */
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-floating="true"] {
-    translate: none;
-  }
-
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="top"] {
-    transform-origin: bottom center;
-  }
-
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="bottom"] {
-    transform-origin: top center;
-  }
-
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="start"] {
-    transform-origin: center right;
-  }
-
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="end"] {
-    transform-origin: center left;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="start"] {
-    transform-origin: center left;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="end"] {
-    transform-origin: center right;
-  }
-
-  .kxed-overlay-panel {
     width: max-content;
     max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));
     border: 1px solid var(--kxed-popover-border);
@@ -119,7 +23,113 @@
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
     text-align: start;
+    /* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
+    white-space: normal;
     outline: none;
+  }
+
+  /* 浅色方案深底白字，深色方案浅底黑字，保证与页面底色的对比度。 */
+  .kxed-tooltip-panel {
+    --kxed-anchor-gap: var(--kxed-tooltip-offset);
+    position: absolute;
+    z-index: var(--kxed-z-tooltip);
+    width: max-content;
+    max-width: 18rem;
+    border-radius: var(--kxed-radius);
+    padding: calc(var(--kxed-spacing-xs) / 2) var(--kxed-spacing-xs);
+    background: var(--kxed-tooltip-bg);
+    color: var(--kxed-tooltip-fg);
+    box-shadow: var(--kxed-shadow-md);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-md);
+    white-space: normal;
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+
+    /* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */
+    .kxed-action-tooltip:has([aria-expanded="true"]) > & {
+      display: none;
+    }
+
+    /* Tooltip 比其它锚点浮层快一档（Mantine Tooltip 100ms）。 */
+    &.kxed-motion-pop-enter,
+    &.kxed-motion-pop-leave {
+      animation-duration: var(--kxed-duration-fast);
+    }
+  }
+
+  .kxed-overlay-panel,
+  .kxed-tooltip-panel {
+    /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
+    &[data-placement="bottom"] {
+      top: calc(100% + var(--kxed-anchor-gap));
+      left: 50%;
+      translate: -50% 0;
+      transform-origin: top center;
+    }
+
+    &[data-placement="top"] {
+      bottom: calc(100% + var(--kxed-anchor-gap));
+      left: 50%;
+      translate: -50% 0;
+      transform-origin: bottom center;
+    }
+
+    &:is([data-placement="start"], [data-placement="end"]) {
+      top: 50%;
+      translate: 0 -50%;
+    }
+
+    &[data-placement="start"] {
+      inset-inline-end: calc(100% + var(--kxed-anchor-gap));
+      transform-origin: center right;
+    }
+
+    &[data-placement="end"] {
+      inset-inline-start: calc(100% + var(--kxed-anchor-gap));
+      transform-origin: center left;
+    }
+
+    /* 打开后由 runtime 的 floating-ui 接管成视口坐标的 fixed 定位，翻转、贴边与越出滚动区都在那里算；上面的绝对定位只管接管前的一帧。 */
+    &[data-kxed-floating="true"] {
+      translate: none;
+    }
+
+    &[data-kxed-placement="top"] {
+      transform-origin: bottom center;
+    }
+
+    &[data-kxed-placement="bottom"] {
+      transform-origin: top center;
+    }
+
+    &[data-kxed-placement="start"] {
+      transform-origin: center right;
+    }
+
+    &[data-kxed-placement="end"] {
+      transform-origin: center left;
+    }
+  }
+
+  /* transform-origin 没有逻辑方向关键字，从右到左书写时左右两向的原点对调，仍指向触发器。 */
+  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
+    transform-origin: center left;
+  }
+
+  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
+    transform-origin: center right;
+  }
+
+  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="start"] {
+    transform-origin: center left;
+  }
+
+  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="end"] {
+    transform-origin: center right;
   }
 
   /* Popover 与 HoverCard 正文沿用页面正文字号；确认气泡仍用小一号。 */
@@ -127,12 +137,6 @@
   .kxed-hover-card-panel {
     font-size: var(--kxed-font-size-md);
     line-height: var(--kxed-line-height-md);
-  }
-
-  /* Tooltip 比其它锚点浮层快一档（Mantine Tooltip 100ms）。 */
-  .kxed-tooltip-panel.kxed-motion-pop-enter,
-  .kxed-tooltip-panel.kxed-motion-pop-leave {
-    animation-duration: var(--kxed-duration-fast);
   }
 
   .kxed-popover-heading,
@@ -166,20 +170,6 @@
     display: inline-block;
   }
 
-  /* 浅色方案深底白字，深色方案浅底黑字，保证与页面底色的对比度。 */
-  .kxed-tooltip-panel {
-    width: max-content;
-    max-width: 18rem;
-    border-radius: var(--kxed-radius);
-    padding: calc(var(--kxed-spacing-xs) / 2) var(--kxed-spacing-xs);
-    background: var(--kxed-tooltip-bg);
-    color: var(--kxed-tooltip-fg);
-    box-shadow: var(--kxed-shadow-md);
-    font-size: var(--kxed-font-size-sm);
-    line-height: var(--kxed-line-height-md);
-    pointer-events: none;
-  }
-
   .kxed-tooltip-target {
     display: inline-block;
   }
@@ -191,50 +181,49 @@
     height: var(--kxed-tooltip-arrow-size);
     background: inherit;
     rotate: 45deg;
-  }
 
-  .kxed-tooltip-panel[data-kxed-placement="top"] > .kxed-tooltip-arrow {
-    bottom: calc(var(--kxed-tooltip-arrow-size) / -2);
-    clip-path: polygon(0 100%, 100% 100%, 100% 0);
-  }
+    .kxed-tooltip-panel[data-kxed-placement="top"] > & {
+      bottom: calc(var(--kxed-tooltip-arrow-size) / -2);
+      clip-path: polygon(0 100%, 100% 100%, 100% 0);
+    }
 
-  .kxed-tooltip-panel[data-kxed-placement="bottom"] > .kxed-tooltip-arrow {
-    top: calc(var(--kxed-tooltip-arrow-size) / -2);
-    clip-path: polygon(0 100%, 0 0, 100% 0);
+    .kxed-tooltip-panel[data-kxed-placement="bottom"] > & {
+      top: calc(var(--kxed-tooltip-arrow-size) / -2);
+      clip-path: polygon(0 100%, 0 0, 100% 0);
+    }
   }
 
   /* class 名与输入框前后缀的 .kxed-affix 分开，吸附内容不会带上前后缀的底色与内边距。 */
   .kxed-affix-container {
     z-index: var(--kxed-z-sticky);
-  }
 
-  /* 吸附内容里动作的 Modal 显示期间抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
-  .kxed-affix-container:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
-    z-index: var(--kxed-z-overlay);
-  }
+    /* 吸附内容里动作的 Modal 显示期间抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+    &:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
+      z-index: var(--kxed-z-overlay);
+    }
 
-  .kxed-affix-container[data-affix="sticky-top"] {
-    position: sticky;
-    top: var(--kxed-affix-offset, 0);
-  }
+    &[data-affix="sticky-top"] {
+      position: sticky;
+      top: var(--kxed-affix-offset, 0);
+    }
 
-  .kxed-affix-container[data-affix="sticky-bottom"] {
-    position: sticky;
-    bottom: var(--kxed-affix-offset, 0);
-  }
+    &[data-affix="sticky-bottom"] {
+      position: sticky;
+      bottom: var(--kxed-affix-offset, 0);
+    }
 
-  .kxed-affix-container[data-affix="fixed-end"],
-  .kxed-affix-container[data-affix="fixed-start"] {
-    position: fixed;
-    z-index: var(--kxed-z-overlay);
-    bottom: var(--kxed-affix-offset, 0);
-  }
+    &:is([data-affix="fixed-end"], [data-affix="fixed-start"]) {
+      position: fixed;
+      z-index: var(--kxed-z-overlay);
+      bottom: var(--kxed-affix-offset, 0);
+    }
 
-  .kxed-affix-container[data-affix="fixed-end"] {
-    inset-inline-end: var(--kxed-affix-offset, 0);
-  }
+    &[data-affix="fixed-end"] {
+      inset-inline-end: var(--kxed-affix-offset, 0);
+    }
 
-  .kxed-affix-container[data-affix="fixed-start"] {
-    inset-inline-start: var(--kxed-affix-offset, 0);
+    &[data-affix="fixed-start"] {
+      inset-inline-start: var(--kxed-affix-offset, 0);
+    }
   }
 }

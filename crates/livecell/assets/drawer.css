@@ -1,17 +1,42 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* Drawer：overlay 遮罩加 shadow-xl 面板，宽度阶梯 --kxed-overlay-size 由 engine 的 actions.css 按 data-kxed-overlay-size 给出。 */
+  /* Drawer：overlay 遮罩加 shadow-xl 面板。宽度阶梯 --kxed-overlay-size-* 与 Modal 共用，取值在核心样式 actions.css；上下方向时它是高度。 */
 
   .kxed-drawer-scope {
     display: contents;
   }
 
   .kxed-drawer {
+    --kxed-overlay-size: var(--kxed-overlay-size-md);
     position: fixed;
     inset: 0;
     z-index: var(--kxed-z-overlay);
     pointer-events: none;
+    /* 抽屉常挂在不折行的表格行操作与按钮里，正文不继承 nowrap。 */
+    white-space: normal;
+
+    &[data-kxed-overlay-size="sm"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-sm);
+    }
+
+    &[data-kxed-overlay-size="lg"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-lg);
+    }
+
+    &[data-kxed-overlay-size="xl"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-xl);
+    }
+
+    &[data-kxed-overlay-size="full"] {
+      --kxed-overlay-size: 100%;
+    }
+
+    /* 含表单的抽屉防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框，与 actions.css 的弹窗一致。 */
+    &[data-kxed-backdrop-blocked="true"] > .kxed-drawer-panel {
+      border-color: var(--kxed-warning);
+      animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+    }
   }
 
   .kxed-drawer-backdrop {
@@ -34,55 +59,58 @@
     box-shadow: var(--kxed-shadow-xl);
     pointer-events: auto;
     outline: none;
-  }
 
-  .kxed-drawer[data-placement="start"] .kxed-drawer-panel,
-  .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
-    inset-block: 0;
-    width: var(--kxed-overlay-size);
-  }
+    .kxed-drawer:is([data-placement="start"], [data-placement="end"]) & {
+      inset-block: 0;
+      width: var(--kxed-overlay-size);
+    }
 
-  .kxed-drawer[data-placement="start"] .kxed-drawer-panel {
-    inset-inline-start: 0;
-  }
+    .kxed-drawer[data-placement="start"] & {
+      inset-inline-start: 0;
+    }
 
-  .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
-    inset-inline-end: 0;
-  }
+    .kxed-drawer[data-placement="end"] & {
+      inset-inline-end: 0;
+    }
 
-  .kxed-drawer[data-placement="top"] .kxed-drawer-panel,
-  .kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
-    inset-inline: 0;
-    height: var(--kxed-overlay-size);
-  }
+    .kxed-drawer:is([data-placement="top"], [data-placement="bottom"]) & {
+      inset-inline: 0;
+      height: var(--kxed-overlay-size);
+    }
 
-  .kxed-drawer[data-placement="top"] .kxed-drawer-panel {
-    inset-block-start: 0;
-  }
+    .kxed-drawer[data-placement="top"] & {
+      inset-block-start: 0;
+    }
 
-  .kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
-    inset-block-end: 0;
+    .kxed-drawer[data-placement="bottom"] & {
+      inset-block-end: 0;
+    }
   }
 
   /* x-show 在根上，Alpine 按根的 transition-duration 结束阶段；根自身不变色，只承载与面板同档的时长。 */
   .kxed-drawer-enter,
-  .kxed-drawer-enter > .kxed-drawer-backdrop,
-  .kxed-drawer-enter > .kxed-drawer-panel {
-    transition:
-      opacity var(--kxed-duration-drawer) ease,
-      translate var(--kxed-duration-drawer) ease;
+  .kxed-drawer-leave {
+    &,
+    & > .kxed-drawer-backdrop,
+    & > .kxed-drawer-panel {
+      transition:
+        opacity var(--kxed-duration-drawer) ease,
+        translate var(--kxed-duration-drawer) ease;
+    }
   }
 
-  .kxed-drawer-leave,
-  .kxed-drawer-leave > .kxed-drawer-backdrop,
-  .kxed-drawer-leave > .kxed-drawer-panel {
-    transition:
-      opacity var(--kxed-duration-drawer) ease,
-      translate var(--kxed-duration-drawer) ease;
-  }
+  .kxed-drawer-hidden {
+    & > .kxed-drawer-backdrop {
+      opacity: 0;
+    }
 
-  .kxed-drawer-hidden > .kxed-drawer-backdrop {
-    opacity: 0;
+    &[data-placement="top"] > .kxed-drawer-panel {
+      translate: 0 -100%;
+    }
+
+    &[data-placement="bottom"] > .kxed-drawer-panel {
+      translate: 0 100%;
+    }
   }
 
   /* 面板从所在边进出：start 与 end 跟随书写方向，RTL 下位移方向互换。 */
@@ -94,20 +122,6 @@
   .kxed-drawer-hidden[data-placement="end"] > .kxed-drawer-panel,
   [dir="rtl"] .kxed-drawer-hidden[data-placement="start"] > .kxed-drawer-panel {
     translate: 100% 0;
-  }
-
-  .kxed-drawer-hidden[data-placement="top"] > .kxed-drawer-panel {
-    translate: 0 -100%;
-  }
-
-  .kxed-drawer-hidden[data-placement="bottom"] > .kxed-drawer-panel {
-    translate: 0 100%;
-  }
-
-  /* 含表单的抽屉防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框，与 actions.css 的弹窗一致。 */
-  .kxed-drawer[data-kxed-backdrop-blocked="true"] > .kxed-drawer-panel {
-    border-color: var(--kxed-warning);
-    animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
   }
 
   /* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。border-box 让标题栏外框等于 --kxed-drawer-header-height，扣掉上下 16px 正好放下 28px 的关闭键。 */
@@ -146,11 +160,11 @@
   .kxed-drawer-body {
     flex: 1 0 auto;
     padding: var(--kxed-space-4);
-  }
 
-  /* 有标题栏时它的下内边距已经给出间距。 */
-  .kxed-drawer-header ~ .kxed-drawer-body {
-    padding-top: 0;
+    /* 有标题栏时它的下内边距已经给出间距。 */
+    .kxed-drawer-header ~ & {
+      padding-top: 0;
+    }
   }
 
   /* 操作区与内容分隔，内容滚动时按钮始终在视口内。 */

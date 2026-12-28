@@ -2,20 +2,24 @@
 
 @layer components {
   /* 富通知排版：特指度高于 notification.css 的 data-level 规则，不依赖加载顺序。 */
-  .kxed-notifications.kxed-notification-stack {
-    gap: 0;
+  .kxed-notifications {
+    &.kxed-notification-stack {
+      gap: 0;
+    }
+
+    & .kxed-notification.kxed-notification-themed {
+      --kxed-notification-accent: var(--kxed-role-bg, var(--kxed-primary));
+      --kxed-notification-fg: var(--kxed-role-fg, var(--kxed-primary-fg));
+    }
   }
   .kxed-notification-region {
     display: flex;
     flex-direction: column;
     gap: var(--kxed-space-4);
-  }
-  .kxed-notification-region + .kxed-notification-region:not(:empty) {
-    margin-top: var(--kxed-space-4);
-  }
-  .kxed-notifications .kxed-notification.kxed-notification-themed {
-    --kxed-notification-accent: var(--kxed-role-bg, var(--kxed-primary));
-    --kxed-notification-fg: var(--kxed-role-fg, var(--kxed-primary-fg));
+
+    & + &:not(:empty) {
+      margin-top: var(--kxed-space-4);
+    }
   }
   .kxed-notification-themed:has(.kxed-notification-icon)::before {
     display: none;
@@ -35,12 +39,13 @@
     width: var(--kxed-icon-button-md);
     height: var(--kxed-icon-button-md);
     border-radius: 50%;
-    background: var(--kxed-notification-accent);
-    color: var(--kxed-notification-fg);
-  }
-  .kxed-notification-icon > svg {
-    width: var(--kxed-icon-size-md);
-    height: var(--kxed-icon-size-md);
+    background: var(--kxed-notification-accent, var(--kxed-primary));
+    color: var(--kxed-notification-fg, var(--kxed-primary-fg));
+
+    & > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
   }
   .kxed-notification-content {
     display: grid;
@@ -57,9 +62,10 @@
     margin: 0;
     color: var(--kxed-text);
     overflow-wrap: anywhere;
-  }
-  .kxed-notification-title + .kxed-notification-body {
-    color: var(--kxed-muted);
+
+    .kxed-notification-title + & {
+      color: var(--kxed-muted);
+    }
   }
   /* 已读的标题与正文同取次要文字色，靠颜色而不是透明度降级，对比度不低于 4.5:1。 */
   .kxed-notification[data-read="true"] :is(.kxed-notification-title, .kxed-notification-body) {

@@ -13,18 +13,33 @@
       opacity var(--kxed-duration-mid) var(--kxed-ease-out),
       translate var(--kxed-duration-mid) var(--kxed-ease-out),
       display var(--kxed-duration-mid) allow-discrete;
-  }
 
-  .kxed-offline-notice[hidden] {
-    display: none;
-    opacity: 0;
-    translate: 0 var(--kxed-motion-shift);
-  }
-
-  @starting-style {
-    .kxed-offline-notice:not([hidden]) {
+    &[hidden] {
+      display: none;
       opacity: 0;
       translate: 0 var(--kxed-motion-shift);
+    }
+
+    @starting-style {
+      &:not([hidden]) {
+        opacity: 0;
+        translate: 0 var(--kxed-motion-shift);
+      }
+    }
+
+    /* 断线条在窄屏固定为标题与说明各一行、超出省略，少占内容区；高度只由 token 算出，各浏览器同一种排法。 */
+    @media (width < 36rem) {
+      --kxed-alert-block-size: calc(2 * var(--kxed-space-3) + 2 * var(--kxed-font-size-sm) * var(--kxed-line-height-sm) + var(--kxed-space-1) + 2px);
+      --kxed-alert-pad: var(--kxed-space-3);
+      --kxed-alert-overflow: hidden;
+      --kxed-alert-white-space: nowrap;
+      --kxed-alert-text-overflow: ellipsis;
+      bottom: var(--kxed-space-3);
+      inline-size: calc(100vw - 2 * var(--kxed-space-3));
+
+      & .kxed-offline-scent {
+        display: none;
+      }
     }
   }
 
@@ -33,74 +48,27 @@
     translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size)));
   }
 
-  /* 断线条在窄屏固定为标题与说明各一行、超出省略，少占内容区；高度只由 token 算出，各浏览器同一种排法。 */
-  @media (width < 36rem) {
-    :root {
-      --kxed-offline-notice-block-size: calc(2 * var(--kxed-space-3) + 2 * var(--kxed-font-size-sm) * var(--kxed-line-height-sm) + var(--kxed-space-1) + 2px);
-    }
-
-    .kxed-offline-notice {
-      bottom: var(--kxed-space-3);
-      inline-size: calc(100vw - 2 * var(--kxed-space-3));
-    }
-
-    .kxed-offline-notice .kxed-alert {
-      block-size: var(--kxed-offline-notice-block-size);
-      padding: var(--kxed-space-3);
-      overflow: hidden;
-    }
-
-    .kxed-offline-notice .kxed-alert-title,
-    .kxed-offline-notice .kxed-alert-description {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-
-    .kxed-offline-notice .kxed-offline-scent {
-      display: none;
-    }
-
-    .kxed-expired-banner {
-      bottom: var(--kxed-space-3);
-      inline-size: calc(100vw - 2 * var(--kxed-space-3));
-    }
-  }
-
-  /* 正在编辑未保存表单时收到会话过期，改为底部浮动非阻断提示条，允许继续编辑、复制内容或稍后刷新。 */
+  /* 正在编辑未保存表单时收到会话过期，改为底部浮动非阻断提示条，允许继续编辑、复制内容或稍后刷新。外框与配色在核心样式 notification.css，这里只写位置与层级。 */
   .kxed-expired-banner {
     position: fixed;
     z-index: var(--kxed-z-expired);
     inset-inline: 0;
     bottom: var(--kxed-space-5);
-    display: grid;
-    gap: var(--kxed-space-2);
     inline-size: min(32rem, calc(100vw - 2 * var(--kxed-space-5)));
     margin-inline: auto;
-    border: 1px solid var(--kxed-border);
-    border-radius: var(--kxed-radius-md);
-    padding: var(--kxed-space-4);
-    background: var(--kxed-surface);
-    color: var(--kxed-text);
-    box-shadow: var(--kxed-shadow-lg);
     transition:
       opacity var(--kxed-duration-mid) var(--kxed-ease-out),
       translate var(--kxed-duration-mid) var(--kxed-ease-out);
-  }
 
-  .kxed-expired-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--kxed-space-2);
-    margin-top: var(--kxed-space-1);
-  }
-
-  @starting-style {
-    .kxed-expired-banner {
+    @starting-style {
       opacity: 0;
       translate: 0 var(--kxed-motion-shift);
     }
+  }
+
+  .kxed-expired-actions {
+    flex-wrap: wrap;
+    margin-top: var(--kxed-space-1);
   }
 
   /* 优雅降级信息气味：断网横幅内提示只读可用与本地草稿保护，重连后平滑展示同步恢复提示。 */

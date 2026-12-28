@@ -5,32 +5,21 @@
     display: inline-block;
   }
 
-  /* Modal 与 Drawer 共用的宽度阶梯，data-kxed-overlay-size 只改这一个变量；Drawer 上下方向时它是高度。它不是控件档位 data-kxed-size，面板里的工具条与按钮因此不随面板宽度变高变矮。 */
-  .kxed-modal,
-  .kxed-drawer {
-    --kxed-overlay-size: 27.5rem;
-    /* 对话框常挂在不折行的表格行操作与按钮里，正文不继承 nowrap。 */
-    white-space: normal;
-  }
+  /* Modal 与 Drawer 共用的宽度阶梯，drawer.css 读同一组。面板宽度用单独的 data-kxed-overlay-size，不用控件档位 data-kxed-size，里面的工具条与按钮因此不随面板宽度变高变矮。 */
+  :root {
+    --kxed-overlay-size-sm: 23.75rem;
+    --kxed-overlay-size-md: 27.5rem;
+    --kxed-overlay-size-lg: 38.75rem;
+    --kxed-overlay-size-xl: 48.75rem;
 
-  :is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="sm"] {
-    --kxed-overlay-size: 23.75rem;
-  }
-
-  :is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="lg"] {
-    --kxed-overlay-size: 38.75rem;
-  }
-
-  :is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="xl"] {
-    --kxed-overlay-size: 48.75rem;
-  }
-
-  :is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="full"] {
-    --kxed-overlay-size: 100%;
+    &[data-kxed-scroll-lock] {
+      overflow: hidden;
+    }
   }
 
   /* 对话框：按钮区靠右，主按钮在最右。滚动在视口大小的根上，面板不裁切，里面的下拉与锚点浮层可以伸出面板。 */
   .kxed-modal {
+    --kxed-overlay-size: var(--kxed-overlay-size-md);
     position: fixed;
     inset: 0;
     z-index: var(--kxed-z-overlay);
@@ -41,6 +30,46 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: var(--kxed-space-4);
+    /* 对话框常挂在不折行的表格行操作与按钮里，正文不继承 nowrap。 */
+    white-space: normal;
+
+    &[data-kxed-overlay-size="sm"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-sm);
+    }
+
+    &[data-kxed-overlay-size="lg"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-lg);
+    }
+
+    &[data-kxed-overlay-size="xl"] {
+      --kxed-overlay-size: var(--kxed-overlay-size-xl);
+    }
+
+    &[data-kxed-overlay-size="full"] {
+      --kxed-overlay-size: 100%;
+    }
+
+    /* 面板打开后才从服务端取回：取回前根上只有遮罩，正中转一个与 Spin 同几何的加载圈。 */
+    &:not(:has(> .kxed-modal-panel))::after {
+      content: "";
+      position: relative;
+      width: var(--kxed-spin-size-md);
+      height: var(--kxed-spin-size-md);
+      border: calc(var(--kxed-spin-size-md) / 8) solid var(--kxed-primary);
+      border-inline-start-color: transparent;
+      border-radius: 50%;
+      animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+    }
+
+    /* 含表单的弹窗防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框。抽屉的同一条在 drawer.css。 */
+    &[data-kxed-backdrop-blocked="true"] > .kxed-modal-panel {
+      border-color: var(--kxed-warning);
+      animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+    }
+
+    @media (width < 36rem) {
+      padding: var(--kxed-space-3);
+    }
   }
 
   .kxed-modal-backdrop {
@@ -61,50 +90,33 @@
     background: var(--kxed-body);
     color: var(--kxed-text);
     box-shadow: var(--kxed-shadow-xl);
-  }
 
-  :root[data-kxed-scroll-lock] {
-    overflow: hidden;
-  }
+    &:focus-visible {
+      outline: none;
+    }
 
-  .kxed-modal-panel:focus-visible {
-    outline: none;
-  }
-
-  /* 面板打开后才从服务端取回：取回前根上只有遮罩，正中转一个与 Spin 同几何的加载圈。 */
-  .kxed-modal:not(:has(> .kxed-modal-panel))::after {
-    content: "";
-    position: relative;
-    width: var(--kxed-spin-size-md);
-    height: var(--kxed-spin-size-md);
-    border: calc(var(--kxed-spin-size-md) / 8) solid var(--kxed-primary);
-    border-inline-start-color: transparent;
-    border-radius: 50%;
-    animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+    @media (width < 36rem) {
+      max-height: calc(100dvh - 2 * var(--kxed-space-3));
+    }
   }
 
   /* x-show 在根上，Alpine 按根的过渡时长结束阶段：根整体淡入淡出，面板同时从上方滑下（Mantine fade-down 200ms）。减少动态效果时时长归零。 */
   .kxed-modal-enter,
-  .kxed-modal-enter > .kxed-modal-panel,
-  .kxed-modal-leave,
-  .kxed-modal-leave > .kxed-modal-panel {
-    transition:
-      opacity var(--kxed-duration-mid) ease,
-      translate var(--kxed-duration-mid) ease;
+  .kxed-modal-leave {
+    &,
+    & > .kxed-modal-panel {
+      transition:
+        opacity var(--kxed-duration-mid) ease,
+        translate var(--kxed-duration-mid) ease;
+    }
   }
 
   .kxed-modal-hidden {
     opacity: 0;
-  }
 
-  .kxed-modal-hidden > .kxed-modal-panel {
-    translate: 0 calc(-1 * var(--kxed-modal-shift));
-  }
-
-  /* 含表单的弹窗防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框。抽屉的同一条在 drawer.css。 */
-  .kxed-modal[data-kxed-backdrop-blocked="true"] > .kxed-modal-panel {
-    border-color: var(--kxed-warning);
-    animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+    & > .kxed-modal-panel {
+      translate: 0 calc(-1 * var(--kxed-modal-shift));
+    }
   }
 
   .kxed-modal-header {
@@ -150,10 +162,10 @@
     margin-top: var(--kxed-space-4);
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
 
-  .kxed-modal-body:empty {
-    display: none;
+    &:empty {
+      display: none;
+    }
   }
 
   .kxed-modal-footer {
@@ -169,15 +181,5 @@
     display: inline-flex;
     align-items: center;
     gap: var(--kxed-space-2);
-  }
-
-  @media (width < 36rem) {
-    .kxed-modal {
-      padding: var(--kxed-space-3);
-    }
-
-    .kxed-modal-panel {
-      max-height: calc(100dvh - 2 * var(--kxed-space-3));
-    }
   }
 }

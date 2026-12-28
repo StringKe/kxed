@@ -10,6 +10,17 @@
     padding: var(--kxed-space-7) var(--kxed-space-6);
     text-align: center;
     animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out);
+
+    /* 403、404、500 与显式整页结论（429/503 等）：插画加状态码，整组在内容区里垂直居中，不贴在页面顶部。 */
+    &:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
+      align-content: center;
+      min-height: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap, var(--kxed-space-5)));
+
+      /* 页头已占一段高度，整页高度的结果块再叠上去会撑出整页纵向滚动条，在页体里按内容高度排。 */
+      .kxed-resource-page-body & {
+        min-height: 0;
+      }
+    }
   }
 
   .kxed-result-icon {
@@ -19,29 +30,18 @@
     height: var(--kxed-thumb-size-md);
     margin-bottom: var(--kxed-space-5);
     color: var(--kxed-role, var(--kxed-muted));
-  }
 
-  .kxed-result-icon > svg {
-    width: 100%;
-    height: 100%;
-  }
+    & > svg {
+      width: 100%;
+      height: 100%;
+    }
 
-  /* 403、404、500 与显式整页结论（429/503 等）：插画加状态码，整组在内容区里垂直居中，不贴在页面顶部。 */
-  .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
-    align-content: center;
-    min-height: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap, var(--kxed-space-5)));
-  }
-
-  /* 页头已占一段高度，整页高度的结果块再叠上去会撑出整页纵向滚动条，在页体里按内容高度排。 */
-  .kxed-resource-page-body .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
-    min-height: 0;
-  }
-
-  .kxed-result-icon:has(> .kxed-result-art),
-  .kxed-result-icon > svg.kxed-result-art {
-    width: min(100%, 15rem);
-    height: auto;
-    gap: var(--kxed-space-2);
+    &:has(> .kxed-result-art),
+    & > svg.kxed-result-art {
+      width: min(100%, 15rem);
+      height: auto;
+      gap: var(--kxed-space-2);
+    }
   }
 
   .kxed-result-art .kxed-art-pane {
@@ -83,12 +83,12 @@
     margin: var(--kxed-space-2) 0 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
-  }
 
-  .kxed-result-request-id code {
-    font-family: var(--kxed-font-mono);
-    overflow-wrap: anywhere;
-    user-select: all;
+    & code {
+      font-family: var(--kxed-font-mono);
+      overflow-wrap: anywhere;
+      user-select: all;
+    }
   }
 
   .kxed-result-extra {
@@ -117,10 +117,10 @@
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-md);
     text-align: center;
-  }
 
-  .kxed-empty > .kxed-empty-icon {
-    margin-bottom: 0;
+    & > .kxed-empty-icon {
+      margin-bottom: 0;
+    }
   }
 
   .kxed-empty-title {
@@ -148,10 +148,10 @@
   .kxed-empty-simple {
     gap: var(--kxed-space-2);
     padding: var(--kxed-space-3);
-  }
 
-  .kxed-empty-simple .kxed-empty-icon {
-    width: var(--kxed-empty-icon-sm);
+    & .kxed-empty-icon {
+      width: var(--kxed-empty-icon-sm);
+    }
   }
 
   .kxed-skeleton-body {
@@ -172,10 +172,15 @@
     display: block;
     border-radius: var(--kxed-radius);
     background: var(--kxed-skeleton);
-  }
 
-  .kxed-skeleton-round .kxed-skeleton-block {
-    border-radius: var(--kxed-radius-pill);
+    .kxed-skeleton-round & {
+      border-radius: var(--kxed-radius-pill);
+    }
+
+    /* 减少动态效果时 --kxed-loop-pulse 为 0s，呼吸停在不透明态。 */
+    .kxed-skeleton-active & {
+      animation: kxed-pulse var(--kxed-loop-pulse) linear infinite;
+    }
   }
 
   /* 占位条与它替代的文字同高：标题取 lg 字号，正文取 sm 字号。 */
@@ -195,9 +200,11 @@
     height: var(--kxed-avatar-size-md);
   }
 
-  .kxed-skeleton-circle,
-  .kxed-skeleton-round .kxed-skeleton-circle {
-    border-radius: 50%;
+  .kxed-skeleton-circle {
+    &,
+    .kxed-skeleton-round & {
+      border-radius: 50%;
+    }
   }
 
   /* 按钮与输入占位读所在档位的控件高度，加载完换成真实控件时布局不跳。 */
@@ -216,23 +223,36 @@
     height: var(--kxed-thumb-size-lg);
   }
 
-  /* 减少动态效果时 --kxed-loop-pulse 为 0s，呼吸停在不透明态。 */
-  .kxed-skeleton-active .kxed-skeleton-block {
-    animation: kxed-pulse var(--kxed-loop-pulse) linear infinite;
-  }
-
+  /* 默认高度随内容、文字折行；--kxed-alert-block-size、--kxed-alert-pad、--kxed-alert-overflow、--kxed-alert-white-space、--kxed-alert-text-overflow 由外层赋值，断线条在窄屏用它们压成固定两行。 */
   .kxed-alert {
     position: relative;
     display: flex;
     align-items: flex-start;
     gap: var(--kxed-space-4);
+    block-size: var(--kxed-alert-block-size, auto);
+    overflow: var(--kxed-alert-overflow, visible);
     border: 1px solid transparent;
     border-radius: var(--kxed-radius);
-    padding: var(--kxed-space-4);
+    padding: var(--kxed-alert-pad, var(--kxed-space-4));
     background: var(--kxed-role-light, var(--kxed-subtle));
     color: var(--kxed-role-light-color, var(--kxed-text));
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-md);
+
+    /* 窄屏下正文占满图标右侧整行，动作换到正文下方并与正文左缘对齐，文字不被按钮挤成窄条。 */
+    @media (width < 36rem) {
+      &:has(> .kxed-alert-actions) {
+        flex-wrap: wrap;
+
+        & > .kxed-alert-body {
+          flex-basis: 100%;
+        }
+      }
+
+      &:has(> .kxed-alert-icon):has(> .kxed-alert-actions) > .kxed-alert-body {
+        flex-basis: calc(100% - var(--kxed-icon-size-lg) - var(--kxed-space-4));
+      }
+    }
   }
 
   .kxed-alert-banner {
@@ -261,12 +281,12 @@
     width: var(--kxed-icon-size-lg);
     height: var(--kxed-icon-size-lg);
     margin-top: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-icon-size-lg)) / 2);
-  }
 
-  .kxed-alert-icon > svg {
-    display: block;
-    width: 100%;
-    height: 100%;
+    & > svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
   }
 
   .kxed-alert-body {
@@ -277,16 +297,21 @@
   }
 
   /* break-word 不计入最小内容宽度之外的断点：动作挤占空间时整词换行，只有超长的单个词才在词中折断。 */
-  .kxed-alert-title {
+  .kxed-alert-title,
+  .kxed-alert-description {
     margin: 0;
-    font-weight: var(--kxed-font-weight-bold);
+    overflow: var(--kxed-alert-overflow, visible);
     overflow-wrap: break-word;
+    text-overflow: var(--kxed-alert-text-overflow, clip);
+    white-space: var(--kxed-alert-white-space, inherit);
+  }
+
+  .kxed-alert-title {
+    font-weight: var(--kxed-font-weight-bold);
   }
 
   .kxed-alert-description {
-    margin: 0;
     color: var(--kxed-bright);
-    overflow-wrap: break-word;
   }
 
   .kxed-alert-actions {
@@ -295,25 +320,12 @@
     flex-wrap: wrap;
     align-self: center;
     gap: var(--kxed-space-2);
-  }
 
-  /* 窄屏下正文占满图标右侧整行，动作换到正文下方并与正文左缘对齐，文字不被按钮挤成窄条。 */
-  @media (width < 36rem) {
-    .kxed-alert:has(> .kxed-alert-actions) {
-      flex-wrap: wrap;
-    }
-
-    .kxed-alert:has(> .kxed-alert-actions) > .kxed-alert-body {
-      flex-basis: 100%;
-    }
-
-    .kxed-alert:has(> .kxed-alert-icon):has(> .kxed-alert-actions) > .kxed-alert-body {
-      flex-basis: calc(100% - var(--kxed-icon-size-lg) - var(--kxed-space-4));
-    }
-
-    .kxed-alert-icon ~ .kxed-alert-actions {
-      align-self: auto;
-      margin-inline-start: calc(var(--kxed-icon-size-lg) + var(--kxed-space-4));
+    @media (width < 36rem) {
+      .kxed-alert-icon ~ & {
+        align-self: auto;
+        margin-inline-start: calc(var(--kxed-icon-size-lg) + var(--kxed-space-4));
+      }
     }
   }
 
