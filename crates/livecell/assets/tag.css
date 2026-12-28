@@ -12,15 +12,15 @@
     color: var(--kxed-text);
     font-size: var(--kxed-pill-font-size);
     line-height: 1;
-  }
 
-  .kxed-tag:not([data-kxed-size]) {
-    --kxed-pill-height: var(--kxed-tag-height-sm);
-    --kxed-pill-font-size: var(--kxed-font-size-xs);
-  }
+    &:not([data-kxed-size]) {
+      --kxed-pill-height: var(--kxed-tag-height-sm);
+      --kxed-pill-font-size: var(--kxed-font-size-xs);
+    }
 
-  .kxed-field .kxed-tag:not([data-kxed-size]) {
-    --kxed-pill-height: inherit;
-    --kxed-pill-font-size: inherit;
+    .kxed-field &:not([data-kxed-size]) {
+      --kxed-pill-height: inherit;
+      --kxed-pill-font-size: inherit;
+    }
   }
 }

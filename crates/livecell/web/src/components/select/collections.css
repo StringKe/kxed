@@ -7,12 +7,6 @@
     display: grid;
     gap: var(--kxed-space-2);
   }
-  .kxed-select-panel .kxed-select {
-    min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-control-border);
-    border-radius: var(--kxed-radius);
-    background-color: var(--kxed-surface);
-  }
   .kxed-select-status {
     margin: 0;
     color: var(--kxed-muted);
@@ -37,11 +31,9 @@
     line-height: var(--kxed-line-height-md);
     text-align: start;
     cursor: pointer;
-  }
 
-  /* 触屏上每个选项按 sm 控件高度给出点按区域。 */
-  @media (width < 36rem) {
-    .kxed-select-option {
+    /* 触屏上每个选项按 sm 控件高度给出点按区域。 */
+    @media (width < 36rem) {
       min-height: var(--kxed-control-height-sm);
     }
   }
@@ -102,6 +94,7 @@
     margin-inline-start: 0;
   }
 
+  /* 与上面的悬停、聚焦同特异度，写在最后：禁用的选项不换底色。 */
   .kxed-select-option:disabled {
     background: transparent;
     opacity: 0.35;

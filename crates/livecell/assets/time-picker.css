@@ -18,11 +18,11 @@
     padding: var(--kxed-space-1);
     background: var(--kxed-surface-elevated);
     box-shadow: var(--kxed-shadow-md);
-  }
 
-  .kxed-time-panel[data-kxed-align="end"] {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
+    &[data-kxed-align="end"] {
+      inset-inline-start: auto;
+      inset-inline-end: 0;
+    }
   }
 
   .kxed-time-presets {
@@ -33,7 +33,8 @@
     padding-bottom: var(--kxed-space-1);
   }
 
-  :is(.kxed-time-preset, .kxed-time-cell) {
+  .kxed-time-preset,
+  .kxed-time-cell {
     height: var(--kxed-time-control-height);
     border: 0;
     border-radius: var(--kxed-radius);
@@ -44,6 +45,26 @@
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &:hover:not(:disabled):not([aria-selected="true"]) {
+      background: var(--kxed-subtle);
+      color: var(--kxed-bright);
+    }
+
+    &[aria-selected="true"] {
+      background: var(--kxed-primary);
+      color: var(--kxed-primary-fg);
+    }
+
+    &:disabled {
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
   }
 
   .kxed-time-preset {
@@ -53,21 +74,6 @@
   .kxed-time-cell {
     min-width: var(--kxed-time-control-min-width);
     padding: 0;
-  }
-
-  :is(.kxed-time-preset, .kxed-time-cell):hover:not(:disabled):not([aria-selected="true"]) {
-    background: var(--kxed-subtle);
-    color: var(--kxed-bright);
-  }
-
-  :is(.kxed-time-preset, .kxed-time-cell)[aria-selected="true"] {
-    background: var(--kxed-primary);
-    color: var(--kxed-primary-fg);
-  }
-
-  :is(.kxed-time-preset, .kxed-time-cell):disabled {
-    color: var(--kxed-disabled-color);
-    cursor: not-allowed;
   }
 
   .kxed-time-columns {
@@ -89,10 +95,5 @@
 
   .kxed-calendar-time {
     margin-top: var(--kxed-space-4);
-  }
-
-  :is(.kxed-time-preset, .kxed-time-cell):focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset-inset);
   }
 }

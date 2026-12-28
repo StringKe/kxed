@@ -8,13 +8,17 @@
     align-items: stretch;
     min-height: var(--kxed-input-height);
     overflow: hidden;
-    border: 1px solid var(--kxed-control-border);
+    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
     border-radius: var(--kxed-radius);
-    background: var(--kxed-surface);
-    transition:
-      border-color var(--kxed-duration-fast) var(--kxed-ease-out),
-      box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
-      background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+    background: var(--kxed-input-bg, var(--kxed-surface));
+
+    /* 禁用照 Mantine Input：边框不变，换 disabled 底色与字色，整体 opacity 0.6。外框画在 wrap 上，透明度也给 wrap，里面的控件不再叠一层。编辑器、TagsInput、PinInput 与 KeyValue 行在各自的样式文件里写同一条规则。 */
+    &:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
+      background: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   }
 
   /* 选择器展开后焦点可移入浮层，触发器仍显示聚焦边框。 */
@@ -31,6 +35,7 @@
   .kxed-field-invalid :is(.kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor, .kxed-picker-root > .kxed-input, .kxed-key-value-row :is(input, select), .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select) {
     border-color: var(--kxed-danger);
   }
+
   /* 前后缀照 Mantine 的 section：外框以内、无底色、dimmed 色、内容居中，最小宽为控件高减 2px。服务端量不了文字宽度，所以宽度随内容撑开、不截断，相当于 Mantine 手工设了合适的 leftSectionWidth；相邻一侧的输入框内边距归零，文字从 section 之后开始。 */
   .kxed-affix {
     display: inline-flex;
@@ -42,51 +47,58 @@
     color: var(--kxed-muted);
     font-size: var(--kxed-input-font-size);
     white-space: nowrap;
+
+    .kxed-field-invalid & {
+      color: var(--kxed-danger);
+    }
   }
-  .kxed-affix + :is(.kxed-input, .kxed-select, .kxed-textarea) {
+  :is(.kxed-affix, .kxed-color-swatch-trigger) + :is(.kxed-input, .kxed-select, .kxed-textarea) {
     padding-inline-start: 0;
-  }
-  :is(.kxed-input, .kxed-select, .kxed-textarea):has(+ .kxed-affix) {
-    padding-inline-end: 0;
-  }
-  .kxed-field-invalid .kxed-affix {
-    color: var(--kxed-danger);
   }
   /* section 里的图标键（密码显示键、字段复制键）：section 宽度已是控件高减 2px，键在其中居中，不再叠内边距；按 aria-pressed 严格互斥显示睁眼或闭眼图标。 */
   .kxed-affix:has(> .kxed-reveal-toggle),
   .kxed-affix-action {
     padding-inline: 0;
   }
-  .kxed-reveal-toggle[aria-pressed="false"] .kxed-icon-eye-off,
-  .kxed-reveal-toggle[aria-pressed="true"] .kxed-icon-eye {
-    display: none;
+  .kxed-reveal-toggle {
+    &[aria-pressed="false"] .kxed-icon-eye-off,
+    &[aria-pressed="true"] .kxed-icon-eye {
+      display: none;
+    }
   }
-  :is(.kxed-icon-eye, .kxed-icon-eye-off) {
+  .kxed-icon-eye,
+  .kxed-icon-eye-off {
     width: var(--kxed-icon-size-md);
     height: var(--kxed-icon-size-md);
     flex-shrink: 0;
   }
+
   /* 浏览器给 search、number、password 自带的清除键、加减键与显示密码键一律去掉，kxed 控件自带同类按键，两套并存会出现两个。 */
-  input[class*="kxed-"]::-webkit-inner-spin-button,
-  input[class*="kxed-"]::-webkit-outer-spin-button,
-  input[class*="kxed-"]::-webkit-search-decoration,
-  input[class*="kxed-"]::-webkit-search-cancel-button,
-  input[class*="kxed-"]::-webkit-search-results-button,
-  input[class*="kxed-"]::-webkit-search-results-decoration {
-    appearance: none;
+  input[class*="kxed-"] {
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button,
+    &::-webkit-search-decoration,
+    &::-webkit-search-cancel-button,
+    &::-webkit-search-results-button,
+    &::-webkit-search-results-decoration {
+      appearance: none;
+    }
+
+    &[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    &::-ms-reveal,
+    &::-ms-clear {
+      display: none;
+    }
   }
-  input[class*="kxed-"][type="number"] {
-    -moz-appearance: textfield;
-  }
-  input[class*="kxed-"]::-ms-reveal,
-  input[class*="kxed-"]::-ms-clear {
-    display: none;
-  }
+
   .kxed-input,
   .kxed-select,
   .kxed-textarea {
     width: 100%;
-    min-width: 0;
+    min-width: var(--kxed-input-min-width, 0);
     margin: 0;
     border: 0;
     padding: 0 var(--kxed-input-px);
@@ -96,20 +108,58 @@
     background: transparent;
     color: inherit;
     outline: none;
+
+    &:has(+ .kxed-affix) {
+      padding-inline-end: 0;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    /* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
+    .kxed-field-invalid & {
+      color: var(--kxed-danger);
+    }
+
+    &:disabled:not([data-kxed-readonly="true"]) {
+      color: var(--kxed-disabled-color);
+      opacity: 1;
+      -webkit-text-fill-color: currentColor;
+      cursor: not-allowed;
+    }
   }
-  :is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible {
-    outline: none;
+
+  .kxed-input,
+  .kxed-textarea {
+    &::placeholder {
+      color: var(--kxed-placeholder);
+    }
+
+    .kxed-field-invalid &::placeholder {
+      color: var(--kxed-danger);
+    }
+
+    /* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
+    &[readonly] {
+      caret-color: transparent;
+    }
   }
+
   /* 标识、编码、路径一类输入用等宽字，逐字符对齐便于核对。 */
   .kxed-input[data-kxed-monospace] {
     font-family: var(--kxed-font-mono);
   }
+
   /* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
   /* 多行输入照 Mantine 的 multiline：上下内边距按档 4.5/5.5/7/9.5/13px，行高 1.55，至少一个控件高，默认不可拖拽。 */
-  .kxed-textarea {
-    min-height: calc(var(--kxed-input-height) - 2px);
+  .kxed-textarea,
+  .kxed-picker-root > textarea.kxed-input {
     padding-block: var(--kxed-textarea-py);
     line-height: var(--kxed-line-height-md);
+  }
+  .kxed-textarea {
+    min-height: calc(var(--kxed-input-height) - 2px);
     resize: none;
   }
   /* autosize 用 field-sizing 随内容长高，不跑测量脚本，morph 后不用重算；行数上下限由 style 上的变量给，没给上限时 max-height 失效即不限。 */
@@ -118,11 +168,20 @@
     min-height: max(calc(var(--kxed-input-height) - 2px), calc(var(--kxed-textarea-min-rows, 1) * 1lh + 2 * var(--kxed-textarea-py)));
     max-height: calc(var(--kxed-textarea-max-rows) * 1lh + 2 * var(--kxed-textarea-py));
   }
+
   .kxed-select {
     appearance: none;
+
+    /* Chrome 给 disabled 的 select 加 0.7 透明度，只读 select 的文字因此像禁用，这里还原。 */
+    &[data-kxed-readonly="true"] {
+      opacity: 1;
+    }
   }
+
   /* 下拉触发器右侧的上下箭头：右侧区是一个控件高的方块，文字不压进去；箭头不接指针，点击落在触发器上。原生 select 画不了子元素，由 .kxed-native-select 包一层。 */
-  :is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select) {
+  .kxed-select-trigger,
+  .kxed-tree-select-trigger,
+  .kxed-native-select {
     position: relative;
   }
   :is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select > .kxed-select) {
@@ -142,53 +201,26 @@
     width: calc(var(--kxed-input-height) - 2px);
     color: var(--kxed-combobox-chevron-color);
     pointer-events: none;
+
+    & > svg {
+      width: var(--kxed-combobox-chevron-size);
+      height: var(--kxed-combobox-chevron-size);
+    }
+
+    .kxed-field-invalid & {
+      color: var(--kxed-danger);
+    }
   }
-  .kxed-combobox-chevron > svg {
-    width: var(--kxed-combobox-chevron-size);
-    height: var(--kxed-combobox-chevron-size);
-  }
-  .kxed-field-invalid .kxed-combobox-chevron {
-    color: var(--kxed-danger);
-  }
-  /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
-  :is(.kxed-field, .kxed-pagination-size) > .kxed-select {
-    min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-control-border);
-    border-radius: var(--kxed-radius);
-    background-color: var(--kxed-surface);
-    transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
+
+  /* 带框变体：不套 .kxed-input-wrap 的控件把外框画在自己身上。外层要换边框色、底色或最小宽度，给 --kxed-input-border、--kxed-input-bg、--kxed-input-min-width 赋值，聚焦、出错与禁用仍由本文件决定。 */
+  :is(.kxed-field, .kxed-pagination-size) > .kxed-select,
+  .kxed-select-panel .kxed-select,
+  .kxed-picker-root > .kxed-input,
   .kxed-options-search {
-    width: 100%;
     min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-control-border);
+    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
     border-radius: var(--kxed-radius);
-    padding: 0 var(--kxed-input-px);
-    background: var(--kxed-surface);
-    color: inherit;
-    font: inherit;
-    font-size: var(--kxed-input-font-size);
-    line-height: var(--kxed-input-line-height);
-    outline: none;
-    transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-
-  .kxed-placeholder {
-    margin: 0;
-    border-radius: var(--kxed-radius);
-    padding: var(--kxed-space-3) var(--kxed-space-4);
-    background: var(--kxed-subtle);
-    color: var(--kxed-muted);
-  }
-
-  :is(.kxed-input, .kxed-textarea)::placeholder {
-    color: var(--kxed-placeholder);
-  }
-
-  /* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
-  .kxed-field-invalid :is(.kxed-input, .kxed-select, .kxed-textarea),
-  .kxed-field-invalid :is(.kxed-input, .kxed-textarea)::placeholder {
-    color: var(--kxed-danger);
+    background: var(--kxed-input-bg, var(--kxed-surface));
   }
 
   /* 输入框与下拉悬停边框与聚焦光晕平滑过渡，错误态与禁用态保持自身边框色。 */
@@ -198,29 +230,47 @@
       box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
-  /* 禁用照 Mantine Input：边框不变，换 disabled 底色与字色，整体 opacity 0.6。外框画在 wrap 上，透明度也给 wrap，里面的控件不再叠一层。编辑器、选择器、TagsInput、PinInput 与 KeyValue 行在各自的样式文件里写同一条规则。 */
-  .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
-    background: var(--kxed-disabled);
-    color: var(--kxed-disabled-color);
-    opacity: 0.6;
-    cursor: not-allowed;
+  /* 选择器的外框在控件自己身上，禁用时的透明度也给控件。写在 .kxed-input 的禁用规则与上一条过渡之后：特异度都相同，靠先后取胜。 */
+  .kxed-picker-root > .kxed-input {
+    text-align: start;
+    transition:
+      border-color var(--kxed-duration-fast) var(--kxed-ease-out),
+      box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
+      background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      background-color: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Cascader 触发器不是原生输入框，只读读 aria-readonly，光标不显示为可点。 */
+    &:is([readonly], [aria-readonly="true"]):not(:disabled, [aria-disabled="true"]) {
+      cursor: default;
+    }
   }
 
-  :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"]) {
-    color: var(--kxed-disabled-color);
-    opacity: 1;
-    -webkit-text-fill-color: currentColor;
-    cursor: not-allowed;
+  .kxed-options-search {
+    width: 100%;
+    padding: 0 var(--kxed-input-px);
+    color: inherit;
+    font: inherit;
+    font-size: var(--kxed-input-font-size);
+    line-height: var(--kxed-input-line-height);
+    outline: none;
+
+    &:focus-visible {
+      outline: none;
+    }
   }
 
-  /* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
-  :is(.kxed-input, .kxed-textarea)[readonly] {
-    caret-color: transparent;
-  }
-
-  /* Chrome 给 disabled 的 select 加 0.7 透明度，只读 select 的文字因此像禁用，这里还原。 */
-  .kxed-select[data-kxed-readonly="true"] {
-    opacity: 1;
+  .kxed-placeholder {
+    margin: 0;
+    border-radius: var(--kxed-radius);
+    padding: var(--kxed-space-3) var(--kxed-space-4);
+    background: var(--kxed-subtle);
+    color: var(--kxed-muted);
   }
 
   /* MoneyInput 与 NumberInput 一样左对齐，只保留等宽数字；币种前后缀画成字段外壳的 section。 */
@@ -239,9 +289,10 @@
     font: inherit;
     font-weight: var(--kxed-font-weight-medium);
     cursor: pointer;
-  }
-  .kxed-select-more:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 }

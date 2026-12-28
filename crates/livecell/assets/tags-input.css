@@ -9,40 +9,42 @@
     align-items: center;
     gap: var(--kxed-pill-group-gap);
     min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-control-border);
+    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
     border-radius: var(--kxed-radius);
     padding: var(--kxed-textarea-py) var(--kxed-input-px);
-    background: var(--kxed-surface);
+    background: var(--kxed-input-bg, var(--kxed-surface));
     transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &:has(> input:disabled) {
+      background: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
   }
 
-  div.kxed-tags-input:has(> input:disabled) {
-    background: var(--kxed-disabled);
-    color: var(--kxed-disabled-color);
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
+  .kxed-tags-input {
+    & input {
+      flex: 1;
+      min-width: 6.25rem;
+      height: calc(var(--kxed-input-font-size) * 1.6);
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: var(--kxed-input-font-size);
+      outline: none;
+    }
 
-  .kxed-tags-input input {
-    flex: 1;
-    min-width: 6.25rem;
-    height: calc(var(--kxed-input-font-size) * 1.6);
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: var(--kxed-input-font-size);
-    outline: none;
-  }
+    & input::placeholder {
+      color: var(--kxed-placeholder);
+    }
 
-  .kxed-tags-input input::placeholder {
-    color: var(--kxed-placeholder);
-  }
-
-  .kxed-field-invalid .kxed-tags-input input,
-  .kxed-field-invalid .kxed-tags-input input::placeholder {
-    color: var(--kxed-danger);
+    .kxed-field-invalid & input,
+    .kxed-field-invalid & input::placeholder {
+      color: var(--kxed-danger);
+    }
   }
 
   /* 已选项的标签与移除键取 tag.css 的 .kxed-tag 与 buttons.css 的 .kxed-tag-close，与 Cascader、TreeSelect 同一份。 */

@@ -1,46 +1,12 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* Autocomplete、Mentions、Cascader 与 Transfer：高度、内边距与字号读字段外壳按 data-kxed-size 给出的 --kxed-input-*。 */
+  /* Autocomplete、Mentions、Cascader 与 Transfer：高度、内边距与字号读字段外壳按 data-kxed-size 给出的 --kxed-input-*。触发输入框的外框、禁用与只读在 input.css。 */
 
   .kxed-picker-root {
     position: relative;
     display: grid;
     gap: var(--kxed-space-1);
-  }
-
-  .kxed-picker-root > .kxed-input {
-    min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-control-border);
-    border-radius: var(--kxed-radius);
-    background: var(--kxed-surface);
-    text-align: start;
-    transition:
-      border-color var(--kxed-duration-fast) var(--kxed-ease-out),
-      box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
-      background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-
-  /* 多行输入与 Textarea 同一套上下内边距与行高。 */
-  .kxed-picker-root > textarea.kxed-input {
-    padding-block: var(--kxed-textarea-py);
-    line-height: var(--kxed-line-height-md);
-  }
-
-  .kxed-picker-root > .kxed-input:is(:disabled, [aria-disabled="true"]) {
-    background-color: var(--kxed-disabled);
-    color: var(--kxed-disabled-color);
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  /* 只读外观与 TextInput 同源，不换底色；Cascader 触发器不是原生输入框，读 aria-readonly，光标不显示为可点。 */
-  .kxed-picker-root > .kxed-input:is([readonly], [aria-readonly="true"]):not(:disabled, [aria-disabled="true"]) {
-    cursor: default;
-  }
-
-  .kxed-field-invalid .kxed-transfer-panel {
-    border-color: var(--kxed-danger);
   }
 
   .kxed-picker-popup {
@@ -57,19 +23,20 @@
     padding: var(--kxed-space-1);
     background: var(--kxed-surface-elevated);
     box-shadow: var(--kxed-shadow-md);
-  }
 
-  .kxed-picker-popup[data-kxed-align="end"] {
-    inset-inline-start: auto;
-    inset-inline-end: 0;
-  }
-  .kxed-picker-popup[data-kxed-floating="true"] {
-    min-width: auto;
-  }
+    &[data-kxed-align="end"] {
+      inset-inline-start: auto;
+      inset-inline-end: 0;
+    }
 
-  /* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */
-  .kxed-picker-popup[hidden] {
-    display: none;
+    &[data-kxed-floating="true"] {
+      min-width: auto;
+    }
+
+    /* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */
+    &[hidden] {
+      display: none;
+    }
   }
 
   .kxed-picker-list,
@@ -79,10 +46,6 @@
     list-style: none;
     max-height: var(--kxed-combobox-max-height);
     overflow-y: auto;
-  }
-
-  .kxed-transfer-list {
-    max-height: var(--kxed-dropdown-max-height);
   }
 
   .kxed-picker-option {
@@ -95,21 +58,23 @@
     font-weight: var(--kxed-font-weight-regular);
     line-height: var(--kxed-line-height-md);
     cursor: pointer;
+
+    &[aria-disabled="true"] {
+      background: transparent;
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
   }
 
-  .kxed-picker-option[aria-disabled="true"] {
-    background: transparent;
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
+  .kxed-cascader-popup {
+    & .kxed-picker-list {
+      max-height: var(--kxed-cascader-max-height);
+    }
 
-  .kxed-cascader-popup .kxed-picker-list {
-    max-height: var(--kxed-cascader-max-height);
-  }
-
-  .kxed-cascader-popup .kxed-picker-option[aria-disabled="true"] {
-    color: var(--kxed-muted);
-    opacity: 0.5;
+    & .kxed-picker-option[aria-disabled="true"] {
+      color: var(--kxed-muted);
+      opacity: 0.5;
+    }
   }
 
   .kxed-picker-status {
@@ -133,10 +98,10 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--kxed-space-1);
-  }
 
-  .kxed-tag-list:empty {
-    display: none;
+    &:empty {
+      display: none;
+    }
   }
 
   .kxed-cascader-columns {
@@ -144,24 +109,24 @@
     align-items: flex-start;
     max-width: 100%;
     overflow-x: auto;
-  }
 
-  .kxed-cascader-columns > .kxed-picker-list {
-    width: var(--kxed-cascader-column-width);
-    min-width: var(--kxed-cascader-column-width);
-  }
+    & > .kxed-picker-list {
+      width: var(--kxed-cascader-column-width);
+      min-width: var(--kxed-cascader-column-width);
+    }
 
-  /* 列宽固定，长标签截断。 */
-  .kxed-cascader-columns .kxed-picker-option > span:not(.kxed-cascader-chevron, .kxed-cascader-check) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+    /* 列宽固定，长标签截断。 */
+    & .kxed-picker-option > span:not(.kxed-cascader-chevron, .kxed-cascader-check) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
-  .kxed-cascader-columns > .kxed-picker-list + .kxed-picker-list {
-    border-inline-start: 1px solid var(--kxed-popover-border);
-    padding-inline-start: var(--kxed-space-1);
+    & > .kxed-picker-list + .kxed-picker-list {
+      border-inline-start: 1px solid var(--kxed-popover-border);
+      padding-inline-start: var(--kxed-space-1);
+    }
   }
 
   .kxed-cascader-chevron {
@@ -192,28 +157,28 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-cascader-check[data-kxed-mark="true"],
-  .kxed-cascader-check[data-kxed-mark="mixed"] {
-    border-color: var(--kxed-primary);
-    background: var(--kxed-primary);
-  }
+    &[data-kxed-mark="true"],
+    &[data-kxed-mark="mixed"] {
+      border-color: var(--kxed-primary);
+      background: var(--kxed-primary);
+    }
 
-  .kxed-cascader-check[data-kxed-mark="true"]::before {
-    content: "";
-    width: calc(var(--kxed-check-size) / 4);
-    height: calc(var(--kxed-check-size) / 2);
-    margin-top: calc(var(--kxed-space-half) * -1);
-    border: solid var(--kxed-primary-fg);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
-  }
+    &[data-kxed-mark="true"]::before {
+      content: "";
+      width: calc(var(--kxed-check-size) / 4);
+      height: calc(var(--kxed-check-size) / 2);
+      margin-top: calc(var(--kxed-space-half) * -1);
+      border: solid var(--kxed-primary-fg);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
 
-  .kxed-cascader-check[data-kxed-mark="mixed"]::before {
-    content: "";
-    width: calc(var(--kxed-check-size) / 2);
-    border-top: 2px solid var(--kxed-primary-fg);
+    &[data-kxed-mark="mixed"]::before {
+      content: "";
+      width: calc(var(--kxed-check-size) / 2);
+      border-top: 2px solid var(--kxed-primary-fg);
+    }
   }
 
   .kxed-transfer {
@@ -222,6 +187,10 @@
     align-items: stretch;
     gap: var(--kxed-space-3);
     font-size: var(--kxed-input-font-size);
+
+    @media (width < 36rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .kxed-transfer-panel {
@@ -234,6 +203,10 @@
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2) var(--kxed-input-px);
     background: var(--kxed-surface);
+
+    .kxed-field-invalid & {
+      border-color: var(--kxed-danger);
+    }
   }
 
   .kxed-transfer-header {
@@ -253,26 +226,30 @@
     font-weight: var(--kxed-font-weight-regular);
   }
 
-  .kxed-transfer-list li {
-    display: flex;
-    align-items: center;
-    gap: var(--kxed-space-2);
-    min-height: var(--kxed-row-height-dense);
-    border-radius: var(--kxed-radius);
-    padding: 0 var(--kxed-space-2);
-  }
+  .kxed-transfer-list {
+    max-height: var(--kxed-dropdown-max-height);
 
-  .kxed-transfer-list li:hover {
-    background: var(--kxed-default-hover);
-  }
+    & li {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      min-height: var(--kxed-row-height-dense);
+      border-radius: var(--kxed-radius);
+      padding: 0 var(--kxed-space-2);
+    }
 
-  .kxed-transfer-list label {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--kxed-space-2);
-    min-width: 0;
-    cursor: pointer;
+    & li:hover {
+      background: var(--kxed-default-hover);
+    }
+
+    & label {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      min-width: 0;
+      cursor: pointer;
+    }
   }
 
   .kxed-transfer-remove {
@@ -284,47 +261,41 @@
     flex-direction: column;
     justify-content: center;
     gap: var(--kxed-space-2);
-  }
 
-  .kxed-transfer-actions button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    min-width: var(--kxed-input-height);
-    min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-border);
-    border-radius: var(--kxed-radius);
-    padding: 0 var(--kxed-space-2);
-    background: var(--kxed-surface);
-    color: var(--kxed-text);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .kxed-transfer-actions button:hover:not(:disabled) {
-    background: var(--kxed-default-hover);
-  }
-
-  .kxed-transfer-actions button:disabled {
-    border-color: var(--kxed-disabled-border);
-    background: var(--kxed-disabled);
-    color: var(--kxed-disabled-color);
-    cursor: not-allowed;
-  }
-
-  .kxed-transfer-actions button:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
-  }
-
-  @media (width < 36rem) {
-    .kxed-transfer {
-      grid-template-columns: minmax(0, 1fr);
+    @media (width < 36rem) {
+      flex-direction: row;
     }
 
-    .kxed-transfer-actions {
-      flex-direction: row;
+    & button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      min-width: var(--kxed-input-height);
+      min-height: var(--kxed-input-height);
+      border: 1px solid var(--kxed-border);
+      border-radius: var(--kxed-radius);
+      padding: 0 var(--kxed-space-2);
+      background: var(--kxed-surface);
+      color: var(--kxed-text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    & button:hover:not(:disabled) {
+      background: var(--kxed-default-hover);
+    }
+
+    & button:disabled {
+      border-color: var(--kxed-disabled-border);
+      background: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
+
+    & button:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
     }
   }
 }

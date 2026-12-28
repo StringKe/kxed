@@ -12,19 +12,27 @@
     gap: var(--kxed-space-2);
     width: 100%;
     user-select: none;
-  }
 
-  .kxed-slider-root[data-kxed-size="xs"] {
-    --kxed-slider-size: var(--kxed-slider-size-xs);
-  }
-  .kxed-slider-root[data-kxed-size="md"] {
-    --kxed-slider-size: var(--kxed-slider-size-md);
-  }
-  .kxed-slider-root[data-kxed-size="lg"] {
-    --kxed-slider-size: var(--kxed-slider-size-lg);
-  }
-  .kxed-slider-root[data-kxed-size="xl"] {
-    --kxed-slider-size: var(--kxed-slider-size-xl);
+    &[data-kxed-size="xs"] {
+      --kxed-slider-size: var(--kxed-slider-size-xs);
+    }
+
+    &[data-kxed-size="md"] {
+      --kxed-slider-size: var(--kxed-slider-size-md);
+    }
+
+    &[data-kxed-size="lg"] {
+      --kxed-slider-size: var(--kxed-slider-size-lg);
+    }
+
+    &[data-kxed-size="xl"] {
+      --kxed-slider-size: var(--kxed-slider-size-xl);
+    }
+
+    /* 只读保留主色填充与拇指，只把未填充底轨换 --kxed-readonly 且光标改为默认。 */
+    &[data-readonly="true"] {
+      --kxed-slider-rail: var(--kxed-readonly);
+    }
   }
 
   .kxed-slider-root:dir(rtl) {
@@ -39,17 +47,17 @@
     margin-inline: var(--kxed-slider-size);
     cursor: pointer;
     touch-action: none;
-  }
 
-  .kxed-slider-track::before {
-    content: "";
-    position: absolute;
-    inset-inline: calc(-1 * var(--kxed-slider-size));
-    top: 50%;
-    height: var(--kxed-slider-size);
-    border-radius: var(--kxed-radius-pill);
-    background: var(--kxed-slider-rail);
-    transform: translateY(-50%);
+    &::before {
+      content: "";
+      position: absolute;
+      inset-inline: calc(-1 * var(--kxed-slider-size));
+      top: 50%;
+      height: var(--kxed-slider-size);
+      border-radius: var(--kxed-radius-pill);
+      background: var(--kxed-slider-rail);
+      transform: translateY(-50%);
+    }
   }
 
   .kxed-slider-bar {
@@ -62,6 +70,10 @@
     background: var(--kxed-primary);
     transform: translateY(-50%);
     pointer-events: none;
+
+    .kxed-field-invalid & {
+      background: var(--kxed-danger);
+    }
   }
 
   .kxed-slider-mark {
@@ -75,14 +87,14 @@
     background: var(--kxed-white);
     transform: translate(-50%, -50%);
     pointer-events: none;
+
+    &[data-kxed-filled="true"] {
+      border-color: var(--kxed-primary);
+    }
   }
 
   .kxed-slider-mark:dir(rtl) {
     transform: translate(50%, -50%);
-  }
-
-  .kxed-slider-mark[data-kxed-filled="true"] {
-    border-color: var(--kxed-primary);
   }
 
   .kxed-slider-thumb {
@@ -99,24 +111,19 @@
     transform: translate(-50%, -50%);
     cursor: grab;
     transition: transform var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+
+    .kxed-field-invalid & {
+      border-color: var(--kxed-danger);
+    }
   }
 
   .kxed-slider-thumb:dir(rtl) {
     transform: translate(50%, -50%);
-  }
-
-  .kxed-slider-thumb:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
-  }
-
-  .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb {
-    cursor: grabbing;
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-
-  .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb:dir(rtl) {
-    transform: translate(50%, -50%) scale(1.05);
   }
 
   .kxed-slider-tooltip {
@@ -143,41 +150,41 @@
     opacity: 1;
   }
 
-  .kxed-slider-root[data-disabled="true"] .kxed-slider-track,
-  .kxed-slider-root[data-disabled="true"] .kxed-slider-thumb {
-    cursor: not-allowed;
+  .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb {
+    cursor: grabbing;
+    transform: translate(-50%, -50%) scale(1.05);
   }
 
-  .kxed-slider-root[data-disabled="true"] .kxed-slider-bar {
-    background: var(--kxed-disabled-color);
+  .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb:dir(rtl) {
+    transform: translate(50%, -50%) scale(1.05);
   }
 
-  .kxed-slider-root[data-disabled="true"] .kxed-slider-mark[data-kxed-filled="true"] {
-    border-color: var(--kxed-disabled-border);
+  .kxed-slider-root[data-disabled="true"] {
+    & .kxed-slider-track,
+    & .kxed-slider-thumb {
+      cursor: not-allowed;
+    }
+
+    & .kxed-slider-bar {
+      background: var(--kxed-disabled-color);
+    }
+
+    & .kxed-slider-mark[data-kxed-filled="true"] {
+      border-color: var(--kxed-disabled-border);
+    }
+
+    /* 禁用时拇指不可见，但保留在可访问树里报读当前值。 */
+    & .kxed-slider-thumb {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 
-  /* 禁用时拇指不可见，但保留在可访问树里报读当前值。 */
-  .kxed-slider-root[data-disabled="true"] .kxed-slider-thumb {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  /* 只读保留主色填充与拇指，只把未填充底轨换 --kxed-readonly 且光标改为默认。 */
   .kxed-slider-root[data-readonly="true"] {
-    --kxed-slider-rail: var(--kxed-readonly);
-  }
-
-  .kxed-slider-root[data-readonly="true"] .kxed-slider-track,
-  .kxed-slider-root[data-readonly="true"] .kxed-slider-thumb {
-    cursor: default;
-  }
-
-  .kxed-field-invalid .kxed-slider-bar {
-    background: var(--kxed-danger);
-  }
-
-  .kxed-field-invalid .kxed-slider-thumb {
-    border-color: var(--kxed-danger);
+    & .kxed-slider-track,
+    & .kxed-slider-thumb {
+      cursor: default;
+    }
   }
 
   .kxed-slider-pips {

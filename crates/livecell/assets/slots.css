@@ -38,30 +38,30 @@
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
+
+    &[hidden] {
+      display: none;
+    }
   }
 
-  .kxed-loading-indicator[hidden] {
-    display: none;
-  }
-
-  /* 任意元素写 data-kxed-copy 即可点击复制，成功与失败换整块颜色。这几条要排在 button-variants.css 之后：同特异度时复制结果的颜色盖过禁用链接的颜色。 */
+  /* 任意元素写 data-kxed-copy 即可点击复制，成功与失败换整块颜色。这几条要排在 buttons.css 之后：同特异度时复制结果的颜色盖过禁用链接的颜色。 */
   [data-kxed-copy] {
     cursor: pointer;
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       border-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  [data-kxed-copy][data-kxed-copied="true"] {
-    border-color: var(--kxed-success);
-    background: var(--kxed-success-light);
-    color: var(--kxed-success-text);
-  }
+    &[data-kxed-copied="true"] {
+      border-color: var(--kxed-success);
+      background: var(--kxed-success-light);
+      color: var(--kxed-success-text);
+    }
 
-  [data-kxed-copy][data-kxed-copied="false"] {
-    border-color: var(--kxed-danger);
-    background: var(--kxed-danger-light);
-    color: var(--kxed-danger-text);
+    &[data-kxed-copied="false"] {
+      border-color: var(--kxed-danger);
+      background: var(--kxed-danger-light);
+      color: var(--kxed-danger-text);
+    }
   }
 }

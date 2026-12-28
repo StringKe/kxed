@@ -6,17 +6,17 @@
   .kxed-rich-text-editor {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border: 1px solid var(--kxed-control-border);
+    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
     border-radius: var(--kxed-radius);
-    background: var(--kxed-surface);
+    background: var(--kxed-input-bg, var(--kxed-surface));
     transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  /* 锁定外观与 TextInput 同源：禁用换 disabled 底色与字色、opacity 0.6，只读不换外观。 */
-  .kxed-rich-text-editor[data-kxed-richtext-locked="disabled"] {
-    background: var(--kxed-disabled);
-    color: var(--kxed-disabled-color);
-    opacity: 0.6;
+    /* 锁定外观与 TextInput 同源：禁用换 disabled 底色与字色、opacity 0.6，只读不换外观。 */
+    &[data-kxed-richtext-locked="disabled"] {
+      background: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      opacity: 0.6;
+    }
   }
 
   .kxed-rich-text-content,
@@ -53,11 +53,10 @@
     font: inherit;
     font-size: var(--kxed-font-size-sm);
     cursor: pointer;
-  }
 
-  .kxed-richtext-tab:hover:not([disabled]),
-  .kxed-richtext-button:hover:not([disabled]) {
-    background: var(--kxed-default-hover);
+    &:hover:not([disabled]) {
+      background: var(--kxed-default-hover);
+    }
   }
 
   .kxed-richtext-tab:focus-visible,
@@ -87,7 +86,7 @@
   }
 }
 
-/* 以下 Jodit 覆盖不进层：Jodit 自己的样式不在任何层里，覆盖规则进层就全部失效。 */
+/* 以下 Jodit 覆盖不进层：Jodit 自己的样式不在任何层里，覆盖规则进层就全部失效。层外规则的最外层选择器都写出 jodit 类名，样式检查按它放行。 */
 
 /* 外框与圆角归 .kxed-rich-text-editor：内嵌编辑器和它的工具栏、状态栏都是直角。 */
 .kxed-richtext-body .jodit-container:not(.jodit_inline) {
@@ -96,38 +95,39 @@
   border: 0;
   border-radius: 0;
   background-color: var(--kxed-surface);
+
+  /* 高度交给 flex 分配。Jodit 写在元素上的像素值按当时量到的尺寸算，字段在隐藏页签或折叠区里建好时量到的是 0。 */
+  & > * {
+    flex: none;
+  }
+
+  & > .jodit-jodit__workplace-slot_center_true {
+    flex: 1 1 auto;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  & .jodit-workplace {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  & .jodit-wysiwyg_iframe {
+    min-height: 100% !important;
+    max-height: 100% !important;
+  }
 }
 
-.kxed-richtext-body .jodit-container .jodit-toolbar__box,
-.kxed-richtext-body .jodit-container .jodit-status-bar {
-  border-radius: 0;
-}
-
-/* 高度交给 flex 分配。Jodit 写在元素上的像素值按当时量到的尺寸算，字段在隐藏页签或折叠区里建好时量到的是 0。 */
-.kxed-richtext-body .jodit-container:not(.jodit_inline) > * {
-  flex: none;
-}
-
-.kxed-richtext-body .jodit-container:not(.jodit_inline) > .jodit-jodit__workplace-slot_center_true {
-  flex: 1 1 auto;
-  min-height: 0 !important;
-  max-height: none !important;
-}
-
-.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-workplace {
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
-}
-
-.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-wysiwyg_iframe {
-  min-height: 100% !important;
-  max-height: 100% !important;
+.kxed-richtext-body .jodit-container {
+  & .jodit-toolbar__box,
+  & .jodit-status-bar {
+    border-radius: 0;
+  }
 }
 
 /* HTML 模式只剩代码框：工具栏与状态栏收起，容器高度不变，代码框撑满。 */
-.kxed-richtext[data-mode="html"] .jodit-toolbar__box,
-.kxed-richtext[data-mode="html"] .jodit-status-bar {
+.kxed-richtext[data-mode="html"] :is(.jodit-toolbar__box, .jodit-status-bar) {
   display: none;
 }
 
@@ -157,11 +157,13 @@
 }
 
 @layer components {
-  /* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
-  .kxed-richtext-status > span:not(:empty) {
-    display: block;
-    padding: var(--kxed-space-1) var(--kxed-space-3);
-    font-size: var(--kxed-font-size-sm);
+  .kxed-richtext-status {
+    /* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
+    & > span:not(:empty) {
+      display: block;
+      padding: var(--kxed-space-1) var(--kxed-space-3);
+      font-size: var(--kxed-font-size-sm);
+    }
   }
 
   .kxed-richtext-alert {
@@ -197,10 +199,10 @@
   .kxed-richtext-image-state {
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
-  }
 
-  .kxed-richtext-image[data-state="failed"] .kxed-richtext-image-state {
-    color: var(--kxed-danger-text);
+    .kxed-richtext-image[data-state="failed"] & {
+      color: var(--kxed-danger-text);
+    }
   }
 
   .kxed-richtext-count {

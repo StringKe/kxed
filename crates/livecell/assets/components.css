@@ -13,33 +13,38 @@
     --kxed-switch-pad: var(--kxed-switch-pad-sm);
   }
 
-  :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xs"] {
-    --kxed-check-size: var(--kxed-check-size-xs);
-    --kxed-radio-dot: var(--kxed-radio-dot-xs);
-    --kxed-switch-width: var(--kxed-switch-width-xs);
-    --kxed-switch-thumb: var(--kxed-switch-thumb-xs);
-    --kxed-switch-pad: var(--kxed-switch-pad-xs);
-  }
-  :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="md"] {
-    --kxed-check-size: var(--kxed-check-size-md);
-    --kxed-radio-dot: var(--kxed-radio-dot-md);
-    --kxed-switch-width: var(--kxed-switch-width-md);
-    --kxed-switch-thumb: var(--kxed-switch-thumb-md);
-    --kxed-switch-pad: var(--kxed-switch-pad-md);
-  }
-  :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] {
-    --kxed-check-size: var(--kxed-check-size-lg);
-    --kxed-radio-dot: var(--kxed-radio-dot-lg);
-    --kxed-switch-width: var(--kxed-switch-width-lg);
-    --kxed-switch-thumb: var(--kxed-switch-thumb-lg);
-    --kxed-switch-pad: var(--kxed-switch-pad-lg);
-  }
-  :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xl"] {
-    --kxed-check-size: var(--kxed-check-size-xl);
-    --kxed-radio-dot: var(--kxed-radio-dot-xl);
-    --kxed-switch-width: var(--kxed-switch-width-xl);
-    --kxed-switch-thumb: var(--kxed-switch-thumb-xl);
-    --kxed-switch-pad: var(--kxed-switch-pad-xl);
+  :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle) {
+    &[data-kxed-size="xs"] {
+      --kxed-check-size: var(--kxed-check-size-xs);
+      --kxed-radio-dot: var(--kxed-radio-dot-xs);
+      --kxed-switch-width: var(--kxed-switch-width-xs);
+      --kxed-switch-thumb: var(--kxed-switch-thumb-xs);
+      --kxed-switch-pad: var(--kxed-switch-pad-xs);
+    }
+
+    &[data-kxed-size="md"] {
+      --kxed-check-size: var(--kxed-check-size-md);
+      --kxed-radio-dot: var(--kxed-radio-dot-md);
+      --kxed-switch-width: var(--kxed-switch-width-md);
+      --kxed-switch-thumb: var(--kxed-switch-thumb-md);
+      --kxed-switch-pad: var(--kxed-switch-pad-md);
+    }
+
+    &[data-kxed-size="lg"] {
+      --kxed-check-size: var(--kxed-check-size-lg);
+      --kxed-radio-dot: var(--kxed-radio-dot-lg);
+      --kxed-switch-width: var(--kxed-switch-width-lg);
+      --kxed-switch-thumb: var(--kxed-switch-thumb-lg);
+      --kxed-switch-pad: var(--kxed-switch-pad-lg);
+    }
+
+    &[data-kxed-size="xl"] {
+      --kxed-check-size: var(--kxed-check-size-xl);
+      --kxed-radio-dot: var(--kxed-radio-dot-xl);
+      --kxed-switch-width: var(--kxed-switch-width-xl);
+      --kxed-switch-thumb: var(--kxed-switch-thumb-xl);
+      --kxed-switch-pad: var(--kxed-switch-pad-xl);
+    }
   }
 
   /* 表头全选是 button（要发 TableState 意图），外观与行复选框共用下列规则，状态由 aria-checked 表达。 */
@@ -62,29 +67,43 @@
       border-color var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
+  :is(input.kxed-checkbox, .kxed-table-select-all) {
+    &::before {
+      content: "";
+      width: calc(var(--kxed-check-size) / 4);
+      height: calc(var(--kxed-check-size) / 2);
+      margin-top: calc(var(--kxed-space-half) * -1);
+      border: solid var(--kxed-primary-fg);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg) scale(0);
+      transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+    }
+
+    &:disabled:not([data-kxed-readonly="true"])::before {
+      border-color: var(--kxed-disabled-color);
+    }
+  }
+
   input.kxed-radio {
     border-radius: 50%;
-  }
 
-  :is(input.kxed-checkbox, .kxed-table-select-all)::before {
-    content: "";
-    width: calc(var(--kxed-check-size) / 4);
-    height: calc(var(--kxed-check-size) / 2);
-    margin-top: calc(var(--kxed-space-half) * -1);
-    border: solid var(--kxed-primary-fg);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg) scale(0);
-    transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
-  }
+    &::before {
+      content: "";
+      width: var(--kxed-radio-dot);
+      height: var(--kxed-radio-dot);
+      border-radius: 50%;
+      background: var(--kxed-primary-fg);
+      transform: scale(0);
+      transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+    }
 
-  input.kxed-radio::before {
-    content: "";
-    width: var(--kxed-radio-dot);
-    height: var(--kxed-radio-dot);
-    border-radius: 50%;
-    background: var(--kxed-primary-fg);
-    transform: scale(0);
-    transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+    &:checked::before {
+      transform: scale(1);
+    }
+
+    &:disabled:not([data-kxed-readonly="true"])::before {
+      background: var(--kxed-disabled-color);
+    }
   }
 
   :is(input.kxed-checkbox, input.kxed-radio):checked,
@@ -98,10 +117,6 @@
     transform: rotate(45deg) scale(1);
   }
 
-  input.kxed-radio:checked::before {
-    transform: scale(1);
-  }
-
   :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-table-select-all):focus-visible {
     outline: var(--kxed-focus-outline);
     outline-offset: var(--kxed-focus-offset);
@@ -111,14 +126,6 @@
     border-color: var(--kxed-disabled-border);
     background: var(--kxed-disabled);
     cursor: not-allowed;
-  }
-
-  :is(input.kxed-checkbox, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"])::before {
-    border-color: var(--kxed-disabled-color);
-  }
-
-  input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
-    background: var(--kxed-disabled-color);
   }
 
   /* 只读的勾选与开关渲染为 disabled 加 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，未勾选的方框与关闭的 Switch 轨道换 --kxed-readonly 底色，光标不显示为可点。 */
@@ -149,48 +156,49 @@
     transition:
       background-color var(--kxed-duration-popover) ease,
       border-color var(--kxed-duration-popover) ease;
-  }
 
-  input.kxed-toggle::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
-    width: var(--kxed-switch-thumb);
-    height: var(--kxed-switch-thumb);
-    border: 0;
-    border-radius: 50%;
-    /* 指示点直径是滑块的 40%。 */
-    background: radial-gradient(circle closest-side, var(--kxed-switch-bg) 40%, var(--kxed-switch-knob) calc(40% + 0.5px));
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
-    transform: translateY(-50%);
-    transition: transform var(--kxed-duration-popover) ease;
-  }
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
+      width: var(--kxed-switch-thumb);
+      height: var(--kxed-switch-thumb);
+      border: 0;
+      border-radius: 50%;
+      /* 指示点直径是滑块的 40%。 */
+      background: radial-gradient(circle closest-side, var(--kxed-switch-bg) 40%, var(--kxed-switch-knob) calc(40% + 0.5px));
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+      transform: translateY(-50%);
+      transition: transform var(--kxed-duration-popover) ease;
+    }
 
-  input.kxed-toggle:checked {
-    --kxed-switch-bg: var(--kxed-toggle-on, var(--kxed-primary));
-    border-color: var(--kxed-switch-bg);
-  }
+    &:checked {
+      --kxed-switch-bg: var(--kxed-toggle-on, var(--kxed-primary));
+      border-color: var(--kxed-switch-bg);
+    }
 
-  input.kxed-toggle:checked::after {
-    border-color: transparent;
-    transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
+    &:checked::after {
+      border-color: transparent;
+      transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
+    }
+
+    &:disabled:not([data-kxed-readonly="true"]) {
+      --kxed-switch-bg: var(--kxed-switch-disabled);
+      --kxed-switch-knob: var(--kxed-switch-disabled-knob);
+      border-color: var(--kxed-switch-disabled-border);
+      cursor: not-allowed;
+    }
+
+    &:checked:disabled:not([data-kxed-readonly="true"]) {
+      --kxed-switch-bg: var(--kxed-switch-disabled-on);
+      --kxed-switch-knob: var(--kxed-switch-disabled-on-knob);
+      border-color: var(--kxed-switch-disabled-on);
+    }
   }
 
   input.kxed-toggle:dir(rtl):checked::after {
     transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
-  }
-
-  input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
-    --kxed-switch-bg: var(--kxed-switch-disabled);
-    --kxed-switch-knob: var(--kxed-switch-disabled-knob);
-    border-color: var(--kxed-switch-disabled-border);
-    cursor: not-allowed;
-  }
-  input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) {
-    --kxed-switch-bg: var(--kxed-switch-disabled-on);
-    --kxed-switch-knob: var(--kxed-switch-disabled-on-knob);
-    border-color: var(--kxed-switch-disabled-on);
   }
 
   /* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
@@ -207,52 +215,66 @@
     /* field-shell 给 .kxed-field 设了 align-content: start，被撑高的布尔字段会让控件贴顶。 */
     align-content: center;
     gap: var(--kxed-space-1) var(--kxed-space-3);
-  }
 
-  :is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
-    font-size: var(--kxed-input-font-size);
-    font-weight: var(--kxed-font-weight-regular);
-    line-height: var(--kxed-check-size);
-    cursor: pointer;
+    & > .kxed-label {
+      font-size: var(--kxed-input-font-size);
+      font-weight: var(--kxed-font-weight-regular);
+      line-height: var(--kxed-check-size);
+      cursor: pointer;
+    }
+
+    & > :is(.kxed-helper, .kxed-error) {
+      flex-basis: 100%;
+    }
   }
 
   .kxed-checkbox-field > :is(.kxed-helper, .kxed-error) {
-    flex-basis: 100%;
     padding-inline-start: calc(var(--kxed-check-size) + var(--kxed-space-3));
   }
 
   .kxed-toggle-field > :is(.kxed-helper, .kxed-error) {
-    flex-basis: 100%;
     padding-inline-start: calc(var(--kxed-switch-width) + var(--kxed-space-3));
   }
 
-  :is(.kxed-radio-group, .kxed-checkbox-list) {
+  .kxed-radio-group,
+  .kxed-checkbox-list {
     display: grid;
     gap: var(--kxed-space-3);
+
+    &.kxed-options-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--kxed-space-3) var(--kxed-space-5);
+    }
+
+    & label {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-3);
+      font-size: var(--kxed-input-font-size);
+      line-height: var(--kxed-check-size);
+      cursor: pointer;
+    }
   }
 
-  :is(.kxed-radio-group, .kxed-checkbox-list).kxed-options-inline {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--kxed-space-3) var(--kxed-space-5);
-  }
-
-  :is(.kxed-radio-group, .kxed-checkbox-list) label {
-    display: flex;
-    align-items: center;
-    gap: var(--kxed-space-3);
-    font-size: var(--kxed-input-font-size);
-    line-height: var(--kxed-check-size);
-    cursor: pointer;
-  }
-
-  /* 开关两端的文案。兄弟选择器只能向后看，因此两段文案都排在 .kxed-toggle 之后。 */
+  /* 开关两端的文案与图标。兄弟选择器只能向后看，因此两段文案都排在 .kxed-toggle 之后。 */
   .kxed-toggle-on,
   .kxed-toggle-off {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: var(--kxed-space-1);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
+
+    & > svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+      flex-shrink: 0;
+    }
   }
 
   .kxed-toggle:checked ~ .kxed-toggle-on,

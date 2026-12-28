@@ -56,34 +56,36 @@
     --kxed-chip-border: var(--kxed-danger);
   }
 
-  :is(label.kxed-chip-field, .kxed-chip-single):has(> input:checked) {
-    --kxed-chip-border: transparent;
-    --kxed-chip-bg: var(--kxed-primary);
-    --kxed-chip-hover: var(--kxed-primary-hover);
-    --kxed-chip-color: var(--kxed-primary-fg);
-  }
+  :is(label.kxed-chip-field, .kxed-chip-single) {
+    &:has(> input:checked) {
+      --kxed-chip-border: transparent;
+      --kxed-chip-bg: var(--kxed-primary);
+      --kxed-chip-hover: var(--kxed-primary-hover);
+      --kxed-chip-color: var(--kxed-primary-fg);
+    }
 
-  :is(label.kxed-chip-field, .kxed-chip-single):has(> input:disabled:not([data-kxed-readonly="true"])) {
-    /* 暗色的禁用底与卡片、表格行同色，靠描边保住药丸轮廓。 */
-    --kxed-chip-border: light-dark(transparent, var(--kxed-dark-4));
-    --kxed-chip-bg: var(--kxed-disabled);
-    --kxed-chip-hover: var(--kxed-disabled);
-    --kxed-chip-color: var(--kxed-disabled-color);
-    --kxed-chip-cursor: not-allowed;
-  }
+    &:has(> input:disabled:not([data-kxed-readonly="true"])) {
+      /* 暗色的禁用底与卡片、表格行同色，靠描边保住药丸轮廓。 */
+      --kxed-chip-border: light-dark(transparent, var(--kxed-dark-4));
+      --kxed-chip-bg: var(--kxed-disabled);
+      --kxed-chip-hover: var(--kxed-disabled);
+      --kxed-chip-color: var(--kxed-disabled-color);
+      --kxed-chip-cursor: not-allowed;
+    }
 
-  /* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的药丸换 --kxed-readonly 底色，没有 hover 与可点光标。 */
-  :is(label.kxed-chip-field, .kxed-chip-single):has(> input[data-kxed-readonly="true"]) {
-    --kxed-chip-hover: var(--kxed-chip-bg);
-    --kxed-chip-cursor: default;
-  }
+    /* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的药丸换 --kxed-readonly 底色，没有 hover 与可点光标。 */
+    &:has(> input[data-kxed-readonly="true"]) {
+      --kxed-chip-hover: var(--kxed-chip-bg);
+      --kxed-chip-cursor: default;
+    }
 
-  :is(label.kxed-chip-field, .kxed-chip-single):has(> input[data-kxed-readonly="true"]:not(:checked)) {
-    --kxed-chip-bg: var(--kxed-readonly);
-  }
+    &:has(> input[data-kxed-readonly="true"]:not(:checked)) {
+      --kxed-chip-bg: var(--kxed-readonly);
+    }
 
-  :is(label.kxed-chip-field, .kxed-chip-single):has(> input:focus-visible) {
-    --kxed-chip-outline: var(--kxed-focus-outline);
+    &:has(> input:focus-visible) {
+      --kxed-chip-outline: var(--kxed-focus-outline);
+    }
   }
 
   label.kxed-chip-field,
@@ -131,10 +133,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--kxed-space-1) var(--kxed-space-2);
-  }
 
-  .kxed-chip-single > :is(.kxed-helper, .kxed-error) {
-    flex-basis: 100%;
+    & > :is(.kxed-helper, .kxed-error) {
+      flex-basis: 100%;
+    }
   }
 
   .kxed-chip-text {
