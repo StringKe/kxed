@@ -47,6 +47,22 @@ fn allow_clear_adds_a_zero_value_option_because_radios_cannot_self_uncheck() {
 }
 
 #[test]
+fn options_render_in_ascending_order_after_the_clear_option() {
+    let html = render(
+        &Rating::make("score").count(2u16).allow_half().allow_clear(),
+        json!({}),
+    );
+    let positions: Vec<usize> = ["0", "0.5", "1", "1.5", "2"]
+        .iter()
+        .map(|value| {
+            html.find(&format!("value=\"{value}\""))
+                .expect("option renders")
+        })
+        .collect();
+    assert!(positions.is_sorted(), "{html}");
+}
+
+#[test]
 fn stored_value_wins_over_the_declared_default_and_checks_the_matching_star() {
     let field = Rating::make("score").count(5u16).value("2");
     let stored = render(&field, json!({"score": "4"}));

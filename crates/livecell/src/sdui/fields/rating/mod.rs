@@ -1,5 +1,5 @@
-//! Rating 字段：星级评分。选中态靠原生 radio 组的 `:checked` 与倒序 flex 布局的通用兄弟选择器点亮「已选星及更低分的星」，键盘语义完全来自浏览器原生 radio 组。
-//! `allow_clear` 额外渲染取值为 "0" 的清零项，因为原生 radio 无法靠再次点击取消选中。
+//! Rating 字段：星级评分。选项按分值从低到高输出，样式用原生 radio 的 `:checked` 与 `:has(~ ...)` 点亮「已选星及更低分的星」，键盘语义完全来自浏览器原生 radio 组。
+//! `allow_clear` 额外渲染取值为 "0" 的清零项，因为原生 radio 无法靠再次点击取消选中；它排在所有星之前，选中时才不会点亮任何星。
 
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure,
@@ -113,12 +113,15 @@ impl Rating {
         if allow_half {
             group = group.data("kxed-half", "");
         }
-        let steps_list: Vec<u32> = (1..=steps).rev().collect();
+        let steps_list: Vec<u32> = (1..=steps).collect();
         let base_attrs_ref = &base_attrs;
         let field_name_ref = field_name.as_str();
         prepared.wrap(
             view! {
                 <div ..group>
+                    {clear_label.as_deref().map(|clear_label| Lazy::new(move |s| {
+                        render_clear(base_attrs_ref, field_name_ref, clear_label, selected <= 0.0, s);
+                    }))}
                     @for step in &steps_list key=*step {
                         {Lazy::new(|s| {
                             let star_value = f64::from(*step) / if allow_half { 2.0 } else { 1.0 };
@@ -135,9 +138,6 @@ impl Rating {
                             );
                         })}
                     }
-                    {clear_label.as_deref().map(|clear_label| Lazy::new(move |s| {
-                        render_clear(base_attrs_ref, field_name_ref, clear_label, selected <= 0.0, s);
-                    }))}
                 </div>
             },
             FieldChrome::Group,

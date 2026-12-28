@@ -1,7 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* Rating 字段：星形与清除图标是内联 SVG，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
+  /* Rating 字段：星形与清除图标是内联 SVG，DOM、视觉与键盘顺序一致（清除键最前，分值从低到高）。某颗星被选中或悬停时，用 :has(~ ...) 把它之前分值更低的星一起点亮，不依赖 JS。清除键必须排在所有星之前，否则选中它会点亮全部星。 */
 
   /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
   :root,
@@ -29,13 +29,10 @@
   .kxed-rating {
     --kxed-rating-active: var(--kxed-rating-color, var(--kxed-rating-fill));
     display: inline-flex;
-    flex-direction: row-reverse;
-    /* 星级在 DOM 中从高到低，折行时反转行序，视觉上仍从低分读到高分。 */
-    flex-wrap: wrap-reverse;
-    justify-content: flex-end;
+    flex-wrap: wrap;
     min-width: 0;
     align-items: center;
-    /* 字段外壳是 grid，不收窄时倒序 flex 会把星星推到行尾。 */
+    /* 字段外壳是 grid，不收窄时容器撑满整行，指针停在空白处也会触发悬停预览，把已选的星清空。 */
     justify-self: start;
     gap: 0;
 
@@ -87,7 +84,7 @@
   }
 
   /* 半星照 Mantine 的 fractions：同一颗星按比例裁切。每颗星拆成两个相邻的 label，前半（n - 0.5）只露星的起始一半，后半（n）只露结束一半，接缝处拼回一颗整星；
-   字形用负外边距伸过接缝、由 overflow 裁掉，每个 label 恰好半颗星宽。点亮仍靠同一条通用兄弟选择器。 */
+   字形用负外边距伸过接缝、由 overflow 裁掉，每个 label 恰好半颗星宽。点亮规则与整星相同。 */
   .kxed-rating[data-kxed-half] {
     & .kxed-rating-star {
       overflow: hidden;
@@ -118,7 +115,8 @@
     transform-origin: right center;
   }
 
-  .kxed-rating-input:checked ~ .kxed-rating-star {
+  .kxed-rating-input:checked + .kxed-rating-star,
+  .kxed-rating-star:has(~ .kxed-rating-input:checked) {
     color: var(--kxed-rating-active);
   }
 
@@ -127,13 +125,12 @@
       color: var(--kxed-text);
     }
 
-    /* 悬停预览：先把全部星退回空色，再点亮悬停星及其视觉左侧的星，松开鼠标恢复已选分值。 */
+    /* 悬停预览：先把全部星退回空色，再点亮悬停星及分值更低的星，松开鼠标恢复已选分值。 */
     &:hover .kxed-rating-star {
       color: var(--kxed-rating-empty);
     }
 
-    & .kxed-rating-star:hover,
-    & .kxed-rating-star:hover ~ .kxed-rating-star {
+    & .kxed-rating-star:is(:hover, :has(~ .kxed-rating-star:hover)) {
       color: var(--kxed-rating-active);
     }
 
@@ -143,8 +140,8 @@
   }
 
   /* 半星模式下悬停任一半，同一颗星的两半一起放大，以接缝为原点拼成整颗星放大。 */
-  .kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star:not(.kxed-rating-star-half):hover + .kxed-rating-input + .kxed-rating-star-half,
-  .kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star:not(.kxed-rating-star-half):has(+ .kxed-rating-input + .kxed-rating-star-half:hover) {
+  .kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star-half:hover + .kxed-rating-input + .kxed-rating-star:not(.kxed-rating-star-half),
+  .kxed-rating[data-kxed-half]:not(:has(:disabled)) .kxed-rating-star-half:has(+ .kxed-rating-input + .kxed-rating-star:not(.kxed-rating-star-half):hover) {
     transform: scale(1.1);
   }
 

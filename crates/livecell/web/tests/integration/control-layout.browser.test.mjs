@@ -246,7 +246,7 @@ test('窄屏展开搜索框时保留原宽，收起后同排工具不移动', as
 })
 
 test('半星控件在不同窄宽下折行后仍从低分排到高分', async () => {
-  const stars = Array.from({ length: 10 }, (_, i) => `<label class="kxed-rating-star${i % 2 ? ' kxed-rating-star-half' : ''}" style="width:20px;height:24px">${10 - i}</label>`).join('')
+  const stars = Array.from({ length: 10 }, (_, i) => `<label class="kxed-rating-star${i % 2 ? '' : ' kxed-rating-star-half'}" style="width:20px;height:24px">${i + 1}</label>`).join('')
   const body = [68, 92, 148].map((width) => `<div class="kxed-rating" data-kxed-half style="width:${width}px">${stars}</div>`).join('')
   const rows = await layout('rating', body, () =>
     Array.from(document.querySelectorAll('.kxed-rating'), (item) => {
