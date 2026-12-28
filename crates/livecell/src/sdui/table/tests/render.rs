@@ -281,7 +281,7 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
     assert!(html.contains("data-livecell-model=\"field:$table.users.search\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_status\""));
     assert!(html.contains(
-        "aria-label=\"Select row\" checked data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.selected\" data-livecell-value=\"array\" type=\"checkbox\" value=\"1\""
+        "checked data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.selected\" data-livecell-value=\"array\" aria-label=\"Select row row 1\" type=\"checkbox\" value=\"1\""
     ));
     assert!(html.contains(
         "data-livecell-update=\"field:$table.users.selected\" data-livecell-update-value=\"{&quot;$page&quot;:true}\""
@@ -322,7 +322,7 @@ async fn selection_intents_stay_server_resolved_while_row_checkboxes_flip_native
     );
     let rows: Vec<&str> = html
         .split("<input")
-        .filter(|tag| tag.contains("aria-label=\"Select row\""))
+        .filter(|tag| tag.contains("aria-label=\"Select row row "))
         .collect();
     assert_eq!(rows.len(), 2, "{html}");
     assert!(

@@ -19,9 +19,9 @@ const TRIGGER_REF: &str = "kxedDrawerTrigger";
 
 const MODAL_TRANSITION: [(&str, &str); 4] = [
     ("x-transition:enter", "kxed-filter-modal-enter"),
-    ("x-transition:enter-start", "kxed-filter-modal-hidden"),
+    ("x-transition:enter-start", "kxed-filter-modal-enter-start"),
     ("x-transition:leave", "kxed-filter-modal-leave"),
-    ("x-transition:leave-end", "kxed-filter-modal-hidden"),
+    ("x-transition:leave-end", "kxed-filter-modal-leave-end"),
 ];
 
 fn modal_path(area: &FilterArea<'_>) -> String {
@@ -32,14 +32,19 @@ fn modal_open(area: &FilterArea<'_>) -> bool {
     boolean_state(area.ctx.get(&modal_path(area))).unwrap_or(false)
 }
 
-fn modal_shown(attrs: AttrBag, open: bool) -> AttrBag {
+fn modal_shown(attrs: AttrBag, open: bool, is_drawer: bool) -> AttrBag {
     let attrs = attrs.attr("x-show", "kxedOpen()");
     let attrs = if open {
         attrs
     } else {
         attrs.attr("x-cloak", "")
     };
-    MODAL_TRANSITION
+    let transition = if is_drawer {
+        super::bar::DRAWER_TRANSITION
+    } else {
+        MODAL_TRANSITION
+    };
+    transition
         .into_iter()
         .fold(attrs, |attrs, (name, value)| attrs.attr(name, value))
 }
@@ -126,7 +131,7 @@ pub(crate) fn render_with(
     } else {
         "kxed-filter-modal-footer"
     };
-    let backdrop_attrs = modal_shown(AttrBag::new(), open)
+    let backdrop_attrs = modal_shown(AttrBag::new(), open, is_drawer)
         .class(backdrop_class)
         .attr("x-on:click", "kxedSet(false)");
     let title_id = format!("{modal_id}-title");
@@ -141,7 +146,7 @@ pub(crate) fn render_with(
     } else {
         panel_attrs.aria("labelledby", &title_id)
     };
-    let panel_attrs = modal_shown(panel_attrs, open)
+    let panel_attrs = modal_shown(panel_attrs, open, is_drawer)
         .attr("x-ref", PANEL_REF)
         .attr("x-on:keydown.escape.window", "kxedEscape($event)")
         .attr("x-on:keydown.tab.window", "kxedTrap($event)")
@@ -259,4 +264,54 @@ fn render_inline_card(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut
             <div class="kxed-advanced-search-card-footer">{&footer_view}</div>
         </div>
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sdui::SchemaComponentExt;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::table::{
+        AdvancedSearch, MemoryRecords, Table, TableState, TextColumn, TextFilter,
+    };
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn advanced_search_aligns_modal_and_drawer_transition_classes() {
+        let mut state = TableState::new("items", Arc::new(MemoryRecords::new([json!({"id": 1})])));
+        state.read_location("/items", None);
+        state.load().await;
+
+        let modal_html = Table::make(&state)
+            .column(TextColumn::make("id"))
+            .advanced_search(
+                AdvancedSearch::new()
+                    .modal()
+                    .section("Basic", |s| s.filter(TextFilter::make("name"))),
+            )
+            .render_schema_to_string(&ClosureCtx::empty());
+        assert!(
+            modal_html.contains("x-transition:enter-start=\"kxed-filter-modal-enter-start\"")
+                && modal_html.contains("x-transition:leave-end=\"kxed-filter-modal-leave-end\"")
+                && !modal_html.contains("kxed-filter-modal-hidden"),
+            "{modal_html}"
+        );
+
+        let drawer_html = Table::make(&state)
+            .column(TextColumn::make("id"))
+            .advanced_search(
+                AdvancedSearch::new()
+                    .drawer()
+                    .section("Basic", |s| s.filter(TextFilter::make("name"))),
+            )
+            .render_schema_to_string(&ClosureCtx::empty());
+        assert!(
+            drawer_html.contains("x-transition:enter=\"kxed-bar-drawer-enter\"")
+                && drawer_html.contains("x-transition:enter-start=\"kxed-bar-drawer-enter-start\"")
+                && drawer_html.contains("x-transition:leave=\"kxed-bar-drawer-leave\"")
+                && drawer_html.contains("x-transition:leave-end=\"kxed-bar-drawer-leave-end\"")
+                && !drawer_html.contains("kxed-filter-modal-enter"),
+            "{drawer_html}"
+        );
+    }
 }

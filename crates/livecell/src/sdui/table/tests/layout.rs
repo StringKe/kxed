@@ -97,6 +97,32 @@ async fn toolbar_size_reaches_the_bar_and_the_field_wrapped_selects_without_touc
         "{plain}"
     );
     assert!(plain.contains("<div class=\"kxed-field\">"), "{plain}");
+
+    let sized = html(
+        columns(&state)
+            .searchable()
+            .group("status", "Status")
+            .filters_layout(crate::sdui::table::FiltersLayout::Panel)
+            .filter(crate::sdui::table::TextFilter::make("name").label("Name"))
+            .toolbar_size(Size::Xs),
+    );
+    assert!(
+        sized.contains("kxed-table-columns-trigger\" data-kxed-size=\"xs\""),
+        "列设置 summary 随 toolbar_size 取档: {sized}"
+    );
+    assert!(
+        sized.contains("kxed-table-filter-panel\"><summary class=\"kxed-button kxed-color-primary kxed-button-default\" data-kxed-size=\"xs\">"),
+        "筛选面板 summary 随 toolbar_size 取档: {sized}"
+    );
+    assert_eq!(
+        sized
+            .matches(
+                "kxed-select-panel kxed-picker-root kxed-select-compact\" data-kxed-size=\"xs\""
+            )
+            .count(),
+        2,
+        "密度与分组下拉随 toolbar_size 取档: {sized}"
+    );
 }
 
 #[tokio::test]

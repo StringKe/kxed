@@ -83,9 +83,6 @@ pub(super) fn render(
         expand_cell(frame, lead, record, sink);
         lead += 1;
     }
-    if frame.table.rows.selectable {
-        select_cell(frame, lead, record, check, sink);
-    }
     // 整行可点，但链接只写在标题列上：键盘与读屏每行只有一个入口，其余列是正文色的纯文本；点其余格子由浏览器转给这个链接。
     let title = frame.stack_title();
     let plain = RecordLink::default();
@@ -98,6 +95,9 @@ pub(super) fn render(
         )
         .text()
     });
+    if frame.table.rows.selectable {
+        select_cell(frame, lead, record, check, row_title.as_deref(), sink);
+    }
     for (position, column) in frame.columns.iter().enumerate() {
         let tree = (frame.tree && position == 0).then_some(depth);
         let link = if Some(position) == title {

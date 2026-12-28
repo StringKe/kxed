@@ -26,6 +26,7 @@ button.kxed-table-tree-toggle::before {
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 button.kxed-table-tree-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+[dir="rtl"] button.kxed-table-tree-toggle[aria-expanded="true"]::before { transform: rotate(-90deg); }
 button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); color: var(--kxed-text); }
 .kxed-table-tree-toggle:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-table-expanded-cell { padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4); border-top: 1px solid var(--kxed-divider); background: var(--kxed-default-hover); }
@@ -184,13 +185,6 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
   .kxed-table .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) { position: relative; inset: auto !important; z-index: auto; }
 }
 
-/* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
-@media (width < 36rem) {
-  .kxed-table-fixed-start-edge::after,
-  .kxed-table-fixed-end-edge::after { width: var(--kxed-space-1); }
-  .kxed-table-fixed-start-edge::after { inset-inline-end: calc(-1 * var(--kxed-space-1)); }
-  .kxed-table-fixed-end-edge::after { inset-inline-start: calc(-1 * var(--kxed-space-1)); }
-}
 .kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
 
 /* 全选按钮只清掉按钮自带内边距；按基线对齐会让表头行随勾号与横线的高度变高，因此居中对齐。 */

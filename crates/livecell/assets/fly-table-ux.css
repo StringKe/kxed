@@ -15,7 +15,7 @@
 .kxed-table-head .kxed-table-column-group,
 .kxed-table-head .kxed-table-group-col,
 .kxed-table-head .kxed-table-header-group {
-  background: color-mix(in srgb, var(--kxed-table-head-bg) 82%, var(--kxed-text) 5%);
+  background: color-mix(in srgb, var(--kxed-table-head-bg) 95%, var(--kxed-text) 5%);
   border-bottom: 1px solid var(--kxed-divider);
 }
 

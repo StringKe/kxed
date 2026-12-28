@@ -238,6 +238,19 @@
 
 .kxed-filter-chips-clear:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 
+.kxed-query-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kxed-icon-size-lg);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .kxed-query-filter-hidden-count {
   display: inline-grid;
   place-items: center;

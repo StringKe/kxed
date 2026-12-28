@@ -16,7 +16,9 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
         let empty = crate::Lazy::new(|sink: &mut RenderSink<'_>| render_empty(empty_text(), sink));
         sink.render(crate::view! {
             <tr ..&tr_attrs>
-                <th colspan={&colspan} scope="colgroup">{empty}</th>
+                <th colspan={&colspan} scope="colgroup">
+                    <span class="kxed-table-group-label">{empty}</span>
+                </th>
             </tr>
         });
     } else {
@@ -27,7 +29,9 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
         };
         sink.render(crate::view! {
             <tr ..&tr_attrs>
-                <th colspan={&colspan} scope="colgroup">{&text}</th>
+                <th colspan={&colspan} scope="colgroup">
+                    <span class="kxed-table-group-label">{&text}</span>
+                </th>
             </tr>
         });
     }
@@ -63,17 +67,39 @@ mod tests {
             &table.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None)),
         );
         assert!(
-            zh_html.contains("<span class=\"kxed-cell-empty\">—</span>"),
+            zh_html.contains(
+                "<span class=\"kxed-table-group-label\"><span class=\"kxed-cell-empty\">—</span></span>"
+            ),
             "{zh_html}"
         );
-        assert!(zh_html.contains("scope=\"colgroup\">是</th>"), "{zh_html}");
-        assert!(zh_html.contains("scope=\"colgroup\">否</th>"), "{zh_html}");
+        assert!(
+            zh_html.contains(
+                "scope=\"colgroup\"><span class=\"kxed-table-group-label\">是</span></th>"
+            ),
+            "{zh_html}"
+        );
+        assert!(
+            zh_html.contains(
+                "scope=\"colgroup\"><span class=\"kxed-table-group-label\">否</span></th>"
+            ),
+            "{zh_html}"
+        );
 
         let en = Locale::parse("en").unwrap();
         let en_html = crate::sdui::table::tests::support::strip_kx_anchors(
             &table.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None)),
         );
-        assert!(en_html.contains("scope=\"colgroup\">Yes</th>"), "{en_html}");
-        assert!(en_html.contains("scope=\"colgroup\">No</th>"), "{en_html}");
+        assert!(
+            en_html.contains(
+                "scope=\"colgroup\"><span class=\"kxed-table-group-label\">Yes</span></th>"
+            ),
+            "{en_html}"
+        );
+        assert!(
+            en_html.contains(
+                "scope=\"colgroup\"><span class=\"kxed-table-group-label\">No</span></th>"
+            ),
+            "{en_html}"
+        );
     }
 }

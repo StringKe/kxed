@@ -18,7 +18,7 @@ use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
 
-const DRAWER_TRANSITION: [(&str, &str); 4] = [
+pub(super) const DRAWER_TRANSITION: [(&str, &str); 4] = [
     ("x-transition:enter", "kxed-bar-drawer-enter"),
     ("x-transition:enter-start", "kxed-bar-drawer-enter-start"),
     ("x-transition:leave", "kxed-bar-drawer-leave"),

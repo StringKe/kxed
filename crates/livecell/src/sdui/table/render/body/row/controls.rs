@@ -174,6 +174,7 @@ pub(super) fn select_cell(
     lead: u32,
     record: &Record,
     check: RowCheckState,
+    row_title: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
     let key = record.key();
@@ -185,6 +186,17 @@ pub(super) fn select_cell(
         _ => &frame.row_templates.select_unchecked,
     };
     buf.push_raw(prefix);
+    buf.push_static(" aria-label=\"");
+    buf.push_attr_escaped(&frame.row_labels.select_row);
+    let identifier = row_title
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .or_else(|| (!key.is_empty()).then_some(key));
+    if let Some(id) = identifier {
+        buf.push_static(" ");
+        buf.push_attr_escaped(id);
+    }
+    buf.push_static("\"");
     if frame.tree {
         write_toggle_json_attr(buf, key);
     }

@@ -37,7 +37,7 @@ pub(super) fn density_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let param = frame.state.url_key(crate::sdui::table::url::KEY_DENSITY);
     let control = SimpleSelect::new(&label, current.as_str())
         .compact()
-        .size(crate::sdui::schema::Size::Sm)
+        .size(frame.table.toolbar.size)
         .extra_input_attr("data-kxed-density-select", param)
         .extra_input_attr("data-kxed-density-default", view.density.as_str())
         .options(options);
@@ -62,7 +62,9 @@ pub(super) fn group_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     for (column, text) in groups {
         options.push(SimpleOption::new(column, text.get(&frame.ctx)));
     }
-    let control = wired_select(frame.state.group_target(), &label, current).options(options);
+    let control = wired_select(frame.state.group_target(), &label, current)
+        .size(frame.table.toolbar.size)
+        .options(options);
     labelled_select(frame, &label, |s| control.render(s), sink);
 }
 

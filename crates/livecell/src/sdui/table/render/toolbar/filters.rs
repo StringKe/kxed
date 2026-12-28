@@ -131,7 +131,7 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
         .collect();
     sink.render(crate::view! {
         <details class={details_class}>
-            <summary ..summary_attrs()>
+            <summary ..summary_attrs(frame.table.toolbar.size)>
                 {&summary_label}
                 @if active > 0 {
                     <span class="kxed-table-filter-count">{active}</span>

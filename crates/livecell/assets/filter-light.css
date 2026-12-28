@@ -95,7 +95,7 @@
   border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-3) var(--kxed-space-4);
-  background: var(--kxed-surface);
+  background: var(--kxed-surface-elevated);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-md);
   outline: none;

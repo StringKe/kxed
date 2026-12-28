@@ -10,9 +10,9 @@ use crate::sdui::{
 };
 use serde_json::json;
 
-/// 面板入口是 `<summary>`：保留 details 的开合与键盘语义，外观借 Button default sm（与工具条输入同高）。
-pub(super) fn summary_attrs() -> AttrBag {
-    Size::Sm.apply(
+/// 面板入口是 `<summary>`：保留 details 的开合与键盘语义，外观借 Button default 并随工具条取档（与工具条输入同高）。
+pub(super) fn summary_attrs(size: Size) -> AttrBag {
+    size.apply(
         AttrBag::new()
             .class(ElementKind::BUTTON.default_classes())
             .class(Color::Primary.class())
@@ -99,7 +99,7 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             });
         }
     });
-    let trigger_attrs = summary_attrs()
+    let trigger_attrs = summary_attrs(table.toolbar.size)
         .class("kxed-table-columns-trigger")
         .aria("label", &columns_label);
     sink.render(crate::view! {

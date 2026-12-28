@@ -63,7 +63,7 @@ async fn group_headers_span_the_table_and_carry_a_stable_key() {
     );
 
     assert!(html.contains(
-        "<tr class=\"kxed-table-group-header\" data-livecell-key=\"group:core\"><th colspan=\"2\" scope=\"colgroup\">core</th></tr>"
+        "<tr class=\"kxed-table-group-header\" data-livecell-key=\"group:core\"><th colspan=\"2\" scope=\"colgroup\"><span class=\"kxed-table-group-label\">core</span></th></tr>"
     ));
     assert!(html.contains("data-livecell-key=\"group:edge\""));
     let core = html.find("group:core").expect("first group renders");

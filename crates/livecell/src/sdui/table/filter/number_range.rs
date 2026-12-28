@@ -82,11 +82,11 @@ impl NumberRangeFilter {
         &self,
         filter: &PreparedFilter<'_>,
         key: &str,
-        placeholder: Closure<String>,
+        placeholder: &str,
+        aria_label: &str,
         sink: &mut RenderSink<'_>,
     ) {
         let ctx = filter.ctx();
-        let label = placeholder.get(ctx);
         let prefix = self
             .prefix
             .as_ref()
@@ -107,8 +107,8 @@ impl NumberRangeFilter {
                 if self.integer { "numeric" } else { "decimal" },
             )
             .attr("value", filter.text(key))
-            .attr("placeholder", &label)
-            .aria("label", &label);
+            .attr("placeholder", placeholder)
+            .aria("label", aria_label);
         input_attrs = input_attrs.data("livecell-bind", filter.target(key));
         let default_step = if self.integer { "1" } else { "any" };
         input_attrs = input_attrs.attr("step", step.as_deref().unwrap_or(default_step));
@@ -162,14 +162,19 @@ impl TableFilter for NumberRangeFilter {
         let min_key = self.min_key();
         let max_key = self.max_key();
         let sep = filter.ctx().sdui("sdui-range-to");
+        let field_label = TableFilter::label(self, filter.ctx());
         let min_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            let own = Some(self.min_placeholder.get(filter.ctx()));
-            let label = TableFilter::label(self, filter.ctx());
-            let text = filter.placeholder(label, own).unwrap_or_default();
-            self.bound_input(filter, &min_key, Closure::value(text), s);
+            let own = self.min_placeholder.get(filter.ctx());
+            let placeholder = filter
+                .placeholder(field_label.clone(), Some(own.clone()))
+                .unwrap_or_default();
+            let aria_label = bound_aria_label(&field_label, &own);
+            self.bound_input(filter, &min_key, &placeholder, &aria_label, s);
         });
         let max_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.bound_input(filter, &max_key, self.max_placeholder.clone(), s);
+            let own = self.max_placeholder.get(filter.ctx());
+            let aria_label = bound_aria_label(&field_label, &own);
+            self.bound_input(filter, &max_key, &own, &aria_label, s);
         });
         sink.render(crate::view! {
             <div ..&group_attrs>
@@ -198,5 +203,40 @@ impl TableFilter for NumberRangeFilter {
             (true, false) => Some(format!("<= {max}")),
             (false, false) => Some(format!("{min} ~ {max}")),
         }
+    }
+}
+
+fn bound_aria_label(field_label: &str, bound: &str) -> String {
+    let field_label = field_label.trim();
+    let bound = bound.trim();
+    match (field_label.is_empty(), bound.is_empty()) {
+        (false, false) if field_label != bound => format!("{field_label} {bound}"),
+        (false, _) => field_label.to_string(),
+        (true, _) => bound.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NumberRangeFilter;
+    use crate::sdui::SchemaComponentExt;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::table::{FiltersLayout, MemoryRecords, Table, TableState, TextColumn};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn number_range_bounds_include_field_label_in_aria_label() {
+        let mut state = TableState::new("orders", Arc::new(MemoryRecords::new([json!({"id": 1})])));
+        state.read_location("/orders", None);
+        state.load().await;
+
+        let html = Table::make(&state)
+            .column(TextColumn::make("id"))
+            .filters_layout(FiltersLayout::Query)
+            .filter(NumberRangeFilter::make("amount").label("Amount"))
+            .render_schema_to_string(&ClosureCtx::empty());
+        assert!(html.contains("aria-label=\"Amount Min\""), "{html}");
+        assert!(html.contains("aria-label=\"Amount Max\""), "{html}");
     }
 }

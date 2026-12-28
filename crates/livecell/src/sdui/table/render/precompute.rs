@@ -166,9 +166,6 @@ impl RowTemplates {
                 if tree && mixed {
                     b.push_static(" aria-checked=\"mixed\"");
                 }
-                b.push_static(" aria-label=\"");
-                b.push_attr_escaped(&row_labels.select_row);
-                b.push_static("\"");
                 if checked {
                     b.push_static(" checked");
                 }
