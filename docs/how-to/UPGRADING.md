@@ -329,6 +329,18 @@ let app = kxed::App::new().http_router(routes);
 
 `[x-cloak]` 与富文本编辑器的覆盖规则不在层里，它们的 `!important` 仍按选择器权重和先后比较。
 
+## 最低浏览器版本
+
+`kxed-livecell` 页面最低支持下面的版本。
+
+| 浏览器 | 最低版本 |
+| --- | --- |
+| Chrome、Edge | 129 |
+| Safari | 18.4 |
+| Firefox | 133 |
+
+更低版本的浏览器可能出现弹出层错位或样式失效。升级前用访问日志或统计数据确认你的用户浏览器不低于这组版本。说明见[浏览器要求](../../crates/livecell/docs/LIVECELL.md#浏览器要求)。
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。多副本或拆分 `web`/`worker` 时，先按[四种拓扑与切换](SCALING.md#四种进程拓扑组合与切换)核对 `server.multi_process`、共享存储与 `database.auto_migrate`。外部服务连通性另行测试。

@@ -19,6 +19,7 @@
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
 | 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING.md#内置样式进入层叠层) |
+| 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -1292,6 +1293,8 @@
 - **Livecell 失焦校验不再要求字段输入过（`kxed-livecell`：`browser`）**。字段聚焦过再失焦就按 `data-livecell-rules` 判，Tab 扫过空的必填字段会立即报错；以前只有输入过的字段才在失焦时判，新建页跳过空字段不报错、编辑页清空已有值才报错，两页表现不一致。
 
 #### 主题、按钮与组件外观
+
+- **最低浏览器版本（`kxed-livecell`：样式）**。最低支持 Chrome 129、Safari 18.4、Firefox 133，Edge 同 Chrome。更低版本的浏览器可能出现弹出层错位或样式失效。请确认你的用户浏览器不低于这组版本。见[浏览器要求](crates/livecell/docs/LIVECELL.md#浏览器要求)。
 
 - **Livecell 响应式断点改用 Mantine 默认值（`kxed-livecell`：样式、浏览器 runtime）**。断点由 30、40、48、64rem 改为 Mantine 的 36、48、62、75rem，媒体查询与栅格容器查询共用，一律写 `(width < N)` 或 `(width >= N)`。`cargo xtask code-shape` 会拒绝旧写法和五档（36、48、62、75、88rem）之外的取值。
   - 窄屏布局（表格堆叠成卡片、筛选抽屉、通知滑入方向、`hidden_on_narrow()`）的分界从 640px 改到 576px。账号页窄屏分界从 832px 改到 768px。导航收进抽屉仍在 768px。

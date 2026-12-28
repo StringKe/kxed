@@ -93,7 +93,7 @@ async fn increment() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 文档与验证
 
-先用[组件测试驱动](docs/LIVECELL.md#组件测试驱动)核对事件回执、渲染和拒绝路径。需要检查焦点、弹层或断线重连时，按[浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)运行 Chrome。内置脚本和样式的来源见[浏览器依赖](assets/vendor/README.md)。
+先用[组件测试驱动](docs/LIVECELL.md#组件测试驱动)核对事件回执、渲染和拒绝路径。需要检查焦点、弹层或断线重连时，按[浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)运行 Chrome。内置脚本和样式的来源见[浏览器依赖](assets/vendor/README.md)。页面支持的最低浏览器版本见[浏览器要求](docs/LIVECELL.md#浏览器要求)。
 
 以下命令在源码仓库根目录执行。前两项分别覆盖[内存目录过滤](src/live/viewer/tests.rs)与[面板失权](src/fly/panel/tests/revocation.rs)。
 
