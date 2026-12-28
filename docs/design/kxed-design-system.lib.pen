@@ -44467,7 +44467,7 @@
                           "fontSize": "$kxed-font-size-sm",
                           "fontWeight": "$kxed-font-weight-regular",
                           "lineHeight": "$kxed-line-height-sm",
-                          "content": "筛选栏与工具条里 label 与控件（表单字段行间距为 0）"
+                          "content": "label 与控件（表单字段、筛选栏与工具条）"
                         }
                       ]
                     },
@@ -78804,7 +78804,13 @@
                           "id": "JsWeV",
                           "name": "header",
                           "width": "fill_container",
-                          "height": 25,
+                          "height": 29,
+                          "padding": [
+                            0,
+                            0,
+                            "$kxed-space-1",
+                            0
+                          ],
                           "justifyContent": "space_between",
                           "alignItems": "end",
                           "children": [
@@ -79203,7 +79209,7 @@
                   "fontSize": "$kxed-font-size-xs",
                   "fontWeight": "$kxed-font-weight-regular",
                   "lineHeight": "$kxed-line-height-xs",
-                  "content": "字段标题 label 字号随档位取 kxed-input-font-size；description 与 error 比档位小两号（sm 12），行高 kxed-line-height-tight；label 行与下一行之间不留外边距，行高至少一个正文行盒（24.7）、文字贴底；helper 之下、error 之上各 kxed-spacing-xs / 2 = 5。必填星号 kxed-danger，排在标签文字之前。问号提示复用 FieldTooltip。",
+                  "content": "字段标题 label 字号随档位取 kxed-input-font-size；description 与 error 比档位小两号（sm 12），行高 kxed-line-height-tight；label 行之下留 kxed-space-1（4），行高至少一个正文行盒（24.7）、文字贴底；helper 之下、error 之上各 kxed-spacing-xs / 2 = 5。必填星号 kxed-danger，排在标签文字之前。问号提示复用 FieldTooltip。",
                   "textGrowth": "fixed-width"
                 }
               ]
@@ -85413,6 +85419,7 @@
                             "inline": "false"
                           },
                           "layout": "vertical",
+                          "gap": "$kxed-space-1",
                           "children": [
                             {
                               "type": "text",
@@ -85489,6 +85496,7 @@
                             "inline": "true"
                           },
                           "layout": "vertical",
+                          "gap": "$kxed-space-1",
                           "children": [
                             {
                               "type": "text",
@@ -85579,6 +85587,7 @@
                             "columns": "1"
                           },
                           "layout": "vertical",
+                          "gap": "$kxed-space-1",
                           "children": [
                             {
                               "type": "text",
