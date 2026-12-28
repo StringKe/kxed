@@ -1,7 +1,7 @@
 //! 列表页的写事件：Resource 动作与行内删除；回收站的恢复在 `trash`。
 
-use super::ListPage;
 use super::inline::{admit_live_procedure, event_schema_ctx, parse_id};
+use super::{ListPage, auth, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ActionOutcome;
@@ -9,12 +9,65 @@ use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::fly::resource::{audit, denied};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, Viewer, cell_text,
+    ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, MountCtx, Viewer,
+    cell_text,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 impl<R: ResourceContract> ListPage<R> {
+    pub(super) async fn load_mounted_list(&mut self, ctx: &mut MountCtx<'_>) {
+        let viewer = ctx.viewer();
+        let runner = runner_of(ctx.procedures());
+        let table_def = self.resource.table_for(&self.table);
+        let query = self.table.source_query();
+        let missing_filter_ref = self.table.has_missing_filter_ref();
+        let resource = self.resource.as_ref();
+        let language = &self.language;
+        let trash = self.trash;
+        let access = &self.access;
+        let table = &mut self.table;
+        let actions = &mut self.actions;
+        let row_access = &mut self.row_access;
+        let inline_grants = &mut self.inline_grants;
+        let header_widgets = &mut self.header_widgets;
+        let load_and_auth = async {
+            table.load().await;
+            auth::authorize_loaded_rows(
+                resource,
+                table,
+                actions,
+                row_access,
+                inline_grants,
+                access,
+                trash,
+                viewer,
+                runner,
+            )
+            .await
+        };
+        let load_filters = table_def.load_async_filter_options(viewer, &query, language, false);
+        let load_widgets = async {
+            if trash || missing_filter_ref {
+                header_widgets.clear();
+            } else {
+                header_widgets.refresh(resource, viewer, &query).await;
+            }
+        };
+        let (rows_res, filters_res, ()) = tokio::join!(load_and_auth, load_filters, load_widgets);
+        match rows_res.and(filters_res) {
+            Ok(options) => {
+                self.filter_options = options;
+                self.take_revealed_secret(viewer);
+                self.take_mounted_feedback(viewer);
+            }
+            Err(error) => {
+                self.clear_pending_feedback(viewer);
+                self.reject(error);
+            }
+        }
+    }
+
     pub(super) fn take_revealed_secret(&mut self, viewer: &Viewer) {
         if let Some(secret) = self
             .resource
@@ -95,6 +148,7 @@ impl<R: ResourceContract> ListPage<R> {
                 audit::record_mutation::<R>(ctx.viewer(), "delete", [id.to_string()], &Value::Null)
                     .await;
                 self.reload(ctx).await;
+                self.note_mutation_reloaded();
                 if !self.take_operation_feedback(ctx.viewer()) {
                     let resource = R::localized_label(&ctx).into();
                     let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
@@ -173,12 +227,14 @@ impl<R: ResourceContract> ListPage<R> {
             match outcome {
                 ActionOutcome::Succeeded => {
                     self.reload(ctx).await;
+                    self.note_mutation_reloaded();
                     self.table.retain_selection(&[], ctx);
                     self.take_revealed_secret(ctx.viewer());
                     self.take_operation_feedback(ctx.viewer());
                 }
                 ActionOutcome::BulkCallFailed { failed } => {
                     self.reload(ctx).await;
+                    self.note_mutation_reloaded();
                     self.table.retain_selection(&failed, ctx);
                     self.take_operation_feedback(ctx.viewer());
                 }
@@ -247,6 +303,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.reload(ctx).await;
         match outcome {
             Ok(()) => {
+                self.note_mutation_reloaded();
                 audit::record_mutation::<R>(
                     ctx.viewer(),
                     "reorder",

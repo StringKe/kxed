@@ -1,8 +1,10 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
+use super::runner_of;
 use super::view_extras::{CopyableHeading, merge_styles, render_view_ready};
-use super::{record_trail, runner_of};
+use super::view_refresh::SchemaStateFn;
 use crate::fly::i18n;
+use crate::fly::refresh::RefreshDriver;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::header_delete;
 use crate::fly::resource::view_content::ViewContentState;
@@ -13,11 +15,11 @@ use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader, collect_detail_actions},
 };
-use crate::sdui::ProcedureRunner;
+use crate::runtime::TopicMessage;
 use crate::sdui::actions::Link;
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, RenderCtx, RenderSsr, Style, Text, Variant, Viewer,
+    MountCtx, RenderCtx, RenderSsr, StreamItem, StreamSpec, Style, Text, Variant,
 };
 use serde_json::Value;
 
@@ -41,13 +43,16 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) actions: ActionState,
     pub(super) error: Option<ResourceError>,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
-    language: Language,
+    pub(super) language: Language,
     pub(super) copyable: CopyableHeading,
     pub(super) relations: EmbeddedRelationsState<R::Id>,
     pub(super) view_content: ViewContentState<R::Id>,
     pub(super) revealed_secret: Option<OneTimeSecret>,
     pub(super) feedback: PageFeedback,
     pub(super) slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
+    pub(super) refresh: RefreshDriver,
+    pub(super) explicit_refresh: bool,
+    pub(super) schema_state_fn: Option<SchemaStateFn>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -88,41 +93,10 @@ impl<R: ResourceContract> ViewPage<R> {
             revealed_secret: None,
             feedback: PageFeedback::default(),
             slots: None,
+            refresh: RefreshDriver::default(),
+            explicit_refresh: false,
+            schema_state_fn: None,
         }
-    }
-
-    /// 全部取数成功才替换状态，失败时当前记录、权限与动作保持原样，由调用方按错误种类处理。
-    async fn load(
-        &mut self,
-        viewer: &Viewer,
-        runner: Option<&dyn ProcedureRunner>,
-        id: R::Id,
-    ) -> Result<(), ResourceError> {
-        let access = authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await?;
-        let id_str = id.to_string();
-        let resource = &self.resource;
-        let load_record = async {
-            let record = resource.find(viewer, &id).await?;
-            let raw = serde_json::to_value(&record).unwrap_or(Value::Null);
-            let trail = record_trail::load(raw.clone(), &self.language);
-            let (projected, trail) =
-                tokio::join!(resource.view_record_value(viewer, &record), trail);
-            super::view_children::warn_undeclared_detail_fields::<R>(&raw, &projected);
-            Ok::<_, ResourceError>((projected, trail))
-        };
-        let refresh_actions = self
-            .actions
-            .refresh(resource, viewer, runner, [id_str], false);
-        let (record, refreshed) = tokio::join!(load_record, refresh_actions);
-        let (record, trail) = record?;
-        refreshed?;
-        self.access = access;
-        self.actions
-            .set_record_values([(id.to_string(), record.clone())]);
-        self.record = record;
-        self.trail = trail;
-        self.id = Some(id);
-        Ok(())
     }
 
     pub(super) fn chrome(&self) -> ResourcePage {
@@ -226,6 +200,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 self.take_revealed_secret(ctx.viewer());
                 self.take_operation_feedback(ctx.viewer());
                 if let Some(id) = self.id.clone() {
+                    self.mount_refresh(&id, ctx);
                     self.mount_children(id, ctx).await?;
                 }
             }
@@ -254,10 +229,12 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
         }
         if self.actions.apply(&event, ctx) {
+            self.flush_deferred_refresh(ctx).await?;
             return Ok(());
         }
         let ComponentOperation::Call { params, .. } = &event.operation else {
             self.dispatch_child_update(event, ctx).await?;
+            self.flush_deferred_refresh(ctx).await?;
             return Ok(());
         };
         if let Some(mutates) = self.dispatch_child_call(&event, ctx).await? {
@@ -266,9 +243,14 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                     .load(ctx.viewer(), runner_of(ctx.procedures()), id)
                     .await
                 {
-                    Ok(()) => self.sync_view_content_after_reload(),
+                    Ok(()) => {
+                        self.note_mutation_reloaded();
+                        self.sync_view_content_after_reload();
+                    }
                     Err(err) => self.report_error(ctx, err),
                 }
+            } else {
+                self.flush_deferred_refresh(ctx).await?;
             }
             return Ok(());
         }
@@ -299,11 +281,15 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                     .load(ctx.viewer(), runner_of(ctx.procedures()), id)
                     .await
                 {
-                    Ok(()) => self.refresh_children_after_parent_mutation(ctx).await?,
+                    Ok(()) => {
+                        self.note_mutation_reloaded();
+                        self.refresh_children_after_parent_mutation(ctx).await?;
+                    }
                     Err(err) => self.report_error(ctx, err),
                 }
             } else if !success {
                 self.clear_pending_feedback(ctx.viewer());
+                self.flush_deferred_refresh(ctx).await?;
             }
             return Ok(());
         }
@@ -326,6 +312,22 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             "unknown event {}",
             event.target
         )))
+    }
+
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.view_info(message, ctx).await
+    }
+
+    fn streams(&self) -> Vec<StreamSpec> {
+        self.view_streams()
+    }
+
+    async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.view_on_stream(item, ctx).await
+    }
+
+    fn schema_state(&self) -> Value {
+        self.view_schema_state()
     }
 
     fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {

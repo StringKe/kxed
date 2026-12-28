@@ -131,6 +131,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.reload(ctx).await;
         match restored {
             Ok(()) => {
+                self.note_mutation_reloaded();
                 self.table.retain_selection(&[], ctx);
                 if !self.take_operation_feedback(ctx.viewer()) {
                     let resource = R::localized_label(&ctx).into();

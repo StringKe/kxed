@@ -142,8 +142,12 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
             self.query = Some(next_query.to_owned());
             self.sync_sibling_queries(&slug, next_query, ctx).await?;
         }
-        if !is_dismiss && let Some(owner) = self.owner.clone() {
-            self.refresh_single_badge(&slug, &owner, ctx.viewer()).await;
+        if let Some(owner) = self.owner.clone() {
+            if mutates {
+                self.refresh_badges(&owner, ctx.viewer()).await;
+            } else if !is_dismiss {
+                self.refresh_single_badge(&slug, &owner, ctx.viewer()).await;
+            }
         }
         Ok(Some(mutates))
     }
@@ -240,7 +244,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
         Ok(())
     }
 
-    fn active_relation_slugs(&self) -> Vec<String> {
+    pub(super) fn active_relation_slugs(&self) -> Vec<String> {
         let Some(tab) = self
             .content
             .as_ref()
@@ -294,7 +298,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
         Ok(())
     }
 
-    async fn refresh_badges(&mut self, owner: &O, viewer: &Viewer) {
+    pub(super) async fn refresh_badges(&mut self, owner: &O, viewer: &Viewer) {
         let entries: Vec<(String, EmbeddedRelation<O>)> = self
             .relations
             .iter()

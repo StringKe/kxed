@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     SubmitRejection as Rejection,
-    fly::parts::form::FormConfirm as Confirm,
+    fly::{RefreshPolicy, parts::form::FormConfirm as Confirm},
     sdui::{
         Dehydrator, Infolist, Link, MountReason, PageLanguage, PreEscaped, RecordPage, Schema,
         SearchQuery, SharedRecordSource, Table, TableQuery, TableState, Validator, Viewer,
@@ -336,5 +336,13 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     fn audit_payload(_operation: &str, data: &Value) -> Value {
         data.clone()
+    }
+    /// 列表页自动刷新策略，缺省不启用。
+    fn list_refresh(&self) -> Option<RefreshPolicy> {
+        None
+    }
+    /// 详情页自动刷新策略，可按记录 id 订阅动态 topic 或条件轮询，缺省不启用。
+    fn view_refresh(&self, _id: &Self::Id) -> Option<RefreshPolicy> {
+        None
     }
 }

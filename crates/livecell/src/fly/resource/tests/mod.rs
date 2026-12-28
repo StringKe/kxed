@@ -42,6 +42,7 @@ mod projection;
 mod query_link;
 mod reactivity;
 mod reactivity_guard;
+mod refresh;
 mod relations;
 mod remount;
 mod return_context;

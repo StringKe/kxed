@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
-pub(super) struct PendingActionPreview {
+pub(crate) struct PendingActionPreview {
     pub target: RawActionTarget,
     pub data: Value,
     pub success_message: String,
@@ -26,7 +26,7 @@ pub(crate) struct ActionState {
     pub(super) namespace: Option<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
-    pub(super) previews: BTreeMap<String, PendingActionPreview>,
+    pub(crate) previews: BTreeMap<String, PendingActionPreview>,
     pub(super) row_inline_limit: usize,
 }
 

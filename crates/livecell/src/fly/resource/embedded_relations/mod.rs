@@ -1,5 +1,6 @@
 //! 详情页内嵌多 Tab 关联子表管理器：支持 `?relation=` URL 同步、懒加载当前激活 Tab、角标计数与子表内直接操作，与独立路由 `RelationPages` 共存。
 
+mod live;
 mod query;
 mod render;
 
@@ -244,10 +245,16 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
         let Some(child) = self.mounted.get_mut(self.active).and_then(Option::as_mut) else {
             return Ok(false);
         };
+        let mutates =
+            event.target.starts_with("fly_action:") || event.target.starts_with("fly_delete:");
         let is_dismiss = event.target.starts_with("fly_dismiss_feedback:");
         child.event(event, ctx).await?;
-        if !is_dismiss && let Some(owner) = self.owner.clone() {
-            self.refresh_active_badge(&owner, ctx.viewer()).await;
+        if let Some(owner) = self.owner.clone() {
+            if mutates {
+                self.refresh_badges(&owner, ctx.viewer()).await;
+            } else if !is_dismiss {
+                self.refresh_active_badge(&owner, ctx.viewer()).await;
+            }
         }
         Ok(true)
     }
@@ -317,23 +324,6 @@ impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
             self.mounted[index] = Some(child);
         }
         Ok(())
-    }
-
-    async fn refresh_badges(&mut self, owner: &O, viewer: &Viewer) {
-        self.badges = futures_util::future::join_all(
-            self.tabs.iter().map(|tab| tab.resolve_badge(owner, viewer)),
-        )
-        .await;
-    }
-
-    async fn refresh_active_badge(&mut self, owner: &O, viewer: &Viewer) {
-        if let Some(tab) = self
-            .tabs
-            .get(self.active)
-            .filter(|tab| tab.badge_loader.is_some())
-        {
-            self.badges[self.active] = tab.resolve_badge(owner, viewer).await;
-        }
     }
 }
 

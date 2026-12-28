@@ -174,6 +174,9 @@ impl<R: ResourceContract> ListPage<R> {
             audit::record_mutation::<R>(ctx.viewer(), op, [id.to_string()], &patch).await;
         }
         self.reload(ctx).await;
+        if outcome.is_ok() {
+            self.note_mutation_reloaded();
+        }
         match outcome {
             Ok(()) if !self.take_operation_feedback(ctx.viewer()) => {
                 let message = success_notice.unwrap_or_else(|| {

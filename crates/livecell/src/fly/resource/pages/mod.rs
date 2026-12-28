@@ -8,6 +8,7 @@ mod tests;
 mod view;
 mod view_children;
 mod view_extras;
+mod view_refresh;
 
 pub use create::CreatePage;
 pub use edit::EditPage;

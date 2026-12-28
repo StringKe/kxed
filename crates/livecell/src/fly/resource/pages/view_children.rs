@@ -1,11 +1,44 @@
 //! 详情页子区域协调：`view_content` 与传统 `embedded_relations` 的挂载、事件分流、父子刷新与开发期漏项诊断。
 
-use super::ViewPage;
-use crate::fly::resource::ResourceContract;
-use crate::sdui::{ComponentEvent, EventCtx, LiveResult, MountCtx};
+use super::{ViewPage, record_trail};
+use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, access::authorize};
+use crate::sdui::{ComponentEvent, EventCtx, LiveResult, MountCtx, ProcedureRunner, Viewer};
 use serde_json::Value;
 
 impl<R: ResourceContract> ViewPage<R> {
+    /// 全部取数成功才替换状态，失败时当前记录、权限与动作保持原样，由调用方按错误种类处理。
+    pub(super) async fn load(
+        &mut self,
+        viewer: &Viewer,
+        runner: Option<&dyn ProcedureRunner>,
+        id: R::Id,
+    ) -> Result<(), ResourceError> {
+        let access = authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await?;
+        let id_str = id.to_string();
+        let resource = &self.resource;
+        let load_record = async {
+            let record = resource.find(viewer, &id).await?;
+            let raw = serde_json::to_value(&record).unwrap_or(Value::Null);
+            let trail = record_trail::load(raw.clone(), &self.language);
+            let (projected, trail) =
+                tokio::join!(resource.view_record_value(viewer, &record), trail);
+            warn_undeclared_detail_fields::<R>(&raw, &projected);
+            Ok::<_, ResourceError>((projected, trail))
+        };
+        let refresh_actions = self
+            .actions
+            .refresh(resource, viewer, runner, [id_str], false);
+        let (record, refreshed) = tokio::join!(load_record, refresh_actions);
+        let (record, trail) = record?;
+        refreshed?;
+        self.access = access;
+        self.actions
+            .set_record_values([(id.to_string(), record.clone())]);
+        self.record = record;
+        self.trail = trail;
+        self.id = Some(id);
+        Ok(())
+    }
     pub(super) async fn mount_children(&mut self, id: R::Id, ctx: &mut MountCtx<'_>) -> LiveResult {
         if let Some(content) = self
             .resource

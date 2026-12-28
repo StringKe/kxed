@@ -1,10 +1,12 @@
 //! 详情页主题编排（`view_content`）：允许在标准 `ViewPage` 的同一主题页签内按声明顺序混排
 //! 主详情正文、普通 `Schema` 摘要与多张已登记的 `EmbeddedRelation` 列表，各自保持独立分页、筛选、报错、重试与 URL 同步。
 
+mod live;
 mod query;
 mod render;
 mod state;
 
+pub(crate) use live::merge_schema_state;
 pub use query::{parse_view_tab_query, with_view_tab_query};
 pub(crate) use state::ViewContentState;
 

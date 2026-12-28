@@ -12,6 +12,7 @@ mod inline_tests;
 mod page_header;
 mod presentation;
 mod query;
+mod refresh;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -24,15 +25,17 @@ mod trash;
 
 use super::runner_of;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::refresh::RefreshDriver;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
     OneTimeSecret, PageFeedback, ResourceAccess, ResourceContract, ResourceError, ResourcePage,
     ResourceRoutes, actions::ActionState, records::ScopedRecords,
 };
+use crate::runtime::TopicMessage;
 use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
 use crate::sdui::{
     ComponentEvent, EventCtx, Language, LiveComponent, LiveResult, MountCtx, RenderCtx, RenderSsr,
-    Style,
+    StreamItem, StreamSpec, Style,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -80,6 +83,7 @@ pub struct ListPage<R: ResourceContract> {
     revealed_secret: Option<OneTimeSecret>,
     feedback: PageFeedback,
     slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
+    refresh: RefreshDriver,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -106,6 +110,7 @@ impl<R: ResourceContract> ListPage<R> {
         actions.merge_actions(crate::fly::resource::page_slots::probe_slot_actions(|c| {
             resource.list_slots(c)
         }));
+        let refresh = RefreshDriver::new(resource.list_refresh());
         Self {
             resource: Arc::new(resource),
             routes,
@@ -135,6 +140,7 @@ impl<R: ResourceContract> ListPage<R> {
             revealed_secret: None,
             feedback: PageFeedback::default(),
             slots: None,
+            refresh,
         }
     }
 
@@ -211,54 +217,9 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             ctx.viewer().clone(),
             self.trash,
         ));
-        let viewer = ctx.viewer();
-        let runner = runner_of(ctx.procedures());
-        let table_def = self.resource.table_for(&self.table);
-        let query = self.table.source_query();
-        let missing_filter_ref = self.table.has_missing_filter_ref();
-        let resource = self.resource.as_ref();
-        let language = &self.language;
-        let trash = self.trash;
-        let access = &self.access;
-        let table = &mut self.table;
-        let actions = &mut self.actions;
-        let row_access = &mut self.row_access;
-        let inline_grants = &mut self.inline_grants;
-        let header_widgets = &mut self.header_widgets;
-        let load_and_auth = async {
-            table.load().await;
-            auth::authorize_loaded_rows(
-                resource,
-                table,
-                actions,
-                row_access,
-                inline_grants,
-                access,
-                trash,
-                viewer,
-                runner,
-            )
-            .await
-        };
-        let load_filters = table_def.load_async_filter_options(viewer, &query, language, false);
-        let load_widgets = async {
-            if trash || missing_filter_ref {
-                header_widgets.clear();
-            } else {
-                header_widgets.refresh(resource, viewer, &query).await;
-            }
-        };
-        let (rows_res, filters_res, ()) = tokio::join!(load_and_auth, load_filters, load_widgets);
-        match rows_res.and(filters_res) {
-            Ok(options) => {
-                self.filter_options = options;
-                self.take_revealed_secret(viewer);
-                self.take_mounted_feedback(viewer);
-            }
-            Err(error) => {
-                self.clear_pending_feedback(viewer);
-                self.reject(error);
-            }
+        self.load_mounted_list(ctx).await;
+        if self.error.is_none() {
+            self.refresh.mount(ctx);
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -323,7 +284,22 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 Err(error) => self.reject(error),
             }
         }
+        if result.is_ok() {
+            self.flush_deferred_refresh(ctx).await?;
+        }
         result
+    }
+
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.list_info(message, ctx)
+    }
+
+    fn streams(&self) -> Vec<StreamSpec> {
+        self.list_streams()
+    }
+
+    async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.list_on_stream(item, ctx).await
     }
 
     fn render<'a>(&'a self, ctx: RenderCtx<'a>) -> impl RenderSsr + 'a {
