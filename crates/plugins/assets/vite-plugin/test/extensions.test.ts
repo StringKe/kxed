@@ -338,10 +338,7 @@ describe('audit gaps: SSR watch reload, pack traversal guard, nested server.url 
         tmp,
         tmp,
       )
-      await assert.rejects(
-        () => handleCloseBundle(missingOpts, { root: tmp, build: { outDir: 'dist/server', ssr: true } } as unknown as ResolvedConfig),
-        /未找到预期的 SSR 入口产物/,
-      )
+      await assert.rejects(() => handleCloseBundle(missingOpts, { root: tmp, build: { outDir: 'dist/server', ssr: true } } as unknown as ResolvedConfig), /未找到预期的 SSR 入口产物/)
 
       const customOpts = resolveOptions(
         {
