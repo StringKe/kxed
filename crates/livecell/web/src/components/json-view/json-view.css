@@ -9,6 +9,13 @@
     gap: var(--kxed-space-1);
     min-width: 0;
     padding-inline-end: calc(var(--kxed-icon-button-xs) + var(--kxed-space-2));
+    /* 放进别的容器时由外层给这组变量赋值（纸面外框、底色、内边距）。 */
+    inline-size: var(--kxed-json-inline-size, auto);
+    border: var(--kxed-json-border, none);
+    border-radius: var(--kxed-json-radius, 0);
+    padding-block: var(--kxed-json-pad-top, 0) var(--kxed-json-pad-bottom, 0);
+    padding-inline-start: var(--kxed-json-pad-start, 0);
+    background: var(--kxed-json-bg, transparent);
     overflow-x: auto;
     font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-xs);
@@ -21,12 +28,12 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
 
-  .kxed-json-tree .kxed-json-tree {
-    margin-inline-start: var(--kxed-space-2);
-    border-inline-start: 1px solid var(--kxed-divider);
-    padding-inline-start: var(--kxed-space-3);
+    .kxed-json-tree {
+      margin-inline-start: var(--kxed-space-2);
+      border-inline-start: 1px solid var(--kxed-divider);
+      padding-inline-start: var(--kxed-space-3);
+    }
   }
 
   .kxed-json-node {
@@ -35,15 +42,15 @@
 
   .kxed-json-line {
     min-width: 0;
-  }
 
-  .kxed-json-line > details > summary {
-    cursor: pointer;
-  }
+    /* 展开收起与 Collapse 同一套高度过渡，渐进增强；只在收起时裁切。 */
+    > details {
+      interpolate-size: allow-keywords;
+    }
 
-  /* 展开收起与 Collapse 同一套高度过渡，渐进增强；只在收起时裁切。 */
-  .kxed-json-line > details {
-    interpolate-size: allow-keywords;
+    > details > summary {
+      cursor: pointer;
+    }
   }
 
   .kxed-json-line > details::details-content {
@@ -71,12 +78,12 @@
   .kxed-json-key {
     color: var(--kxed-text);
     font-weight: var(--kxed-font-weight-medium);
-  }
 
-  .kxed-json-key::after {
-    content: ": ";
-    color: var(--kxed-muted);
-    font-weight: var(--kxed-font-weight-regular);
+    &::after {
+      content: ": ";
+      color: var(--kxed-muted);
+      font-weight: var(--kxed-font-weight-regular);
+    }
   }
 
   .kxed-json-meta,

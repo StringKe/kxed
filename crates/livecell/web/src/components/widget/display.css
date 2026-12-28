@@ -51,16 +51,16 @@
     font-weight: var(--kxed-font-weight-medium);
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
-  }
 
-  /* 语义色由 .kxed-color-* 给出：亮色取深一档的 light-color，暗色取文字色。 */
-  .kxed-stat-compare[class*="kxed-color-"] {
-    color: light-dark(var(--kxed-role-light-color), var(--kxed-role));
-  }
+    /* 语义色由 .kxed-color-* 给出：亮色取深一档的 light-color，暗色取文字色。 */
+    &[class*="kxed-color-"] {
+      color: light-dark(var(--kxed-role-light-color), var(--kxed-role));
+    }
 
-  /* 持平没有好坏含义，取 dimmed。 */
-  .kxed-stat-compare.kxed-color-gray {
-    color: var(--kxed-muted);
+    /* 持平没有好坏含义，取 dimmed。 */
+    &.kxed-color-gray {
+      color: var(--kxed-muted);
+    }
   }
 
   /* 没有整块语义色的指标，迷你图取主色，不随正文变成黑线。 */
@@ -79,10 +79,10 @@
     gap: var(--kxed-space-2);
     margin-top: auto;
     padding-top: var(--kxed-space-2);
-  }
 
-  .kxed-stat-foot > .kxed-stat-chart {
-    margin-block: 0;
+    > .kxed-stat-chart {
+      margin-block: 0;
+    }
   }
 
   .kxed-stat-area {
@@ -100,13 +100,13 @@
     overflow: hidden;
     border-radius: var(--kxed-radius-pill);
     background: var(--kxed-divider);
-  }
 
-  .kxed-stat-meter > span {
-    display: block;
-    block-size: 100%;
-    border-radius: inherit;
-    background: currentcolor;
+    > span {
+      display: block;
+      block-size: 100%;
+      border-radius: inherit;
+      background: currentcolor;
+    }
   }
 
   .kxed-stat-footer {
@@ -195,20 +195,20 @@
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-regular);
     cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   @media (width < 36rem) {
     .kxed-spoiler-toggle {
       min-height: var(--kxed-control-height-sm);
     }
-  }
-
-  .kxed-spoiler-toggle:hover {
-    text-decoration: underline;
-  }
-
-  .kxed-spoiler-toggle:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
   }
 }

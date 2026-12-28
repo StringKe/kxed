@@ -26,17 +26,19 @@
     background: var(--kxed-progress-track);
   }
 
-  .kxed-progress[data-kxed-size="xs"] .kxed-progress-track {
-    height: var(--kxed-progress-size-xs);
-  }
-  .kxed-progress[data-kxed-size="sm"] .kxed-progress-track {
-    height: var(--kxed-progress-size-sm);
-  }
-  .kxed-progress[data-kxed-size="lg"] .kxed-progress-track {
-    height: var(--kxed-progress-size-lg);
-  }
-  .kxed-progress[data-kxed-size="xl"] .kxed-progress-track {
-    height: var(--kxed-progress-size-xl);
+  .kxed-progress {
+    &[data-kxed-size="xs"] .kxed-progress-track {
+      height: var(--kxed-progress-size-xs);
+    }
+    &[data-kxed-size="sm"] .kxed-progress-track {
+      height: var(--kxed-progress-size-sm);
+    }
+    &[data-kxed-size="lg"] .kxed-progress-track {
+      height: var(--kxed-progress-size-lg);
+    }
+    &[data-kxed-size="xl"] .kxed-progress-track {
+      height: var(--kxed-progress-size-xl);
+    }
   }
 
   .kxed-progress-bar {
@@ -63,10 +65,10 @@
     flex: 1;
     border-radius: var(--kxed-radius-xs);
     background: var(--kxed-progress-track);
-  }
 
-  .kxed-progress-step[data-filled] {
-    background: var(--kxed-role-bg, var(--kxed-primary));
+    &[data-filled] {
+      background: var(--kxed-role-bg, var(--kxed-primary));
+    }
   }
 
   .kxed-progress-info {
@@ -139,14 +141,14 @@
   /* SemiCircleProgress 的主题入口；变量只在 var() 回退里给默认值，主题在祖先上声明即可覆盖。 */
   .kxed-semi-circle-progress {
     color: var(--kxed-semi-circle-label, var(--kxed-text));
-  }
 
-  .kxed-semi-circle-progress .kxed-progress-rail {
-    stroke: var(--kxed-semi-circle-rail, var(--kxed-progress-track));
-  }
+    .kxed-progress-rail {
+      stroke: var(--kxed-semi-circle-rail, var(--kxed-progress-track));
+    }
 
-  .kxed-semi-circle-progress .kxed-progress-arc {
-    stroke-linecap: var(--kxed-semi-circle-linecap, butt);
+    .kxed-progress-arc {
+      stroke-linecap: var(--kxed-semi-circle-linecap, butt);
+    }
   }
 
   .kxed-semi-circle-progress-label {
@@ -164,22 +166,22 @@
     justify-items: center;
     gap: var(--kxed-space-2);
     color: var(--kxed-primary);
-  }
 
-  .kxed-spin[data-kxed-size="xs"] {
-    --kxed-spin-size: var(--kxed-spin-size-xs);
-  }
+    &[data-kxed-size="xs"] {
+      --kxed-spin-size: var(--kxed-spin-size-xs);
+    }
 
-  .kxed-spin[data-kxed-size="sm"] {
-    --kxed-spin-size: var(--kxed-spin-size-sm);
-  }
+    &[data-kxed-size="sm"] {
+      --kxed-spin-size: var(--kxed-spin-size-sm);
+    }
 
-  .kxed-spin[data-kxed-size="lg"] {
-    --kxed-spin-size: var(--kxed-spin-size-lg);
-  }
+    &[data-kxed-size="lg"] {
+      --kxed-spin-size: var(--kxed-spin-size-lg);
+    }
 
-  .kxed-spin[data-kxed-size="xl"] {
-    --kxed-spin-size: var(--kxed-spin-size-xl);
+    &[data-kxed-size="xl"] {
+      --kxed-spin-size: var(--kxed-spin-size-xl);
+    }
   }
 
   /* 环宽取尺寸的 1/8，缺口为透明边；减少动态效果时 --kxed-loop-spin 放慢而不停，保持加载态可辨认。 */

@@ -54,12 +54,12 @@
     overflow: hidden;
     border-radius: 50%;
     background: var(--kxed-subtle);
-  }
 
-  .kxed-list-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   .kxed-list-main {
@@ -111,13 +111,13 @@
     border-radius: var(--kxed-radius-md);
     padding: var(--kxed-space-4);
     background: var(--kxed-surface);
-  }
 
-  .kxed-list-card > .kxed-list-actions {
-    flex-basis: 100%;
-    justify-content: flex-end;
-    border-block-start: 1px solid var(--kxed-divider);
-    padding-block-start: var(--kxed-space-3);
+    > .kxed-list-actions {
+      flex-basis: 100%;
+      justify-content: flex-end;
+      border-block-start: 1px solid var(--kxed-divider);
+      padding-block-start: var(--kxed-space-3);
+    }
   }
 
   @media (width >= 48rem) {
@@ -172,10 +172,10 @@
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-6) var(--kxed-space-4);
     text-align: center;
-  }
 
-  .kxed-list-state p {
-    margin: 0;
+    p {
+      margin: 0;
+    }
   }
 
   .kxed-list-state-title {
@@ -184,14 +184,14 @@
 
   .kxed-list-empty {
     color: var(--kxed-muted);
-  }
 
-  .kxed-list-empty .kxed-list-state-title {
-    color: var(--kxed-text);
-  }
+    .kxed-list-state-title {
+      color: var(--kxed-text);
+    }
 
-  .kxed-list-empty > .kxed-list-actions {
-    margin-block-start: var(--kxed-space-3);
+    > .kxed-list-actions {
+      margin-block-start: var(--kxed-space-3);
+    }
   }
 
   .kxed-list-error {

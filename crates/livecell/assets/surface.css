@@ -9,21 +9,17 @@
     gap: var(--kxed-space-4);
   }
 
+  /* 各组件的默认内边距写内部变量 --kxed-surface-pad-size；--kxed-surface-pad 只留给外层调整，这里从不赋值，写在容器上才能继承进来。 */
   .kxed-section {
-    --kxed-surface-pad: var(--kxed-space-5);
-  }
-
-  /* 上内边距小一档：标题骑在上边框线上，已经占了一行。 */
-  .kxed-fieldset {
-    --kxed-surface-pad: var(--kxed-spacing-xs) var(--kxed-spacing-lg) var(--kxed-spacing-lg);
+    --kxed-surface-pad-size: var(--kxed-space-5);
   }
 
   .kxed-tabs {
-    --kxed-surface-pad: var(--kxed-space-4);
+    --kxed-surface-pad-size: var(--kxed-space-4);
   }
 
   .kxed-infolist {
-    --kxed-surface-pad: var(--kxed-space-5);
+    --kxed-surface-pad-size: var(--kxed-space-5);
   }
 
   [data-kxed-surface="card"],
@@ -38,24 +34,29 @@
     background: var(--kxed-subtle);
   }
 
-  .kxed-fieldset[data-kxed-surface="card"],
-  .kxed-fieldset[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
-    background: var(--kxed-body);
+  .kxed-fieldset {
+    /* 上内边距小一档：标题骑在上边框线上，已经占了一行。 */
+    --kxed-surface-pad-size: var(--kxed-spacing-xs) var(--kxed-spacing-lg) var(--kxed-spacing-lg);
+
+    &[data-kxed-surface="card"],
+    &[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
+      background: var(--kxed-body);
+    }
+
+    &[data-kxed-surface="filled"] {
+      border: 1px solid var(--kxed-divider);
+      background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+    }
+
+    /* 无框分组没有上内边距，标题与正文的间隔由 legend 自己给。 */
+    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > legend {
+      margin-block-end: var(--kxed-spacing-sm);
+    }
   }
 
-  .kxed-fieldset[data-kxed-surface="filled"] {
-    border: 1px solid var(--kxed-divider);
-    background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
-  }
-
-  /* 无框分组没有上内边距，标题与正文的间隔由 legend 自己给。 */
-  .kxed-fieldset:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > legend {
-    margin-block-end: var(--kxed-spacing-sm);
-  }
-
-  /* 根元素自带内边距的容器：有外框时才留白，各组件用 --kxed-surface-pad 调整。 */
+  /* 根元素自带内边距的容器：有外框时才留白。 */
   :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)) {
-    padding: var(--kxed-surface-pad);
+    padding: var(--kxed-surface-pad, var(--kxed-surface-pad-size));
   }
 
   /* 没有外框的相邻分组之间用细分隔线区分。 */
@@ -66,21 +67,24 @@
   }
 
   /* 嵌套在 Section、Fieldset、Tabs、Card 里的显式卡片：细边框、次级底色与紧凑内边距，不画阴影，间距也收紧一档。plain 与 auto 不在内，走上面的嵌套无框规则。 */
-  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
-    border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius);
-    background: var(--kxed-default-hover);
-    box-shadow: none;
-    --kxed-card-pad: var(--kxed-space-3);
-    --kxed-surface-pad: var(--kxed-space-3);
-  }
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) {
+    :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+      border: 1px solid var(--kxed-divider);
+      border-radius: var(--kxed-radius);
+      background: var(--kxed-default-hover);
+      box-shadow: none;
+      --kxed-card-pad-size: var(--kxed-space-3);
+      /* 在这一层重新合成：里面的 CardSection 按最近的外框外扩，不沿用外层卡片算好的值。 */
+      --kxed-card-inset: var(--kxed-card-pad, var(--kxed-card-pad-size));
+    }
 
-  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
-    padding: var(--kxed-space-3);
-  }
+    :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+      padding: var(--kxed-space-3);
+    }
 
-  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) + :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
-    margin-block-start: var(--kxed-space-3);
+    :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) + :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+      margin-block-start: var(--kxed-space-3);
+    }
   }
 
   ::selection {

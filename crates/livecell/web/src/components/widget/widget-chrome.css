@@ -7,23 +7,23 @@
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2) var(--kxed-space-3);
     background: color-mix(in srgb, var(--kxed-subtle) 55%, transparent);
-  }
 
-  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:has(> .kxed-stat-icon) {
-    padding-inline-start: calc(var(--kxed-space-3) + var(--kxed-stat-icon-size) + var(--kxed-spacing-sm));
+    &:has(> .kxed-stat-icon) {
+      padding-inline-start: calc(var(--kxed-space-3) + var(--kxed-stat-icon-size) + var(--kxed-spacing-sm));
+    }
+
+    /* 无框指标块没有可着色的底面，可点的指标在悬停时只把标签换成链接色。 */
+    &:has(> .kxed-stat-label > .kxed-stat-link):hover {
+      background: none;
+    }
+
+    &:hover > .kxed-stat-label > .kxed-stat-link {
+      color: var(--kxed-primary-text);
+    }
   }
 
   :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {
     inset-inline-start: var(--kxed-space-3);
-  }
-
-  /* 无框指标块没有可着色的底面，可点的指标在悬停时只把标签换成链接色。 */
-  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:has(> .kxed-stat-label > .kxed-stat-link):hover {
-    background: none;
-  }
-
-  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:hover > .kxed-stat-label > .kxed-stat-link {
-    color: var(--kxed-primary-text);
   }
 
   /* 可点的指标在标签后带一个箭头，数字可以点这件事一眼可见；悬停时随标签换成链接色。 */
@@ -33,11 +33,11 @@
     margin-inline-start: var(--kxed-space-1);
     color: var(--kxed-muted);
     transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-stat-link-icon > svg {
-    width: var(--kxed-icon-size-sm);
-    height: var(--kxed-icon-size-sm);
+    > svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+    }
   }
 
   .kxed-stat:hover > .kxed-stat-label > .kxed-stat-link-icon {
@@ -54,26 +54,26 @@
     justify-items: center;
     align-content: center;
     gap: var(--kxed-space-3);
-  }
 
-  .kxed-widget-figure > .kxed-widget-group-label {
-    justify-self: start;
-  }
+    > .kxed-widget-group-label {
+      justify-self: start;
+    }
 
-  /* 图表根是 inline-size 容器，按内容收缩会塌成 0 宽，所以在列内占满列宽，图形自己再居中。 */
-  .kxed-widget-figure > .kxed-chart {
-    justify-self: stretch;
+    /* 图表根是 inline-size 容器，按内容收缩会塌成 0 宽，所以在列内占满列宽，图形自己再居中。 */
+    > .kxed-chart {
+      justify-self: stretch;
+    }
   }
 
   /* 卡片正文里并列的几组内容：组名是辅助标签，组与组之间用分隔线隔开，各组各用同一套栅格才读得出整齐。 */
   .kxed-widget-group {
     display: grid;
     gap: var(--kxed-space-3);
-  }
 
-  .kxed-widget-group + .kxed-widget-group {
-    border-top: 1px solid var(--kxed-divider);
-    padding-top: var(--kxed-space-4);
+    & + & {
+      border-top: 1px solid var(--kxed-divider);
+      padding-top: var(--kxed-space-4);
+    }
   }
 
   .kxed-widget-group-label {
@@ -89,20 +89,20 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-  }
 
-  .kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-heading {
-    flex: 1 1 8rem;
-  }
+    > .kxed-widget-heading {
+      flex: 1 1 8rem;
+    }
 
-  .kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-extra {
-    flex-wrap: wrap;
-    order: 1;
-  }
+    > .kxed-widget-extra {
+      flex-wrap: wrap;
+      order: 1;
+    }
 
-  .kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-description {
-    flex-basis: 100%;
-    order: 2;
+    > .kxed-widget-description {
+      flex-basis: 100%;
+      order: 2;
+    }
   }
 
   /* 更新时间是标题行右侧的次要文字，不占独立页脚。 */

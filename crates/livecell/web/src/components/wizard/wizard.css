@@ -13,41 +13,38 @@
     --kxed-step-fz: var(--kxed-font-size-md);
     --kxed-step-spacing: var(--kxed-spacing-md);
     --kxed-step-outline: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
-  }
-
-  .kxed-wizard-list[data-kxed-size="xs"] {
-    --kxed-step-icon: var(--kxed-step-icon-xs);
-    --kxed-step-fz: var(--kxed-font-size-xs);
-    --kxed-step-spacing: var(--kxed-spacing-xs);
-  }
-
-  .kxed-wizard-list[data-kxed-size="sm"] {
-    --kxed-step-icon: var(--kxed-step-icon-sm);
-    --kxed-step-fz: var(--kxed-font-size-sm);
-    --kxed-step-spacing: var(--kxed-spacing-sm);
-  }
-
-  .kxed-wizard-list[data-kxed-size="lg"] {
-    --kxed-step-icon: var(--kxed-step-icon-lg);
-    --kxed-step-fz: var(--kxed-font-size-lg);
-    --kxed-step-spacing: var(--kxed-spacing-lg);
-  }
-
-  .kxed-wizard-list[data-kxed-size="xl"] {
-    --kxed-step-icon: var(--kxed-step-icon-xl);
-    --kxed-step-fz: var(--kxed-font-size-xl);
-    --kxed-step-spacing: var(--kxed-spacing-xl);
-  }
-
-  .kxed-wizard-dot > .kxed-wizard-list {
-    --kxed-step-icon: var(--kxed-space-2);
-  }
-
-  .kxed-wizard-list {
     display: flex;
     align-items: center;
     gap: var(--kxed-space-4);
     min-width: 0;
+
+    &[data-kxed-size="xs"] {
+      --kxed-step-icon: var(--kxed-step-icon-xs);
+      --kxed-step-fz: var(--kxed-font-size-xs);
+      --kxed-step-spacing: var(--kxed-spacing-xs);
+    }
+
+    &[data-kxed-size="sm"] {
+      --kxed-step-icon: var(--kxed-step-icon-sm);
+      --kxed-step-fz: var(--kxed-font-size-sm);
+      --kxed-step-spacing: var(--kxed-spacing-sm);
+    }
+
+    &[data-kxed-size="lg"] {
+      --kxed-step-icon: var(--kxed-step-icon-lg);
+      --kxed-step-fz: var(--kxed-font-size-lg);
+      --kxed-step-spacing: var(--kxed-spacing-lg);
+    }
+
+    &[data-kxed-size="xl"] {
+      --kxed-step-icon: var(--kxed-step-icon-xl);
+      --kxed-step-fz: var(--kxed-font-size-xl);
+      --kxed-step-spacing: var(--kxed-spacing-xl);
+    }
+  }
+
+  .kxed-wizard-dot > .kxed-wizard-list {
+    --kxed-step-icon: var(--kxed-space-2);
   }
 
   .kxed-wizard-step {
@@ -63,31 +60,31 @@
     color: var(--kxed-text);
     font: inherit;
     text-align: start;
+
+    &:last-child {
+      flex: 0 1 auto;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+
+    /* 连线接在标题之后、伸到下一步之前；前一步完成时整段变主色，进度一眼可读。 */
+    &:not(:last-child)::after {
+      content: "";
+      flex: 1 1 auto;
+      min-width: var(--kxed-space-4);
+      height: 2px;
+      margin-inline-start: var(--kxed-space-1);
+      background: var(--kxed-step-outline);
+      transition: background-color var(--kxed-duration-popover) ease;
+    }
   }
 
   /* 只有 Wizard 的步骤是按钮；FlowSteps 的步骤只读，没有手形光标。 */
   button.kxed-wizard-step {
     cursor: pointer;
-  }
-
-  .kxed-wizard-step:last-child {
-    flex: 0 1 auto;
-  }
-
-  .kxed-wizard-step:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
-  }
-
-  /* 连线接在标题之后、伸到下一步之前；前一步完成时整段变主色，进度一眼可读。 */
-  .kxed-wizard-step:not(:last-child)::after {
-    content: "";
-    flex: 1 1 auto;
-    min-width: var(--kxed-space-4);
-    height: 2px;
-    margin-inline-start: var(--kxed-space-1);
-    background: var(--kxed-step-outline);
-    transition: background-color var(--kxed-duration-popover) ease;
   }
 
   .kxed-wizard-step-finish:not(:last-child)::after {
@@ -164,31 +161,33 @@
   }
 
   /* 导航式：步骤之间用折角分隔，当前步用底部主色线标出，不画连线。 */
-  .kxed-wizard-navigation .kxed-wizard-list {
-    box-shadow: var(--kxed-tab-rule);
-  }
+  .kxed-wizard-navigation {
+    .kxed-wizard-list {
+      box-shadow: var(--kxed-tab-rule);
+    }
 
-  .kxed-wizard-navigation .kxed-wizard-step {
-    align-self: stretch;
-    padding-block: var(--kxed-space-3);
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-  }
+    .kxed-wizard-step {
+      align-self: stretch;
+      padding-block: var(--kxed-space-3);
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
 
-  .kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
-    border-bottom-color: var(--kxed-primary);
-  }
+      &[aria-current="step"] {
+        border-bottom-color: var(--kxed-primary);
+      }
 
-  .kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
-    flex: none;
-    width: var(--kxed-space-2);
-    min-width: 0;
-    height: var(--kxed-space-2);
-    margin-inline-start: auto;
-    border-top: var(--kxed-icon-stroke) solid var(--kxed-muted);
-    border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
-    background: none;
-    rotate: 45deg;
+      &:not(:last-child)::after {
+        flex: none;
+        width: var(--kxed-space-2);
+        min-width: 0;
+        height: var(--kxed-space-2);
+        margin-inline-start: auto;
+        border-top: var(--kxed-icon-stroke) solid var(--kxed-muted);
+        border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+        background: none;
+        rotate: 45deg;
+      }
+    }
   }
 
   [dir="rtl"] .kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
@@ -211,58 +210,62 @@
 
   /* 窄屏改为竖排，保留每一步的序号、标题、描述与竖向连线；导航式窄屏只展示当前步标题，其余步名称作为按钮可访问名保留。 */
   @media (width < 36rem) {
-    .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-list {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0;
+    .kxed-wizard:not(.kxed-wizard-navigation) {
+      .kxed-wizard-list {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
+
+      .kxed-wizard-step {
+        position: relative;
+        flex: none;
+        align-items: flex-start;
+        min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+        padding-block-end: var(--kxed-spacing-xs);
+
+        &:last-child {
+          min-height: 0;
+          padding-block-end: 0;
+        }
+
+        &:not(:last-child)::after {
+          position: absolute;
+          inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
+          inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
+          width: 2px;
+          min-width: 0;
+          height: auto;
+          margin: 0;
+        }
+      }
     }
 
-    .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step {
-      position: relative;
-      flex: none;
-      align-items: flex-start;
-      min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
-      padding-block-end: var(--kxed-spacing-xs);
-    }
+    .kxed-wizard-navigation {
+      .kxed-wizard-step:not([aria-current="step"]) {
+        flex: 0 0 auto;
+      }
 
-    .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step:last-child {
-      min-height: 0;
-      padding-block-end: 0;
-    }
+      .kxed-wizard-step[aria-current="step"] {
+        flex: 1 1 auto;
+      }
 
-    .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step:not(:last-child)::after {
-      position: absolute;
-      inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
-      inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
-      width: 2px;
-      min-width: 0;
-      height: auto;
-      margin: 0;
-    }
+      .kxed-wizard-step:not([aria-current="step"]) .kxed-wizard-step-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
 
-    .kxed-wizard-navigation .kxed-wizard-step:not([aria-current="step"]) {
-      flex: 0 0 auto;
-    }
+      .kxed-wizard-step-description {
+        display: none;
+      }
 
-    .kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
-      flex: 1 1 auto;
-    }
-
-    .kxed-wizard-navigation .kxed-wizard-step:not([aria-current="step"]) .kxed-wizard-step-text {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    .kxed-wizard-navigation .kxed-wizard-step-description {
-      display: none;
-    }
-
-    .kxed-wizard-navigation .kxed-wizard-step-label {
-      white-space: nowrap;
+      .kxed-wizard-step-label {
+        white-space: nowrap;
+      }
     }
   }
 
@@ -272,40 +275,40 @@
       grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
       align-items: start;
       column-gap: var(--kxed-space-6);
-    }
 
-    .kxed-wizard-vertical > .kxed-wizard-list {
-      grid-row: 1 / span 3;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0;
-    }
+      > .kxed-wizard-list {
+        grid-row: 1 / span 3;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
 
-    .kxed-wizard-vertical > :not(.kxed-wizard-list) {
-      grid-column: 2;
-    }
+      > :not(.kxed-wizard-list) {
+        grid-column: 2;
+      }
 
-    .kxed-wizard-vertical .kxed-wizard-step {
-      position: relative;
-      flex: none;
-      align-items: flex-start;
-      min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
-      padding-block-end: var(--kxed-spacing-xs);
-    }
+      .kxed-wizard-step {
+        position: relative;
+        flex: none;
+        align-items: flex-start;
+        min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+        padding-block-end: var(--kxed-spacing-xs);
 
-    .kxed-wizard-vertical .kxed-wizard-step:last-child {
-      min-height: 0;
-      padding-block-end: 0;
-    }
+        &:last-child {
+          min-height: 0;
+          padding-block-end: 0;
+        }
 
-    .kxed-wizard-vertical .kxed-wizard-step:not(:last-child)::after {
-      position: absolute;
-      inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
-      inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
-      width: 2px;
-      min-width: 0;
-      height: auto;
-      margin: 0;
+        &:not(:last-child)::after {
+          position: absolute;
+          inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
+          inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
+          width: 2px;
+          min-width: 0;
+          height: auto;
+          margin: 0;
+        }
+      }
     }
   }
 }

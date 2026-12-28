@@ -5,7 +5,9 @@
 
   /* 列宽下限取 0：单行截断的长标题不把卡片撑宽，卡片宽度只由所在容器决定。 */
   .kxed-card {
-    --kxed-card-pad: var(--kxed-spacing-md);
+    /* 档位写 --kxed-card-pad-size；--kxed-card-pad 只留给外层调整，这里从不赋值。分区读合成后的 --kxed-card-inset。 */
+    --kxed-card-pad-size: var(--kxed-spacing-md);
+    --kxed-card-inset: var(--kxed-card-pad, var(--kxed-card-pad-size));
     display: grid;
     /* 被栅格拉到与同行等高时，头部与正文各留自身高度，不把多出的高度分摊给每一行。 */
     align-content: start;
@@ -13,47 +15,73 @@
     color: var(--kxed-text);
     /* 整卡作为 <a> 渲染时不带链接下划线。 */
     text-decoration: none;
-  }
 
-  /* 档位写在卡片根上，只改头部高度、标题字号与内边距；livecell.css 在根的直接子元素上把控件变量重置回 sm。 */
-  .kxed-card[data-kxed-size="xs"] {
-    --kxed-card-pad: var(--kxed-spacing-xs);
-  }
+    /* 档位写在卡片根上，只改头部高度、标题字号与内边距；livecell.css 在根的直接子元素上把控件变量重置回 sm。 */
+    &[data-kxed-size="xs"] {
+      --kxed-card-pad-size: var(--kxed-spacing-xs);
 
-  .kxed-card[data-kxed-size="sm"] {
-    --kxed-card-pad: var(--kxed-spacing-sm);
-  }
+      > .kxed-card-header {
+        min-height: var(--kxed-card-header-height-xs);
+      }
+    }
 
-  .kxed-card[data-kxed-size="lg"] {
-    --kxed-card-pad: var(--kxed-spacing-lg);
-  }
+    &[data-kxed-size="sm"] {
+      --kxed-card-pad-size: var(--kxed-spacing-sm);
 
-  .kxed-card[data-kxed-size="xl"] {
-    --kxed-card-pad: var(--kxed-spacing-xl);
-  }
+      > .kxed-card-header {
+        min-height: var(--kxed-card-header-height-sm);
+      }
+    }
 
-  .kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
-    --kxed-card-pad: 0;
+    &[data-kxed-size="lg"] {
+      --kxed-card-pad-size: var(--kxed-spacing-lg);
+
+      > .kxed-card-header {
+        min-height: var(--kxed-card-header-height-lg);
+      }
+    }
+
+    &[data-kxed-size="xl"] {
+      --kxed-card-pad-size: var(--kxed-spacing-xl);
+
+      > .kxed-card-header {
+        min-height: var(--kxed-card-header-height-xl);
+      }
+    }
+
+    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+      --kxed-card-pad-size: 0;
+    }
+
+    &:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
+      font-size: var(--kxed-font-size-sm);
+      line-height: var(--kxed-line-height-sm);
+    }
+
+    &:is([data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header > .kxed-card-title {
+      font-size: var(--kxed-font-size-lg);
+      line-height: var(--kxed-line-height-lg);
+    }
   }
 
   .kxed-card-hoverable {
     transition: border-color var(--kxed-duration-mid) var(--kxed-ease-out);
-  }
 
-  .kxed-card-hoverable:hover {
-    border-color: var(--kxed-border-hover);
+    &:hover {
+      border-color: var(--kxed-border-hover);
+    }
   }
 
   .kxed-card-cover {
     display: block;
-  }
 
-  /* 不用 overflow: hidden 裁圆角：正文与底部里的下拉、菜单与确认弹窗会被一起裁掉，改由封面自己带上方圆角。 */
-  .kxed-card-cover img {
-    display: block;
-    width: 100%;
-    border-start-start-radius: var(--kxed-radius-md);
-    border-start-end-radius: var(--kxed-radius-md);
+    /* 不用 overflow: hidden 裁圆角：正文与底部里的下拉、菜单与确认弹窗会被一起裁掉，改由封面自己带上方圆角。 */
+    img {
+      display: block;
+      width: 100%;
+      border-start-start-radius: var(--kxed-radius-md);
+      border-start-end-radius: var(--kxed-radius-md);
+    }
   }
 
   /* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：xs 档 40px 扣掉 1px 底边后，extra 里的 sm 控件（36px）仍放得下。标题因此只能占一行，超长时截断，全文在 title 属性里。 */
@@ -64,7 +92,7 @@
     gap: var(--kxed-space-3);
     min-height: var(--kxed-card-header-height-md);
     border-block-end: 1px solid var(--kxed-divider);
-    padding-inline: var(--kxed-card-pad);
+    padding-inline: var(--kxed-card-inset);
   }
 
   .kxed-card-title {
@@ -79,29 +107,6 @@
     line-height: var(--kxed-line-height-md);
   }
 
-  .kxed-card[data-kxed-size="xs"] > .kxed-card-header {
-    min-height: var(--kxed-card-header-height-xs);
-  }
-  .kxed-card[data-kxed-size="sm"] > .kxed-card-header {
-    min-height: var(--kxed-card-header-height-sm);
-  }
-  .kxed-card[data-kxed-size="lg"] > .kxed-card-header {
-    min-height: var(--kxed-card-header-height-lg);
-  }
-  .kxed-card[data-kxed-size="xl"] > .kxed-card-header {
-    min-height: var(--kxed-card-header-height-xl);
-  }
-
-  .kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
-    font-size: var(--kxed-font-size-sm);
-    line-height: var(--kxed-line-height-sm);
-  }
-
-  .kxed-card:is([data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header > .kxed-card-title {
-    font-size: var(--kxed-font-size-lg);
-    line-height: var(--kxed-line-height-lg);
-  }
-
   /* 只写 extra 不写标题时头部只有它一个子元素，自动外边距把它推到行尾（RTL 下是左端），与带标题时同一位置。 */
   .kxed-card-extra {
     flex: none;
@@ -113,21 +118,21 @@
   .kxed-card-body {
     display: grid;
     gap: var(--kxed-space-3);
-    padding: var(--kxed-card-pad);
-  }
+    padding: var(--kxed-card-inset);
 
-  /* 正文由 gap 分隔：段落不叠浏览器默认外边距，按自身宽度排版的组件靠起点，不被 grid 拉成通栏。 */
-  .kxed-card-body > p {
-    margin: 0;
-  }
+    /* 正文由 gap 分隔：段落不叠浏览器默认外边距，按自身宽度排版的组件靠起点，不被 grid 拉成通栏。 */
+    > p {
+      margin: 0;
+    }
 
-  .kxed-card-body > :is(a, button, .kxed-button, .kxed-overlay-anchor, .kxed-avatar-group, .kxed-indicator) {
-    justify-self: start;
-  }
+    > :is(a, button, .kxed-button, .kxed-overlay-anchor, .kxed-avatar-group, .kxed-indicator) {
+      justify-self: start;
+    }
 
-  /* 正文里的 subtle 与 transparent 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
-  .kxed-card-body > :is(.kxed-button-subtle, .kxed-button-transparent) {
-    margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
+    /* 正文里的 subtle 与 transparent 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
+    > :is(.kxed-button-subtle, .kxed-button-transparent) {
+      margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
+    }
   }
 
   .kxed-card-footer {
@@ -135,35 +140,37 @@
     justify-content: flex-end;
     gap: var(--kxed-space-2);
     border-block-start: 1px solid var(--kxed-divider);
-    padding: var(--kxed-space-3) var(--kxed-card-pad);
+    padding: var(--kxed-space-3) var(--kxed-card-inset);
   }
 
   /* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；首尾分区连上下内边距一起抵消，并省掉贴着卡片边的分隔线。 */
   .kxed-card-section {
-    margin-inline: calc(-1 * var(--kxed-card-pad));
+    margin-inline: calc(-1 * var(--kxed-card-inset));
   }
 
   .kxed-card-section-padded {
-    padding-inline: var(--kxed-card-pad);
+    padding-inline: var(--kxed-card-inset);
   }
 
   .kxed-card-section-divided {
     border-block: 1px solid var(--kxed-divider);
   }
 
-  .kxed-card-body > .kxed-card-section:first-child {
-    margin-block-start: calc(-1 * var(--kxed-card-pad));
-    border-block-start: 0;
-  }
+  .kxed-card-body {
+    > .kxed-card-section:first-child {
+      margin-block-start: calc(-1 * var(--kxed-card-inset));
+      border-block-start: 0;
+    }
 
-  .kxed-card-body > .kxed-card-section:last-child {
-    margin-block-end: calc(-1 * var(--kxed-card-pad));
-    border-block-end: 0;
-  }
+    > .kxed-card-section:last-child {
+      margin-block-end: calc(-1 * var(--kxed-card-inset));
+      border-block-end: 0;
+    }
 
-  /* 相邻分区之间只留一条线：抵掉正文的 gap，后一个不再画上边线。 */
-  .kxed-card-body > .kxed-card-section-divided + .kxed-card-section-divided {
-    margin-block-start: calc(-1 * var(--kxed-space-3));
-    border-block-start: 0;
+    /* 相邻分区之间只留一条线：抵掉正文的 gap，后一个不再画上边线。 */
+    > .kxed-card-section-divided + .kxed-card-section-divided {
+      margin-block-start: calc(-1 * var(--kxed-space-3));
+      border-block-start: 0;
+    }
   }
 }

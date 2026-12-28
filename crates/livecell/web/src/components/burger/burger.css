@@ -20,22 +20,23 @@
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-  }
-  .kxed-burger[data-kxed-size="xs"] {
-    --kxed-burger-size: 12px;
-  }
-  .kxed-burger[data-kxed-size="md"] {
-    --kxed-burger-size: 24px;
-  }
-  .kxed-burger[data-kxed-size="lg"] {
-    --kxed-burger-size: 34px;
-  }
-  .kxed-burger[data-kxed-size="xl"] {
-    --kxed-burger-size: 42px;
-  }
-  .kxed-burger:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+
+    &[data-kxed-size="xs"] {
+      --kxed-burger-size: 12px;
+    }
+    &[data-kxed-size="md"] {
+      --kxed-burger-size: 24px;
+    }
+    &[data-kxed-size="lg"] {
+      --kxed-burger-size: 34px;
+    }
+    &[data-kxed-size="xl"] {
+      --kxed-burger-size: 42px;
+    }
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   .kxed-burger-lines {
@@ -68,11 +69,12 @@
   }
   .kxed-burger-lines[data-opened] {
     background-color: transparent;
-  }
-  .kxed-burger-lines[data-opened]::before {
-    transform: translateY(calc(var(--kxed-burger-size) / 3)) rotate(45deg);
-  }
-  .kxed-burger-lines[data-opened]::after {
-    transform: translateY(calc(var(--kxed-burger-size) / -3)) rotate(-45deg);
+
+    &::before {
+      transform: translateY(calc(var(--kxed-burger-size) / 3)) rotate(45deg);
+    }
+    &::after {
+      transform: translateY(calc(var(--kxed-burger-size) / -3)) rotate(-45deg);
+    }
   }
 }

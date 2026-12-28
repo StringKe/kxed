@@ -47,23 +47,23 @@
     background: var(--kxed-border);
     cursor: pointer;
     touch-action: none;
-  }
 
-  .kxed-heatmap-slider::after {
-    content: "";
-    position: absolute;
-    inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2)) 0;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2)) 0;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   @media (width < 36rem), (pointer: coarse) {
     .kxed-heatmap-slider::after {
       inset: calc(-1 * (var(--kxed-space-4) + var(--kxed-space-half) * 1.5)) calc(-1 * var(--kxed-space-2));
     }
-  }
-
-  .kxed-heatmap-slider:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
   }
 
   .kxed-heatmap-slider-bar {
@@ -140,10 +140,10 @@
     height: 100%;
     display: block;
     transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-heatmap-canvas[data-kxed-interactive="true"] {
-    cursor: pointer;
+    &[data-kxed-interactive="true"] {
+      cursor: pointer;
+    }
   }
 
   .kxed-heatmap-tooltip {
@@ -159,9 +159,9 @@
     pointer-events: none;
     white-space: nowrap;
     box-shadow: var(--kxed-shadow-sm);
-  }
 
-  .kxed-heatmap-tooltip[hidden] {
-    display: none;
+    &[hidden] {
+      display: none;
+    }
   }
 }

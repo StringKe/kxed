@@ -42,55 +42,57 @@
     grid-template-columns: var(--kxed-infolist-label-width, 7.5rem) minmax(0, 1fr);
     align-items: baseline;
     column-gap: var(--kxed-spacing-xs);
-  }
 
-  /* 隐藏的 label 脱离文档流，不占列；不改成单列，值会落进 label 那一窄列。 */
-  .kxed-infolist-horizontal > .kxed-infolist-entry:has(> .kxed-infolist-entry-label.kxed-sr-only) {
-    grid-template-columns: minmax(0, 1fr);
+    /* 隐藏的 label 脱离文档流，不占列；不改成单列，值会落进 label 那一窄列。 */
+    &:has(> .kxed-infolist-entry-label.kxed-sr-only) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   /* 外观 card 外框画上、左两边，每个格子画右、下两边，相邻格子之间只留一条线；外框直角且不裁切，首行条目的 Tooltip 与值里的浮层能伸出外框，因此不用 data-kxed-surface 通用规则的圆角、底色与阴影。filled 只给 label 浅底，不画线。两者的格子内边距读 tables.css 的表格密度变量。 */
   .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]) {
-    --kxed-surface-pad: 0;
+    --kxed-surface-pad-size: 0;
     --kxed-infolist-pad: var(--kxed-table-cell-y) var(--kxed-table-cell-x);
     gap: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+
+    > .kxed-infolist-entry {
+      padding: var(--kxed-infolist-pad);
+    }
+
+    &.kxed-infolist-horizontal {
+      > .kxed-infolist-entry {
+        padding: 0;
+        column-gap: 0;
+        align-items: stretch;
+      }
+
+      .kxed-infolist-entry-label,
+      .kxed-infolist-entry-value {
+        padding: var(--kxed-infolist-pad);
+      }
+
+      .kxed-infolist-entry-label {
+        background: var(--kxed-subtle);
+      }
+    }
   }
 
   .kxed-infolist[data-kxed-surface="card"] {
     border-block-start: 1px solid var(--kxed-divider);
     border-inline-start: 1px solid var(--kxed-divider);
-  }
 
-  .kxed-infolist[data-kxed-surface="card"] > .kxed-infolist-entry {
-    border-block-end: 1px solid var(--kxed-divider);
-    border-inline-end: 1px solid var(--kxed-divider);
-  }
+    > .kxed-infolist-entry {
+      border-block-end: 1px solid var(--kxed-divider);
+      border-inline-end: 1px solid var(--kxed-divider);
+    }
 
-  .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]) > .kxed-infolist-entry {
-    padding: var(--kxed-infolist-pad);
-  }
-
-  .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal > .kxed-infolist-entry {
-    padding: 0;
-    column-gap: 0;
-    align-items: stretch;
-  }
-
-  .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label,
-  .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-value {
-    padding: var(--kxed-infolist-pad);
-  }
-
-  .kxed-infolist[data-kxed-surface="card"].kxed-infolist-horizontal .kxed-infolist-entry-label {
-    border-inline-end: 1px solid var(--kxed-divider);
-  }
-
-  .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label {
-    background: var(--kxed-subtle);
+    &.kxed-infolist-horizontal .kxed-infolist-entry-label {
+      border-inline-end: 1px solid var(--kxed-divider);
+    }
   }
 
   .kxed-infolist[data-kxed-surface="filled"]:not(.kxed-infolist-horizontal) > .kxed-infolist-entry {
