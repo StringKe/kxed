@@ -173,7 +173,12 @@ async fn load_preview<S: VersionHistorySource>(
     version_id: VersionId,
     ctx: &mut EventCtx<'_>,
 ) {
-    if !refresh_permissions(panel, ctx).await || !panel.permissions.can_view() {
+    if !refresh_permissions(panel, ctx).await {
+        notify_denied(ctx);
+        return;
+    }
+    if !panel.permissions.can_view() {
+        panel.clear_cached_views();
         notify_denied(ctx);
         return;
     }
@@ -198,7 +203,21 @@ async fn load_compare<S: VersionHistorySource>(
     target: VersionId,
     ctx: &mut EventCtx<'_>,
 ) {
-    if !refresh_permissions(panel, ctx).await || !panel.permissions.can_compare() {
+    if !refresh_permissions(panel, ctx).await {
+        notify_denied(ctx);
+        return;
+    }
+    if !panel.permissions.can_view() {
+        panel.clear_cached_views();
+        notify_denied(ctx);
+        return;
+    }
+    if !panel.permissions.can_compare() {
+        panel.compare_diff = None;
+        panel.compare_selection.clear();
+        if matches!(panel.view, VersionPanelView::Compare { .. }) {
+            panel.view = VersionPanelView::Timeline;
+        }
         notify_denied(ctx);
         return;
     }
@@ -245,13 +264,18 @@ async fn load_more<S: VersionHistorySource>(
     panel: &mut VersionHistoryPanel<S>,
     ctx: &mut EventCtx<'_>,
 ) {
-    let Some(cursor) = panel.next_cursor.clone() else {
-        return;
-    };
-    if !refresh_permissions(panel, ctx).await || !panel.permissions.can_view() {
+    if !refresh_permissions(panel, ctx).await {
         notify_denied(ctx);
         return;
     }
+    if !panel.permissions.can_view() {
+        panel.clear_cached_views();
+        notify_denied(ctx);
+        return;
+    }
+    let Some(cursor) = panel.next_cursor.clone() else {
+        return;
+    };
     match panel
         .source
         .list_versions(

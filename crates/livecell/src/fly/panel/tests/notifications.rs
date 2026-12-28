@@ -320,3 +320,35 @@ async fn notification_pagination_caps_loaded_items_per_session() {
     assert!(!latest.contains("Notice #201#"), "{latest}");
     assert!(!latest.contains("$fly-notifications.more"), "{latest}");
 }
+
+#[tokio::test]
+async fn remounted_open_drawer_refreshes_list_when_topic_arrives() {
+    let inboxes = Inboxes::with(&[("alice", "a1", "Invoice paid")]);
+    let runtime = panel(&inboxes);
+    let mut page = runtime.test("/admin/work", alice()).await.unwrap();
+
+    let mut remounted = page
+        .set(DRAWER, true)
+        .remount_on(&runtime, "/admin/work")
+        .await
+        .unwrap();
+    remounted.assert_see("Invoice paid");
+
+    // 重挂后抽屉保持打开，不重新点开抽屉时收到新通知 topic 必须同步刷新列表。
+    inboxes.add("alice", "a2", "New alert after remount");
+    assert_eq!(
+        runtime
+            .publish(
+                "private:inbox.alice",
+                "kxed.notification",
+                json!({"id": "a2"})
+            )
+            .await
+            .unwrap(),
+        1
+    );
+    remounted.call("refresh", []).await.unwrap();
+    remounted
+        .assert_see("Notifications, 2 unread")
+        .assert_see("New alert after remount");
+}

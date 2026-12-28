@@ -5,7 +5,7 @@ use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Lazy, Link, LiveComponent, LiveError,
     LiveResult, MountCtx, QueryCtx, RenderCtx, RenderSsr, ResourcePage, ResultView, Schema,
-    SchemaRender, Script, Style,
+    SchemaRender, Script, StreamItem, StreamSpec, Style, TopicMessage, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -107,6 +107,19 @@ where
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
+    /// `EditPage::parent_label` 返回的是子记录本身的名称，不是关联页的父记录名称；
+    /// 关联页的面包屑中段指向父记录详情，因此编辑页不拿子记录名覆盖父记录段。
+    fn parent_label(&self) -> Option<String> {
+        if matches!(self.kind, PageKind::Edit) {
+            return None;
+        }
+        self.inner.as_ref().and_then(ComponentBox::parent_label)
+    }
+
+    fn breadcrumb_label(&self) -> Option<String> {
+        self.inner.as_ref().and_then(ComponentBox::breadcrumb_label)
+    }
+
     fn head(&self) -> Vec<crate::HeadTag> {
         self.inner
             .as_ref()
@@ -114,10 +127,54 @@ where
             .unwrap_or_default()
     }
 
+    fn push_transport(&self) -> Option<crate::PushTransport> {
+        self.inner.as_ref().and_then(ComponentBox::push_transport)
+    }
+
+    fn should_clear_on_forbidden_event(&self) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(ComponentBox::should_clear_on_forbidden_event)
+    }
+
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match &mut self.inner {
             Some(inner) => inner.event(event, ctx).await,
             None => Ok(()),
+        }
+    }
+
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match &mut self.inner {
+            Some(inner) => inner.info(message, ctx).await,
+            None => {
+                ctx.skip_render();
+                Ok(())
+            }
+        }
+    }
+
+    fn streams(&self) -> Vec<StreamSpec> {
+        self.inner
+            .as_ref()
+            .map(ComponentBox::streams)
+            .unwrap_or_default()
+    }
+
+    async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match &mut self.inner {
+            Some(inner) => inner.on_stream(item, ctx).await,
+            None => {
+                ctx.skip_render();
+                Ok(())
+            }
+        }
+    }
+
+    async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {
+        match &mut self.inner {
+            Some(inner) => inner.authorize_query(viewer).await,
+            None => Err(LiveError::not_found("Record id is missing")),
         }
     }
 
@@ -190,3 +247,7 @@ where
         }
     }
 }
+
+#[cfg(test)]
+#[path = "page_tests.rs"]
+mod page_tests;

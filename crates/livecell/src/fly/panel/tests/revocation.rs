@@ -251,3 +251,161 @@ async fn component_option_clears_inner_to_forbidden_view_without_panel_flag() {
     assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
     assert_eq!(drops.load(Ordering::SeqCst), 1);
 }
+
+struct StreamPage {
+    key: &'static str,
+    interval: std::time::Duration,
+    received: Arc<std::sync::Mutex<Vec<String>>>,
+    drops: Arc<AtomicUsize>,
+}
+
+impl crate::sdui::LiveComponent for StreamPage {
+    fn streams(&self) -> Vec<crate::sdui::StreamSpec> {
+        let interval = self.interval;
+        let ticks = futures_util::stream::unfold((), move |()| async move {
+            tokio::time::sleep(interval).await;
+            Some((Ok(json!(1)), ()))
+        });
+        vec![crate::sdui::StreamSpec::new(self.key, ticks)]
+    }
+
+    async fn on_stream(
+        &mut self,
+        item: crate::sdui::StreamItem,
+        _: &mut crate::sdui::EventCtx<'_>,
+    ) -> crate::sdui::LiveResult {
+        self.received.lock().unwrap().push(item.key().to_owned());
+        Ok(())
+    }
+
+    fn render(&self, _: crate::sdui::RenderCtx<'_>) -> impl crate::sdui::RenderSsr {
+        "Streaming workbench"
+    }
+
+    async fn drop_component(&mut self) -> crate::sdui::LiveResult {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn inner_custom_stream_stops_and_clears_after_panel_revocation() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    super::Panel::new("admin", "/admin", access.clone())
+        .page("stream", "Stream", {
+            let received = received.clone();
+            let drops = drops.clone();
+            move || StreamPage {
+                key: "live-feed",
+                interval: std::time::Duration::from_secs(1),
+                received: received.clone(),
+                drops: drops.clone(),
+            }
+        })
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = runtime
+        .test("/admin/stream", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(received.lock().unwrap().as_slice(), &["live-feed"]);
+
+    access.0.store(false, Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(received.lock().unwrap().as_slice(), &["live-feed"]);
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
+    assert_eq!(
+        page.call("ping", []).await.unwrap_err(),
+        RuntimeError::PageNotFound
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn inner_stream_key_is_isolated_from_fly_badge_poll_stream() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let badge_calls = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    let badge = crate::fly::panel::PanelBadge::count({
+        let badge_calls = badge_calls.clone();
+        move |_viewer: Viewer| {
+            let badge_calls = badge_calls.clone();
+            async move {
+                let n = badge_calls.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+                Ok(n)
+            }
+        }
+    })
+    .refresh_every(std::time::Duration::from_secs(10));
+
+    super::Panel::new("admin", "/admin", access)
+        .page("stream", "Stream", {
+            let received = received.clone();
+            move || StreamPage {
+                key: "$fly-badges.poll",
+                interval: std::time::Duration::from_secs(2),
+                received: received.clone(),
+                drops: Arc::default(),
+            }
+        })
+        .badge(badge)
+        .register(&runtime)
+        .unwrap();
+
+    let _page = runtime
+        .test("/admin/stream", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+    // 内层故意使用与外壳角标同名的 `$fly-badges.poll`，经 `inner:` 隔离后仍原样送达内层且不误触发角标重取。
+    assert_eq!(received.lock().unwrap().as_slice(), &["$fly-badges.poll"]);
+}
+
+/// 定时角标流 `$fly-badges.poll` 在撤权后必须停止查数并摘除页面，不再推送提醒。
+#[tokio::test(start_paused = true)]
+async fn badge_poll_stream_rechecks_access_and_stops_on_revocation() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let runtime = crate::sdui::LivecellRuntime::default();
+    let badge = crate::fly::panel::PanelBadge::count({
+        let calls = calls.clone();
+        move |_viewer: Viewer| {
+            let calls = calls.clone();
+            async move { Ok(calls.fetch_add(1, Ordering::SeqCst) as u64 + 1) }
+        }
+    })
+    .refresh_every(std::time::Duration::from_secs(60))
+    .alert_on_increase();
+
+    super::Panel::new("admin", "/admin", access.clone())
+        .page("orders", "Orders", || super::Counter {
+            calls: Arc::default(),
+            drops: Arc::default(),
+        })
+        .badge(badge)
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = runtime
+        .test("/admin/orders", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    page.wait_loaded(kxed_core::testing::EVENT_LIMIT).await;
+    let calls_before = calls.load(Ordering::SeqCst);
+
+    access.0.store(false, Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_secs(61)).await;
+    tokio::task::yield_now().await;
+
+    assert_eq!(calls.load(Ordering::SeqCst), calls_before);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
+}

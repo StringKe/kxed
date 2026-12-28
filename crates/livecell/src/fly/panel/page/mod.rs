@@ -24,6 +24,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 const ACCESS_DENIED: &str = "fly-panel-denied";
+pub(super) const INNER_STREAM_PREFIX: &str = "inner:";
 
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
@@ -239,12 +240,15 @@ impl LiveComponent for PanelPage {
         context::scope_async(defaults, timezone, self.route_info(message, ctx)).await
     }
 
-    /// 内层页面的流：procedure 流在流期间由 core 复查授权，不再逐项重跑导航裁决。
+    /// 内层页面的流统一加 `inner:` 前缀，避免与 `$fly-*` 外壳流冲突。
     fn streams(&self) -> Vec<StreamSpec> {
         let mut streams = context::scope_sync(&self.shared.defaults, &self.timezone, || {
             self.inner.as_ref().map(ComponentBox::streams)
         })
         .unwrap_or_default();
+        for spec in &mut streams {
+            spec.key = format!("{INNER_STREAM_PREFIX}{}", spec.key);
+        }
         streams.extend(self.badges.as_ref().and_then(Badges::stream));
         streams
     }

@@ -89,14 +89,14 @@ impl PanelPage {
         };
         self.navigation = resolved;
         if let Some(inbox) = &mut self.inbox
-            && inbox.info(message, ctx.viewer()).await
+            && inbox.info(message, ctx).await
         {
             return Ok(true);
         }
         Ok(false)
     }
 
-    /// 外壳自己的流：角标的定时重取与合并窗口结束。窗口结束时先复核当前页与导航，再按复核后的导航取数。
+    /// 外壳自己的流：角标的定时重取与合并窗口结束。先释放窗口占位再复核当前页与导航，按复核后的导航取数。
     pub(super) async fn shell_stream(
         &mut self,
         key: &str,
@@ -105,13 +105,19 @@ impl PanelPage {
         if self.badges.is_none() {
             return Ok(false);
         }
-        if Badges::is_flush(key) {
-            let Some(resolved) = self.resolve(ctx.viewer()).await? else {
-                self.clear().await?;
-                return Err(self.denied());
-            };
-            self.navigation = resolved;
+        let is_flush = Badges::is_flush(key);
+        let is_poll = Badges::is_poll(key);
+        if !is_flush && !is_poll {
+            return Ok(false);
         }
+        if is_flush && let Some(badges) = &mut self.badges {
+            badges.close_window(key);
+        }
+        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
+            self.clear().await?;
+            return Err(self.denied());
+        };
+        self.navigation = resolved;
         let Some(badges) = &mut self.badges else {
             return Ok(false);
         };

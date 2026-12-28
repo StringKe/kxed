@@ -176,6 +176,17 @@ impl Badges {
         key.starts_with(FLUSH)
     }
 
+    pub(in crate::fly::panel) fn is_poll(key: &str) -> bool {
+        key == POLL
+    }
+
+    /// 合并窗口流到达时先释放窗口占位，避免后续权限校验临时失败导致该 topic 永久锁死。
+    pub(in crate::fly::panel) fn close_window(&mut self, key: &str) {
+        if let Some(topic) = key.strip_prefix(FLUSH) {
+            self.windows.remove(topic);
+        }
+    }
+
     /// 合并窗口结束：重取窗口里收到过信号的条目，提醒按窗口前后的差值弹一次。返回 `false` 时不是合并窗口的流。
     /// `navigation` 是结束时复核过的导航；之后再到的信号开下一个窗口，最终值因此总是新的。
     pub(in crate::fly::panel) async fn flush(

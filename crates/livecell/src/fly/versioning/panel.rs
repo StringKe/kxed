@@ -213,6 +213,17 @@ impl<S: VersionHistorySource> VersionHistoryPanel<S> {
         render_panel(self, ctx)
     }
 
+    /// 失去查看权限后清空已缓存的版本列表、快照、对比与回滚确认状态，避免敏感视图继续留在渲染树中。
+    pub(super) fn clear_cached_views(&mut self) {
+        self.versions.clear();
+        self.next_cursor = None;
+        self.preview_snapshot = None;
+        self.compare_diff = None;
+        self.compare_selection.clear();
+        self.rollback_confirm = None;
+        self.view = VersionPanelView::Timeline;
+    }
+
     pub(super) async fn reload_list(&mut self, viewer: &crate::sdui::Viewer) {
         let perms = match self.source.permissions(viewer, &self.resource_id).await {
             Ok(perms) => perms,
@@ -224,10 +235,7 @@ impl<S: VersionHistorySource> VersionHistoryPanel<S> {
         };
         self.permissions = perms;
         if !perms.can_view() {
-            self.versions.clear();
-            self.preview_snapshot = None;
-            self.compare_diff = None;
-            self.rollback_confirm = None;
+            self.clear_cached_views();
             self.error = Some(ResourceError::operation(
                 crate::fly::ResourceErrorKind::Denied,
             ));

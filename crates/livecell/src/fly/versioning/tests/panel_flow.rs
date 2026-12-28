@@ -290,3 +290,61 @@ async fn permissions_prune_buttons_and_enforce_server_side_revocation() {
         .unwrap();
     assert!(!page.html().contains("kxed-version-compare-bar"));
 }
+
+#[tokio::test]
+async fn revoking_view_permission_clears_cached_sensitive_views_across_read_actions() {
+    for action in [
+        (ACTION_VERSION_PREVIEW, vec![json!("v1")]),
+        (ACTION_VERSION_COMPARE_CURRENT, vec![json!("v1")]),
+        (ACTION_VERSION_LOAD_MORE, vec![]),
+    ] {
+        let history = seeded_history();
+        let runtime = LivecellRuntime::default();
+        let h = history.clone();
+        runtime
+            .page("/versions", move || {
+                VersionHistoryPanel::new(h.clone(), "policy-1").page_size(2)
+            })
+            .unwrap();
+        let mut page = runtime
+            .test("/versions", Viewer::authenticated("admin"))
+            .await
+            .unwrap();
+
+        // 先加载预览与回滚确认弹窗，确保内存里缓存了列表、预览快照与回滚态。
+        page.call(ACTION_VERSION_PREVIEW, [json!("v2")])
+            .await
+            .unwrap();
+        page.call(ACTION_VERSION_OPEN_ROLLBACK, [json!("v2")])
+            .await
+            .unwrap();
+        assert!(page.html().contains("data-version-banner=\"v2\""));
+        assert!(page.html().contains("data-rollback-dialog=\"true\""));
+        assert!(page.html().contains("data-version-id=\"v3\""));
+
+        // 中途彻底收回查看权限后再触发只读操作，已缓存的敏感视图必须同步清空。
+        history.set_permissions(VersionActionPermission::none());
+        page.call(action.0, action.1).await.unwrap();
+        let after = page.html();
+        assert!(
+            !after.contains("data-version-banner="),
+            "{}: preview snapshot leaked: {after}",
+            action.0
+        );
+        assert!(
+            !after.contains("data-rollback-dialog=\"true\""),
+            "{}: rollback confirm leaked: {after}",
+            action.0
+        );
+        assert!(
+            !after.contains("data-version-id=\"v3\""),
+            "{}: cached versions leaked: {after}",
+            action.0
+        );
+        assert!(
+            !after.contains("kxed-version-compare-bar"),
+            "{}: compare diff leaked: {after}",
+            action.0
+        );
+    }
+}

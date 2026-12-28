@@ -428,3 +428,45 @@ async fn group_entries_carry_a_pending_dot_while_a_member_has_a_badge() {
         assert_eq!(trigger.contains("kxed-nav-pending"), expected, "{topbar}");
     }
 }
+
+/// 合并窗口结束时若权限校验临时失败，窗口占位仍必须释放，恢复后下一次信号能重新开窗并更新角标。
+#[tokio::test(start_paused = true)]
+async fn badge_coalesce_window_recovers_after_transient_access_error() {
+    struct ToggleFailure(std::sync::atomic::AtomicBool);
+
+    impl PanelAccess for ToggleFailure {
+        async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, String> {
+            if self.0.load(Ordering::SeqCst) {
+                return Err("temporary auth outage".to_owned());
+            }
+            Ok(viewer.is_authenticated())
+        }
+    }
+
+    let auth = Arc::new(ToggleFailure(std::sync::atomic::AtomicBool::new(false)));
+    let orders = Pending::with(&[("alice", 1)]);
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", auth.clone())
+        .page("orders", "Orders", counter)
+        .badge(orders.badge().topic(ORDERS))
+        .register(&runtime)
+        .unwrap();
+
+    let mut page = loaded(&runtime, "/admin/orders", "alice").await;
+    assert!(shows(page.html(), "1"));
+
+    // 发信号开合并窗口，在窗口结束前注入权限服务瞬态故障。
+    orders.set("alice", 4);
+    runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    auth.0.store(true, Ordering::SeqCst);
+    past_window().await;
+    tokio::task::yield_now().await;
+
+    // 故障恢复后再次发布信号：窗口未被锁死，能够重新开窗并刷新为最新值。
+    auth.0.store(false, Ordering::SeqCst);
+    orders.set("alice", 7);
+    runtime.publish(ORDERS, "changed", json!({})).await.unwrap();
+    past_window().await;
+    let recovered = refresh(&mut page).await;
+    assert!(shows(&recovered, "7"), "{recovered}");
+}

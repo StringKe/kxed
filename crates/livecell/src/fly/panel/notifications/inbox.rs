@@ -132,11 +132,15 @@ impl Inbox {
     pub(in crate::fly::panel) async fn info(
         &mut self,
         message: &TopicMessage,
-        viewer: &Viewer,
+        ctx: &EventCtx<'_>,
     ) -> bool {
         if self.topic.as_deref() != Some(message.topic.as_str()) {
             return false;
         }
+        if let Some(open) = drawer_open_from_store(ctx.field_store()) {
+            self.open = open;
+        }
+        let viewer = ctx.viewer();
         self.count(viewer).await;
         if self.open {
             self.reload(viewer).await;
@@ -226,6 +230,13 @@ impl Inbox {
         }
         None
     }
+}
+
+fn drawer_open_from_store(field_store: &serde_json::Value) -> Option<bool> {
+    let value = field_store
+        .get(crate::sdui::DRAWER_FIELD_ROOT)
+        .and_then(|drawers| drawers.get(DRAWER));
+    crate::sdui::value::boolean_state(value)
 }
 
 fn first_param(event: &ComponentEvent) -> Option<String> {
