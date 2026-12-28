@@ -15,5 +15,26 @@
     width: 100%;
     height: 100%;
     min-height: inherit;
+
+    /* 驱动挂载前的占位。挂载成功但不往槽里加节点的驱动靠 ready 属性撤掉它。 */
+    &:empty:not([data-livecell-island-ready]) {
+      min-height: max(var(--kxed-island-min-height, 0px), var(--kxed-skeleton-stat-height));
+      border-radius: var(--kxed-radius-sm);
+      background: var(--kxed-skeleton);
+    }
+  }
+
+  .kxed-island-error {
+    display: flex;
+    box-sizing: border-box;
+    height: 100%;
+    min-height: max(var(--kxed-island-min-height, 0px), var(--kxed-skeleton-stat-height));
+    align-items: center;
+    justify-content: center;
+    padding: var(--kxed-spacing-md);
+    border: 1px dashed var(--kxed-danger);
+    border-radius: var(--kxed-radius-sm);
+    color: var(--kxed-danger);
+    text-align: center;
   }
 }

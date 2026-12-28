@@ -167,6 +167,7 @@ sdui-result-not-found = 页面不存在
 sdui-result-server-error = 服务器错误
 sdui-result-request-id = 请求编号：
 sdui-status-error = 加载失败
+sdui-island-error = 这部分内容无法加载。
 sdui-status-forbidden = 你没有查看此内容的权限。
 sdui-status-not-found = 你要找的内容不存在。
 sdui-remove-tag = 移除标签

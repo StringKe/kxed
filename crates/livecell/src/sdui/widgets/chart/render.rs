@@ -45,10 +45,13 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
     render_echarts_island(
         id,
         payload,
-        chart.height.as_deref().unwrap_or(DEFAULT_CHART_HEIGHT),
-        chart.min_height.as_deref(),
+        (
+            chart.height.as_deref().unwrap_or(DEFAULT_CHART_HEIGHT),
+            chart.min_height.as_deref(),
+        ),
         &allowed_events,
         &[("role", "img"), ("aria-label", &aria_label)],
+        ctx,
         sink,
     );
 }
@@ -57,10 +60,10 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
 pub(super) fn render_echarts_island(
     id: String,
     payload: Value,
-    height: &str,
-    min_height: Option<&str>,
+    (height, min_height): (&str, Option<&str>),
     events: &[String],
     wrapper_attrs: &[(&str, &str)],
+    ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     let mut island = JsIsland::make(id, ECHARTS_ISLAND_KIND)
@@ -78,7 +81,7 @@ pub(super) fn render_echarts_island(
         attrs = attrs.attr(name, value);
     }
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        island.body(&ClosureCtx::empty(), s);
+        island.body(ctx, s);
     });
     sink.render(crate::view! {
         <div ..&attrs>{&body}</div>

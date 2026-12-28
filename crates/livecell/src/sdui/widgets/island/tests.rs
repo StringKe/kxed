@@ -48,6 +48,10 @@ fn island_renders_stable_keys_metadata_payload_and_morph_ignore_slot() {
     assert!(markup.contains(
         "data-livecell-island-events=\"[&quot;point_click&quot;,&quot;brush_select&quot;]\""
     ));
+    assert!(
+        markup.contains("data-livecell-island-error=\"This content could not be loaded.\""),
+        "{markup}"
+    );
     assert!(markup.contains("style=\"--kxed-island-height:320px;--kxed-island-min-height:16rem\""));
     assert!(markup.contains("<script data-livecell-island-payload=\"\" type=\"application/json\">{\"title\":\"Daily Active\",\"series\":[12,24,36]}</script>"));
     assert!(markup.contains("<div class=\"kxed-island-mount\" data-livecell-ignore=\"\" data-livecell-key=\"island-mount:sales-echart\"></div>"));

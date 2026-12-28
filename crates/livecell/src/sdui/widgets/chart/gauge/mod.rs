@@ -282,8 +282,7 @@ impl Widget for GaugeChart {
         render_echarts_island(
             id,
             payload,
-            self.height.as_deref().unwrap_or(DEFAULT_GAUGE_HEIGHT),
-            None,
+            (self.height.as_deref().unwrap_or(DEFAULT_GAUGE_HEIGHT), None),
             &[],
             &[
                 ("role", "meter"),
@@ -294,6 +293,7 @@ impl Widget for GaugeChart {
                 ("aria-valuetext", &valuetext),
                 ("data-sweep", &sweep_s),
             ],
+            ctx,
             sink,
         );
     }

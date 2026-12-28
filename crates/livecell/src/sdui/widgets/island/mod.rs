@@ -121,7 +121,8 @@ impl Widget for JsIsland {
         &self.chrome
     }
 
-    fn body(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let error_text = ctx.sdui("sdui-island-error");
         let hash = self.payload_hash();
         let class = ISLAND.default_classes();
         let mount_class = ISLAND_MOUNT.default_classes();
@@ -139,6 +140,7 @@ impl Widget for JsIsland {
                 data-livecell-island-kind={&self.kind}
                 data-livecell-island-hash={&hash}
                 data-livecell-island-events={events_json.as_deref()}
+                data-livecell-island-error={&error_text}
                 style={style.as_deref()}
             >
                 <script data-livecell-island-payload="" type="application/json">{payload}</script>

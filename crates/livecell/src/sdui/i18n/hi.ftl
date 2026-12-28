@@ -167,6 +167,7 @@ sdui-result-not-found = पेज नहीं मिला
 sdui-result-server-error = सर्वर त्रुटि
 sdui-result-request-id = अनुरोध आईडी:
 sdui-status-error = लोड नहीं हो सका
+sdui-island-error = यह सामग्री लोड नहीं हो सकी।
 sdui-status-forbidden = आपके पास यह सामग्री देखने की अनुमति नहीं है।
 sdui-status-not-found = आप जिस सामग्री की तलाश कर रहे हैं वह मौजूद नहीं है।
 sdui-remove-tag = टैग हटाएं

@@ -37,6 +37,10 @@ export class FakeEl {
     }
     return this
   }
+  replaceChildren(...nodes) {
+    for (const child of this.children.slice()) child.remove()
+    this.append(...nodes)
+  }
   remove() {
     if (!this.parentElement) return
     const list = this.parentElement.children
@@ -148,6 +152,7 @@ export function setupIslandHarness(initialIslands = []) {
     readyState: 'complete',
     activeElement: null,
     documentElement: root,
+    createElement: (tag) => new FakeEl(tag),
     head: { querySelectorAll: () => [], appendChild() {} },
     addEventListener: (name, fn) => documentListeners.set(name, fn),
     removeEventListener: (name) => documentListeners.delete(name),

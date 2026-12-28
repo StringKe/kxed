@@ -7,6 +7,11 @@ const ISLAND_SELECTOR = '[data-livecell-island-id][data-livecell-island-kind]'
 const PAYLOAD_SELECTOR = 'script[data-livecell-island-payload]'
 const MOUNT_SELECTOR = '[data-livecell-ignore]'
 const EMPTY_EVENTS: readonly string[] = Object.freeze([])
+const ERROR_CLASS = 'kxed-island-error'
+const READY_ATTRIBUTE = 'data-livecell-island-ready'
+// 服务端渲染的岛屿按页面语言带 data-livecell-island-error，这条只给手写标记兜底。
+const DEFAULT_ERROR_TEXT = 'This content could not be loaded.'
+const MISSING_DRIVER_GRACE_MS = 1_000
 
 export type IslandEventEmitter = (eventName: string, detail: unknown, metadata: { island: string; kind: string }) => Promise<KxedResult>
 
@@ -29,6 +34,8 @@ export class KxedIslands {
   readonly #cleanups: KxedDispose[] = []
   readonly #lifetime = new AbortController()
   #observer: MutationObserver | null = null
+  #failed = new WeakMap<HTMLElement, { kind: string; hash: string; driver: KxedIslandDriver | undefined }>()
+  #driverTimer: ReturnType<typeof setTimeout> | null = null
   #destroyed = false
 
   constructor(hooks: KxedHooks, emitEvent: IslandEventEmitter) {
@@ -44,48 +51,102 @@ export class KxedIslands {
     const mountEl = resolveMountElement(root)
     const existing = this.#mounted.get(root)
     if (existing) {
-      if (existing.kind !== kind || existing.mountEl !== mountEl) {
-        this.#unmountEntry(existing)
-        this.#mountRoot(root, id, kind, hash, mountEl)
-        return
-      }
-      existing.id = id
-      if (existing.hash === hash) return
-      const decoded = readPayload(root)
-      if (!decoded.ok) return
-      if (typeof existing.driver.update === 'function') {
-        const ctx = this.#createContext(root, mountEl)
-        try {
-          const next = existing.driver.update(existing.instance, decoded.value, ctx)
-          if (next !== undefined) existing.instance = next
+      if (existing.kind === kind && existing.mountEl === mountEl) {
+        existing.id = id
+        if (existing.hash === hash) return
+        const { driver } = existing
+        if (typeof driver.update === 'function') {
+          const decoded = readPayload(root)
+          if (!decoded.ok) {
+            this.#fail(root, mountEl, driver, decoded.error)
+            return
+          }
           existing.hash = hash
-        } catch (error) {
-          reportError(error)
+          try {
+            const next = driver.update(existing.instance, decoded.value, this.#createContext(root, mountEl, driver))
+            if (next !== undefined) existing.instance = next
+          } catch (error) {
+            this.#fail(root, mountEl, driver, error)
+          }
+          return
         }
-        return
       }
       this.#unmountEntry(existing)
-      this.#mountRoot(root, id, kind, hash, mountEl)
-      return
     }
     this.#mountRoot(root, id, kind, hash, mountEl)
   }
 
   #mountRoot(root: HTMLElement, id: string, kind: string, hash: string, mountEl: HTMLElement) {
     const driver = this.#drivers.get(kind)
-    if (!driver) return
+    // 同一份参数和同一个驱动失败过就不再重试，否则每次 morph 都重报一次。
+    if (this.#hasFailed(root, kind, hash, driver)) return
+    if (!driver) {
+      this.#awaitDriver()
+      return
+    }
+    this.#failed.delete(root)
+    mountEl.querySelector?.(`:scope > .${ERROR_CLASS}`)?.remove()
     const decoded = readPayload(root)
-    if (!decoded.ok) return
-    const ctx = this.#createContext(root, mountEl)
+    if (!decoded.ok) {
+      this.#fail(root, mountEl, driver, decoded.error)
+      return
+    }
     try {
-      const instance = driver.mount(mountEl, decoded.value, ctx)
+      const instance = driver.mount(mountEl, decoded.value, this.#createContext(root, mountEl, driver))
+      // mount 里同步调用了 ctx.fail：实例不登记，直接交还给驱动释放。
+      if (this.#failed.has(root)) {
+        driver.unmount?.(instance, mountEl)
+        return
+      }
       this.#mounted.set(root, { id, kind, hash, root, mountEl, driver, instance })
+      mountEl.setAttribute(READY_ATTRIBUTE, '')
     } catch (error) {
-      reportError(error)
+      this.#fail(root, mountEl, driver, error)
     }
   }
 
-  #createContext(root: HTMLElement, mountEl: HTMLElement): KxedIslandContext {
+  #hasFailed(root: HTMLElement, kind: string, hash: string, driver: KxedIslandDriver | undefined) {
+    const failed = this.#failed.get(root)
+    return failed?.kind === kind && failed.hash === hash && failed.driver === driver
+  }
+
+  #fail(root: HTMLElement, mountEl: HTMLElement, driver: KxedIslandDriver | undefined, error: unknown) {
+    const entry = this.#mounted.get(root)
+    if (entry) this.#unmountEntry(entry)
+    this.#failed.set(root, { kind: root.getAttribute('data-livecell-island-kind') ?? '', hash: root.getAttribute('data-livecell-island-hash') ?? '', driver })
+    const message = document.createElement('div')
+    message.className = ERROR_CLASS
+    message.setAttribute('role', 'alert')
+    message.textContent = root.getAttribute('data-livecell-island-error') || DEFAULT_ERROR_TEXT
+    // 没有独立挂载槽时不能清空 root，参数脚本还在里面。
+    if (mountEl === root) mountEl.append(message)
+    else mountEl.replaceChildren(message)
+    reportError(error)
+  }
+
+  // 应用脚本可能晚于 runtime 注册驱动：页面加载完并过了宽限期仍没有驱动才算缺失。
+  #awaitDriver() {
+    if (this.#driverTimer !== null) return
+    this.#driverTimer = setTimeout(() => {
+      this.#driverTimer = null
+      this.#failMissingDrivers()
+    }, MISSING_DRIVER_GRACE_MS)
+  }
+
+  #failMissingDrivers() {
+    if (document.readyState !== 'complete') {
+      window.addEventListener('load', () => this.#awaitDriver(), { once: true, signal: this.#lifetime.signal })
+      return
+    }
+    for (const root of document.querySelectorAll<HTMLElement>(ISLAND_SELECTOR)) {
+      const kind = root.getAttribute('data-livecell-island-kind') ?? ''
+      const hash = root.getAttribute('data-livecell-island-hash') ?? ''
+      if (!kind || this.#drivers.has(kind) || this.#hasFailed(root, kind, hash, undefined)) continue
+      this.#fail(root, resolveMountElement(root), undefined, new Error(`Livecell island driver is not registered: ${kind}`))
+    }
+  }
+
+  #createContext(root: HTMLElement, mountEl: HTMLElement, driver: KxedIslandDriver): KxedIslandContext {
     const allowed = readEvents(root)
     const id = root.getAttribute('data-livecell-island-id') ?? ''
     const kind = root.getAttribute('data-livecell-island-kind') ?? ''
@@ -104,6 +165,9 @@ export class KxedIslands {
         const currentId = root.getAttribute('data-livecell-island-id') || id
         const currentKind = root.getAttribute('data-livecell-island-kind') || kind
         return this.#emitEvent(eventName, detail, { island: currentId, kind: currentKind })
+      },
+      fail: (error: unknown) => {
+        if (!this.#destroyed && root.isConnected && this.#drivers.get(kind) === driver) this.#fail(root, mountEl, driver, error)
       },
     }
   }
@@ -124,6 +188,7 @@ export class KxedIslands {
 
   #unmountEntry(entry: MountedIsland) {
     this.#mounted.delete(entry.root)
+    entry.mountEl.removeAttribute(READY_ATTRIBUTE)
     if (typeof entry.driver.unmount !== 'function') return
     try {
       entry.driver.unmount(entry.instance, entry.mountEl)
@@ -191,6 +256,7 @@ export class KxedIslands {
     if (this.#destroyed) return
     this.#destroyed = true
     this.#lifetime.abort()
+    if (this.#driverTimer !== null) clearTimeout(this.#driverTimer)
     for (const cleanup of this.#cleanups.splice(0)) cleanup()
     this.#disconnectObserver()
     for (const entry of Array.from(this.#mounted.values())) this.#unmountEntry(entry)
@@ -206,7 +272,7 @@ function resolveMountElement(root: HTMLElement): HTMLElement {
   return root
 }
 
-function readPayload(root: HTMLElement): { ok: true; value: unknown } | { ok: false } {
+function readPayload(root: HTMLElement): { ok: true; value: unknown } | { ok: false; error: unknown } {
   let raw: string | null = null
   if (typeof root.querySelector === 'function') {
     const script = root.querySelector<HTMLScriptElement>(PAYLOAD_SELECTOR)
@@ -219,8 +285,7 @@ function readPayload(root: HTMLElement): { ok: true; value: unknown } | { ok: fa
   try {
     return { ok: true, value: JSON.parse(trimmed) }
   } catch (error) {
-    reportError(error)
-    return { ok: false }
+    return { ok: false, error }
   }
 }
 

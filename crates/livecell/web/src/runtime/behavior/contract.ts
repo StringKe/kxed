@@ -47,6 +47,33 @@ export interface KxedIslandContext {
   readonly root: HTMLElement
   readonly events: readonly string[]
   emit(eventName: string, detail?: unknown): Promise<KxedResult>
+  // 驱动在 mount / update 返回之后才发现无法渲染时调用：卸载实例并在岛屿位置显示错误。
+  fail(error: unknown): void
+}
+
+// 内置岛屿的参数，字段与 Rust 端序列化出的 JSON 一一对应（sdui/widgets/chart、sdui/widgets/heatmap_overlay）。
+export interface KxedChartPayload {
+  option: Record<string, unknown>
+  meta: { sankeyLabels?: Record<string, string>; gaugeUnit?: string; scatterBubbleMax?: number }
+  renderer: 'canvas' | 'svg'
+  theme: 'auto' | 'light' | 'dark'
+  ariaLabel: string
+  events: { click?: string; legendChange?: string }
+}
+
+export interface KxedHeatmapPayload {
+  mode: 'click' | 'reach'
+  viewportWidth: number
+  viewportHeight: number
+  palette: 'thermal' | 'red' | 'cool_warm'
+  radius: number
+  opacity: number
+  showControls: boolean
+  foldY?: number
+  onPointClick?: string
+  backdrop: { kind: 'blank' } | { kind: 'iframe'; src: string; sandbox: string; title?: string } | { kind: 'image'; src: string; alt: string }
+  points: { x: number; y: number; count: number; label?: string }[]
+  segments: { fromY: number; toY: number; rate: number; label?: string }[]
 }
 
 export interface KxedIslandDriver<TInstance = unknown, TPayload = unknown> {

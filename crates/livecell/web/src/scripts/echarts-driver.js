@@ -146,6 +146,11 @@
     return applyFormatters(option, payload.meta);
   }
 
+  /**
+   * @param {HTMLElement} el
+   * @param {import("#runtime/behavior/contract").KxedChartPayload} initialPayload
+   * @param {import("#runtime/behavior/contract").KxedIslandContext} ctx
+   */
   function mountChart(el, initialPayload, ctx) {
     var host = document.createElement("div");
     host.className = "kxed-chart-canvas";
@@ -177,7 +182,7 @@
       chart.off("click");
       if (ev.click) {
         chart.on("click", function (p) {
-          state.ctx.emit(ev.click, {
+          void state.ctx.emit(ev.click, {
             seriesName: p.seriesName || "",
             name: p.name || "",
             dataIndex: typeof p.dataIndex === "number" ? p.dataIndex : -1,
@@ -189,7 +194,7 @@
       chart.off("legendselectchanged");
       if (ev.legendChange) {
         chart.on("legendselectchanged", function (p) {
-          state.ctx.emit(ev.legendChange, { name: p.name || "", selected: p.selected || {} });
+          void state.ctx.emit(ev.legendChange,{ name: p.name || "", selected: p.selected || {} });
         });
       }
     }
@@ -200,7 +205,12 @@
         if (state.retries < 200) {
           state.retries += 1;
           if (state.retryTimer) clearTimeout(state.retryTimer);
-          state.retryTimer = setTimeout(function () { render(true); }, 50);
+          state.retryTimer = setTimeout(function () {
+            // 定时器里抛出的错误到不了岛屿运行时，要经 ctx.fail 交回去。
+            try { render(true); } catch (error) { state.ctx.fail(error); }
+          }, 50);
+        } else {
+          state.ctx.fail(new Error("ECharts library is not available"));
         }
         return;
       }
@@ -296,6 +306,7 @@
       globalThis[FLAG] = true;
       globalThis.$kxed.registerIsland(KIND, {
         mount: mountChart,
+        /** @param {import("#runtime/behavior/contract").KxedChartPayload} payload */
         update: function (instance, payload, ctx) {
           if (instance && typeof instance.update === "function") instance.update(payload, ctx);
         },
