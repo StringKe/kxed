@@ -2662,7 +2662,7 @@ export interface Rpc {
     }>
   }
   session: {
-    /** 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。 */
+    /** 当前身份、租户与令牌能力快照。 */
     current(input?: null, options?: CallOptions): Promise<SessionSnapshot>
   }
   upload: {
