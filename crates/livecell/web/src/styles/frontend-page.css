@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 自定义前端页面：同源 iframe 铺满内容区，滚动交给内嵌应用。 */
 
 .kxed-frontend-frame {
@@ -22,4 +25,5 @@
 /* 外壳被整屏页盖住后不能再用键盘聚焦到。 */
 body:has(.kxed-frontend-frame[data-kxed-full-screen='true']) :is(.kxed-sr-only-focusable, .kxed-panel-sidebar, .kxed-panel-topbar) {
   display: none;
+}
 }

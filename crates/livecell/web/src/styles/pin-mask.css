@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 .kxed-pin-input {
   display: flex;
   flex-wrap: wrap;
@@ -55,4 +58,5 @@ input[data-kxed-carrier] {
 /* 掩码占位只在聚焦时显示；作者写的 placeholder 不带这个属性。 */
 .kxed-mask-input[data-kxed-mask-hint]:not(:focus)::placeholder {
   color: transparent;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 断线提示条是视口底部居中的覆盖层：不占文档流，出现与收起时页面不跳动，也不挡顶栏；滚到任何位置都看得到。显隐跟随 hidden 淡入淡出，减少动态效果时时长 token 归零，过渡随之消失。 */
 .kxed-offline-notice {
   position: fixed;
@@ -109,4 +112,5 @@ body:has(:is(.kxed-offline-notice, .kxed-expired-banner):not([hidden])) .kxed-no
   align-items: center;
   gap: var(--kxed-space-3);
   font-size: var(--kxed-font-size-sm);
+}
 }

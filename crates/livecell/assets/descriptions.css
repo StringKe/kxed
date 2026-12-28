@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Infolist 的 Descriptions 形态。基础排版在 engine 的 infolist.css；这里只写边框、横排、尺寸与按断点的列数，列数复用 --kxed-cols*，采用 layout.css 的断点。 */
 
 .kxed-infolist.kxed-infolist-columns {
@@ -113,4 +116,5 @@
 .kxed-infolist[data-kxed-size="xl"] {
   font-size: var(--kxed-font-size-xl);
   line-height: var(--kxed-line-height-xl);
+}
 }

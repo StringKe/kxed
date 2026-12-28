@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* Fly 后台页面结构层：定义页面模板布局、宽度、密度与字阶，颜色、阴影、圆角与明暗切换均读取 tokens.css。 */
 :where(.kxed-fly) {
   --kxed-gauge-rail: var(--kxed-track);
@@ -12,8 +15,12 @@
   caret-color: var(--kxed-primary);}
 
 .kxed-fly ::selection {
-  background: color-mix(in srgb, var(--kxed-primary) 20%, transparent);
   color: var(--kxed-text);
+}
+
+/* 代码编辑器的选区底色由 codeeditor.css 决定；:where 不加特异度。 */
+.kxed-fly :where(:not(.kxed-code-editor))::selection {
+  background: color-mix(in srgb, var(--kxed-primary) 20%, transparent);
 }
 
 /* 面板画布与侧栏/顶栏背景直接由 panel.css 消费 --kxed-canvas / --kxed-surface 与毛玻璃顶栏。 */
@@ -301,7 +308,8 @@
 }
 
 @media (width < 48rem) {
-  .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea) { font-size: var(--kxed-font-size-md); }
+  /* 验证码格的字号随尺寸档，由 pin-mask.css 决定；:where 不加特异度。 */
+  .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea):where(:not(.kxed-pin-cell)) { font-size: var(--kxed-font-size-md); }
   .kxed-fly .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
   .kxed-fly .kxed-account-nav { scrollbar-width: none; }
   .kxed-fly .kxed-tenant-switcher-trigger { max-inline-size: 8rem; padding-inline: var(--kxed-space-2); }
@@ -315,7 +323,6 @@
   .kxed-fly .kxed-table[data-stack="narrow"] > tbody > .kxed-table-row:first-child { border-start-start-radius: var(--kxed-radius-md-inner); border-start-end-radius: var(--kxed-radius-md-inner); }
   .kxed-fly .kxed-table[data-stack="narrow"]:not(:has(> tfoot)) > tbody > .kxed-table-row:last-child { border-bottom: 0; border-end-start-radius: var(--kxed-radius-md-inner); border-end-end-radius: var(--kxed-radius-md-inner); }
   .kxed-fly .kxed-table[data-stack="narrow"]:has(> tfoot) > tbody > .kxed-table-row:last-child { border-bottom: 0; }
-  .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> .kxed-table-row-actions) { width: 100% !important; }
   .kxed-fly .kxed-table[data-stack="narrow"] > tfoot { display: block; }
   .kxed-fly .kxed-table[data-stack="narrow"] > tfoot > .kxed-table-summary {
     display: flex;
@@ -328,4 +335,12 @@
   }
   .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell { border: 0; padding: 0; }
   .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell:empty { display: none; }
+}
+}
+
+/* 低层的 !important 压过高层：这条与 table-stack.css 的 width: auto !important 同层，才能靠特异度取胜，让窄屏的行操作占满整行。 */
+@layer components {
+@media (width < 36rem) {
+  .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> .kxed-table-row-actions) { width: 100% !important; }
+}
 }

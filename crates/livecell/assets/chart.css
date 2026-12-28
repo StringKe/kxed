@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* ECharts 图表与仪表盘容器样式，尺寸与配色全部读取 Livecell 语义令牌。 */
 .kxed-chart {
   display: block;
@@ -22,4 +25,5 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器时转为微底色指标格，字号与独立指标卡相同。 */
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat {
   border: 0;
@@ -112,4 +115,5 @@
 /* 正文里的 subtle 与 transparent 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
 .kxed-widget-body > :is(.kxed-button-subtle, .kxed-button-transparent) {
   margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
+}
 }

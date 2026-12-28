@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 分页：页码按钮等宽，省略号占一个按钮位，翻页时按钮位置不跳动；方向图标是两条边框旋转出的折角，RTL 下镜像。Pagination、表格分页条与列表翻页共用这一份。 */
 
 .kxed-pagination {
@@ -174,4 +177,5 @@
   .kxed-pagination:not([data-kxed-size="lg"], [data-kxed-size="xl"]) {
     --kxed-pagination-size: var(--kxed-control-height-sm);
   }
+}
 }

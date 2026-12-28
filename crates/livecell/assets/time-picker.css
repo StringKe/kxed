@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 自定义时间面板：TimePicker 独立浮层与 DateTimePicker 月历底部时间区共用这套多列时/分/秒选择器。 */
 
 .kxed-time-panel {
@@ -93,4 +96,5 @@
 :is(.kxed-time-preset, .kxed-time-cell):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
+}
 }

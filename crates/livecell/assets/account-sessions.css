@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 账户中心活跃会话与登录设备管理页样式：全部颜色、间距、圆角与字阶均读取 tokens.css。 */
 .kxed-fly-sessions-header {
   display: flex;
@@ -119,4 +122,5 @@
   line-height: var(--kxed-line-height-xs);
   white-space: normal;
   max-width: 16rem;
+}
 }

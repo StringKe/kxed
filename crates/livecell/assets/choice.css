@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 选项类字段：多列栅格、每项描述、Select 分组、开关状态图标与 ToggleButtons。选择器都带前置 class 或元素名，特异度高于 livecell.css 与 components.css 的基础规则，因此不依赖样式表加载顺序。 */
 
 /* 多列排布复用 --kxed-cols，服务端只写变量。列填充需要显式行数，行数由服务端按选项条数算好写进 --kxed-rows。 */
@@ -234,4 +237,5 @@ label.kxed-toggle-button input[data-kxed-readonly="true"]:not(:checked) + span {
 
 [data-kxed-optimistic-rollback="true"] {
   animation: kxed-backdrop-shake var(--kxed-duration-slow) var(--kxed-ease-out);
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 字段内容槽与通用装饰件。八个槽都渲染成 .kxed-field 里的扁平兄弟节点，因此 above/below 在块流方向另起一行，before/after 只把自身内容排成一行。 */
 
 .kxed-slot-above-label,
@@ -145,4 +148,5 @@
 :is(.kxed-radio-group, .kxed-checkbox-list) label:has(input:disabled:not([data-kxed-readonly="true"])) {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
+}
 }

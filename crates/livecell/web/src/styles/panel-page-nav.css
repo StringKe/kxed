@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 页内导航：面包屑与二级导航。当前项读 data-kxed-active，aria-current 留给辅助技术；侧栏导航在 panel-navigation.css。 */
 
 .kxed-breadcrumbs {
@@ -134,4 +137,5 @@ span.kxed-sub-nav-item {
     height: auto;
     min-height: var(--kxed-touch-target);
   }
+}
 }

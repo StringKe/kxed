@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Repeater 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，新增入口是取自然宽度的默认按钮，删除类按钮取 danger 文字色。 */
 
 .kxed-repeater {
@@ -201,4 +204,5 @@
 
 .kxed-key-value > .kxed-button {
   grid-column: 1 / -1;
+}
 }

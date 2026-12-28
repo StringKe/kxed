@@ -1,3 +1,9 @@
+@layer foundation, components, patterns, shell;
+
+/* 不进层：进层的 !important 压过不进层的，低层的又压过高层的。这条若进 foundation，会压过 patterns 里 .kxed-query-filter 的 display: grid !important，查询卡片在 Alpine 启动前整块消失；留在层外则输给那一条，又压得过全部普通声明。 */
+[x-cloak] { display: none !important; }
+
+@layer foundation {
 :root {
   font-family: var(--kxed-font);
   color: var(--kxed-text);
@@ -22,7 +28,6 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 @media (width <= 31.25em) {
   body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 }
-[x-cloak] { display: none !important; }
 .kxed-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -123,7 +128,9 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 [data-kxed-size="md"] { --kxed-option-py: var(--kxed-option-py-md); --kxed-option-px: var(--kxed-option-px-md); --kxed-option-font-size: var(--kxed-font-size-md); }
 [data-kxed-size="lg"] { --kxed-option-py: var(--kxed-option-py-lg); --kxed-option-px: var(--kxed-option-px-lg); --kxed-option-font-size: var(--kxed-font-size-lg); }
 [data-kxed-size="xl"] { --kxed-option-py: var(--kxed-option-py-xl); --kxed-option-px: var(--kxed-option-px-xl); --kxed-option-font-size: var(--kxed-font-size-xl); }
+}
 
+@layer components {
 .kxed-input-wrap {
   display: flex;
   align-items: stretch;
@@ -142,8 +149,6 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-options-search:focus,
 .kxed-table-search:focus,
 .kxed-picker-root > .kxed-input:is(:focus-within, [aria-expanded="true"]):not(:where(:disabled, [aria-disabled="true"])),
-.kxed-fly-app-switcher-search-input:focus,
-.kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row :is(input, select):focus,
 .kxed-pin-input > .kxed-pin-cell:focus { border-color: var(--kxed-ring); }
 .kxed-field-invalid :is(
@@ -167,7 +172,6 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 .kxed-affix + :is(.kxed-input, .kxed-select, .kxed-textarea) { padding-inline-start: 0; }
 :is(.kxed-input, .kxed-select, .kxed-textarea):has(+ .kxed-affix) { padding-inline-end: 0; }
 .kxed-field-invalid .kxed-affix { color: var(--kxed-danger); }
-
 /* section 里的图标键（密码显示键、字段复制键）：section 宽度已是控件高减 2px，键在其中居中，不再叠内边距；按 aria-pressed 严格互斥显示睁眼或闭眼图标。 */
 .kxed-affix:has(> .kxed-reveal-toggle), .kxed-affix-action { padding-inline: 0; }
 .kxed-reveal-toggle[aria-pressed="false"] .kxed-icon-eye-off,
@@ -201,11 +205,9 @@ input[class*="kxed-"]::-ms-clear { display: none; }
 :is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible { outline: none; }
 /* 标识、编码、路径一类输入用等宽字，逐字符对齐便于核对。 */
 .kxed-input[data-kxed-monospace] { font-family: var(--kxed-font-mono); }
-
 /* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
 /* 多行输入照 Mantine 的 multiline：上下内边距按档 4.5/5.5/7/9.5/13px，行高 1.55，至少一个控件高，默认不可拖拽。 */
 .kxed-textarea { min-height: calc(var(--kxed-input-height) - 2px); padding-block: var(--kxed-textarea-py); line-height: var(--kxed-line-height-md); resize: none; }
-
 /* autosize 用 field-sizing 随内容长高，不跑测量脚本，morph 后不用重算；行数上下限由 style 上的变量给，没给上限时 max-height 失效即不限。 */
 .kxed-textarea-autosize {
   field-sizing: content;
@@ -213,7 +215,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   max-height: calc(var(--kxed-textarea-max-rows) * 1lh + 2 * var(--kxed-textarea-py));
 }
 .kxed-select { appearance: none; }
-
 /* 下拉触发器右侧的上下箭头：右侧区是一个控件高的方块，文字不压进去；箭头不接指针，点击落在触发器上。原生 select 画不了子元素，由 .kxed-native-select 包一层。 */
 :is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select) { position: relative; }
 :is(.kxed-select-trigger, .kxed-tree-select-trigger, .kxed-native-select > .kxed-select) { padding-inline-end: calc(var(--kxed-input-height) - 2px); }
@@ -231,7 +232,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
 }
 .kxed-combobox-chevron > svg { width: var(--kxed-combobox-chevron-size); height: var(--kxed-combobox-chevron-size); }
 .kxed-field-invalid .kxed-combobox-chevron { color: var(--kxed-danger); }
-
 /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
 :is(.kxed-field, .kxed-pagination-size) > .kxed-select {
   min-height: var(--kxed-input-height);
@@ -258,10 +258,8 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
 }
-
 /* 布尔字段与选项组的排布在 components.css。 */
 .kxed-field-inline { display: flex; align-items: center; gap: var(--kxed-space-2); }
-
 /* 多列 Grid 中布尔开关/复选框没有顶部 label：沉到格底并撑到输入框高度，控件行与同排输入框的控件行垂直居中对齐，不依赖 label 的实际行高。 */
 .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline { min-height: var(--kxed-input-height); align-self: end; }
 .kxed-options-search {
@@ -301,7 +299,6 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   box-shadow: var(--kxed-shadow-xl);
   transition: scale var(--kxed-duration-slow) var(--kxed-ease-out-circ);
 }
-
 /* 过期提示只进不出（出口是重新加载）：进场与 Modal 同档，遮罩淡入、面板从 0.96 放大。 */
 @starting-style {
   .kxed-expired { opacity: 0; }
@@ -344,3 +341,4 @@ input[class*="kxed-"]::-ms-clear { display: none; }
   font-size: var(--kxed-font-size-sm);
 }
 .kxed-select-more:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+}

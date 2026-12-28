@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 品牌位：未配置 logo 时由首字方块代替；桌面折叠侧栏只留 logo，名称淡出后仍保留可访问名。 */
 
 .kxed-brand {
@@ -119,4 +122,5 @@ a.kxed-brand:focus-visible {
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-brand[data-kxed-wordmark] :is(.kxed-brand-logo, .kxed-brand-initial) {
     display: inline-flex;
   }
+}
 }

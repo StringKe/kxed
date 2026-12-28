@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读 .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
 
 /* Badge 几何照 Mantine：不写 data-kxed-size 的徽章取默认档 md。 */
@@ -243,4 +246,5 @@ span.kxed-text[data-kxed-truncate] { display: inline-block; max-width: 100%; ver
 /* 没有值的单元格或独立占位只留一个淡色符号。 */
 .kxed-cell-empty {
   color: var(--kxed-muted);
+}
 }

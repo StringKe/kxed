@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 顶栏横排导航：Top 布局的一级入口与下拉，Mix 布局的一级入口。当前页读 data-kxed-active，所在分支读 data-kxed-trail。 */
 
 /* 基准宽度取 0，可用宽度就是品牌位与工具区之间剩下的空间，runtime 据此量出放得下几个入口。 */
@@ -173,4 +176,5 @@ a.kxed-topnav-link:hover,
 /* 打开的面板由 runtime floating-ui 定位成 fixed，不受这里裁切；入口列表在 runtime 量宽之前超出的部分直接裁掉，不压到工具区。 */
 .kxed-topnav {
   overflow-x: clip;
+}
 }

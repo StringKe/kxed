@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 树与 TreeSelect。缩进由嵌套的 role="group" 列表承担，连接线画在同一层列表的左边框上；颜色全部取主题变量，深色模式跟随主题切换。 */
 
 .kxed-tree {
@@ -320,4 +323,5 @@
 
 .kxed-tree-select-panel[data-kxed-placement="top"] {
   transform-origin: bottom;
+}
 }

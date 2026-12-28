@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 图片墙的样式契约：.kxed-image-wall 是一行可换行的方块，依次是已有图片、本次选中的图片、加号方块和提示。方块高度固定，宽度由 --kxed-tile-ratio（宽除以高）算出，放不下时等比缩小。 */
 
 .kxed-image-wall {
@@ -201,14 +204,4 @@ a.kxed-image-tile-view:focus-visible {
 .kxed-image-wall > .kxed-upload-hint > span + span::before {
   content: none;
 }
-
-/* 头像模式：正方形 tile 裁为圆形，链接焦点环同步圆角，底部操作条随弧面内缩。 */
-.kxed-file-avatar .kxed-image-tile,
-.kxed-file-avatar a.kxed-image-tile-view:focus-visible {
-  border-radius: 50%;
-}
-
-.kxed-file-avatar .kxed-image-tile-actions {
-  padding-inline: var(--kxed-space-3);
-  padding-block-end: var(--kxed-space-1);
 }

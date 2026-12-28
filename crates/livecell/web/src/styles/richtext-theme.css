@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+/* 本文件不加层：选择器全落在 .jodit-*、.ace_* 上，Jodit 与 Ace 自己的样式不在任何层里，进层后会全部输掉。 */
+
 /* 编辑器跟随后台的明暗主题；弹层挂在 body 上，所以按 Jodit 自己的类选。Jodit 在 :root 上把这些变量互相引用时已经算定，引用到的每一个都要单独给值。 */
 .jodit-container,
 .jodit-box,

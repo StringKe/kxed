@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 侧栏导航族：侧栏导航、导航 badge 与桌面折叠态；分组标题的折叠态在 panel-navigation-groups.css，品牌位在 panel-brand.css，面包屑与二级导航在 panel-page-nav.css。当前页读 data-kxed-active，所在分支的祖先读 data-kxed-trail；aria-current 留给辅助技术。 */
 
 .kxed-navigation {
@@ -334,4 +337,5 @@ a.kxed-nav-item:hover {
   .kxed-nav-group-body {
     transition: none;
   }
+}
 }

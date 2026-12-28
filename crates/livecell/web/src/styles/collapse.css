@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 折叠面板，取值对齐 Mantine 9.9.1 的 Accordion.module.css。variant 由 data-kxed-surface 表达：plain 是 default（只有下边线），card 是 contained（外框加条目分隔线，展开的条目铺底），filled 只给展开的条目铺底，separated 让每个条目单独成块；auto 最外层同 contained，嵌套时同 default。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
 /* 变量在每个折叠组上重新声明，嵌套组不继承外层的取值。 */
 .kxed-collapse {
@@ -182,4 +185,5 @@ details.kxed-collapse-panel {
 .kxed-collapse-disabled > .kxed-collapse-header {
   opacity: 0.4;
   cursor: not-allowed;
+}
 }

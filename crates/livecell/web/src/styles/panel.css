@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* Admin 面板骨架：服务端先写 data-kxed-sidebar 默认值、Alpine 接管后改同一属性；不写 container-type 以免改变子树 Modal 的 fixed 包含块。 */
 .kxed-panel {
   --kxed-sidebar-width: 16rem;
@@ -254,4 +257,5 @@
 @media (prefers-reduced-motion: reduce) {
   .kxed-launcher-trigger,
   .kxed-sidebar-launcher-link { transition: none; }
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Burger 照 Mantine Burger：无底色的三线菜单键，opened 时中线透明、上下两线旋转成 X。尺寸档位与线粗公式同 Burger.module.css。
    Burger::make 默认 md 档；这里不带 data-kxed-size 的基础值是 sm，因为 Size::apply 约定 sm 档不写属性。 */
 .kxed-burger {
@@ -49,3 +52,4 @@
 .kxed-burger-lines[data-opened] { background-color: transparent; }
 .kxed-burger-lines[data-opened]::before { transform: translateY(calc(var(--kxed-burger-size) / 3)) rotate(45deg); }
 .kxed-burger-lines[data-opened]::after { transform: translateY(calc(var(--kxed-burger-size) / -3)) rotate(-45deg); }
+}

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 个人 API Token 管理页样式：全部颜色、间距、圆角与字阶均读取 tokens.css。 */
 .kxed-fly-pat {
   display: grid;
@@ -250,4 +253,5 @@
 @media (width < 48rem) {
   .kxed-fly-pat-card { padding: var(--kxed-space-4); }
   .kxed-fly-pat-ability-grid { grid-template-columns: minmax(0, 1fr); }
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 .kxed-action {
   display: inline-block;
 }
@@ -168,4 +171,5 @@
   .kxed-modal-panel {
     max-height: calc(100dvh - 2 * var(--kxed-space-3));
   }
+}
 }

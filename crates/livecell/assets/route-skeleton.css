@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 跨页导航在途（data-kxed-leaving）：原内容区不再接受操作；同一延时后 runtime 在内容区末尾放一块 .kxed-route-skeleton，原内容随之收起，页内位置回到页首；短于延时的切换看不到变化。 */
 [data-livecell-page][data-kxed-leaving] main,
 [data-livecell-page][data-kxed-leaving]:not(:has(main)) > * {
@@ -320,4 +323,5 @@
   .kxed-sk-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 }

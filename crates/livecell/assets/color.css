@@ -1,7 +1,10 @@
+@layer foundation, components, patterns, shell;
+
 /* 语义色。Color::class() 产出 .kxed-color-<name>，角色外观由 --kxed-role-* 决定，因此 button、badge、icon、链接与筛选指示条共用同一份语义色，新增语义色只要补一条 .kxed-color-<name> 变量块。 */
 
 /* --kxed-role-* 有意不在 :root 声明。自定义属性一旦在 :root 有值，消费处 var(--kxed-role, fallback) 的回退分支就永远不会命中，没有语义色 class 的元素会被角色值污染。 */
 
+@layer foundation {
 /* data-kxed-theme 覆盖 color-scheme，light-dark() 因此整页换档，不必为组件写第二套 class。属性缺席时 tokens.css 在 :root 声明的 color-scheme 生效，跟随操作系统。 */
 :root[data-kxed-theme="light"] {
   color-scheme: light;
@@ -14,7 +17,9 @@
 :root[data-kxed-theme="system"] {
   color-scheme: light dark;
 }
+}
 
+@layer components {
 /* 角色变量分档：role-bg/hover/fg 用于实心填充，role-light* 用于浅底，role-outline* 用于描边，role 用于前景色。 */
 .kxed-color-primary {
   --kxed-role: var(--kxed-primary-text);
@@ -216,4 +221,5 @@
 
 .kxed-infolist-entry-value {
   color: var(--kxed-role, var(--kxed-text));
+}
 }

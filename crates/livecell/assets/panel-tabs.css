@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 多标签页栏：标签由 runtime 的 kxedTabsBar 生成，当前页读 data-kxed-active；标签不折行，溢出时横向滚动，固定顶栏时吸在顶栏下沿。 */
 
 .kxed-panel-tabs {
@@ -125,4 +128,5 @@
   .kxed-panel-tab-close {
     margin-inline-end: 0;
   }
+}
 }

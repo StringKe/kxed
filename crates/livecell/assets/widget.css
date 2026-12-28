@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 仪表盘全局筛选栏：与指标卡片保持一致的圆角、描边与间距，筛选表单与「应用 / 重置」操作区分层排布。 */
 .kxed-dashboard-filters {
   display: grid;
@@ -211,4 +214,5 @@
   height: var(--kxed-row-height-default);
   margin-block: var(--kxed-space-2) var(--kxed-space-1);
   overflow: visible;
+}
 }

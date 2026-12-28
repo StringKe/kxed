@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 统计块的扩展形态（前后缀、趋势、骨架、倒计时）与行内小组件（Kbd、Highlight、Spoiler）。颜色只取主题变量，趋势方向由 CSS 三角表达，文字说明在 .kxed-sr-only 里。 */
 
 .kxed-stat-value-row {
@@ -205,4 +208,5 @@
 .kxed-spoiler-toggle:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
+}
 }

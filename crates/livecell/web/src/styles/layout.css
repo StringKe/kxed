@@ -1,3 +1,5 @@
+@layer foundation, components, patterns, shell;
+
 /* 响应式栅格。服务端只写 --kxed-cols* 与 --kxed-span*，断点由这里决定，因此同一份变量同时覆盖视口断点与容器断点，组件不必知道自己被放进多宽的位置。sm、md、lg 三档分别从 48rem、62rem、75rem 起生效。 */
 
 /* 用通用语法注册：非通用语法必须带 initial-value，而带了 initial-value 之后 var(--kxed-span-md, ...) 永远命中初值，断点回退链就再也不会向上一档取值。inherits: false 让跨列值不被嵌套栅格继承。 */
@@ -46,6 +48,7 @@
   inherits: false;
 }
 
+@layer components {
 /* 栅格默认不是尺寸容器，页面要让子项按容器宽度换列时写 --kxed-query: inline-size。 */
 .kxed-grid,
 .kxed-split,
@@ -296,4 +299,5 @@
 
 [aria-invalid="true"] {
   scroll-margin-top: calc(var(--kxed-topbar-height, var(--kxed-control-height-md)) + var(--kxed-space-4));
+}
 }

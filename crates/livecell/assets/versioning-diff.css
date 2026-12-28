@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 结构化字段 Diff 与文本行级 Unified/Split Diff 样式，全部读取 tokens.css 语义变量。 */
 
+@layer patterns {
 .kxed-diff-viewer {
   display: grid;
   gap: var(--kxed-space-3);
@@ -173,4 +176,5 @@
 
 .kxed-diff-split-sep {
   border-inline-start: 1px solid var(--kxed-divider);
+}
 }

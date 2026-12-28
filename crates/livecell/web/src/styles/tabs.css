@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 页签的唯一样式定义：底线画成 inset 阴影而不是边框，页签自己的 2px 下边线直接压在它上面。 */
 .kxed-tabs,
 .kxed-tab-panel {
@@ -287,4 +290,5 @@ a.kxed-tab-link {
 
 .kxed-tabs-end > .kxed-tab-panel {
   grid-column: 1;
+}
 }

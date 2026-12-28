@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Anchor：当前项由 aria-current="location" 表达，服务端初始项与 browser 扩展的滚动高亮共用同一组选择器。 */
 
 .kxed-anchor {
@@ -102,4 +105,5 @@
 
 .kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link[aria-current="location"] {
   border-block-end-color: var(--kxed-primary);
+}
 }

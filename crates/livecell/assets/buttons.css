@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
 
 .kxed-button {
@@ -54,8 +57,7 @@
   .kxed-tab-add,
   .kxed-transfer-actions button,
   button.kxed-table-tree-toggle,
-  .kxed-markdown-toolbar button:not(.kxed-button),
-  .kxed-theme-switch-trigger
+  .kxed-markdown-toolbar button:not(.kxed-button)
 ):not(:disabled, [aria-disabled="true"]) {
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -263,4 +265,5 @@
     position: absolute;
     inset: min(0px, calc((100% - var(--kxed-touch-target)) / 2));
   }
+}
 }

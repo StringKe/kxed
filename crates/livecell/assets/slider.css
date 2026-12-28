@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 自定义 Slider：照 Mantine 的几何，轨道高是 --kxed-slider-size，拇指与刻度点由它推出；轨道左右各缩进一个 size，灰底与填充条向两端伸回去，拇指停在端点时不出界。 */
 
 .kxed-slider-root {
@@ -183,26 +186,4 @@
   line-height: var(--kxed-line-height-sm);
   font-variant-numeric: tabular-nums;
 }
-
-.kxed-slider-pip {
-  position: absolute;
-  inset-inline-start: var(--kxed-mark-pos, 0%);
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.kxed-slider-pip:dir(rtl) {
-  transform: translateX(50%);
-}
-
-.kxed-slider-pip:first-child[style*="--kxed-mark-pos:0%"] {
-  transform: translateX(0);
-}
-
-.kxed-slider-pip:last-child[style*="--kxed-mark-pos:100%"] {
-  transform: translateX(-100%);
-}
-
-.kxed-slider-pip:last-child[style*="--kxed-mark-pos:100%"]:dir(rtl) {
-  transform: translateX(100%);
 }

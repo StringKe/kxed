@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* Resource 页面骨架：页头、页体、表单动作条与仪表盘三段。栅格列数复用 layout.css 的 --kxed-cols* 链，这里不另定第二套断点。 */
 
+@layer patterns {
 .kxed-resource-page {
   display: grid;
   gap: var(--kxed-space-5);
@@ -260,4 +263,5 @@
 .kxed-resource-feedback {
   display: grid;
   gap: var(--kxed-space-3);
+}
 }

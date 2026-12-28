@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer foundation {
 /* 设计系统唯一来源，分基础、语义、组件三层：基础与语义两层在本文件，组件层在 tokens-components.css，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
 :root {
   color-scheme: light dark;
@@ -329,4 +332,5 @@
 :root:lang(ar),
 :root:lang(ur) {
   --kxed-font: "Geeza Pro", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Noto Naskh Arabic", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+}
 }

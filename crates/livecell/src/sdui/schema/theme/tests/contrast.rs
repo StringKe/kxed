@@ -121,11 +121,18 @@ fn parse_blocks(css: &str) -> Vec<(String, HashMap<String, String>)> {
         match ch {
             '{' => {
                 if depth == 0 {
-                    selector = clean[sel_start..idx].trim().to_owned();
+                    let head = clean[sel_start..idx].trim();
+                    if head.starts_with("@layer") {
+                        sel_start = idx + 1;
+                        continue;
+                    }
+                    selector = head.to_owned();
                     body_start = idx + 1;
                 }
                 depth += 1;
             }
+            // 层的外壳不计深度，所以这里只会遇到层顺序声明的分号与外壳的右括号。
+            ';' | '}' if depth == 0 => sel_start = idx + 1,
             '}' => {
                 depth = depth.saturating_sub(1);
                 if depth == 0 {

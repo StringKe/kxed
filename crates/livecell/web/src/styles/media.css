@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Avatar、AvatarGroup 与 Image 共用的展示样式。主内容与占位叠在同一个 grid 单元格里，图片加载失败时 onerror 只隐藏 <img>，占位自然露出，不需要额外脚本参与。 */
 
 /* 默认档 md 是基础规则；首字母字号按边长缩放。 */
@@ -134,4 +137,5 @@
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
   text-align: center;
+}
 }

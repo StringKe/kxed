@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 骨架的三种导航布局（side、top、mix）与固定顶栏开关，读根节点的 data-kxed-layout 与 data-kxed-header。Top 与 Mix 的顶栏横跨整行，侧栏与主列排在下方。 */
 
 /* 没有侧栏的骨架只有主列一列：Side 的 without_sidebar、Top 的桌面态与当前一级没有条目的 Mix。 */
@@ -231,4 +234,5 @@
   max-width: var(--kxed-content-max, 72rem);
   margin-inline: auto;
   padding: var(--kxed-space-4);
+}
 }

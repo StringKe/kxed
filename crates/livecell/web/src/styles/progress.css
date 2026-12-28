@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 度量与加载指示：百分比由服务端夹好后写进 --kxed-progress 与 SVG 属性，这里只负责绘制。 */
 
 .kxed-progress,
@@ -229,4 +232,5 @@
 
 .kxed-loading-overlay > .kxed-spin {
   position: relative;
+}
 }

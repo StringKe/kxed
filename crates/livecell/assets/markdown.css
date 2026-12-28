@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Markdown 字段外观。DOM 是 .kxed-markdown-wrap 容器依次放 .kxed-markdown-toolbar、<textarea class="kxed-input kxed-markdown-editor"> 与 .kxed-markdown-preview，预览内容挂在 .kxed-markdown-body 上，只读展示可以单独用这一个 class。 */
 
 .kxed-markdown-wrap {
@@ -287,4 +290,5 @@ textarea.kxed-markdown-editor {
 .kxed-markdown-body :is(sup.footnote-reference, .footnote-definition) {
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
+}
 }

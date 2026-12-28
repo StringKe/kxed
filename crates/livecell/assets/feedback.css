@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 反馈组件：Result、EmptyState、Skeleton、Alert。颜色一律读语义色的 --kxed-role* 变量，动效只引用 motion.css 的关键帧与时长 token。 */
 
 /* 结果页换进来时淡入，交代「刚刚发生了什么」。 */
@@ -330,4 +333,5 @@
   --kxed-close-icon-size: var(--kxed-icon-size-md);
   margin-block: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-close-size)) / 2);
   color: inherit;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 pop 播放；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。Drawer 样式在 drawer.css。 */
 
 .kxed-overlay-anchor {
@@ -231,4 +234,5 @@
 
 .kxed-affix-container[data-affix="fixed-start"] {
   inset-inline-start: var(--kxed-affix-offset, 0);
+}
 }

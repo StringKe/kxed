@@ -49,6 +49,21 @@ fn logical_properties_and_centered_text_pass() {
 }
 
 #[test]
+fn a_value_on_the_next_line_belongs_to_its_property() {
+    let lines = [
+        ".a {",
+        "  text-align:",
+        "    left;",
+        "  margin-left:",
+        "    0;",
+    ];
+    let found = css_logical::failures(Path::new(COMPONENT), &lines);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].starts_with(&format!("{COMPONENT}:2:")));
+    assert!(found[1].starts_with(&format!("{COMPONENT}:4:")));
+}
+
+#[test]
 fn comments_selectors_and_variable_names_are_ignored() {
     let lines = [
         "/* margin-left: 0; text-align: left; */",

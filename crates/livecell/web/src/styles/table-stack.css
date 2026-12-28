@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 窄屏堆叠：`data-stack="narrow"` 的表格在 36rem 以下把每行排成一张卡片。标题列通栏，其余列两列并排并带列名，行操作排在卡片底部，选择框贴在卡片右上角。行操作里同一个动作可以写成宽屏与窄屏两份：宽屏只显示 kxed-row-wide-only，卡片里只显示 kxed-row-narrow-only。 */
 /* 菜单触发键另写一条：要压过 menu.css 里图标触发键的 display: inline-flex。 */
 .kxed-row-narrow-only,
@@ -155,4 +158,5 @@
   .kxed-table[data-stack="narrow"] :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after {
     display: none;
   }
+}
 }

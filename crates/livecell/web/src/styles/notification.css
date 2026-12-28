@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈的位置由 data-position 决定，没写时在右上角。顶部的栈在页面有顶栏时让到顶栏下方，没有时（如登录页）贴视口顶。
    --kxed-notification-from 是进场的起点，也是离场的终点：靠边的从那一侧滑入，居中的从上下滑入；--kxed-notification-side 是行尾方向的正负号。 */
 .kxed-notifications {
@@ -176,4 +179,5 @@ body:has(.kxed-panel-topbar, .kxed-page-header) .kxed-notifications {
   }
 
   .kxed-notifications[data-position^="bottom"] { --kxed-notification-from: 0 100%; }
+}
 }

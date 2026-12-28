@@ -73,7 +73,9 @@ fn split_entries_read_the_surrounding_evaluation_root() {
 #[test]
 fn split_stylesheet_aligns_parent_and_child_breakpoints_at_md_and_respects_container_queries() {
     let split_css = include_str!("../../../../assets/split.css");
-    let layout_css = include_str!("../../../../assets/layout.css");
+    let layout_css: String = include_str!("../../../../assets/layout.css")
+        .split_whitespace()
+        .collect();
 
     assert!(
         !split_css.contains("@media (width >= 48rem)"),
@@ -89,7 +91,7 @@ fn split_stylesheet_aligns_parent_and_child_breakpoints_at_md_and_respects_conta
         "split.css 必须在 kxed 尺寸容器内以容器宽度为准"
     );
     assert!(
-        layout_css.contains(".kxed-grid,\n  .kxed-infolist-split"),
+        layout_css.contains(".kxed-grid,.kxed-infolist-split{"),
         "layout.css 必须让 .kxed-infolist-split 与 .kxed-grid 共享同一套断点与容器查询规则"
     );
 }

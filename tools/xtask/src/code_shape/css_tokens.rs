@@ -1,4 +1,5 @@
 use super::css_calc;
+use super::css_source::segments;
 use std::path::Path;
 
 /// Livecell、SDUI 与 Fly 的组件 CSS 只读设计 token，字面量会让同一行控件高度错位、动效时长各自漂移（crates/livecell/docs/SDUI.md#设计系统）。
@@ -65,33 +66,27 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     }
     let mut failures = Vec::new();
-    let mut in_comment = false;
-    for (index, line) in lines.iter().enumerate() {
-        let code = strip_comments(line, &mut in_comment);
-        for problem in line_problems(&code) {
-            failures.push(format!("{name}:{}: {problem}", index + 1));
+    for segment in segments(lines) {
+        for problem in segment_problems(&segment.text) {
+            failures.push(format!("{name}:{}: {problem}", segment.line));
         }
     }
     failures
 }
 
-/// 一行去掉注释后的全部问题；声明按 `{`、`}`、`;` 切开，选择器里的 `:hover` 不会被当成声明。
-pub(super) fn line_problems(code: &str) -> Vec<String> {
-    let mut problems = Vec::new();
+/// 选择器里的 `:hover` 不会被当成声明。
+fn segment_problems(code: &str) -> Vec<String> {
     if code.contains("@keyframes") {
-        problems.push("defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from web/src/styles/motion.css".to_owned());
+        return vec!["defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from web/src/styles/motion.css".to_owned()];
     }
-    for declaration in code.split(['{', '}', ';']) {
-        let Some((property, value)) = declaration.split_once(':') else {
-            continue;
-        };
-        let property = property.trim().to_ascii_lowercase();
-        if !is_property(&property) {
-            continue;
-        }
-        problems.extend(declaration_problems(&property, value.trim()));
+    let Some((property, value)) = code.split_once(':') else {
+        return Vec::new();
+    };
+    let property = property.trim().to_ascii_lowercase();
+    if !is_property(&property) {
+        return Vec::new();
     }
-    problems
+    declaration_problems(&property, value.trim())
 }
 
 fn declaration_problems(property: &str, value: &str) -> Vec<String> {

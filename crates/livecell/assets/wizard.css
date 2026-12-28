@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 向导步骤条：状态写在 kxed-wizard-step-<status> 上。 */
 
 .kxed-wizard {
@@ -302,4 +305,5 @@ button.kxed-wizard-step {
     height: auto;
     margin: 0;
   }
+}
 }

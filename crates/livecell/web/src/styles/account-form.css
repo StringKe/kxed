@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
 
 body.kxed-account-body {
@@ -285,19 +288,16 @@ body.kxed-account-body {
   background: var(--kxed-success-light);
   color: var(--kxed-success-text);
 }
-
 .kxed-account-redirect-icon > svg {
   width: var(--kxed-space-6);
   height: var(--kxed-space-6);
 }
-
 .kxed-account-redirect-copy {
   display: grid;
   justify-items: center;
   gap: var(--kxed-space-2);
   min-width: 0;
 }
-
 .kxed-account-redirect-heading {
   margin: 0;
   color: var(--kxed-bright);
@@ -306,7 +306,6 @@ body.kxed-account-body {
   line-height: var(--kxed-line-height-xl);
   text-wrap: balance;
 }
-
 .kxed-account-redirect-detail {
   margin: 0;
   color: var(--kxed-muted);
@@ -314,7 +313,6 @@ body.kxed-account-body {
   line-height: var(--kxed-line-height-sm);
   overflow-wrap: anywhere;
 }
-
 .kxed-account-redirect-status {
   display: inline-flex;
   align-items: center;
@@ -343,7 +341,7 @@ body.kxed-account-body {
   width: 100%;
   margin-top: var(--kxed-space-2);
 }
-
 .kxed-account-redirect-actions > .kxed-button {
   width: 100%;
+}
 }

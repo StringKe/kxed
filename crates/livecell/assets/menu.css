@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板静止时不用 transform 与 overflow：菜单项里的确认弹窗是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切；开合只淡入淡出。 */
 .kxed-menu { position: relative; display: inline-block; }
 .kxed-menu-trigger:not(.kxed-button) {
@@ -216,4 +219,5 @@
 
 @media (width < 48rem) {
   .kxed-timezone-switch-lines { display: none; }
+}
 }

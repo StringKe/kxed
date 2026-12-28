@@ -358,9 +358,16 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - 在 `calc`/`min`/`max`/`clamp` 中将无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）与长度值直接加减（长度运算须改读 `--kxed-line-box-*`）。
 - `@media` 里的 `min-width`、`max-width`、`<=`、`>`，以及 `36rem`、`48rem`、`62rem`、`75rem`、`88rem` 之外的宽度取值（只写 `(width < 36rem)` 与 `(width >= 36rem)` 这两种形式，实现见 `css_media.rs`）。
 
+`crates/livecell/web/src/` 下的样式文件还要满足层叠分层的要求（实现见 `css_layers.rs`）。
+
+- 第一行是 `@layer foundation, components, patterns, shell;`。
+- 规则都写在 `foundation`、`components`、`patterns`、`shell` 四层之一里。必须留在层外的规则登记在 `css_layers.rs` 的 `UNLAYERED`，登记了却没用到也报错。
+
 ## 样式与资产
 
 使用原生 CSS、语义类或 `style!` 声明样式。渲染视图时，框架按需收集 `Style` 和 `Script`。
+
+内置样式都在 `@layer` 里，应用样式不要写 `@layer`：普通声明不论选择器权重和加载先后，都优先于内置样式。`!important` 相反，内置样式里的会压过应用的，见[升级指南](../../../docs/how-to/UPGRADING.md#内置样式进入层叠层)。
 
 - **附加属性** 字段、只读条目、表格列与操作的 `extra_attribute`（含 `extra_input_attribute`、`extra_header_attribute`）写 `class` 与 `style` 时接在框架的值后面，跨列与列宽照常生效，同名 style 声明以调用方为准。其他属性名整值覆盖。自定义字段自己拼 `AttrBag` 时用 `AttrBagExt::base_style` 写框架声明。
 - **按需样式与专属类**

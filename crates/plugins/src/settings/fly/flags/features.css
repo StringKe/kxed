@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 功能开关分组卡片：每个分类一张卡片，每个开关一张子卡片，名称与说明在左、开关靠右，底栏是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
 
+@layer components {
 .kxed-features-groups {
   display: grid;
   gap: var(--kxed-space-4);
@@ -265,4 +268,5 @@
   .kxed-features-scope-row {
     align-items: flex-start;
   }
+}
 }

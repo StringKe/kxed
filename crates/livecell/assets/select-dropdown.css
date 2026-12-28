@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 自定义 Select 与筛选下拉：触发器与 TreeSelect 同形，外框取 pickers.css，聚焦态取 livecell.css，浮层里是可选搜索框与选项列表，或一列勾选项。 */
 
 /* 触发器与表单输入同高并保持单行省略；右侧箭头见 livecell.css 的 .kxed-combobox-chevron。 */
@@ -242,4 +245,5 @@
   .kxed-select-check {
     min-height: var(--kxed-control-height-sm);
   }
+}
 }

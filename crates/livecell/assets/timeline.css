@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧（start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
 
 .kxed-timeline {
@@ -156,4 +159,5 @@
   .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-label {
     text-align: start;
   }
+}
 }

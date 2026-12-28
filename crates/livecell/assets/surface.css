@@ -1,4 +1,7 @@
-/* 容器外观：Section、Fieldset、Card、Collapse、Tabs、Wizard 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled、separated、auto 或独立宿主容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
+@layer foundation, components, patterns, shell;
+
+@layer components {
+/* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
 .kxed-section {
   --kxed-surface-pad: var(--kxed-space-5);
 }
@@ -79,3 +82,4 @@
   }
 }
 
+}

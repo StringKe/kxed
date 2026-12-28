@@ -302,6 +302,33 @@ let app = kxed::App::new().http_router(routes);
 | `Wizard` | 缺省 sm；序号圈 24/32/40/40/40px | 缺省 md；序号圈 34/36/42/48/52px | 原 xs 写 `Xs`，原 sm 写 `Xs` 或 `Sm`，原 md、lg、xl 写 `Md` |
 | `FlowSteps` | 序号圈 32px | 序号圈 42px | 没有尺寸参数 |
 
+## 内置样式进入层叠层
+
+`kxed-livecell` 的内置样式和功能开关页的样式现在写在 `@layer foundation, components, patterns, shell` 四层里。类名、文件名和页面外观不变，变的是应用样式与内置样式谁优先。
+
+- **普通声明**：应用自己的样式不进层，总是优先于内置样式，不再看选择器权重和加载先后。原来靠加长选择器或靠后加载压过内置样式的写法照样有效，不用改。
+- **`!important`**：优先级反过来，内置样式里带 `!important` 的声明压过应用里带 `!important` 的声明。
+
+按下表自查应用样式：
+
+| 应用里的写法 | 升级后的变化 | 处理 |
+| --- | --- | --- |
+| `a {}`、`button {}`、`input {}`、`h1 {}`、`* {}` 这类宽选择器 | 原来输给内置类，现在会改到后台里的按钮、链接和输入框 | 给选择器加上应用自己的类，限定在自己的内容里 |
+| 用 `kxed-` 类名写的规则，权重不够而一直没有生效 | 现在会生效，悬停、焦点、禁用时的内置外观也可能被它盖住 | 删掉不需要的规则；只想改静态外观时，状态选择器也要一起写 |
+| 用 `!important` 改下面几处的同名属性 | 应用的声明不再生效 | 去掉 `!important` 也压不过，改用应用自己的类或组件参数 |
+| `__frontend/` 外部前端页经 `__theme.css` 引用主题 | 页面自己的样式总是优先，包括对 `--kxed-*` 变量和 `.kxed-color-*` 的改写 | 检查页面里写在 `:root` 上的同名变量，不想覆盖就删掉 |
+| `livecell.assets.local_dir` 里放了旧版内置样式文件 | 旧文件不进层，会压过其余全部内置样式 | 从新版重新复制再改，保留首行的层顺序声明和 `@layer` 外壳 |
+| 应用样式自己写了 `@layer` | 应用的层如果先于内置样式声明，会输给内置样式 | 去掉 `@layer` |
+
+内置样式里带 `!important` 的只有这些：
+
+- 查询筛选区 `.kxed-query-filter` 在宽屏的 `display`，以及 `.kxed-bar-filter-*` 按宽窄屏切换的 `display`。
+- 应用切换里 `[hidden]` 的元素和空的全局搜索面板的 `display`。
+- 窄屏堆叠表格 `[data-stack="narrow"]` 的 `min-width`，其单元格的 `width`、`min-width`、`text-align` 和多选格的 `inset-inline`。
+- 空表格链接 `.kxed-table-empty-link` 的 `transform`，以及它所在固定列单元格的 `inset`。
+
+`[x-cloak]` 与富文本编辑器的覆盖规则不在层里，它们的 `!important` 仍按选择器权重和先后比较。
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。多副本或拆分 `web`/`worker` 时，先按[四种拓扑与切换](SCALING.md#四种进程拓扑组合与切换)核对 `server.multi_process`、共享存储与 `database.auto_migrate`。外部服务连通性另行测试。

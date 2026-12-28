@@ -18,6 +18,7 @@
 | `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
+| 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING.md#内置样式进入层叠层) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -853,6 +854,12 @@
   - 内置浏览器插件按组件拆分，注册名随之改变：`kxed:picker-keys` 拆成 `kxed:select-keys` 与 `kxed:calendar-keys`，`kxed:custom-color-time` 拆成 `kxed:color-picker` 与 `kxed:temporal-picker`，`kxed:custom-slider-number` 拆成 `kxed:slider` 与 `kxed:number-input`。所在的脚本文件和页面行为不变。
   - 运行时与 SDK 的内部成员改为 `#` 私有，页面脚本读不到，例如 `$kxed.hooks`。`$kxed`、`$kxed.request` 与 `$kxed.fields` 不能再添加或改写属性，`window.Kxed.viewPatcher` 返回的实例不能再添加属性。
   - `$kxed` 可以直接写进 `x-data`，此前会报 `Maximum call stack size exceeded`。Alpine 不再代理 `$kxed`、视图补丁器和 `window.Kxed.clients` 的实例，界面要随客户端状态变化时用 `onState` 订阅。
+
+- **内置样式写进 `@layer`，应用样式总是优先（`kxed-livecell`：`web`、`assets`；`kxed-plugins`：`settings`；`xtask`）**。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式进入层叠层)。
+  - 层顺序为 `foundation, components, patterns, shell`。类名、文件名和页面外观不变。
+  - 应用样式不进层，普通声明不论选择器权重和加载先后都优先于内置样式。`a {}`、`button {}` 这类宽选择器会改到内置组件，要限定范围。带 `!important` 时相反，内置样式里的会赢。
+  - 筛选条件生效时，「高级筛选」按钮若被禁用或忙碌，会显示对应外观，此前仍是启用外观。
+  - `cargo xtask code-shape` 检查每个样式文件首行的层顺序声明，并拒绝未登记的层外规则。token 与逻辑方向检查改为按整条声明判断，值换行时也能查到。
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 

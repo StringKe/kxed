@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 表格 UX 增强：表行点击高亮、多级表头 ColumnGroup、紧凑表格与多列固定交互。 */
 
 /* 手型只给点了会进记录的格子；带控件的格子、展开格与操作格不算，与 table-row-link.ts 的判断一致。 */
@@ -227,4 +230,5 @@
 .kxed-selection-stats strong {
   color: var(--kxed-text);
   font-weight: var(--kxed-font-weight-medium);
+}
 }

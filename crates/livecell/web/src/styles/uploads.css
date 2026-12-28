@@ -1,4 +1,8 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 .kxed-upload-error {
   color: var(--kxed-danger-text);
   font-weight: var(--kxed-font-weight-medium);
+}
 }

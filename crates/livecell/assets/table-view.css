@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 表格视图：树形缩进与展开区、固定列与固定表头、刷新遮罩、骨架与无权限态。树形首列的缩进在 tables.css 提供的 --kxed-table-cell-x 上按深度累加。 */
 
 .kxed-table { --kxed-table-lead: 3rem; }
@@ -204,11 +207,16 @@ input.kxed-checkbox:indeterminate::before {
 /* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */
 .kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) { table-layout: fixed; }
 .kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) .kxed-table-header-cell { overflow: hidden; text-overflow: ellipsis; }
+}
 
+@layer patterns {
 /* 筛选无结果时空态已带「清除筛选」，筛选条上的同名链接不再重复出现。 */
 .kxed-table-wrap:has(.kxed-table-row[data-state="empty"]) .kxed-filter-chips-clear { display: none; }
+}
 
+@layer components {
 /* 窄屏收起次要列：表头、单元格与汇总格同时隐藏，手机上只留主列与操作，不必横向滚动才够得到操作。 */
 @media (width < 36rem) {
   .kxed-table .kxed-col-narrow-hidden { display: none; }
+}
 }

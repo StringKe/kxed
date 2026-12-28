@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 文件上传的样式契约：.kxed-file-upload 依次包住入口、ul.kxed-file-list、本次选中的文件行与失败说明。入口是按钮（.kxed-file-trigger）或拖放区（.kxed-file-dropzone），图片墙在 imagewall.css。根上的 data-uploading、data-failed 由上传状态组件写，data-accept、data-reject 由 upload 脚本在拖入时写。 */
 
 .kxed-file-upload {
@@ -310,4 +313,5 @@ a.kxed-file-name:hover {
   gap: var(--kxed-space-1) var(--kxed-space-2);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+}
 }

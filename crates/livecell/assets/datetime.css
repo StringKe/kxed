@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 日期、日期时间、时间与区间选择器：输入框本身是打开浮层的按钮，弹出月历或时间面板，筛选快捷预设收进弹层左侧面板。 */
 
 .kxed-date-picker {
@@ -296,4 +299,5 @@ button.kxed-calendar-title:hover,
   .kxed-range-preset-item {
     width: auto;
   }
+}
 }

@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 一行浮层筛选标签与面板样式。 */
 
+@layer patterns {
 .kxed-light-filter {
   display: flex;
   flex-wrap: wrap;
@@ -112,4 +115,5 @@
   gap: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-divider);
   padding-top: var(--kxed-space-3);
+}
 }

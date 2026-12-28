@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 顶部查询卡片（3 列左标签栅格 + 右侧固定操作列 + 底部居中展开挂耳）样式。 */
 
+@layer patterns {
 .kxed-query-filter {
   container: kxed-query-filter / inline-size;
   display: grid;
@@ -298,4 +301,5 @@
     display: block;
     background: var(--kxed-overlay);
   }
+}
 }

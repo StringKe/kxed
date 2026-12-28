@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer foundation {
 /* 全仓唯一的 @keyframes 与 x-transition class 对，组件只引用这里的名字与 tokens.css 的时长、曲线，不另建关键帧。class 对用于 Alpine CSP 的 class 写法 x-transition:enter="kxed-motion-pop-enter"；Alpine 先读 transition-duration，所以 class 里写 transition: none，让它按动画时长收尾。 */
 
 @keyframes kxed-fade {
@@ -115,7 +118,9 @@
 .kxed-motion-pop-leave {
   animation: kxed-fade var(--kxed-duration-popover) ease reverse both;
 }
+}
 
+@layer components {
 /* 跨页导航或普通同源全页跳转触发后 runtime 立即在 body 末尾放这条视口顶端的主色进度条；页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */
 .kxed-route-progress {
   position: fixed;
@@ -134,7 +139,9 @@
   opacity: 0;
   transition: transform var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in) var(--kxed-duration-fast);
 }
+}
 
+@layer shell {
 /* 导航链接点击后 0ms 加载态：给被点链接标记进度光标与轻柔主色指示，行尾呈现克制的微型加载环，不撑高行高、不抢焦点。 */
 a[data-kxed-nav-loading="true"] {
   cursor: progress;
@@ -170,7 +177,9 @@ a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
     animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
   }
 }
+}
 
+@layer components {
 @media (prefers-reduced-motion: reduce) {
   .kxed-route-progress {
     animation: none;
@@ -180,12 +189,18 @@ a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
   .kxed-route-progress[data-done] {
     transition: none;
   }
+}
+}
 
+@layer shell {
+@media (prefers-reduced-motion: reduce) {
   :is(a.kxed-nav-item, a.kxed-topnav-link)[data-kxed-nav-loading="true"]::after {
     animation: none;
   }
 }
+}
 
+@layer foundation {
 /* 导航的 morph 提交后 runtime 写一次 data-kxed-entering：只淡入 main 内容区，侧栏与顶栏不动；页面里没有 main 地标时淡入整页。 */
 [data-livecell-page][data-kxed-entering] main,
 [data-livecell-page][data-kxed-entering]:not(:has(main)) > * {
@@ -231,4 +246,5 @@ a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
   75% {
     translate: calc(-1 * var(--kxed-space-half)) 0;
   }
+}
 }

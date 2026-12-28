@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Rating 字段：星形与清除图标是内联 SVG，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
 /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
@@ -170,4 +173,5 @@
 }
 .kxed-rating-star-half > .kxed-rating-display-star:dir(rtl) {
   clip-path: inset(0 0 0 50%);
+}
 }

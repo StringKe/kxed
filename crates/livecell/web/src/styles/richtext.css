@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 富文本字段外观。服务端给 .kxed-rich-text-editor 与挂载元素 .kxed-rich-text-content，里面的切换行、编辑区、状态、图片清单与字数由组件建；编辑器本身的样式是 jodit.min.css，配色在 richtext-theme.css。 */
 
 .kxed-rich-text-editor {
@@ -82,6 +85,9 @@
   border-bottom: 1px solid var(--kxed-border);
   font-size: var(--kxed-font-size-sm);
 }
+}
+
+/* 以下 Jodit 覆盖不进层：Jodit 自己的样式不在任何层里，覆盖规则进层就全部失效。 */
 
 /* 外框与圆角归 .kxed-rich-text-editor：内嵌编辑器和它的工具栏、状态栏都是直角。 */
 .kxed-richtext-body .jodit-container:not(.jodit_inline) {
@@ -150,6 +156,7 @@
   top: 0;
 }
 
+@layer components {
 /* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
 .kxed-richtext-status > span:not(:empty) {
   display: block;
@@ -201,4 +208,5 @@
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   text-align: end;
+}
 }

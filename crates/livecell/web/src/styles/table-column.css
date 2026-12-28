@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 列装饰与展示型列的样式，随用到的列一起发布，不进页面基础样式表。图标契约：<span class="kxed-table-cell-icon" aria-hidden="true">，与取值同处一个 <td>。药丸契约：<span class="kxed-badge kxed-color-*" data-variant="light">，语义色也可由 <td> 继承。 */
 /* 进度条契约：<span class="kxed-table-progress" role="progressbar" style="--kxed-progress:<百分比>%"> 包住 <span class="kxed-table-progress-bar">，读数是它的兄弟节点 .kxed-table-progress-value。 */
 /* 星级契约：<span class="kxed-table-rating" role="img"> 包住 N 个 <span class="kxed-table-rating-star">，点亮的星带 data-filled。 */
@@ -283,4 +286,5 @@
 
 .kxed-action-select-badge {
   cursor: default;
+}
 }

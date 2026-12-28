@@ -1,6 +1,9 @@
+@layer foundation, components, patterns, shell;
+
 /* Fly / Livecell UI 与 UX 增强：单层卡片去重框、高密度 Compact 主题、tabular-nums、防误触遮罩微抖动、FilterTabs、顶栏时区时钟、MoneyInput 与一键复制成功态。 */
 
-/* 1. 嵌套次级卡片视觉分层：嵌套在 Section / Fieldset / Tabs / Card 内部的显式卡片去掉重阴影，保留柔和次级底色、细边框与紧凑内边距；显式 plain、auto 与 contained 页签交由各自契约处理。 */
+@layer components {
+/* 1. 嵌套次级卡片视觉分层：嵌套在 Section / Fieldset / Tabs / Card 内部的显式卡片去掉重阴影，保留柔和次级底色、细边框与紧凑内边距；显式 plain 与 auto 交由 surface.css 走嵌套无框契约。 */
 :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
   :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"], .kxed-tabs-contained) {
   border: 1px solid var(--kxed-divider);
@@ -21,7 +24,9 @@
   + :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
   margin-block-start: var(--kxed-space-3);
 }
+}
 
+@layer shell {
 /* 2. 高密度 Compact 主题预设：对齐 CompactTheme 字号、行高、紧凑间距与全宽布局。 */
 .kxed-density-compact {
   --kxed-surface-pad: var(--kxed-space-3);
@@ -65,7 +70,9 @@
 .kxed-density-compact .kxed-field {
   gap: var(--kxed-space-1);
 }
+}
 
+@layer components {
 /* 3. 金额、数字与时间默认启用等宽数字 tabular-nums，纵向扫读对齐。 */
 .kxed-table-cell-numeric,
 .kxed-table-cell-money,
@@ -168,7 +175,9 @@ time {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
 }
+}
 
+@layer shell {
 .kxed-density-compact .kxed-table-tab {
   min-height: var(--kxed-control-height-xs);
   padding: var(--kxed-space-1) var(--kxed-space-2);
@@ -198,7 +207,9 @@ time {
   color: var(--kxed-muted);
   font-weight: var(--kxed-font-weight-regular);
 }
+}
 
+@layer components {
 /* 7. MoneyInput 与 NumberInput 一样左对齐，只保留等宽数字；币种前后缀画成字段外壳的 section。 */
 .kxed-money-input,
 input[data-kxed-money] {
@@ -224,4 +235,5 @@ input[data-kxed-money] {
   border-color: var(--kxed-danger);
   background: var(--kxed-danger-light);
   color: var(--kxed-danger-text);
+}
 }

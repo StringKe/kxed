@@ -29,6 +29,27 @@ fn literal_heights_durations_layers_colors_and_keyframes_are_rejected() {
     );
 }
 
+/// 格式化器把长值拆到后续行，字面量仍算在属性所在的那一行。
+#[test]
+fn literals_in_wrapped_values_are_reported_at_their_property() {
+    let lines = [
+        ".kxed-picker {",
+        "  transition:",
+        "    opacity var(--kxed-duration-mid),",
+        "    transform 200ms; /* 说明 */",
+        "  background:",
+        "    linear-gradient(var(--kxed-surface), #fff),",
+        "    var(--kxed-canvas);",
+        "  transition:",
+        "    opacity var(--kxed-duration-mid),",
+        "    transform var(--kxed-duration-mid);",
+        "}",
+        ".kxed-picker:hover,",
+        ".kxed-picker:focus-visible { z-index: 1100 }",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "5", "13"]);
+}
+
 #[test]
 fn token_references_pass() {
     let lines = [

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 表格工具：列设置与筛选面板、已生效筛选条、分组标题行、汇总行与拖拽把手。汇总行和分组标题行都是 <tr>，与数据行同处一个 <tbody>，只改视觉不改表格结构。 */
 
 /* 外壳只负责定位面板；入口 <summary> 带 .kxed-button，外观与几何全部来自 Button。 */
@@ -200,4 +203,5 @@
 
 .kxed-table-row[data-kxed-drop-position="after"] > td {
   box-shadow: inset 0 -2px 0 var(--kxed-primary);
+}
 }

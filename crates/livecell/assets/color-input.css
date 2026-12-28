@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 自定义取色器：触发区是左侧圆角色块按钮加可编辑 #RRGGBB 文本框，浮层绝对定位在 .kxed-color-picker 下方，含 2D 饱和度/明度色板、色相滑轨与预设色卡。 */
 
 .kxed-color-picker {
@@ -189,4 +192,5 @@
 :is(.kxed-color-swatch-trigger, .kxed-color-saturation, .kxed-color-hue, .kxed-color-swatch-item):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
+}
 }

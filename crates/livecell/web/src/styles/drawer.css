@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Drawer：overlay 遮罩加 shadow-xl 面板，宽度阶梯 --kxed-overlay-size 由 engine 的 actions.css 按 data-kxed-overlay-size 给出。 */
 
 .kxed-drawer-scope {
@@ -152,4 +155,5 @@
   gap: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-3) var(--kxed-space-4);
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 只读详情用 <dl> 语义，两列铺开条目；窄屏折成一列，避免长值被挤成竖排单字。 */
 .kxed-infolist {
   display: grid;
@@ -251,4 +254,5 @@
 /* entry 的 tooltip 是包在值外的 SDUI Tooltip，外观与开合由 overlay.css 给出；这里只让锚点不改变值的排版。 */
 .kxed-infolist-entry-tooltip {
   max-width: 100%;
+}
 }

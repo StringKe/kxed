@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Button 与 ActionIcon 的加载态，几何照 Mantine Button、ActionIcon 的 loading：内容（文字与取 currentColor 的图标）只变透明不移除，按钮宽度不变；
    加载圈叠在正中，颜色取按钮文字色，Button 边长是按钮高度的 1/1.8，ActionIcon 是方块边长的 0.55，环宽是边长的 1/8，外加一层明暗遮罩。
    runtime 立即写 aria-busy、aria-disabled 与 data-kxed-busy 并拦下重复点击，往返超过 --kxed-delay-busy 才挂 data-kxed-busy-delayed 显示加载圈，短往返不闪；服务端直出的 aria-busy 由 CSS 延时显示。 */
@@ -60,4 +63,5 @@
 /* 其余挂了忙碌标记的可点元素（链接、表单）只换光标。 */
 :where([data-kxed-busy-delayed="true"]):not(:disabled, input, select, textarea) {
   cursor: progress;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 页面热力图叠加层样式，所有颜色、间距、圆角与阴影严格读取 Livecell 设计令牌。 */
 .kxed-heatmap-shell {
   display: flex;
@@ -162,4 +165,5 @@
 
 .kxed-heatmap-tooltip[hidden] {
   display: none;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 主题切换是与折叠键同形的 subtle 图标按钮，与用户菜单、租户切换同高；面板沿用 menu.css，当前档在菜单里用主色与勾标出。 */
 .kxed-theme-switch {
   display: inline-flex;
@@ -19,6 +22,7 @@
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
+.kxed-theme-switch-trigger:not(:disabled, [aria-disabled="true"]) { transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out); }
 
 .kxed-theme-switch-trigger:hover:not(:disabled),
 .kxed-theme-switch-trigger[aria-expanded='true'] {
@@ -69,4 +73,5 @@
   border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   rotate: 45deg;
   translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 尺寸只经 data-kxed-size 给组件层变量赋值，sm 是没有属性时的缺省；这里用双 class 选择器提高特异度，不依赖加载顺序。Slider 样式随字段放在 sdui/assets/slider.css。 */
 
 .kxed-placeholder {
@@ -286,7 +289,6 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   border: 0;
   padding: 0;
 }
-
 /* legend 保留原生渲染，落在外框线上。 */
 .kxed-fieldset legend {
   font-size: var(--kxed-font-size-sm);
@@ -303,21 +305,18 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
 }
-
 /* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
 .kxed-section-header > h2,
 .kxed-section-title > h2 {
   margin: 0;
   font: inherit;
 }
-
 /* 说明收进问号时，问号跟在标题文字后面。 */
 .kxed-section-title {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-1);
 }
-
 /* 标题栏里的控件（例如启用开关）靠区块行尾，内边距保证长标题时仍隔开；不随标题收缩，字号字重回到正文，不跟标题走。 */
 .kxed-section-suffix { display: flex; flex: none; align-items: center; gap: var(--kxed-space-2); margin-inline-start: auto; padding-inline-start: var(--kxed-space-2);font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-regular); line-height: var(--kxed-line-height-sm); }
 
@@ -328,7 +327,6 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   font-weight: var(--kxed-font-weight-regular);
   line-height: var(--kxed-line-height-sm);
 }
-
 /* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
 .kxed-section-body,
 .kxed-fieldset-body {
@@ -341,9 +339,9 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   gap: var(--kxed-space-4);
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
-
 /* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 与面板里的字段。 */
 :is(.kxed-tabs, .kxed-tab-panel) {
   display: grid;
   gap: var(--kxed-space-4);
+}
 }

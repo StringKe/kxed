@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* Autocomplete、Mentions、Cascader 与 Transfer：高度、内边距与字号读字段外壳按 data-kxed-size 给出的 --kxed-input-*。 */
 
 .kxed-picker-root {
@@ -328,4 +331,5 @@
   .kxed-transfer-actions button:dir(rtl) > svg {
     transform: rotate(90deg);
   }
+}
 }

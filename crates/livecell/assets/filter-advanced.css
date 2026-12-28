@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 顶部单行筛选栏、业务高级搜索弹窗、复合条件格、带单位数值区间与生效胶囊条样式。 */
 
+@layer patterns {
 .kxed-bar-filter-scope,
 .kxed-filter-modal-scope { display: contents; }
 
@@ -50,8 +53,8 @@
 .kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); }
 .kxed-bar-filter-advanced-trigger,
 .kxed-query-filter-advanced-trigger { display: inline-flex; align-items: center; gap: var(--kxed-space-2); flex: none; white-space: nowrap; }
-:is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"] { border-color: var(--kxed-primary); background: var(--kxed-primary-light); color: var(--kxed-primary-light-color); }
-:is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"]:hover { background: var(--kxed-primary-light-hover); }
+/* 只赋按钮变量，不直接写属性：本层压过按钮自身的规则，直接写会连悬停底色一起盖掉。 */
+:is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"] { --kxed-button-bd: var(--kxed-primary); --kxed-button-bg: var(--kxed-primary-light); --kxed-button-color: var(--kxed-primary-light-color); }
 
 .kxed-bar-filter-backdrop,
 .kxed-filter-modal-backdrop { position: fixed; inset: 0; z-index: var(--kxed-z-overlay); background: var(--kxed-overlay); }
@@ -300,4 +303,5 @@
   [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateY(100%); }
   .kxed-bar-filter-drawer-head, .kxed-bar-filter-drawer-body, .kxed-bar-filter-drawer-footer { padding-inline: var(--kxed-space-4); }
   .kxed-advanced-search-grid { grid-template-columns: minmax(0, 1fr); }
+}
 }

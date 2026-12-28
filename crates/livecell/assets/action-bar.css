@@ -1,5 +1,8 @@
+@layer foundation, components, patterns, shell;
+
 /* 批量操作条：随内容定宽的圆角描边卡片，依次是数量、分隔线、动作与行尾关闭键。浮动形态固定在视口底部并带阴影，页面内的形态只留边框。窄屏下动作区换到独立一行，数量与关闭键留在首行。 */
 
+@layer patterns {
 .kxed-action-bar {
   display: flex;
   flex-wrap: wrap;
@@ -104,7 +107,9 @@
 :is(.kxed-modal-body, .kxed-drawer-body) .kxed-action-bar-end {
   margin-inline: auto 0;
 }
+}
 
+@layer shell {
 /* 浮动条在场时页面末尾让出它的高度，滚到底时分页与页尾操作不被盖住。 */
 .kxed-panel-content:has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)),
 body:not(:has(.kxed-panel-content)):has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)) {
@@ -118,7 +123,9 @@ body:not(:has(.kxed-panel-content)):has(.kxed-action-bar-bottom:not(.kxed-modal-
     padding-block-end: calc(var(--kxed-action-bar-clearance) + var(--kxed-action-bar-count) * var(--kxed-space-8));
   }
 }
+}
 
+@layer patterns {
 @media (width < 36rem) {
   .kxed-action-bar-divider {
     display: none;
@@ -140,4 +147,5 @@ body:not(:has(.kxed-panel-content)):has(.kxed-action-bar-bottom:not(.kxed-modal-
     inset-inline: 0;
     margin-inline: auto;
   }
+}
 }

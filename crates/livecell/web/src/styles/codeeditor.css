@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 代码编辑器外观。DOM 是 .kxed-code-editor-wrap 网格：第一列可选 .kxed-code-editor-gutter 行号，第二列把 <pre class="kxed-code-editor-highlight"> 与 <textarea class="kxed-input kxed-code-editor"> 叠在同一个网格区域；两者都是定位元素，textarea 在 DOM 中靠后因此画在上层接收输入。 */
 
 .kxed-code-editor-wrap {
@@ -168,4 +171,5 @@
 
 .kxed-code-editor-highlight .token.italic {
   font-style: italic;
+}
 }

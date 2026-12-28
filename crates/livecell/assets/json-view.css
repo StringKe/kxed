@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 只读 JSON 树。等宽排版，嵌套层靠左侧缩进与细线区分；复制键靠右常显，Tab 顺序不受影响。取值颜色读语义 text token。 */
 
 .kxed-json {
@@ -104,4 +107,5 @@
 .kxed-json-copy {
   justify-self: end;
   align-self: start;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 .kxed-table-wrap {
   display: grid;
   min-width: 0;
@@ -215,10 +218,12 @@
 .kxed-table-body > .kxed-table-row:first-child > .kxed-table-cell {
   border-top-color: transparent;
 }
+}
 
 /* 行底色画在 tr 上，单元格透明。Chrome 把 tr 的 background 也拆成逐格画，列边落在半像素上会透出下层颜色，成一道竖线；内阴影是整行一笔画，盖住这道线。
    --kxed-table-row-bg 是各状态的底色，主题可以给半透明色；--kxed-table-row-fill 是它叠在 surface 上得到的不透明色（算式按 alpha 反推 color-mix 的权重），叠画不会加深，固定列也用它盖住滚过去的内容。登记成颜色才能过渡。 */
 @property --kxed-table-row-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@layer components {
 .kxed-table { --kxed-table-row-bg: transparent; }
 .kxed-table-body .kxed-table-row {
   --kxed-table-row-fill: rgb(from color-mix(in srgb, rgb(from var(--kxed-table-row-bg) r g b / calc(alpha / (1000 - 999 * alpha))) 99.9%, var(--kxed-surface)) r g b / 1);
@@ -229,7 +234,6 @@
 
 /* 悬停底色只给整行可点的行。行本身不进 tab 序，键盘焦点落在行内控件上时整行取同一底色，焦点所在的记录一眼可辨。空态、错误这类整行提示不是记录，不变色。 */
 .kxed-table-body .kxed-table-row:where(:not([data-state])):is(:has([data-kxed-row-link]):hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-subtle); }
-
 /* 选中行保留正文色、叠一层主色 light 底；悬停时加深一档。 */
 .kxed-table-body .kxed-table-row[aria-selected="true"] { --kxed-table-row-bg: var(--kxed-primary-light); }
 .kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-primary-light-hover); }
@@ -239,7 +243,6 @@
 .kxed-table-cell > .kxed-tag {
   white-space: nowrap;
 }
-
 /* 没有映射到语义色的徽章继承 <td> 上的角色变量，两者都没有时回退中性底色而不是主色。 */
 .kxed-table-cell .kxed-badge:not([class*="kxed-color-"]) {
   background: var(--kxed-role-light, var(--kxed-subtle));
@@ -254,12 +257,10 @@
   gap: var(--kxed-space-2);
   white-space: nowrap;
 }
-
 /* 包着按钮的 Popconfirm、Menu 与动作锚点是 inline-block，行盒按基线多出 3px，改成 flex 才与无操作的行同高。 */
 .kxed-table-row-actions > :is(.kxed-overlay-anchor, .kxed-menu, .kxed-action) {
   display: flex;
 }
-
 /* 行内操作的尺寸与变体全由位置默认给出（compact-xs、subtle），这里不再改写几何。触屏上点击区用伪元素向上下外扩，可见几何不变。 */
 @media (width < 36rem), (pointer: coarse) {
   /* 按钮自身的裁切会连外扩点击区一起裁掉。 */
@@ -270,7 +271,6 @@
     inset: calc(-1 * var(--kxed-space-1)) 0;
   }
 }
-
 /* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
 .kxed-table-row[data-livecell-added] > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
   position: relative;
@@ -293,13 +293,9 @@
   padding: var(--kxed-space-6) var(--kxed-space-4);
   text-align: center;
 }
-
 .kxed-table-empty,
 .kxed-table-forbidden { color: var(--kxed-muted); }
-.kxed-table-empty > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
-
 .kxed-table-error { color: var(--kxed-danger-text); }
-
 /* Table 和 EmptyState 共用图标，表格单独出现时不会加载 feedback.css。 */
 .kxed-empty-icon {
   width: var(--kxed-empty-icon-md);
@@ -336,4 +332,5 @@
   color: var(--kxed-muted);
   font-weight: var(--kxed-font-weight-regular);
   white-space: nowrap;
+}
 }

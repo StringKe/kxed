@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 页内导航：面包屑与二级导航。当前项读 data-kxed-active，aria-current 留给辅助技术；侧栏导航在 panel-navigation.css。 */
 
 .kxed-breadcrumbs {
@@ -212,108 +215,4 @@ span.kxed-sub-nav-item {
     min-height: var(--kxed-touch-target);
   }
 }
-
-/* 页头帮助弹窗与图文/视频内容块。 */
-.kxed-page-help {
-  display: inline-flex;
-  align-items: center;
-}
-
-.kxed-page-help-trigger {
-  gap: var(--kxed-space-1);
-}
-
-.kxed-page-help-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-
-.kxed-page-help-icon > svg {
-  width: var(--kxed-icon-size-sm);
-  height: var(--kxed-icon-size-sm);
-  flex-shrink: 0;
-}
-
-.kxed-page-help-modal {
-  max-width: min(40rem, calc(100vw - 2 * var(--kxed-space-4)));
-}
-
-.kxed-page-help-body {
-  display: grid;
-  gap: var(--kxed-space-4);
-}
-
-.kxed-page-help-description {
-  margin: 0;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-md);
-}
-
-.kxed-help-callout {
-  display: grid;
-  gap: var(--kxed-space-2);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
-  border: 1px solid var(--kxed-divider);
-  border-inline-start: 3px solid var(--kxed-info);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-info-light);
-  color: var(--kxed-text);
-}
-
-.kxed-help-callout[data-kxed-callout-tone='tip'] {
-  border-inline-start-color: var(--kxed-success);
-  background: var(--kxed-success-light);
-}
-
-.kxed-help-callout[data-kxed-callout-tone='warning'] {
-  border-inline-start-color: var(--kxed-warning);
-  background: var(--kxed-warning-light);
-}
-
-.kxed-help-callout-title {
-  margin: 0;
-  color: var(--kxed-bright);
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
-}
-
-.kxed-help-callout-body {
-  margin: 0;
-  color: var(--kxed-text);
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-md);
-}
-
-.kxed-help-callout-image {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-sm);
-}
-
-.kxed-help-video {
-  display: grid;
-  gap: var(--kxed-space-2);
-  margin: 0;
-}
-
-.kxed-help-video-player,
-.kxed-help-video-frame {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
-}
-
-.kxed-help-video-caption {
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
 }

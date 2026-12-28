@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 .kxed-select-list {
   display: grid;
   gap: 0;
@@ -195,4 +198,5 @@
 .kxed-item-body-hidden {
   height: 0;
   opacity: 0;
+}
 }

@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 侧栏顶部多应用切换器：支持 Menu / Panel / Launcher 三形态、分类分组与二级折叠目录；
    桌面端面板走 fixed 逃逸侧栏 overflow 裁切并抬升侧栏层叠上下文，移动端抽屉内全宽覆盖正文区。 */
 .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand { display: none; }
@@ -94,6 +97,7 @@
   font: inherit;
   font-size: var(--kxed-font-size-sm);
 }
+.kxed-fly-app-switcher-search-input:focus { border-color: var(--kxed-ring); }
 .kxed-fly-app-switcher-search-input::placeholder { color: var(--kxed-placeholder); }
 .kxed-fly-app-switcher-search-input:focus-visible { outline: none; }
 .kxed-fly-app-switcher-search-clear {
@@ -315,4 +319,5 @@
   .kxed-fly-app-folder-trigger,
   .kxed-fly-app-folder-trigger::after,
   .kxed-fly-app-folder-body { transition: none; }
+}
 }

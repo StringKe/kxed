@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 字段外壳：label、说明、错误与问号提示。输入框本体与前后缀在 livecell.css。 */
 
 /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
@@ -69,3 +72,4 @@ label.kxed-label { font-size: var(--kxed-input-font-size); line-height: var(--kx
   overflow-wrap: break-word;
 }
 .kxed-error { color: var(--kxed-danger); }
+}

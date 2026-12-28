@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 账户页的工作区布局：顶栏带品牌与返回入口，正文是左侧分组导航加右侧一组卡片。窄屏导航收成一行可横向滚动的条目，卡片单列。 */
 
 .kxed-account-workspace {
@@ -273,4 +276,5 @@
     gap: var(--kxed-space-2);
     padding-inline: var(--kxed-space-4);
   }
+}
 }

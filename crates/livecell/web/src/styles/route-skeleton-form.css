@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 跳转占位的表单与详情正文：分节、栅格与条目用真实组件的 class，这里只补外层间距和字段块的高度，数值取自 resource.css 与 field-shell.css。 */
 .kxed-sk-form {
   display: grid;
@@ -143,4 +146,5 @@
   width: var(--kxed-control-height-sm);
   height: var(--kxed-icon-size-md);
   border-radius: var(--kxed-radius-pill);
+}
 }

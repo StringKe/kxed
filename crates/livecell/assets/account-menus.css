@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
 /* 顶栏的用户菜单与租户切换器：开合与方向键漫游和 SDUI Menu 相同，焦点环向内偏移，不被面板裁掉。 */
 
 .kxed-user-menu,
@@ -231,4 +234,5 @@
   padding: var(--kxed-space-3);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
+}
 }

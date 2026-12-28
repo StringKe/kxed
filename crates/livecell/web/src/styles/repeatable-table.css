@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 明细表占满整行，不落进描述列表的某一列。 */
 .kxed-infolist > :has(.kxed-table-scroll) {
   grid-column: 1 / -1;
@@ -16,4 +19,5 @@
     linear-gradient(to left, var(--kxed-surface) 30%, transparent) right / var(--kxed-space-8) 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, var(--kxed-scroll-shade), transparent) left / var(--kxed-space-3) 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--kxed-scroll-shade), transparent) right / var(--kxed-space-3) 100% no-repeat scroll;
+}
 }

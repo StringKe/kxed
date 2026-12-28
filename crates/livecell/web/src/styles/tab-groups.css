@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* 页签分组：每组一个浅色底加同色细边的圆角框，按组的顺序轮换蓝、紫、青；红色只留给出错计数。必须排在 tabs.css 之后。 */
 .kxed-tab-group {
   --kxed-tab-group-bg: light-dark(var(--kxed-blue-0), color-mix(in srgb, var(--kxed-blue-8) 20%, transparent));
@@ -124,4 +127,5 @@
 
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group-name {
   padding-block: var(--kxed-space-1);
+}
 }

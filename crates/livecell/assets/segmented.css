@@ -1,3 +1,6 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
 /* SegmentedControl 字段：共享底槽包住一组原生 radio，选中态靠 `input:checked + span` 相邻兄弟选择器点亮。 */
 
 :root,
@@ -123,4 +126,5 @@
   width: var(--kxed-icon-size-md);
   height: var(--kxed-icon-size-md);
   flex-shrink: 0;
+}
 }
