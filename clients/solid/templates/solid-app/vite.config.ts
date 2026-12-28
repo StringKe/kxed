@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import solidPlugin from '@solidjs/vite-plugin'
-import { kxed } from '@kxed/vite-plugin'
+// kxed-vite.ts 由应用自己的 kxed 版本导出，不从 npm 安装：在 Rust 工程根目录运行 `cargo run -- vite plugin <本目录>/kxed-vite.ts`。
+import { kxed } from './kxed-vite.ts'
 
 export default defineConfig(({ isSsrBuild }) => ({
   base: '/',
