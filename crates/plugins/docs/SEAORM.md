@@ -379,7 +379,7 @@ async fn self_managed_step_timeout(
 | 合并查询返回未知系统变量 `1193` 或受限变量 `1227` | 在同一事务内改查连接 ID 和版本，记录该池不支持此变量，后续登记跳过该变量。合并查询的其他错误直接返回 |
 | 本次版本表明是 MySQL | 按 MySQL 处理并修正池缓存。PostgreSQL 和 SQLite 不走这条查询路径 |
 
-这里合并的是读取会话信息的查询。临时关闭和恢复公平锁仍可能需要额外语句。若无法恢复原值，框架会隔离该连接。各分支的验证见[会话登记用例](../src/seaorm/connection/transaction/session_tests.rs)。
+这里合并的是读取会话信息的查询。临时关闭和恢复公平锁仍可能需要额外语句。若无法恢复原值，框架会隔离该连接。各分支的验证见[会话登记用例](../src/seaorm/connection/transaction/tests/mod.rs)。
 
 #### TiDB 取消后仍有锁怎么办
 

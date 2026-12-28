@@ -2,7 +2,9 @@
 //! 它复用 `NavigationItem` 的激活判定，但不参与侧栏的分组、嵌套与授权裁剪，因为它出现时用户已经进到某一页，可达性在路由那一层判过了。
 
 use super::hook_slots::wrap_page;
-use super::navigation::{NavigationItem, normalize_path};
+use super::navigation::NavigationItem;
+#[cfg(feature = "fly")]
+use super::navigation::normalize_path;
 use crate::hooks::PageHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
@@ -72,6 +74,7 @@ impl SubNavigation {
     }
 
     /// 当前地址正好是某个页签时的页签名；页签下的详情、编辑页返回 `None`。
+    #[cfg(feature = "fly")]
     pub(crate) fn current_label(&self) -> Option<String> {
         let current = normalize_path(&self.current_path);
         let item = self
