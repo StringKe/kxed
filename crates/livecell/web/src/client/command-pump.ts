@@ -1,7 +1,8 @@
-import { BusyState } from '../dom'
-import { KxedHooks } from '../extensions'
+import { BusyState } from '../dom/busy-state'
+import { KxedHooks } from '../extensions/hooks'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
 import { rejectionRetryDelay, type TransportManager } from '../transports'
+import type { DisconnectDetail } from '../transports/websocket'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
 import { ConnectTracker } from './connect-tracker'
@@ -286,7 +287,7 @@ export class CommandPump {
     if (this.connect.isDeferred() && !this.state.closed && !this.inFlightOverHttp()) this.sendConnect()
   }
 
-  transportDisconnected(detail?: import('../transports/websocket').DisconnectDetail) {
+  transportDisconnected(detail?: DisconnectDetail) {
     if (this.state.closed) return
     this.connect.resetAll()
     const active = this.commands.active()

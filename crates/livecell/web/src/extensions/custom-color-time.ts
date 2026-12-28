@@ -1,5 +1,5 @@
 import { setFieldValue } from '../dom/field-write'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 import { dateEvent, timeEvent } from './temporal-picker'
 
 // 自定义取色器（HSV <-> HEX 双向同步）与时间/日期时间面板交互（见 temporal-picker），替代浏览器原生 color/time/datetime-local 弹窗。

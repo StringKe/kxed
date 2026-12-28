@@ -1,5 +1,5 @@
 import { isRtl } from '../dom/direction'
-import type { KxedBrowser, KxedPlugin } from './hooks'
+import type { KxedBrowser, KxedPlugin } from './contract'
 import { dropPosition, treeKeyAction, type TreeItemInfo } from './tree-keys'
 import { holdCollapsedGroups, LEAVING_GROUP } from './tree-leaving'
 

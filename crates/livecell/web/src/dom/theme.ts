@@ -1,12 +1,10 @@
+import type { KxedThemeControl, KxedThemeMode, KxedThemeScheme } from '../extensions/contract'
 import type { KxedHooks } from '../extensions/hooks'
 
 // 属性名与 storage key 必须与 sdui 的 ThemeMode::ATTRIBUTE / STORAGE_KEY 逐字一致：
 // <head> 里同步加载的 assets/theme.js 先写属性避免首屏闪烁，runtime 加载后接管切换、持久化与跟随系统。
 export const THEME_ATTRIBUTE = 'data-kxed-theme'
 export const THEME_STORAGE_KEY = 'kxed-theme'
-
-export type KxedThemeMode = 'system' | 'light' | 'dark'
-export type KxedThemeScheme = 'light' | 'dark'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
@@ -26,14 +24,6 @@ export function withoutTransitions() {
   transitionGuardTimer = window.setTimeout(() => {
     document.querySelectorAll(`[${TRANSITION_GUARD_ATTRIBUTE}]`).forEach((element) => element.remove())
   }, TRANSITION_GUARD_MS)
-}
-
-// 页面与 Alpine 拿到的窄面。只有读当前档、读生效配色与两个切换入口，start/stop 属于 runtime 生命周期，不交给页面脚本。
-export interface KxedThemeControl {
-  readonly mode: KxedThemeMode
-  readonly resolved: KxedThemeScheme
-  set(mode: string): KxedThemeMode
-  toggle(): KxedThemeMode
 }
 
 // 未知取值退回 system，与 ThemeMode::parse 的行为一致：偏好读坏不该让页面失去配色。

@@ -1,6 +1,5 @@
-import type { KxedThemeControl } from '../dom/theme'
-import { KxedHooks } from '../extensions'
-import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedIslandDriver, KxedPlugin } from '../extensions'
+import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedIslandDriver, KxedPlugin, KxedThemeControl } from '../extensions/contract'
+import type { KxedHooks } from '../extensions/hooks'
 import type { KxedResult } from '../protocol'
 import { KxedRequests, type KxedRequestHost } from './requests'
 

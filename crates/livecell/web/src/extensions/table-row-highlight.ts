@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 import { isInteractiveTarget, rowLinkFor } from './table-row-link'
 
 const HIGHLIGHT_ATTR = 'data-kxed-highlighted'

@@ -1,57 +1,55 @@
-import { assetRegistry, ASSET_LOAD_TIMEOUT_MS, bundleHash, isComponentBundle } from './registry'
+import { assetRegistry, ASSET_LOAD_TIMEOUT_MS, bundleHash, componentBundles, isComponentBundle } from './registry'
 import type { ModalDialog } from '../dom/modal-dialog'
-import type { AlpineRuntime, ComponentBundle } from '../globals'
+import type { AlpineRuntime } from '../globals'
 import { noticeText } from '../dom/notice-text'
 import { showVersionMismatchNotice } from '../client/failure-notice'
 
 export function prepareCarriers(scope: Element | null, trigger: HTMLElement, dialog: ModalDialog) {
   if (!scope?.querySelector) return true
   let ready = true
-  const sync = (bundle: ComponentBundle, commit?: (scope: Element) => void) => {
-    if (commit) return commit(scope)
+  for (const { name, carriers, syncCarriers } of componentBundles) {
+    if (!carriers || !scope.querySelector(carriers)) continue
+    const commit = syncCarriers?.()
+    if (commit) {
+      commit(scope)
+      continue
+    }
     ready = false
-    void ensureBundle(bundle).catch(() => {})
+    void ensureBundle(name).catch(() => {})
   }
-  if (scope.querySelector('[data-livecell-mask], [data-livecell-pin]')) sync('form-widgets', window.Kxed?.syncCarriers)
-  if (scope.querySelector('input[data-kxed-range-part]:read-write')) sync('sdui-components', window.Kxed?.syncDateRanges)
   if (ready) return true
   const text = noticeText('command-failed', trigger)
   dialog.show(text.title, text.message, [{ label: text.dismiss, className: 'kxed-color-primary' }], trigger)
   return false
 }
 
-const SDUI_PICKERS = '[data-livecell-date-range],[data-livecell-custom-select],[data-livecell-color-picker],[data-livecell-date-picker],[data-livecell-time-picker],.kxed-select-panel,.kxed-tree-select'
-const resumeComponents = new Map<ComponentBundle, () => void>()
+const resumeComponents = new Map<string, () => void>()
 
-export function componentsReady(bundle: ComponentBundle) {
+export function componentsReady(bundle: string) {
   resumeComponents.get(bundle)?.()
   resumeComponents.delete(bundle)
 }
 
-function componentOwner(data: string): ComponentBundle {
-  if (/^kxed(Picker|TagsInput)\b/.test(data)) return 'form-widgets'
-  return /^kxedRichtext\b/.test(data) ? 'richtext' : 'sdui-components'
-}
-
 export function deferMissingComponents(alpine: AlpineRuntime) {
   if (!alpine.deferInit) return
-  for (const bundle of ['form-widgets', 'sdui-components', 'richtext'] as const) {
-    const hash = bundleHash(bundle)
+  for (const bundle of componentBundles) {
+    const hash = bundleHash(bundle.name)
     if (!hash) continue
-    const failed = document.head?.querySelector?.(`script[data-kxed-asset="script:file:assets/kxed-${bundle}.js:${hash}"]:not([data-kxed-ready])`)
-    const pickers = bundle === 'sdui-components' && !window.Kxed?.syncDateRanges ? document.querySelectorAll(SDUI_PICKERS) : []
-    if (!failed && !pickers.length) continue
-    const ready = new Promise<void>((resolve) => resumeComponents.set(bundle, resolve))
-    const retry = () => void ensureBundle(bundle).catch(() => showVersionMismatchNotice())
+    const failed = document.head?.querySelector?.(`script[data-kxed-asset="script:file:assets/kxed-${bundle.name}.js:${hash}"]:not([data-kxed-ready])`)
+    const widgets = bundle.widgets && !bundle.syncCarriers?.() ? document.querySelectorAll(bundle.widgets) : []
+    if (!failed && !widgets.length) continue
+    const ready = new Promise<void>((resolve) => resumeComponents.set(bundle.name, resolve))
+    const retry = () => void ensureBundle(bundle.name).catch(() => showVersionMismatchNotice())
     const controller = new AbortController()
     const options = { signal: controller.signal }
     const retryOn = (root: Element) => {
       root.addEventListener('focusin', retry, options)
       root.addEventListener('pointerdown', retry, options)
     }
-    for (const picker of pickers) retryOn(picker)
+    for (const widget of widgets) retryOn(widget)
     for (const root of failed ? document.querySelectorAll('[x-data^="kxed"]') : []) {
-      if (componentOwner(root.getAttribute('x-data')!) !== bundle) continue
+      const data = root.getAttribute('x-data')!
+      if (componentBundles.find((owner) => owner.components.test(data)) !== bundle) continue
       alpine.deferInit(root, ready)
       retryOn(root)
     }
@@ -59,7 +57,7 @@ export function deferMissingComponents(alpine: AlpineRuntime) {
   }
 }
 
-export async function ensureBundle(name: 'upload' | 'clients' | ComponentBundle) {
+export async function ensureBundle(name: string) {
   const root = document.querySelector('[data-livecell-endpoint]')
   const file = `kxed-${name}.js`
   const endpoint = root?.getAttribute('data-livecell-endpoint')

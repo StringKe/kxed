@@ -1,6 +1,7 @@
+import { nextFrame } from '../dom/frame'
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import { trapTab as cycleTab } from '../dom/tab-trap'
-import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, visibleFocusables, type AlpineMagics, type Component } from './alpine'
+import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, visibleFocusables, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
   start: boolean
@@ -126,6 +127,7 @@ interface SidebarState {
   trap(event: KeyboardEvent): void
 }
 
+export const OPEN_SIDEBAR_DRAWER = '.kxed-panel[data-kxed-drawer="open"] > .kxed-panel-backdrop:not([x-cloak], .kxed-motion-fade-leave)'
 const NARROW_QUERY = '(width < 48rem)'
 const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 
@@ -156,7 +158,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     self.narrow = event.matches
     self.sidebar = !self.narrow && self.desktop
     if (!self.narrow || !self.sidebar) leaveStack()
-    scheduleScrollLock()
+    modalStack.scheduleScrollLock()
     nextFrame(() =>
       nextFrame(() => {
         if (generation === resizeGeneration) self.ready = true
@@ -195,7 +197,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       revealObservers = []
       media?.removeEventListener('change', resized)
       leaveStack()
-      scheduleScrollLock()
+      modalStack.scheduleScrollLock()
     },
     toggle() {
       self.sidebar = !self.sidebar
@@ -212,7 +214,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
         } else {
           leaveStack()
         }
-        queueMicrotask(scheduleScrollLock)
+        queueMicrotask(() => modalStack.scheduleScrollLock())
       }
     },
     close() {
@@ -224,7 +226,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       finishLeaveIfStalled(self.$el.querySelector('.kxed-panel-backdrop'))
       queueMicrotask(() => {
         self.$refs.toggle?.focus()
-        scheduleScrollLock()
+        modalStack.scheduleScrollLock()
       })
     },
     closeOnLink(event) {

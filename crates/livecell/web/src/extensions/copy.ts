@@ -2,7 +2,7 @@ import { reportError } from '../client/errors'
 import { noticeText } from '../dom/notice-text'
 import { isFormControl } from '../dom/patch-guards'
 import { showCopyResult } from '../dom/toast'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 const COPY_ATTR = 'data-kxed-copy'
 const LIVECELL_COPY_ATTR = 'data-livecell-copy'
@@ -142,10 +142,11 @@ export function performCopy(element: Element, text: string) {
   )
 }
 
-// 零内联脚本的委托一键复制处理器（[data-kxed-copy]）：复制后短暂切换成功态，并向无障碍状态区与通知栈播报结果。
+// 零内联脚本的委托一键复制处理器（[data-kxed-copy] 与 data-livecell-copy 指令）：复制后短暂切换成功态，并向无障碍状态区与通知栈播报结果。
 export const copyPlugin: KxedPlugin = {
   name: 'kxed:copy',
-  setup() {
+  setup(kxed) {
+    const dispose = kxed.directive('copy', ['click'], (element, _event, text) => performCopy(element, text))
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || !(event.target instanceof Element)) return
       const trigger = event.target.closest<HTMLElement>(`[${COPY_ATTR}]`)
@@ -158,6 +159,7 @@ export const copyPlugin: KxedPlugin = {
 
     document.addEventListener('click', onClick)
     return () => {
+      dispose()
       document.removeEventListener('click', onClick)
     }
   },

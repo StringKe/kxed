@@ -1,6 +1,6 @@
 import { stepIndex } from '../dom/roving'
 import { isRtl } from '../dom/direction'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 const STEPS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 const LIST = '[data-livecell-tabs]'

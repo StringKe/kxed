@@ -212,7 +212,7 @@ test('bootstrap exposes window.Kxed.clients with all protocol clients and defaul
   delete window.__kxedRuntime
   delete window.Kxed
 
-  bootstrap()
+  bootstrap([])
   await import('../../src/bundles/clients.ts')
 
   assert.ok(window.Kxed?.clients)

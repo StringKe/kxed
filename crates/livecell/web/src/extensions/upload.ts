@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 export interface UploadValidationRules {
   accept?: string

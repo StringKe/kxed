@@ -1,6 +1,6 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
-import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, trapTab, type AlpineMagics, type Component } from './alpine'
 
 // 懒渲染弹窗承载开合的隐藏 input 的 x-ref 名，与 sdui modal 渲染一致。
 const STATE = 'kxedModalState'
@@ -129,7 +129,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       if (self.open) {
         enterStack()
         syncFloating(true)
-        queueMicrotask(scheduleScrollLock)
+        queueMicrotask(() => modalStack.scheduleScrollLock())
       }
       self.$watch('open', (value) => {
         syncStore(value === true)
@@ -141,14 +141,14 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
           finishLeaveIfStalled(modalRoot || resolvePanel())
           leaveStack(true)
         }
-        queueMicrotask(scheduleScrollLock)
+        queueMicrotask(() => modalStack.scheduleScrollLock())
       })
     },
     destroy() {
       floating?.stop(true)
       floating = null
       leaveStack(false)
-      scheduleScrollLock()
+      modalStack.scheduleScrollLock()
     },
     toggle(focus) {
       if (self.open) self.close()

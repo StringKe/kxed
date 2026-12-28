@@ -1,6 +1,6 @@
 import { arrow, autoUpdate, computePosition, flip, offset, shift, size, type Placement } from '@floating-ui/dom'
-import { nextFrame } from '../components/alpine'
 import { isRtl } from '../dom/direction'
+import { nextFrame } from '../dom/frame'
 
 // 定位计算交给 @floating-ui/dom：翻转、贴边、限高与 fixed 包含块换算都由它做；这里只负责 kxed 的方向词、首帧预置、清理与 data-kxed-* 属性。
 export type FloatingPlacement = 'top' | 'bottom' | 'start' | 'end'

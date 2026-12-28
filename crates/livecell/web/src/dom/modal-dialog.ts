@@ -1,4 +1,3 @@
-import { syncScrollLock } from './scroll-lock'
 import { closeButton } from './close-button'
 import { node } from './node'
 import { noticeText } from './notice-text'
@@ -75,7 +74,7 @@ export class ModalDialog {
     // 读一次布局让隐藏阶段生效，去掉 hidden 后进入过渡才有起点。
     void root.offsetHeight
     root.className = SHOWN
-    syncScrollLock()
+    modalStack.syncScrollLock()
     primary.focus()
   }
 
@@ -89,7 +88,7 @@ export class ModalDialog {
     modalStack.remove(entry, false)
     root.inert = true
     root.className = LEAVING
-    syncScrollLock()
+    modalStack.syncScrollLock()
     // 进场过渡未起步就关闭时不会产生 transitionend，按实际在跑的动画收尾，被取消的也算结束。
     const running = root.getAnimations({ subtree: true })
     if (running.length > 0) {

@@ -1,4 +1,4 @@
-import type { KxedHooks } from '../extensions'
+import type { KxedHooks } from '../extensions/hooks'
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
 import { isFormControl } from './patch-guards'

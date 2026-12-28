@@ -1,6 +1,6 @@
 import { cssMilliseconds } from '../dom/css-time'
+import type { KxedBrowser } from '../extensions/contract'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
-import type { KxedBrowser } from '../extensions/hooks'
 import { finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
 
 export interface HoverOptions {

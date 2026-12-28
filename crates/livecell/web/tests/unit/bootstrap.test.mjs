@@ -8,7 +8,7 @@ test('bootstrap leaves an already started runtime untouched', () => {
   const previous = globalThis.window
   globalThis.window = { __kxedRuntime: true }
   try {
-    bootstrap()
+    bootstrap([])
     assert.deepEqual(Object.keys(globalThis.window), ['__kxedRuntime'])
   } finally {
     globalThis.window = previous

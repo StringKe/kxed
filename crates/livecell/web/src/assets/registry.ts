@@ -2,6 +2,26 @@ import type { WireAsset, WireAssetSource } from '../protocol'
 
 const SCRIPT_ORDER = { before_alpine: 1, alpine: 2, application: 3 } as const
 export const ASSET_LOAD_TIMEOUT_MS = 10_000
+
+/** 一个组件脚本包的声明，由打包入口经 `bootstrap()` 传入；runtime 据此补装脚本，自己不认识具体组件。 */
+export interface ComponentBundleDeclaration {
+  name: string
+  /** 匹配 `x-data` 里由这个包注册的组件。 */
+  components: RegExp
+  /** 不带 `x-data`、靠包里的插件接管的控件。 */
+  widgets?: string
+  /** 提交前要由 `syncCarriers` 写回隐藏字段的控件。 */
+  carriers?: string
+  /** 取包执行后挂上的写回函数；还取不到说明包没有就绪。 */
+  syncCarriers?: () => ((scope: Element) => void) | undefined
+}
+
+export let componentBundles: readonly ComponentBundleDeclaration[] = []
+
+export function declareComponentBundles(bundles: readonly ComponentBundleDeclaration[]) {
+  componentBundles = bundles
+}
+
 export function bundleHash(name: string) {
   const manifest = document.querySelector?.('[data-livecell-bundles]')?.getAttribute('data-livecell-bundles')
   const hash = manifest
@@ -134,7 +154,7 @@ function appendExternal(element: HTMLLinkElement | HTMLScriptElement, key: strin
 }
 
 export function isComponentBundle(name: string) {
-  return name === 'sdui-components' || name === 'form-widgets' || name === 'richtext'
+  return componentBundles.some((bundle) => bundle.name === name)
 }
 
 function canInstallAfterAlpine(asset: Extract<WireAsset, { kind: 'script' }>) {

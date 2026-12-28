@@ -1,6 +1,6 @@
 import { isRtl } from '../dom/direction'
 import { setFieldValue } from '../dom/field-write'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // 自定义 Slider 与 NumberInput 步进交互：彻底替代浏览器原生 range 与 number spinner，确保 RTL 拖拽与精确十进制算术零误差。
 const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)$/

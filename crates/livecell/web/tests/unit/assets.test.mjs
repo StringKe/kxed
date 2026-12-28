@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { ASSET_LOAD_TIMEOUT_MS, KxedAssetRegistry } from '../../src/assets/registry.ts'
+import { ASSET_LOAD_TIMEOUT_MS, declareComponentBundles, KxedAssetRegistry } from '../../src/assets/registry.ts'
+import { COMPONENT_BUNDLES } from '../../src/bundles/component-bundles.ts'
+
+declareComponentBundles(COMPONENT_BUNDLES)
 
 class FakeAssetElement {
   constructor(tagName) {

@@ -1,5 +1,5 @@
 import { markFormDirty } from '../client/form-draft'
-import type { KxedHooks } from '../extensions'
+import type { KxedHooks } from '../extensions/hooks'
 import type { CommandTag } from '../protocol'
 import { FIELD_PREFIX, fieldPathSegments } from './field-path'
 import type { BindableElement } from './field-value'

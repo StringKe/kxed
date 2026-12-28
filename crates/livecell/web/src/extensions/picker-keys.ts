@@ -1,5 +1,5 @@
 import { roveFocus, stepIndex } from '../dom/roving'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 type CalendarFocusEdge = 'first' | 'last' | { index: number }
 

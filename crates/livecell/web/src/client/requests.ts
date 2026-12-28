@@ -1,5 +1,5 @@
 import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadedFile, KxedUploadOnlyOptions, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
-import type { KxedHooks } from '../extensions'
+import type { KxedHooks } from '../extensions/hooks'
 import { ensureBundle } from '../assets/builtin'
 import { FIELD_PREFIX } from '../dom/field-path'
 import { DEFAULT_UPLOAD_DEADLINES, type UploadDeadlines, type UploadTransport } from '../transports/upload'

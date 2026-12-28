@@ -1,5 +1,5 @@
 import { needsCarrierSync, setFieldValue } from '../dom/field-write'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // PinInput 与 MaskInput 的编辑行为。可见输入框只是编辑面，整值写进带 data-kxed-carrier 的隐藏载体后派发 input，runtime 照常从载体回传；长度、字符集与 mask 由服务端复核，这里只负责手感。
 const CELL = 'input[data-kxed-pin-index]'

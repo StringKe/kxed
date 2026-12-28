@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // Cascader 与 TreeSelect 多选的已选项排在触发器外，触发器不是文字输入：聚焦触发器按 Backspace 点掉最后一个已选项的移除键，与 TagsInput 在输入框里退格删掉末项同一手感。移除照旧走移除键自己的 data-livecell-click，新值由服务端算好。
 const REMOVE = '.kxed-tag-close'

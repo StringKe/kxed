@@ -1,5 +1,5 @@
 import { isTrackableHiddenInput, markFormDirty } from '../client/form-draft'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 const BACKDROP = '.kxed-modal-backdrop, .kxed-drawer-backdrop'
 const OVERLAY = '.kxed-modal, .kxed-drawer'

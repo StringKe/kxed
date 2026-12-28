@@ -1,5 +1,5 @@
+import type { KxedPlugin } from './contract'
 import { attachFloating, type FloatingHandle } from './floating'
-import type { KxedPlugin } from './hooks'
 
 // :is() 包住选择器列表，后接的 [open] 才作用于两个类，否则只有最后一个类按展开态过滤。
 const SELECTOR = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'

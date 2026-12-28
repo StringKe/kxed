@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // Anchor 的滚动高亮与带偏移的平滑滚动。链接与初始当前项由服务端渲染，这里只改 aria-current，每次 morph 后按新 DOM 重建观察，不持有跨 morph 的状态。
 const ROOT = '[data-livecell-anchor]'

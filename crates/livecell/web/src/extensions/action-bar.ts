@@ -1,5 +1,5 @@
 // 批量操作条的三件事：开了 close-on-escape 的条按 Escape 清除选择；服务端删掉的浮动条先播放离场再移出 DOM；记下浮动条数供页面末尾让位。
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 import { startLeaving } from './leaving'
 import { hasOpenOverlay, removeOverlays } from './table-row-highlight'
 

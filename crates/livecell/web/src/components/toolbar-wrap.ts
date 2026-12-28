@@ -1,4 +1,4 @@
-import type { KxedBrowser, KxedDispose } from '../extensions/hooks'
+import type { KxedBrowser, KxedDispose } from '../extensions/contract'
 import type { Component } from './alpine'
 
 interface ToolbarWrapState {

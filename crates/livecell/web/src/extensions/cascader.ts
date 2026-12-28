@@ -1,5 +1,5 @@
 import type { KxedMutationRequest } from '../protocol'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // Cascader 的选项点击。展开是一次 `field:{name}:active` 更新，组件 event 能据此懒加载下一级；
 // 选中是 $field.select，值由服务端渲染时算好放在 data-kxed-pick / data-kxed-check 上，两者同一请求送达。

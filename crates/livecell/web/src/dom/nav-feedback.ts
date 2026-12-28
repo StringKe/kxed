@@ -1,4 +1,4 @@
-import type { KxedHooks } from '../extensions'
+import type { KxedHooks } from '../extensions/hooks'
 import { showRouteProgress } from './route-progress'
 
 const NAV_LOADING = 'data-kxed-nav-loading'

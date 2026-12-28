@@ -1,6 +1,6 @@
 import type { ComponentStack, StackEntry } from '../dom/stack-manager'
-import type { KxedBrowser } from '../extensions/hooks'
-import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+import type { KxedBrowser } from '../extensions/contract'
+import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, trapTab, type AlpineMagics, type Component } from './alpine'
 
 export interface DrawerOptions {
   path: string
@@ -22,6 +22,7 @@ interface DrawerState {
   kxedCompleted(event: Event, target: string): void
 }
 
+export const OPEN_DRAWER = '.kxed-drawer:has(> .kxed-drawer-backdrop):not([x-cloak], .kxed-drawer-leave)'
 const PANEL = 'kxedDrawerPanel'
 const TRIGGER = 'kxedDrawerTrigger'
 const STATE = 'kxedDrawerState'
@@ -59,12 +60,12 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       overlayEl = self.$el.querySelector<HTMLElement>('.kxed-drawer')
       if (self.kxedShown) {
         enterStack()
-        queueMicrotask(scheduleScrollLock)
+        queueMicrotask(() => modalStack.scheduleScrollLock())
       }
     },
     destroy() {
       leaveStack(false)
-      scheduleScrollLock()
+      modalStack.scheduleScrollLock()
     },
     kxedOpen() {
       const value = kxed.fields.get(options.path)
@@ -79,7 +80,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       const now = self.kxedOpen()
       if (now === self.kxedShown) return
       self.kxedShown = now
-      queueMicrotask(scheduleScrollLock)
+      queueMicrotask(() => modalStack.scheduleScrollLock())
       if (now) {
         enterStack()
         self.kxedReturn = document.activeElement

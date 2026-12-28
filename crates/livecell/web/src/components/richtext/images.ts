@@ -1,4 +1,4 @@
-import type { KxedBrowser } from '../../extensions/hooks'
+import type { KxedBrowser } from '../../extensions/contract'
 import { validateUploadFiles } from '../../extensions/upload'
 import type { RichTextConfig } from './config'
 import { KEY } from './media'

@@ -1,7 +1,5 @@
 import { reportError } from '../client/errors'
-import { performCopy } from './copy'
-import type { KxedPlugin } from './hooks'
-import { handleTableFocus } from './table-focus'
+import type { KxedPlugin } from './contract'
 
 const HIDE_BROKEN = 'data-livecell-hide-broken'
 const INDETERMINATE = 'data-livecell-indeterminate'
@@ -19,14 +17,8 @@ const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
 export const affordancesPlugin: KxedPlugin = {
   name: 'kxed:affordances',
   setup(kxed) {
-    const disposers = [
-      kxed.directive('copy', ['click'], (element, _event, text) => {
-        performCopy(element, text)
-      }),
-      kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
-    ]
+    const dispose = kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document))
     document.addEventListener('error', hideBroken, true)
-    document.addEventListener('focusin', handleTableFocus)
     const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
     const ownSubmitGuard = !win.__kxedSubmitGuardInstalled
     if (ownSubmitGuard) {
@@ -40,9 +32,8 @@ export const affordancesPlugin: KxedPlugin = {
     window.addEventListener('keydown', shortcut)
     settle(document)
     return () => {
-      for (const dispose of disposers) dispose()
+      dispose()
       document.removeEventListener('error', hideBroken, true)
-      document.removeEventListener('focusin', handleTableFocus)
       if (ownSubmitGuard) {
         delete win.__kxedSubmitGuardInstalled
         document.removeEventListener('submit', guardNativeSubmit)

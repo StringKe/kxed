@@ -1,26 +1,12 @@
 import { reportError } from '../client/errors'
 import type { KxedResult } from '../protocol'
-import type { KxedDispose, KxedHooks } from './hooks'
+import type { KxedDispose, KxedIslandContext, KxedIslandDriver } from './contract'
+import type { KxedHooks } from './hooks'
 
 const ISLAND_SELECTOR = '[data-livecell-island-id][data-livecell-island-kind]'
 const PAYLOAD_SELECTOR = 'script[data-livecell-island-payload]'
 const MOUNT_SELECTOR = '[data-livecell-ignore]'
 const EMPTY_EVENTS: readonly string[] = Object.freeze([])
-
-export interface KxedIslandContext {
-  readonly id: string
-  readonly kind: string
-  readonly element: HTMLElement
-  readonly root: HTMLElement
-  readonly events: readonly string[]
-  emit(eventName: string, detail?: unknown): Promise<KxedResult>
-}
-
-export interface KxedIslandDriver<TInstance = unknown, TPayload = unknown> {
-  mount(el: HTMLElement, payload: TPayload, ctx: KxedIslandContext): TInstance
-  update?(instance: TInstance, payload: TPayload, ctx: KxedIslandContext): TInstance | void
-  unmount?(instance: TInstance, el: HTMLElement): void
-}
 
 export type IslandEventEmitter = (eventName: string, detail: unknown, metadata: { island: string; kind: string }) => Promise<KxedResult>
 

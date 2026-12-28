@@ -1,4 +1,4 @@
-import type { KxedHooks } from '../extensions'
+import type { KxedHooks } from '../extensions/hooks'
 
 // 一个标签页里记住的地址数上限，按最近离开的顺序淘汰。
 const LIMIT = 32

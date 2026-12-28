@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // Transfer 的勾选只在浏览器里：这里维护全选半选、计数与移动按钮，移动时读根节点上服务端渲染的 data-kxed-value 算出完整新数组，经 $field.select 整组写回，服务端规则再校验每个 id。
 export function transferNext(current: string[], picked: string[], direction: string): string[] {

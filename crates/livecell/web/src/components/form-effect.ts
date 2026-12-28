@@ -1,4 +1,4 @@
-import type { KxedBrowser } from '../extensions/hooks'
+import type { KxedBrowser } from '../extensions/contract'
 import type { AlpineMagics, Component } from './alpine'
 
 type FormEffectAction = { kind: 'clear'; target: string } | { kind: 'set'; target: string; value: unknown } | { kind: 'mapField'; target: string; mapping: Record<string, unknown> } | { kind: 'fillFields'; mapping: Record<string, Record<string, unknown>> }

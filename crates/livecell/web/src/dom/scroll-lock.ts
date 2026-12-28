@@ -1,49 +1,37 @@
-// 桌面浏览器窗口被遮挡时 requestAnimationFrame 会被挂起，34ms 兜底让后台标签页与遮挡窗口照常推进状态。
-export function nextFrame(callback: () => void) {
-  if (typeof requestAnimationFrame !== 'function') {
-    setTimeout(callback, 0)
-    return
+import { nextFrame } from './frame'
+
+export interface ScrollLockOptions {
+  /** 只在窄屏盖住页面，宽屏时是页面里的普通内容。 */
+  narrow?: boolean
+}
+
+// 内置的两种由 runtime 自己画：对话框与会话过期提示。其余浮层由组件经 ModalStack.lockScrollOn 登记。
+export class ScrollLock {
+  // 选择器 -> 是否只在窄屏生效。
+  private readonly layers = new Map([
+    ['.kxed-modal:not([x-cloak], .kxed-modal-leave)', false],
+    ['.kxed-expired', false],
+  ])
+  private mediaBound = false
+
+  register(selector: string, { narrow = false }: ScrollLockOptions = {}) {
+    this.layers.set(selector, narrow)
   }
-  let done = false
-  const timer = setTimeout(() => {
-    if (done) return
-    done = true
-    callback()
-  }, 34)
-  requestAnimationFrame(() => {
-    if (done) return
-    done = true
-    clearTimeout(timer)
-    callback()
-  })
-}
 
-const ACTIVE_MODALS = ['.kxed-modal:not([x-cloak], .kxed-modal-leave)', '.kxed-drawer:has(> .kxed-drawer-backdrop):not([x-cloak], .kxed-drawer-leave)', '.kxed-panel[data-kxed-drawer="open"] > .kxed-panel-backdrop:not([x-cloak], .kxed-motion-fade-leave)', '.kxed-expired'].join(',')
-
-// 只在窄屏盖住页面的底部抽屉。
-const NARROW_SHEETS = '.kxed-query-filter:not([x-cloak], .kxed-query-leave), .kxed-bar-filter-drawer:not([x-cloak], .kxed-bar-drawer-leave, .kxed-filter-modal-leave)'
-
-let mediaBound = false
-
-function bindScrollLockMedia() {
-  if (mediaBound || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-  mediaBound = true
-  for (const query of ['(width < 36rem)', '(width < 48rem)']) {
-    window.matchMedia(query).addEventListener('change', () => scheduleScrollLock())
+  sync() {
+    if (typeof document === 'undefined' || !document.documentElement?.toggleAttribute) return
+    const media = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null
+    if (media && !this.mediaBound) {
+      this.mediaBound = true
+      for (const query of ['(width < 36rem)', '(width < 48rem)']) media(query).addEventListener('change', () => this.schedule())
+    }
+    const narrow = media?.('(width < 36rem)').matches === true
+    const selectors = [...this.layers].filter(([, narrowOnly]) => narrow || !narrowOnly).map(([selector]) => selector)
+    const visible = Array.from(document.querySelectorAll(selectors.join(','))).some((item) => item.getClientRects().length > 0)
+    document.documentElement.toggleAttribute('data-kxed-scroll-lock', visible)
   }
-}
 
-function hasVisible(selector: string): boolean {
-  return Array.from(document.querySelectorAll<HTMLElement>(selector)).some((item) => item.getClientRects().length > 0)
-}
-
-export function syncScrollLock() {
-  if (typeof document === 'undefined' || !document.documentElement?.toggleAttribute) return
-  bindScrollLockMedia()
-  const narrowFilter = typeof window !== 'undefined' && window.matchMedia?.('(width < 36rem)').matches === true && hasVisible(NARROW_SHEETS)
-  document.documentElement.toggleAttribute('data-kxed-scroll-lock', narrowFilter || hasVisible(ACTIVE_MODALS))
-}
-
-export function scheduleScrollLock() {
-  nextFrame(syncScrollLock)
+  schedule() {
+    nextFrame(() => this.sync())
+  }
 }

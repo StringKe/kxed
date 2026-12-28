@@ -1,8 +1,9 @@
+import { nextFrame } from '../dom/frame'
 import { FIELD_TOGGLE, nextFieldValue } from '../dom/optimistic-value'
+import type { KxedBrowser } from '../extensions/contract'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
-import type { KxedBrowser } from '../extensions/hooks'
 import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from '../extensions/select-sync'
-import { finishLeaveIfStalled, nextFrame, type AlpineMagics, type Component } from './alpine'
+import { finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
 
 export interface PickerOptions {
   search?: string

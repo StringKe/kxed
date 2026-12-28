@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 const ROW = '[data-livecell-reorder-index]'
 const CONTAINER = '[data-livecell-reorder]'

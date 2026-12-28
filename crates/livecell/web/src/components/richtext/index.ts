@@ -1,5 +1,5 @@
 import { FIELD_PREFIX } from '../../dom/field-path'
-import type { KxedBrowser } from '../../extensions/hooks'
+import type { KxedBrowser } from '../../extensions/contract'
 import { emitInput, type AlpineMagics, type Component } from '../alpine'
 import type { RichTextConfig } from './config'
 import { Images } from './images'

@@ -1,4 +1,5 @@
 // 统一模态栈与 DOM Portal：把打开态 Modal/Drawer 移入 body 末端脱离顶栏等祖先叠放上下文，集中维护背景 inert、递进 z-index 与栈顶 Escape 归属。
+import { ScrollLock, type ScrollLockOptions } from './scroll-lock'
 
 type AlpineNode = Node & { _x_dataStack?: unknown[] }
 
@@ -117,6 +118,7 @@ function runningAnimations(element: HTMLElement): Animation[] {
 export class ModalStack {
   private readonly active: StackEntry[] = []
   private readonly leaving = new Set<StackEntry>()
+  private readonly scrollLock = new ScrollLock()
   private inertPage: HTMLElement | null = null
   private ownerDoc: Document | null = null
 
@@ -191,6 +193,19 @@ export class ModalStack {
   hasModal(): boolean {
     this.ensureCurrentDocument()
     return this.active.some((entry) => entry.modal)
+  }
+
+  // 登记打开时要锁背景滚动的浮层。runtime.js 与组件脚本包各带一份模块，模块变量互相看不到，登记只能放在两边共用的这个实例上，否则一边会把另一边的锁误关。
+  lockScrollOn(selector: string, options?: ScrollLockOptions) {
+    this.scrollLock.register(selector, options)
+  }
+
+  syncScrollLock() {
+    this.scrollLock.sync()
+  }
+
+  scheduleScrollLock() {
+    this.scrollLock.schedule()
   }
 
   // patch 前把已移入 Portal 的节点临时归位，让 kxed-view-patcher 在原位差量更新后再移回 Portal。
@@ -283,5 +298,5 @@ export class ModalStack {
   }
 }
 
-export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop'>
+export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop' | 'lockScrollOn' | 'scheduleScrollLock'>
 export const modalStack = new ModalStack()

@@ -1,6 +1,6 @@
 import { carrierWasSet, needsCarrierSync, setFieldValue } from '../dom/field-write'
+import type { KxedBrowser, KxedPlugin } from './contract'
 import { refreshHighlights, renderMonth, settleRange, shiftYearMonth } from './date-range-calendar'
-import type { KxedBrowser, KxedPlugin } from './hooks'
 
 // RangePicker 的区间月历浮层交互：两次点选自动排序起止日期、单端禁用，起止两端存在隐藏状态框里，最终把 `start/end` 写进隐藏载体派发 input/change。
 const PART = 'input[data-kxed-range-part]'

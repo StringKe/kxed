@@ -1,6 +1,6 @@
 import { cssMilliseconds } from '../dom/css-time'
+import type { KxedPlugin } from './contract'
 import { ARROW_SELECTOR, attachFloating, type FloatingHandle, type FloatingOptions } from './floating'
-import type { KxedPlugin } from './hooks'
 
 const TOOLTIP_SELECTOR = '[data-kxed-tooltip-text], [data-kxed-tooltip]'
 const PANEL_SELECTOR = ':scope > .kxed-tooltip-panel'

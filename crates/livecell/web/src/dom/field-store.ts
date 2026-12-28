@@ -1,6 +1,6 @@
 import { markFormDirty } from '../client/form-draft'
-import type { KxedHooks } from '../extensions'
-import type { KxedFieldState } from '../extensions'
+import type { KxedFieldState } from '../extensions/contract'
+import type { KxedHooks } from '../extensions/hooks'
 import type { AlpineRuntime } from '../globals'
 import type { WireUpdate } from '../protocol'
 import { clearStagedFields, stageField, unstageField } from './deferred-fields'

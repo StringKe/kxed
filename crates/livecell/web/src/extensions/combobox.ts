@@ -1,5 +1,5 @@
 import { stepIndex } from '../dom/roving'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 // combobox 的键盘导航。焦点始终留在 data-livecell-combobox 控件上，选项经 aria-activedescendant 指向；弹层开合由 Alpine 管，这里只移动当前项并在 Enter/Space 时替用户点击它。
 const ACTIVE = 'data-kxed-active'

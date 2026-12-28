@@ -1,5 +1,5 @@
 import { stepIndex } from '../dom/roving'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 
 const HEADER = '.kxed-collapse-header'
 const KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End']

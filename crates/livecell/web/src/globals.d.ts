@@ -1,8 +1,8 @@
 // 浏览器全局对象的内部声明。runtime 不发布类型，这里只让 TypeScript 认识页面上已经存在的 Alpine 与 runtime 自己挂的 $kxed，不描述对外 SDK。
-import type { KxedClientsApi } from './clients'
+import type { WebTransportClient } from './clients/webtransport-client'
 import type { ComponentStack } from './dom/stack-manager'
 import type { createViewPatcher, patchDomTree } from './dom/view-patcher'
-import type { KxedBrowser, KxedDispose, KxedPlugin } from './extensions/hooks'
+import type { KxedBrowser, KxedDispose, KxedPlugin } from './extensions/contract'
 import type { UploadDeadlines, UploadTransport } from './transports/upload'
 
 export interface AlpineRuntime {
@@ -16,15 +16,19 @@ export interface AlpineRuntime {
 }
 
 export type KxedComponentRegistrar = (alpine: AlpineRuntime, kxed: KxedBrowser, stack: ComponentStack) => void
-export type ComponentBundle = 'form-widgets' | 'sdui-components' | 'richtext'
+
+// runtime 只用到 SDK 里的这一个类；其余导出由 SDK 自己描述。
+export interface KxedClientsHost {
+  WebTransportClient: typeof WebTransportClient
+}
 
 export interface KxedGlobalApi {
-  clients?: KxedClientsApi
+  clients?: KxedClientsHost
   viewPatcher?: typeof createViewPatcher
   patchDomTree?: typeof patchDomTree
   use?: (plugin: KxedPlugin) => KxedDispose
-  registerComponents?: (register: KxedComponentRegistrar, bundle: ComponentBundle) => void
-  attachClients?: (clients: KxedClientsApi) => void
+  registerComponents?: (register: KxedComponentRegistrar, bundle: string) => void
+  attachClients?: (clients: KxedClientsHost) => void
   syncSelectPanelUi?: (panel: Element, value: unknown) => void
   copy?: (button: HTMLElement, text: string) => void
   syncCarriers?: (scope: Element) => void

@@ -1,5 +1,5 @@
 import { reportError } from '../client/errors'
-import type { KxedBrowser, KxedPlugin } from './hooks'
+import type { KxedBrowser, KxedPlugin } from './contract'
 import { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
 
 export { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError }

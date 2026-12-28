@@ -1,7 +1,7 @@
 import { reportError } from '../client/errors'
 import { isRtl } from '../dom/direction'
+import type { KxedPlugin } from './contract'
 import { applyCopyFeedback, writeClipboardText } from './copy'
-import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 import { preparePinnedColumns, syncPinnedColumns } from './table-grid-pin'
 import { rowLinkFor } from './table-row-link'

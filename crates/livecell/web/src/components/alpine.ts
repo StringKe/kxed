@@ -1,6 +1,6 @@
 import { cssMilliseconds } from '../dom/css-time'
 import { dispatchFieldEvents } from '../dom/field-write'
-import { nextFrame } from '../dom/scroll-lock'
+import { nextFrame } from '../dom/frame'
 import { trapTab as cycleTab } from '../dom/tab-trap'
 
 // Alpine 往组件方法的 this 上注入的 magic。组件代码在 runtime 里运行，不受 CSP 表达式子集限制。
@@ -150,5 +150,3 @@ export function completedFor(event: Event, target: string, modalPath?: string) {
 export function emitInput(element: Element | undefined) {
   if (element) dispatchFieldEvents(element, false)
 }
-
-export { nextFrame, scheduleScrollLock, syncScrollLock } from '../dom/scroll-lock'

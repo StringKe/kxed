@@ -1,6 +1,6 @@
 import { reportError } from '../client/errors'
+import type { KxedDispose } from './contract'
 import { KxedHooks } from './hooks'
-import type { KxedDispose } from './hooks'
 import { streamDelete, streamInsert } from './stream'
 
 const DOM_EFFECTS = new Set(['append', 'stream_insert', 'stream_delete'])

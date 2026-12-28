@@ -1,5 +1,5 @@
 import { dispatchFieldEvents } from '../dom/field-write'
-import type { KxedPlugin } from './hooks'
+import type { KxedPlugin } from './contract'
 import { removeSelectTagValue } from './select-sync'
 
 interface PickerScope {

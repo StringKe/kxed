@@ -1,6 +1,6 @@
 import { dispatchFieldEvents, setFieldValue } from '../dom/field-write'
+import type { KxedPlugin } from './contract'
 import { attachFloating, type FloatingHandle } from './floating'
-import type { KxedPlugin } from './hooks'
 
 // Mentions 的查询词与插入。只有浏览器知道光标位置：输入时把光标前以前缀开头的词写进隐藏的 {name}:mention 控件交给服务端搜索，选中候选时在光标处替换这个词，再派发 input 让字段照常回传。
 export interface MentionToken {

@@ -17,40 +17,43 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('a component whose script failed waits for its own bundle and loads no other', async () => {
-  const body = `<main id="lc-p" data-livecell-bundles="form-widgets:${hash} richtext:${hash}" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0" data-livecell-push="none">
-    <div x-data="kxedRichtext({})"><button id="edit" type="button">edit</button><span id="editor" x-text="label">waiting</span></div>
+test.each([
+  ['richtext', 'kxedRichtext'],
+  ['sdui-components', 'kxedMenu'],
+])('a component whose %s script failed waits for its own bundle and loads no other', async (bundle, component) => {
+  const body = `<main id="lc-p" data-livecell-bundles="form-widgets:${hash} ${bundle}:${hash}" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0" data-livecell-push="none">
+    <div x-data="${component}({})"><button id="edit" type="button">edit</button><span id="editor" x-text="label">waiting</span></div>
     <div x-data="kxedPicker()"><button id="pick" type="button">pick</button><span id="picker" x-text="label">waiting</span></div>
   </main>`
   const empty = { type: 'text/javascript', body: '' }
   const opened = await openPage(browser, body, {
     runtime: false,
-    head: `<script defer src="/runtime.js"></script>${tag('form-widgets')}${tag('richtext')}`,
-    files: { '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['post'] }) }, [url('form-widgets')]: empty, [url('richtext')]: empty },
+    head: `<script defer src="/runtime.js"></script>${tag('form-widgets')}${tag(bundle)}`,
+    files: { '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['post'] }) }, [url('form-widgets')]: empty, [url(bundle)]: empty },
   })
   const { page } = opened
   const downloads = []
   const texts = () => page.evaluate(() => ['editor', 'picker'].map((id) => document.getElementById(id).textContent))
   try {
-    for (const [name, component] of [
-      ['richtext', 'kxedRichtext'],
+    for (const [name, registered] of [
+      [bundle, component],
       ['form-widgets', 'kxedPicker'],
     ]) {
       await page.route(`**${url(name)}`, (route) => {
         downloads.push(name)
-        return route.fulfill({ contentType: 'text/javascript', body: script(name, component) })
+        return route.fulfill({ contentType: 'text/javascript', body: script(name, registered) })
       })
     }
     assert.deepEqual(await texts(), ['waiting', 'waiting'])
 
     await page.focus('#edit')
-    await page.waitForFunction(() => document.getElementById('editor').textContent === 'richtext')
-    assert.deepEqual(downloads, ['richtext'])
-    assert.deepEqual(await texts(), ['richtext', 'waiting'])
+    await page.waitForFunction((label) => document.getElementById('editor').textContent === label, bundle)
+    assert.deepEqual(downloads, [bundle])
+    assert.deepEqual(await texts(), [bundle, 'waiting'])
 
     await page.focus('#pick')
     await page.waitForFunction(() => document.getElementById('picker').textContent === 'form-widgets')
-    assert.deepEqual(downloads, ['richtext', 'form-widgets'])
+    assert.deepEqual(downloads, [bundle, 'form-widgets'])
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
