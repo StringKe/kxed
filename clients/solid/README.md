@@ -6,7 +6,7 @@
 npm install @kxed/solid@alpha solid-js@^2.0.5 @solidjs/web@^2.0.5
 ```
 
-按需引入 `@kxed/solid/styles.css`。用 [Solid 应用模板](templates/solid-app/) 查看 Vite、客户端和服务端入口。模板的浏览器备用传输只发普通请求，需要订阅时传入支持流的 `Transport`。
+按需引入 `@kxed/solid/styles.css`。用 [Solid 应用模板](templates/solid-app/) 查看 Vite、客户端和服务端入口。把模板复制到 Rust 工程的前端目录后，先启用 `vite` 特性，在工程根目录运行 `cargo run -- vite plugin <前端目录>/kxed-vite.ts` 导出插件，再安装依赖。模板的浏览器备用传输只发普通请求，需要订阅时传入支持流的 `Transport`。
 
 ## 在组件里读写数据
 

@@ -30,6 +30,11 @@ export default defineConfig(({ isSsrBuild }) => ({
       ? ['solid', 'worker', 'browser', 'module', 'import', 'default']
       : ['solid', 'browser', 'module', 'import', 'default'],
   },
+  // Web SSR 沙箱只能解析少数内置模块，npm 依赖必须打进服务端产物。
+  ssr: {
+    noExternal: true,
+    target: 'webworker',
+  },
   build: isSsrBuild
     ? {
         ssr: 'src/entry-server.tsx',
