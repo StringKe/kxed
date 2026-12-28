@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'buttons', 'panel', 'tables', 'table-view', 'table-stack']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'buttons', 'panel', 'tables', 'table-view', 'table-stack', 'fly-table-ux']
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 let browser
@@ -19,15 +19,17 @@ afterAll(async () => {
 }, 30_000)
 
 // Panel 顶栏下的宽表：横向滚动区，首列 fixed_start()，末列 fixed_actions()。首列在 DOM 最前，交汇格要靠层级压住滑过的表头格与表体固定格。
-// panel: false 去掉 Panel 外壳；limit: 模拟 max_height，表头格在自己的滚动区里吸顶（data-sticky-head）。
-function panelPage({ sticky = true, offset = '', stack = false, panel = true, limit = false } = {}) {
+// panel: false 去掉 Panel 外壳；limit: 模拟 max_height，表头在自己的滚动区里吸顶（data-sticky-head）；groups: 双行表头，中间各列上方多一行列分组。
+function panelPage({ sticky = true, offset = '', stack = false, panel = true, limit = false, groups = false } = {}) {
   const start = 'kxed-table-fixed-start kxed-table-fixed-start-edge" data-pin="start'
   const pin = 'kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end'
-  const head = Array.from({ length: 8 }, (_, i) => `<th class="kxed-table-header-cell" style="min-width:14rem">Col ${i}</th>`).join('')
+  const head = Array.from({ length: 8 }, (_, i) => `<th class="kxed-table-header-cell" style="min-width:14rem"><button type="button" class="kxed-table-sort">Col ${i}</button></th>`).join('')
+  const tall = groups ? ' rowspan="2"' : ''
+  const middle = groups ? '<th class="kxed-table-header-cell kxed-table-column-group" id="group" colspan="8">Group</th>' : head
   const cells = (r) => Array.from({ length: 8 }, (_, i) => `<td class="kxed-table-cell">r${r} c${i}</td>`).join('')
   const rows = Array.from({ length: 80 }, (_, r) => `<tr class="kxed-table-row"><td class="kxed-table-cell ${start}">#${r}</td>${cells(r)}<td class="kxed-table-cell ${pin}">Edit</td></tr>`).join('')
   const flags = `${limit ? ' data-sticky-head' : sticky ? ' data-sticky-page' : ''}${stack ? ' data-stack="narrow"' : ''}${offset ? ` style="--kxed-table-sticky-top:${offset}"` : ''}`
-  const table = `<table class="kxed-table"${flags}><thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell ${start}" id="key">Key</th>${head}<th class="kxed-table-header-cell ${pin}" id="ops">Actions</th></tr></thead><tbody class="kxed-table-body">${rows}</tbody></table>`
+  const table = `<table class="kxed-table"${flags}><thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell ${start}" id="key"${tall}>Key<span class="kxed-col-resize-handle" id="resize" data-kxed-col-resize="key"></span></th>${middle}<th class="kxed-table-header-cell ${pin}" id="ops"${tall}>Actions</th></tr>${groups ? `<tr class="kxed-table-row" id="second">${head}</tr>` : ''}</thead><tbody class="kxed-table-body">${rows}</tbody></table>`
   const wrap = `<div class="kxed-table-wrap"><div class="kxed-table-scroll" data-overflow="auto" tabindex="0"${limit ? ' style="max-height:400px"' : ''}>${table}</div></div>`
   if (!panel) return `<header id="topbar">Top</header>${wrap}`
   return `<div class="kxed-panel"><aside class="kxed-panel-sidebar"></aside><div class="kxed-panel-main"><header class="kxed-panel-topbar" id="topbar">Top</header>${wrap}</div></div>`
@@ -163,18 +165,78 @@ test('max_height 表格横向滚动后，固定列表头格在交汇处不被滑
   }
 })
 
-test('窄屏堆叠成卡片时排序链接条不吸顶，宽屏照常吸顶', async () => {
-  for (const [viewport, stuck] of [
-    [PHONE, false],
-    [DESKTOP, true],
-  ]) {
-    const opened = await open(viewport, { stack: true })
-    try {
-      await opened.page.evaluate(() => window.scrollTo(0, 1200))
-      const head = await opened.page.locator('.kxed-table-head').evaluate((el) => el.getBoundingClientRect().bottom)
-      assert.equal(head > 0, stuck, `${viewport.width}px 下表头底边 ${head}`)
-    } finally {
-      await opened.close()
-    }
+test('max_height 表格的双行表头整块吸顶：第二行接在第一行下面，固定列表头格仍压在交汇处', async () => {
+  const opened = await open(DESKTOP, { limit: true, groups: true })
+  try {
+    const m = await opened.page.evaluate(() => {
+      const scroll = document.querySelector('.kxed-table-scroll')
+      scroll.scrollTo(500, 600)
+      const box = (el) => el.getBoundingClientRect()
+      const shows = (cell, x, y) => document.elementFromPoint(box(cell).left + box(cell).width * x, box(cell).top + box(cell).height * y)?.closest('th, td') === cell
+      const points = [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => [x, y]))
+      const [key, ops, group] = ['key', 'ops', 'group'].map((id) => document.getElementById(id))
+      const second = document.getElementById('second').children[4]
+      return {
+        scrolled: scroll.scrollTop,
+        group: Math.round(box(group).top - box(scroll).top),
+        gap: Math.round(box(second).top - box(group).bottom),
+        pinned: [key, ops].map((cell) => Math.round(box(cell).top - box(scroll).top)),
+        covered: [key, ops].flatMap((cell) => points.filter(([x, y]) => !shows(cell, x, y)).map((point) => [cell.id, ...point])),
+        second: shows(second, 0.5, 0.5),
+        fills: [key, group, second].map((cell) => getComputedStyle(cell).backgroundColor),
+      }
+    })
+    for (const fill of m.fills) assert.doesNotMatch(fill, /\/|rgba|transparent/, '表头底色半透明，会透出滚过去的行')
+    assert.equal(m.scrolled, 600)
+    assert.deepEqual({ group: m.group, gap: m.gap, pinned: m.pinned }, { group: 0, gap: 0, pinned: [0, 0] })
+    assert.deepEqual(m.covered, [], '固定列表头格被滑过的表头格或表体盖住')
+    assert.ok(m.second, '第二行表头格被表体盖住')
+  } finally {
+    await opened.close()
   }
 })
+
+test('手机上 max_height 表格的固定列表头格随列滚动，与表体同列对齐，列宽手柄仍贴在自己的格边', async () => {
+  const opened = await open(PHONE, { limit: true })
+  try {
+    const m = await opened.page.evaluate(() => {
+      const scroll = document.querySelector('.kxed-table-scroll')
+      scroll.scrollTo(40, 600)
+      const box = (el) => el.getBoundingClientRect()
+      const key = document.getElementById('key')
+      return {
+        top: Math.round(box(key).top - box(scroll).top),
+        column: Math.round(box(key).left - box(document.querySelector('tbody td')).left),
+        handle: Math.round(box(document.getElementById('resize')).right - box(key).right),
+      }
+    })
+    assert.deepEqual(m, { top: 0, column: 0, handle: 0 })
+  } finally {
+    await opened.close()
+  }
+})
+
+for (const [name, limit] of /** @type {Array<[string, boolean]>} */ ([
+  ['页面里', false],
+  ['max_height 滚动区里', true],
+])) {
+  test(`窄屏堆叠成卡片时排序链接条在${name}不吸顶，宽屏照常吸顶`, async () => {
+    for (const [viewport, stuck] of [
+      [PHONE, false],
+      [DESKTOP, true],
+    ]) {
+      const opened = await open(viewport, { stack: true, limit })
+      try {
+        const [head, edge] = await opened.page.evaluate((limit) => {
+          const scroll = document.querySelector('.kxed-table-scroll')
+          if (limit) scroll.scrollTop = 600
+          else window.scrollTo(0, 1200)
+          return [document.querySelector('.kxed-table-head').getBoundingClientRect().bottom, limit ? scroll.getBoundingClientRect().top : 0]
+        }, limit)
+        assert.equal(head > edge, stuck, `${viewport.width}px 下表头底边 ${head}，滚动区上缘 ${edge}`)
+      } finally {
+        await opened.close()
+      }
+    }
+  })
+}

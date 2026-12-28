@@ -89,15 +89,9 @@
   }
 
   .kxed-table[data-sticky-head] > .kxed-table-head {
-    & .kxed-table-header-cell {
-      position: sticky;
-      top: 0;
-      z-index: calc(var(--kxed-z-sticky) + 2);
-      background: var(--kxed-table-head-bg);
-    }
-    & > tr + tr .kxed-table-header-cell {
-      top: var(--kxed-head-row-1-height, 0px);
-    }
+    position: sticky;
+    top: 0;
+    z-index: calc(var(--kxed-z-sticky) + 2);
   }
 
   /* 表头随页面吸顶靠单轴滚动容器：滚动区 overflow-x: auto 配 overflow-y: clip 时只在横向成为滚动容器，表头越过它贴住页面，固定列仍贴滚动区左右。不支持的浏览器把滚动区当纵向滚动容器，top 偏移会把表头压到首行上，所以整段只在支持时生效，否则表头随页面滚走。 */
@@ -111,12 +105,6 @@
     .kxed-panel .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head {
       top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
     }
-    /* 窄屏堆叠成卡片时表头只剩一排排序链接，不是列头，不吸顶。 */
-    @media (width < 36rem) {
-      .kxed-table[data-sticky-page][data-stack="narrow"] > .kxed-table-head {
-        position: static;
-      }
-    }
 
     /* Panel 里的表格（含横向滚动与固定列）默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
     @media (width >= 48rem) {
@@ -125,6 +113,13 @@
         top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
         z-index: calc(var(--kxed-z-sticky) + 2);
       }
+    }
+  }
+
+  /* 窄屏堆叠成卡片时表头只剩一排排序链接，不是列头，页面与滚动区里都不吸顶。 */
+  @media (width < 36rem) {
+    .kxed-table:is([data-sticky-head], [data-sticky-page])[data-stack="narrow"] > .kxed-table-head {
+      position: static;
     }
   }
 
@@ -149,8 +144,7 @@
   [dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
     box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow);
   }
-  .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]),
-  .kxed-table[data-sticky-head] > .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) {
+  .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) {
     z-index: calc(var(--kxed-z-sticky) + 3);
     background: var(--kxed-table-head-bg);
   }
@@ -293,8 +287,8 @@
       & :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after {
         content: none;
       }
-      /* 空值占位铺满整格要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
-      & .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) {
+      /* 空值占位铺满整格、表头的列宽手柄贴在格边都要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
+      & :is(.kxed-table-header-cell, .kxed-table-cell:has(.kxed-table-empty-link)):is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
         position: relative;
         inset: auto !important;
         z-index: auto;
@@ -325,20 +319,6 @@
   .kxed-table-select-all {
     vertical-align: middle;
     padding: 0;
-  }
-  /* 半选：树表父行的 indeterminate 与表头的 mixed 同一条横线。 */
-  .kxed-table-select-all[aria-checked="mixed"],
-  input.kxed-checkbox:indeterminate {
-    border-color: var(--kxed-primary);
-    background: var(--kxed-primary);
-  }
-  .kxed-table-select-all[aria-checked="mixed"]::before,
-  input.kxed-checkbox:indeterminate::before {
-    width: calc(var(--kxed-check-size) / 2);
-    height: 0;
-    margin-top: 0;
-    border-width: 0 0 2px;
-    transform: none;
   }
 
   /* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */

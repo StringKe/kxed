@@ -385,7 +385,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
         const drawer = document.getElementById('drawer').getBoundingClientRect()
         const backdrop = getComputedStyle(document.getElementById('backdrop'))
         const grid = getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ')
-        const qfFields = getComputedStyle(document.getElementById('qf-fields')).gridTemplateColumns.split(' ')
+        const qfFields = new Set([...document.getElementById('qf-fields').children].map((cell) => Math.round(cell.getBoundingClientRect().left)))
         const qfMain = document.querySelector('.kxed-query-filter-main').getBoundingClientRect()
         const bar = document.getElementById('bar')
         return {
@@ -394,7 +394,7 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
           drawerRight: Math.round(drawer.right),
           zIndex: backdrop.zIndex,
           cols: grid.length,
-          qfCols: qfFields.length,
+          qfCols: qfFields.size,
           qfMainHeight: Math.round(qfMain.height),
           barOverflow: bar.scrollWidth > bar.clientWidth,
         }

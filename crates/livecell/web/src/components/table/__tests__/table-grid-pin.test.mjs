@@ -59,12 +59,22 @@ function createFakeCell(options) {
   return new FakeCell(options)
 }
 
-function createFakeTable(rowsData) {
-  const rows = rowsData.map((cells) => ({ children: cells }))
+function createFakeTable(rowsData, { headRows = 1, log = [] } = {}) {
+  const rows = rowsData.map((cells) => ({
+    children: cells,
+    getBoundingClientRect() {
+      log.push('read:row')
+      return { width: 300, height: 32 }
+    },
+  }))
   return {
-    tHead: { rows: rows.slice(0, 1) },
-    tBodies: [{ rows: rows.slice(1) }],
+    tHead: { rows: rows.slice(0, headRows) },
+    tBodies: [{ rows: rows.slice(headRows) }],
     tFoot: null,
+    style: {
+      getPropertyValue: () => '',
+      setProperty: (name) => log.push(`write:table:${name}`),
+    },
     closest() {
       return null
     },
@@ -137,11 +147,9 @@ test('syncPinnedColumns returns early when a table has no pinned columns and no 
     },
   }
 
-  const table = createFakeTable([
-    [createFakeCell({ pin: null, width: 120, log }), createFakeCell({ pin: null, width: 180, log })],
-    [createFakeCell({ pin: null, width: 120, log }), createFakeCell({ pin: null, width: 180, log })],
-  ])
-
-  syncPinnedColumns(table)
-  assert.deepEqual(log, [], 'unpinned table without prior pin offsets should do zero reads and zero writes')
+  for (const headRows of [1, 2]) {
+    const cells = () => [createFakeCell({ pin: null, width: 120, log }), createFakeCell({ pin: null, width: 180, log })]
+    syncPinnedColumns(createFakeTable([cells(), cells(), cells()], { headRows, log }))
+    assert.deepEqual(log, [], `unpinned table with ${headRows} header rows and no prior pin offsets should do zero reads and zero writes`)
+  }
 })

@@ -3,11 +3,21 @@
 /* 顶部查询卡片（3 列左标签栅格 + 右侧固定操作列 + 底部居中展开挂耳）样式。 */
 
 @layer patterns {
+  /* 列数只有一个来源：外层按 data-columns 给上限，容器断点收成当前列数，字段区与跨列都读当前列数。 */
   .kxed-query-filter {
+    --kxed-query-cols: 3;
     container: kxed-query-filter / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+
+    &[data-columns="2"] {
+      --kxed-query-cols: 2;
+    }
+
+    &[data-columns="1"] {
+      --kxed-query-cols: 1;
+    }
   }
 
   .kxed-query-filter-main {
@@ -22,46 +32,50 @@
   }
 
   .kxed-query-filter-fields {
+    --kxed-query-cols-now: var(--kxed-query-cols);
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--kxed-query-cols-now), fit-content(7rem) minmax(0, 1fr));
     gap: var(--kxed-space-3);
     align-items: center;
     min-width: 0;
+
+    & > * {
+      grid-column: span 2;
+    }
   }
 
   .kxed-query-filter-fields > [hidden] {
     display: none;
   }
 
-  .kxed-query-filter[data-columns="2"] .kxed-query-filter-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .kxed-query-filter[data-columns="1"] .kxed-query-filter-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   @container kxed-query-filter (width < 62rem) {
     .kxed-query-filter-fields {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      --kxed-query-cols-now: min(2, var(--kxed-query-cols));
     }
   }
 
   @container kxed-query-filter (width < 36rem) {
     .kxed-query-filter-fields {
-      grid-template-columns: minmax(0, 1fr);
+      --kxed-query-cols-now: 1;
     }
   }
 
+  /* 每个字段接上外层的标签、控件两条轨道，同一列的标签一样宽，控件左缘对齐。 */
   .kxed-query-filter-cell {
-    display: flex;
+    display: grid;
+    grid-template-columns: subgrid;
     align-items: center;
     gap: var(--kxed-space-2);
     min-width: 0;
+
+    /* 复合筛选自带小标题，不出外层标签，控件占满标签那一条。 */
+    & > :only-child {
+      grid-area: 1 / 1 / auto / -1;
+    }
   }
 
-  .kxed-query-filter:not([data-columns="1"]) .kxed-query-filter-cell-wide {
-    grid-column: span 2;
+  .kxed-query-filter-cell-wide {
+    grid-column: span min(4, var(--kxed-query-cols-now) * 2);
   }
 
   /* 与工具条搜索框同一个放大镜：作为输入外壳里的首个弹性项，不拦点击。 */
@@ -86,9 +100,6 @@
   }
 
   .kxed-query-filter-label {
-    flex: none;
-    min-width: 4rem;
-    max-width: 7rem;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     font-weight: var(--kxed-font-weight-medium);
@@ -97,7 +108,7 @@
   }
 
   .kxed-query-filter-control {
-    flex: 1 1 0;
+    grid-column: 2 / -1;
     min-width: 0;
 
     & > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker) {
@@ -116,15 +127,6 @@
     align-items: center;
     gap: var(--kxed-space-1);
     flex: none;
-  }
-
-  /* 字段不足一整行时字段保持定宽靠左，不被拉宽；操作按钮仍在右侧固定列，与高级筛选栏同形。 */
-  .kxed-query-filter[data-fit][data-columns="1"] .kxed-query-filter-fields {
-    grid-template-columns: minmax(0, 20rem);
-  }
-
-  .kxed-query-filter[data-fit][data-columns="2"] .kxed-query-filter-fields {
-    grid-template-columns: repeat(2, minmax(0, 20rem));
   }
 
   .kxed-query-filter-toggle-wrap {
@@ -173,6 +175,18 @@
   @media (width >= 36rem) {
     .kxed-query-filter {
       display: grid !important;
+    }
+
+    /* 字段不足一整行时按每列 20rem 封顶靠左，不被拉宽；操作按钮仍在右侧固定列，与高级筛选栏同形。抽屉里字段铺满。 */
+    .kxed-query-filter[data-fit] .kxed-query-filter-fields {
+      max-width: calc(var(--kxed-query-cols-now) * (20rem + var(--kxed-space-3)) - var(--kxed-space-3));
+    }
+
+    /* 复合筛选在一格里并排放条件选择与输入：替它占满标签轨道，整列都没有标签时也不比别的列窄。 */
+    .kxed-query-filter-cell-composite::before {
+      content: "";
+      grid-area: 1 / 1;
+      width: 7rem;
     }
   }
 
@@ -241,15 +255,12 @@
       box-shadow: none;
     }
 
-    .kxed-query-filter-fields {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     .kxed-query-filter-fields > [hidden] {
       display: flex;
     }
 
     .kxed-query-filter-cell {
+      display: flex;
       flex-direction: column;
       align-items: stretch;
       gap: var(--kxed-space-1);
