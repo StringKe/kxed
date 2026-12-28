@@ -71,12 +71,14 @@ export default defineConfig({
     printWidth: 320,
     semi: false,
     singleQuote: true,
-    // 样式与手写脚本逐字节复制到 ../assets，格式化会改变下发内容和资源地址里的哈希。
+    // 手写脚本逐字节复制到 ../assets，格式化会改变下发内容和资源地址里的哈希。
     // Markdown 由 docs-check 管：它要求「不编译」注释紧贴代码围栏，格式化器会在两者之间插空行。
-    ignorePatterns: ['src/**/*.css', 'src/scripts/**', 'node_modules/**', '**/*.md'],
+    ignorePatterns: ['src/scripts/**', 'node_modules/**', '**/*.md'],
+    // 样式里的属性选择器写双引号，与 Rust 输出的 HTML 属性一致。
+    overrides: [{ files: ['**/*.css'], options: { singleQuote: false } }],
   },
   lint: {
-    ignorePatterns: ['src/**/*.css', 'node_modules/**'],
+    ignorePatterns: ['node_modules/**'],
     // 写了 plugins 会覆盖默认集合，前三个就是默认集合。
     plugins: ['typescript', 'unicorn', 'oxc', 'import'],
     jsPlugins: ['./lint/layers.js', './lint/classes.js'],
