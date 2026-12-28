@@ -13,7 +13,7 @@
 | 表单、动作弹窗与抽屉没有写列数 | 默认变成宽屏两列、窄屏一列。要单列时写 `Schema::columns(1)`，长说明的 `Placeholder` 加 `.column_span_full()`。按单列位置做的截图和走查要重做 | [表单列数](crates/livecell/docs/SDUI-FORMS.md#表单列数) |
 | 列表没有显式指定筛选排布 | 默认由折叠面板改为顶部筛选栏，主行改动即生效、没有「查询」按钮。查大表想先攒条件时改用 `FiltersLayout::Query` | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
 | 列表在手机宽度（36rem 以下）使用 | `Bar` 筛选收进底部抽屉，改完要点「查询」。转成卡片的表格不显示列设置，默认隐藏的列在手机上打不开。窄屏走查与用例要改 | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
-| 表格不超过 8 列，又没有默认隐藏的列 | 不再显示列设置，用户不能自己藏列。要保留写 `Table::with_column_settings()`，按列设置入口查找的用例要改 | [工具栏和列](crates/livecell/docs/SDUI-TABLES.md#工具栏和列) |
+| 表格没有默认隐藏的列，也未开启列排序或固定 | 默认不再显示列设置（包含全列默认显示的宽表），用户不能自己藏列。要保留写 `Table::with_column_settings()`，按列设置入口查找的用例要改 | [工具栏和列](crates/livecell/docs/SDUI-TABLES.md#工具栏和列) |
 | 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
 | `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
@@ -37,6 +37,11 @@
 下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
 
 ### 新增
+
+- **Fly 统一自动刷新体系、`EventCtx::publish` 出站广播与 `Badge::pulse`（`kxed-livecell`：`live`、`sdui`、`fly`）**。
+  - 统一自动刷新策略：新增 `fly::RefreshPolicy`（及常量 `DEFAULT_REFRESH_COALESCE`、`MIN_REFRESH_COALESCE`、`MIN_REFRESH_INTERVAL`），支持静态与按 `Viewer` 动态派生的 topic 订阅、合并窗口防抖、定时轮询、按行/记录条件轮询（`while_rows`、`while_any_row`、`while_record`）与最大轮询次数护栏（`max_polls`）；用户处于弹窗、抽屉、确认态或行内编辑时自动延后补刷。
+  - 页面与子表全覆盖：`ResourceContract::list_refresh` / `view_refresh`、`ListPage::refresh_policy`、`ViewPage::refresh_policy`、`EmbeddedRelation` 内嵌子表、`DashboardContract::refresh_policy` / `DashboardPage::refresh_policy` 与 `PageContract::refresh_policy` / `FlyPage::refresh_policy` 统一接入静默刷新（保留列表勾选与筛选条件）；`ViewPage` 同步新增 `schema_state_with` 合并派生状态。
+  - 出站广播与微指示：`EventCtx::publish` 支持组件事件处理完成后直接向 topic 发布出站消息；`Badge::pulse()` 为状态徽章提供呼吸微指示样式。
 
 - **SDUI 表单外壳、槽位同行布局与页签字段模式完善（`kxed-livecell`：`sdui`）**。用法见[字段外壳与槽位排布](crates/livecell/docs/SDUI-LAYOUT.md#字段外壳与槽位排布)与[折叠、页签与步骤](crates/livecell/docs/SDUI-DISPLAY.md#折叠页签与步骤)。
   - 表单外壳与槽位：字段新增 `inline_label()` / `inline_label_if(...)` 左右两栏标签；八个内容槽位中 `before_label`/`after_label` 与 `before_content`/`after_content` 改为同行 flex 容器（`.kxed-field-label-row` / `.kxed-field-content-row`）；`FieldChrome::Boolean` 支持渲染 `hint`；`Placeholder` 补齐 `AsField`、八槽位与 `hidden_label(_if)` / `inline_label(_if)`，`Hidden` 补齐 `AsField`。
@@ -1461,6 +1466,10 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **Fly 面板流撤权检查、角标合并窗口防死锁、`BoundPage` 全透传与表格列设置自动隐藏（`kxed-livecell`：`fly`、`sdui::table`）**。
+  - 面板与版本流撤权及角标防死锁：修复 `PanelPage` 与版本面板流式更新期间撤权检查绕过问题，确保撤销权限后立即停止后续流推送；修复导航角标与站内通知合并窗口下的死锁风险；`BoundPage` 补齐流订阅与 topic 消息全透传。
+  - 表格列设置按需显示：移除「超过 8 列强制显示列设置」的硬阈值，全部列默认显示且未开启列排序/固定、地址未带 `<表>_cols` 时自动隐藏列设置按钮，需强制保留时使用 `Table::with_column_settings()`。
 
 - **SDUI 全站六路组件样式、布局、RTL、无障碍修复与正交能力补齐（`kxed-livecell`：`sdui`、`assets`）**。
   - 布局与卡片容器（`Section`、`Card`、`Collapse`、`Wizard`、`Fieldset`）：`Card`/`CardSection` 省略空头尾并补齐显隐条件与列跨度；`Collapse` 修复 `separated` 根外观冲突与空 `extra` 槽位；`Section` 与 `Fieldset` 跳过空头槽位与空 `legend`；`Wizard` 补齐 `surface(...)`、显隐条件与步骤列数；`surface.css` 扩充嵌套 `auto` 容器降级范围。

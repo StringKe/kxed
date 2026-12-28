@@ -1,16 +1,12 @@
 //! Fly 统一自动刷新底座：以声明式 [`RefreshPolicy`] 描述 topic 订阅、合并窗口与条件轮询，
 //! 由内部 [`RefreshDriver`] 与 [`is_user_interacting`] 在列表页、详情页、仪表盘、工作台与内嵌子表间复用。
 
-#[cfg_attr(not(test), allow(dead_code))]
 mod driver;
-#[cfg_attr(not(test), allow(dead_code))]
 mod interaction;
 #[cfg(test)]
 mod tests;
 
-#[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use driver::{RefreshDriver, RefreshTick};
-#[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use interaction::is_user_interacting;
 
 use crate::Viewer;
