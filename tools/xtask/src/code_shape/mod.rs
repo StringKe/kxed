@@ -48,6 +48,8 @@ const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "
 /// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
 const THIRD_PARTY: &str = "third_party/";
 const VENDORED_ASSETS: &str = "/assets/vendor/";
+/// 全部由 `crates/livecell/web/` 打包或原样复制生成，规则检查源码；没有来源的文件由 `web/build/copy-static.mjs` 拒绝。
+const LIVECELL_OUTPUTS: &str = "crates/livecell/assets/";
 /// 客户端生成器与 `vite plugin` 的 golden 及示例生成产物逐字节等于命令输出，由 `--check` 与测试比对，形状跟随产物本身。
 const GENERATED_CLIENTS: &str = "/tests/generated/";
 const GENERATED_EXAMPLE_OUTPUTS: &[&str] = &[
@@ -139,7 +141,8 @@ fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
 fn is_owned(name: &str) -> bool {
     let vendored =
         name.contains(VENDORED_ASSETS) || (name.contains("/assets/") && name.contains("/vendor/"));
-    let generated = name.contains(GENERATED_CLIENTS)
+    let generated = name.starts_with(LIVECELL_OUTPUTS)
+        || name.contains(GENERATED_CLIENTS)
         || (name.contains("/tests/") && name.contains("/generated/"))
         || GENERATED_EXAMPLE_OUTPUTS.contains(&name);
     !name.starts_with(THIRD_PARTY) && !vendored && !generated

@@ -1,4 +1,5 @@
 use super::{AssetSource, Assets, Style, static_content_hash};
+use crate::page::core_styles;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -72,36 +73,6 @@ pub(super) fn extend_unique<T: Copy>(
             .copied()
             .filter(|&item| keys.insert(AssetSourceKey::from_source(source_of(item)))),
     );
-}
-
-pub(super) fn core_styles() -> Vec<Style> {
-    vec![
-        crate::style!(file: "assets/tokens.css"),
-        crate::style!(file: "assets/tokens-components.css"),
-        crate::style!(file: "assets/motion.css"),
-        crate::style!(file: "assets/route-skeleton.css"),
-        crate::style!(file: "assets/route-skeleton-form.css"),
-        crate::style!(file: "assets/livecell.css"),
-        crate::style!(file: "assets/field-shell.css"),
-        crate::style!(file: "assets/components.css"),
-        crate::style!(file: "assets/surface.css"),
-        crate::style!(file: "assets/buttons.css"),
-        crate::style!(file: "assets/button-loading.css"),
-        crate::style!(file: "assets/collections.css"),
-        crate::style!(file: "assets/tables.css"),
-        crate::style!(file: "assets/infolist.css"),
-        crate::style!(file: "assets/widget.css"),
-        crate::style!(file: "assets/uploads.css"),
-        crate::style!(file: "assets/actions.css"),
-        crate::style!(file: "assets/notification.css"),
-        crate::style!(file: "assets/color.css"),
-        crate::style!(file: "assets/layout.css"),
-        crate::style!(file: "assets/slots.css"),
-        crate::style!(file: "assets/table-tools.css"),
-        crate::style!(file: "assets/fly-table-ux.css"),
-        crate::style!(file: "assets/fly-enhancements.css"),
-        crate::style!(file: "assets/fly-polish.css"),
-    ]
 }
 
 pub(super) fn core_style_bundle() -> Style {

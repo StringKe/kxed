@@ -1,0 +1,127 @@
+/* 页签分组：每组一个浅色底加同色细边的圆角框，按组的顺序轮换蓝、紫、青；红色只留给出错计数。必须排在 tabs.css 之后。 */
+.kxed-tab-group {
+  --kxed-tab-group-bg: light-dark(var(--kxed-blue-0), color-mix(in srgb, var(--kxed-blue-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-blue-1), color-mix(in srgb, var(--kxed-blue-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-blue-3), var(--kxed-blue-8));
+  --kxed-tab-group-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  display: inline-flex;
+  flex: none;
+  height: var(--kxed-tab-height);
+  margin-block-end: var(--kxed-tab-group-gap);
+  margin-inline-end: var(--kxed-space-2);
+  border: 1px solid var(--kxed-tab-group-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-tab-group-bg);
+  overflow: clip;
+}
+
+.kxed-tab-group[data-kxed-tone="1"] {
+  --kxed-tab-group-bg: light-dark(var(--kxed-violet-0), color-mix(in srgb, var(--kxed-violet-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-violet-1), color-mix(in srgb, var(--kxed-violet-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-violet-3), var(--kxed-violet-8));
+  --kxed-tab-group-text: light-dark(var(--kxed-violet-9), var(--kxed-violet-3));
+}
+
+.kxed-tab-group[data-kxed-tone="2"] {
+  --kxed-tab-group-bg: light-dark(var(--kxed-teal-0), color-mix(in srgb, var(--kxed-teal-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-teal-1), color-mix(in srgb, var(--kxed-teal-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-teal-3), var(--kxed-teal-8));
+  /* teal-9 在组名底色上对比度不到 4.5，压深一档。 */
+  --kxed-tab-group-text: light-dark(color-mix(in srgb, var(--kxed-teal-9), black 15%), var(--kxed-teal-3));
+}
+
+.kxed-tab-group-name {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--kxed-space-3);
+  background: var(--kxed-tab-group-name-bg);
+  color: var(--kxed-tab-group-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-tab-group .kxed-tab {
+  align-self: stretch;
+  height: auto;
+  padding-inline: var(--kxed-space-3);
+}
+
+.kxed-tab-group:not([data-kxed-bare]) .kxed-tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--kxed-bright);
+}
+
+.kxed-tab-group:not([data-kxed-bare]) .kxed-tab:hover:not(:disabled, [aria-selected="true"]) {
+  border-color: transparent;
+}
+
+/* 没有分组的页签补上同样的空隙，文字与框内的对齐，底线仍压在分隔线上。 */
+.kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab,
+.kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab-item > .kxed-tab {
+  height: calc(var(--kxed-tab-height) + var(--kxed-tab-group-gap));
+  padding-block-end: var(--kxed-tab-group-gap);
+}
+
+/* 只看一组时不再需要区分，外框与组名收起，与普通页签一样。 */
+.kxed-tab-group[data-kxed-bare] {
+  height: calc(var(--kxed-tab-height) + var(--kxed-tab-group-gap));
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kxed-tab-group[data-kxed-bare] .kxed-tab {
+  padding-inline: var(--kxed-tab-px);
+  padding-block-end: var(--kxed-tab-group-gap);
+}
+
+.kxed-tab-group[data-kxed-bare] > .kxed-tab-group-name,
+.kxed-tab-item:has(> .kxed-tab[hidden]),
+:is(.kxed-tab, .kxed-tab-group, .kxed-tab-group-name)[hidden] {
+  display: none;
+}
+
+/* 分组框整框不可拆行，带分组的横排页签条因此不换行，改为横向滚动。 */
+.kxed-tab-list:has(> .kxed-tab-group) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--kxed-muted) 60%, transparent) transparent;
+}
+
+/* 页签条在面板下方时分隔线在上沿，空隙随之换边。 */
+.kxed-tabs-bottom .kxed-tab-group:not([data-kxed-bare]) {
+  margin-block: var(--kxed-tab-group-gap) 0;
+}
+
+.kxed-tabs-bottom .kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab,
+.kxed-tabs-bottom .kxed-tab-group[data-kxed-bare] .kxed-tab {
+  padding-block: var(--kxed-tab-group-gap) 0;
+}
+
+/* 纵向页签条的分隔线在侧边，分组竖排，框与竖线错开。 */
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list {
+  --kxed-tab-group-gap: 0px;
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group {
+  flex-direction: column;
+  height: auto;
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group:not([data-kxed-bare]) {
+  margin-block-end: var(--kxed-space-2);
+}
+
+.kxed-tabs-end .kxed-tab-group:not([data-kxed-bare]) {
+  margin-inline: var(--kxed-space-2) 0;
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group .kxed-tab {
+  height: var(--kxed-tab-height);
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group-name {
+  padding-block: var(--kxed-space-1);
+}

@@ -1,0 +1,185 @@
+/* 折叠面板，取值对齐 Mantine 9.9.1 的 Accordion.module.css。variant 由 data-kxed-surface 表达：plain 是 default（只有下边线），card 是 contained（外框加条目分隔线，展开的条目铺底），filled 只给展开的条目铺底，separated 让每个条目单独成块；auto 最外层同 contained，嵌套时同 default。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+/* 变量在每个折叠组上重新声明，嵌套组不继承外层的取值。 */
+.kxed-collapse {
+  --kxed-collapse-pad-x: var(--kxed-spacing-md);
+  --kxed-collapse-column-gap: var(--kxed-space-3);
+  --kxed-collapse-filled: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  --kxed-collapse-open-bg: transparent;
+  --kxed-collapse-radius: 0;
+  --kxed-collapse-rule: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* contained：描边与圆角来自 surface.css，Mantine 的这一档没有底色。圆角取描边内侧。 */
+.kxed-collapse:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)) {
+  --kxed-collapse-open-bg: var(--kxed-collapse-filled);
+  --kxed-collapse-radius: var(--kxed-radius-md-inner);
+  --kxed-collapse-rule: 1px;
+  background: transparent;
+}
+
+.kxed-collapse[data-kxed-surface="filled"] {
+  --kxed-collapse-open-bg: var(--kxed-collapse-filled);
+  --kxed-collapse-radius: var(--kxed-radius-md);
+  background: transparent;
+}
+
+/* default 与嵌套的 auto。 */
+.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
+  border-block-end: 1px solid var(--kxed-divider);
+}
+
+/* 不用 overflow: hidden 裁圆角：面板正文里的下拉与浮层会被一起裁掉，首尾条目与标题行自己带圆角。 */
+.kxed-collapse-item {
+  position: relative;
+  transition: background-color calc(var(--kxed-duration-fast) * 1.5) ease;
+}
+
+.kxed-collapse-item:has(> .kxed-collapse-panel[open]) {
+  background: var(--kxed-collapse-open-bg);
+}
+
+.kxed-collapse-item + .kxed-collapse-item {
+  border-block-start: var(--kxed-collapse-rule) solid var(--kxed-divider);
+}
+
+.kxed-collapse-item:first-child,
+.kxed-collapse-item:first-child > .kxed-collapse-panel > .kxed-collapse-header {
+  border-start-start-radius: var(--kxed-collapse-radius);
+  border-start-end-radius: var(--kxed-collapse-radius);
+}
+
+.kxed-collapse-item:last-child,
+.kxed-collapse-item:last-child > .kxed-collapse-panel > .kxed-collapse-header {
+  border-end-start-radius: var(--kxed-collapse-radius);
+  border-end-end-radius: var(--kxed-collapse-radius);
+}
+
+.kxed-collapse[data-kxed-surface="filled"] > .kxed-collapse-item {
+  border-radius: var(--kxed-radius-md);
+  transition: none;
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item {
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-collapse-filled);
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item + .kxed-collapse-item {
+  margin-block-start: var(--kxed-spacing-md);
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item:has(> .kxed-collapse-panel[open]) {
+  border-color: var(--kxed-divider);
+  background: var(--kxed-body);
+}
+
+details.kxed-collapse-panel {
+  display: block;
+}
+
+/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承。缺省档是 Mantine 的 16px 字与 12px 上下内边距；xs 取 14 与 10，md 取 18 与 16。行高给额外操作区对齐用。 */
+.kxed-collapse-header,
+.kxed-collapse-extra {
+  --kxed-collapse-font: var(--kxed-font-size-md);
+  --kxed-collapse-label-pad: var(--kxed-spacing-sm);
+  --kxed-collapse-row: calc(var(--kxed-collapse-font) * var(--kxed-line-height-md) + 2 * var(--kxed-collapse-label-pad));
+}
+
+:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="xs"] {
+  --kxed-collapse-font: var(--kxed-font-size-sm);
+  --kxed-collapse-label-pad: var(--kxed-spacing-xs);
+}
+
+:is(.kxed-collapse-header, .kxed-collapse-extra):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
+  --kxed-collapse-font: var(--kxed-font-size-lg);
+  --kxed-collapse-label-pad: var(--kxed-spacing-md);
+}
+
+.kxed-collapse-header {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--kxed-collapse-pad-x);
+  font-size: var(--kxed-collapse-font);
+  line-height: var(--kxed-line-height-md);
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-regular);
+  cursor: pointer;
+  list-style: none;
+}
+
+.kxed-collapse-header::-webkit-details-marker {
+  display: none;
+}
+
+/* 只有 default 与 contained 有悬停底色。 */
+.kxed-collapse:not([data-kxed-surface="filled"], [data-kxed-surface="separated"]) > .kxed-collapse-item > .kxed-collapse-panel:not(.kxed-collapse-disabled) > .kxed-collapse-header:hover {
+  background: var(--kxed-collapse-filled);
+}
+
+.kxed-collapse-has-extra > .kxed-collapse-panel > .kxed-collapse-header {
+  padding-inline-end: calc(var(--kxed-collapse-extra-width, calc(var(--kxed-space-8) + var(--kxed-space-7) - var(--kxed-space-4) - var(--kxed-space-2))) + var(--kxed-space-2) + var(--kxed-collapse-pad-x));
+}
+
+.kxed-collapse-header:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-collapse-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-end: var(--kxed-spacing-sm);
+}
+
+.kxed-collapse-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-block: var(--kxed-collapse-label-pad);
+}
+
+/* 15px 的盒里放 16px 图标；展开时整体转 180 度。 */
+.kxed-collapse-chevron {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  width: var(--kxed-collapse-chevron-size);
+  transition: rotate var(--kxed-duration-mid) ease;
+}
+
+.kxed-collapse-chevron > svg {
+  flex: none;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+}
+
+.kxed-collapse-panel[open] > .kxed-collapse-header > .kxed-collapse-chevron {
+  rotate: 180deg;
+}
+
+.kxed-collapse-body {
+  display: grid;
+  gap: var(--kxed-space-3) var(--kxed-collapse-column-gap);
+  padding: calc(var(--kxed-spacing-xs) / 2) var(--kxed-collapse-pad-x) var(--kxed-spacing-md);
+  overflow-wrap: break-word;
+}
+
+.kxed-collapse-extra {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--kxed-collapse-pad-x);
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-collapse-row);
+}
+
+.kxed-collapse-disabled > .kxed-collapse-header {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

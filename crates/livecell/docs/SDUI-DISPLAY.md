@@ -66,7 +66,7 @@ fn json_view() -> impl View {
 
 ### 展示组件
 
-`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/assets/data-display.css`；`Burger` 的样式独立在 `crates/livecell/assets/burger.css`。
+`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/web/src/styles/data-display.css`；`Burger` 的样式独立在 `crates/livecell/web/src/styles/burger.css`。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore

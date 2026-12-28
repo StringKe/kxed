@@ -1,0 +1,105 @@
+/* Anchor：当前项由 aria-current="location" 表达，服务端初始项与 browser 扩展的滚动高亮共用同一组选择器。 */
+
+.kxed-anchor {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-anchor[data-sticky] {
+  position: sticky;
+  top: var(--kxed-anchor-offset, 0px);
+  max-height: calc(100vh - var(--kxed-anchor-offset, 0px));
+  overflow-y: auto;
+}
+
+.kxed-anchor-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-anchor-link {
+  display: block;
+  border-radius: var(--kxed-radius);
+  padding-block: var(--kxed-anchor-pad-y);
+  padding-inline: max(calc(var(--kxed-anchor-depth, 0) * var(--kxed-anchor-pad-x)), var(--kxed-anchor-pad-x)) var(--kxed-anchor-pad-x);
+  color: var(--kxed-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-anchor-link:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-anchor-link:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-anchor-link[aria-current="location"] {
+  color: var(--kxed-primary-text);
+}
+
+.kxed-anchor[data-variant="filled"] .kxed-anchor-link[aria-current="location"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-anchor[data-variant="light"] .kxed-anchor-link[aria-current="location"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+/* line 形态只靠指示线与文字色区分，悬停不铺底色，免得和当前项混淆。 */
+.kxed-anchor[data-variant="line"] .kxed-anchor-link {
+  border-radius: 0;
+}
+
+.kxed-anchor[data-variant="line"] .kxed-anchor-link:hover {
+  background: transparent;
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] > .kxed-anchor-list {
+  border-inline-start: 2px solid var(--kxed-divider);
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] .kxed-anchor-link {
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid transparent;
+}
+
+.kxed-anchor[data-variant="line"][data-direction="vertical"] .kxed-anchor-link[aria-current="location"] {
+  border-inline-start-color: var(--kxed-primary);
+}
+
+.kxed-anchor[data-direction="horizontal"] > .kxed-anchor-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-anchor[data-direction="horizontal"] .kxed-anchor-link {
+  padding-inline: var(--kxed-anchor-pad-x);
+}
+
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] > .kxed-anchor-list {
+  gap: 0;
+  box-shadow: var(--kxed-tab-rule);
+}
+
+/* 横向 line 形态与页签同高，读 control-height-sm。 */
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link {
+  display: flex;
+  align-items: center;
+  height: var(--kxed-control-height-sm);
+  padding-block: 0;
+  border-block-end: 2px solid transparent;
+}
+
+.kxed-anchor[data-direction="horizontal"][data-variant="line"] .kxed-anchor-link[aria-current="location"] {
+  border-block-end-color: var(--kxed-primary);
+}

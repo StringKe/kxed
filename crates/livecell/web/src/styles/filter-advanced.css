@@ -1,0 +1,290 @@
+/* 顶部单行筛选栏、业务高级搜索弹窗、复合条件格、带单位数值区间与生效胶囊条样式。 */
+
+.kxed-bar-filter-scope,
+.kxed-filter-modal-scope { display: contents; }
+
+/* 筛选栏与搜索框、列设置同在工具条一行，不再单独画卡片；字段标签只给读屏器，控件靠占位文字表达。 */
+.kxed-bar-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 auto;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-bar-filter-fields > .kxed-field > .kxed-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 日期区间两端都空时只显示起点那段占位（即字段标题），选了日期再出现「至」和终点。 */
+.kxed-bar-filter-fields .kxed-date-range:has(> [data-kxed-range-text="end"].kxed-date-input-placeholder):has(> [data-kxed-range-text="start"].kxed-date-input-placeholder) > :not([data-kxed-range-text="start"]) {
+  display: none;
+}
+
+:is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
+:is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] { display: none; }
+
+/* 字段和「重置 / 查询 / 高级搜索」同在筛选栏这一层换行，按钮紧跟最后一个字段，同一行有位置就不单独掉行。 */
+.kxed-bar-filter-fields { display: contents; }
+.kxed-bar-filter-fields > .kxed-field { flex: 0 1 auto; min-width: 10rem; max-width: 100%; }
+
+/* 工具条排不下一行时（kxedToolbarWrap 写 stack）：第一行留搜索框和右侧按钮，筛选栏挪到右侧按钮之后另起一行铺满工具条。 */
+@media (width >= 36rem) {
+  .kxed-table-toolbar[data-kxed-toolbar="stack"] > .kxed-table-toolbar-search { display: contents; }
+  .kxed-table-toolbar[data-kxed-toolbar="stack"] .kxed-bar-filter { order: 1; flex: 1 1 100%; }
+}
+
+/* kxedToolbarWrap 量宽度时的临时状态：各层不换行、不收缩，工具条横向溢出就是一行放不下。 */
+.kxed-table-toolbar[data-kxed-toolbar="measure"],
+.kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) { flex-wrap: nowrap; }
+.kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) { flex: none; }
+/* 搜索框的内容宽度比它在 tables.css 里的 flex-basis 14rem 窄，量的时候按 basis 计，否则差十来像素会误判为放得下。 */
+.kxed-table-toolbar[data-kxed-toolbar="measure"] .kxed-table-search { min-width: 14rem; }
+
+.kxed-bar-filter-actions { display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--kxed-space-2); }
+.kxed-bar-filter-advanced-trigger,
+.kxed-query-filter-advanced-trigger { display: inline-flex; align-items: center; gap: var(--kxed-space-2); flex: none; white-space: nowrap; }
+:is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"] { border-color: var(--kxed-primary); background: var(--kxed-primary-light); color: var(--kxed-primary-light-color); }
+:is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"]:hover { background: var(--kxed-primary-light-hover); }
+
+.kxed-bar-filter-backdrop,
+.kxed-filter-modal-backdrop { position: fixed; inset: 0; z-index: var(--kxed-z-overlay); background: var(--kxed-overlay); }
+
+.kxed-bar-filter-drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: calc(var(--kxed-z-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  width: min(34rem, 100vw);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--kxed-divider);
+  background: var(--kxed-surface-elevated);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xl);
+  outline: none;
+}
+
+.kxed-filter-modal {
+  position: fixed;
+  /* 用 inset 加 auto 外边距居中而不是 transform：常驻 transform 会让里面 fixed 的下拉与日历以弹窗为定位块，被弹窗下沿裁切。 */
+  inset: 0;
+  margin: auto;
+  z-index: calc(var(--kxed-z-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  width: min(58rem, calc(100vw - 2 * var(--kxed-space-4)));
+  height: fit-content;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface-elevated);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xl);
+  outline: none;
+}
+
+.kxed-bar-drawer-enter { transition: transform var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out); }
+.kxed-filter-modal-enter { transition: scale var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out); }
+.kxed-bar-drawer-leave { transition: transform var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in); }
+.kxed-filter-modal-leave { transition: scale var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in); }
+.kxed-bar-filter-backdrop:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end),
+.kxed-filter-modal-backdrop:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) { opacity: 0; }
+.kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateX(100%); opacity: 0; }
+[dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateX(-100%); }
+.kxed-filter-modal:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) { scale: var(--kxed-motion-scale-from); opacity: 0; }
+
+.kxed-bar-filter-drawer-head,
+.kxed-filter-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-drawer-header-height);
+  border-bottom: 1px solid var(--kxed-divider);
+  padding: var(--kxed-space-4) var(--kxed-space-5);
+  background: var(--kxed-surface-elevated);
+}
+
+.kxed-bar-filter-drawer-title,
+.kxed-filter-modal-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-bar-filter-drawer-body,
+.kxed-filter-modal-body {
+  flex: 1 0 auto;
+  display: grid;
+  align-content: start;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+  padding: var(--kxed-space-4) var(--kxed-space-5);
+}
+
+.kxed-bar-filter-drawer-footer,
+.kxed-filter-modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kxed-z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  border-top: 1px solid var(--kxed-divider);
+  padding: var(--kxed-space-3) var(--kxed-space-5);
+  background: var(--kxed-surface-elevated);
+}
+
+.kxed-filter-composite { display: flex; align-items: center; gap: var(--kxed-space-2); width: 100%; min-width: 0; }
+.kxed-filter-composite-dim { flex: none; max-width: 8rem; }
+.kxed-filter-composite-control { flex: 1 1 0; min-width: 0; }
+.kxed-filter-composite-dim > .kxed-select-panel,
+.kxed-filter-composite-control > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker) { width: 100%; }
+
+.kxed-filter-composite-radio { display: grid; gap: var(--kxed-space-2); width: 100%; min-width: 0; }
+.kxed-filter-composite-radio-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kxed-space-2) var(--kxed-space-4); }
+.kxed-filter-composite-radio-option { display: inline-flex; align-items: center; gap: var(--kxed-space-1); color: var(--kxed-text); font-size: var(--kxed-font-size-sm); cursor: pointer; }
+.kxed-filter-composite-radio-control { min-width: 0; width: 100%; }
+.kxed-filter-composite-radio-control > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker, .kxed-field) { width: 100%; }
+
+.kxed-advanced-search { display: grid; gap: var(--kxed-space-5); min-width: 0; }
+.kxed-advanced-search-section { display: grid; gap: var(--kxed-space-3); min-width: 0; }
+.kxed-advanced-search-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--kxed-space-2); padding-bottom: var(--kxed-space-2); border-bottom: 1px solid var(--kxed-divider); }
+.kxed-advanced-search-section-title { margin: 0; color: var(--kxed-bright); font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-semibold); }
+.kxed-advanced-search-section-desc { margin: 0; color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); }
+.kxed-advanced-search-grid { display: grid; grid-template-columns: repeat(var(--kxed-search-columns, 2), minmax(0, 1fr)); gap: var(--kxed-space-3) var(--kxed-space-4); align-items: start; min-width: 0; }
+.kxed-advanced-search-item { min-width: 0; }
+.kxed-advanced-search-item-full { grid-column: 1 / -1; }
+.kxed-advanced-search-card { display: grid; gap: var(--kxed-space-4); border: 1px solid var(--kxed-divider); border-radius: var(--kxed-radius-md); padding: var(--kxed-space-4) var(--kxed-space-5); background: var(--kxed-surface); }
+.kxed-advanced-search-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kxed-space-3); }
+.kxed-advanced-search-card-title { margin: 0; color: var(--kxed-bright); font-size: var(--kxed-font-size-md); font-weight: var(--kxed-font-weight-medium); }
+.kxed-advanced-search-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--kxed-space-2); padding-top: var(--kxed-space-3); border-top: 1px solid var(--kxed-divider); }
+
+.kxed-filter-number-range { display: grid; gap: var(--kxed-space-1); min-width: 0; }
+
+.kxed-filter-number-range-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--kxed-space-1); min-width: 0; }
+.kxed-filter-number-box { align-items: center; min-width: 0; }
+.kxed-filter-number-box > input.kxed-input { flex: 1 1 0; min-width: 0; padding-inline: var(--kxed-space-2); }
+.kxed-filter-number-affix { flex: none; padding-inline: var(--kxed-space-2); color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); white-space: nowrap; }
+.kxed-number-range-separator { flex: none; padding: 0 var(--kxed-space-1); color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); }
+
+.kxed-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kxed-space-2); min-width: 0; font-size: var(--kxed-font-size-xs); }
+
+.kxed-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  max-width: 100%;
+  min-height: var(--kxed-pill-height-lg);
+  border: 1px solid var(--kxed-primary);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-2);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+.kxed-filter-chip-label { color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); white-space: nowrap; }
+.kxed-filter-chip-value { min-width: 0; max-width: 14rem; overflow: hidden; font-weight: var(--kxed-font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+
+/* 叉号跟随胶囊的主色文字，悬停底取胶囊自己的 hover 色，不取通用的灰底。 */
+.kxed-filter-chip-clear {
+  --kxed-close-hover: var(--kxed-primary-light-hover);
+  margin-inline-end: calc(-1 * var(--kxed-space-1));
+  color: inherit;
+}
+
+.kxed-filter-chips-clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--kxed-pill-height-lg);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-2);
+  background: transparent;
+  color: var(--kxed-primary-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+.kxed-filter-chips-clear:hover { background: var(--kxed-primary-outline-hover); text-decoration: underline; }
+
+.kxed-filter-chips-clear:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+
+.kxed-query-filter-hidden-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kxed-icon-size-sm);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-size: var(--kxed-font-size-2xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 基础筛选在抽屉里的副本与窄屏文字只在 36rem 以下出现。 */
+@media (width >= 36rem) {
+  .kxed-bar-filter-drawer-basic,
+  .kxed-bar-filter-narrow,
+  .kxed-bar-filter-narrow-only { display: none !important; }
+}
+
+@media (width < 36rem) {
+  /* 栏里只剩「筛选」键，和搜索框同排；进不了抽屉的字段与内联高级卡片仍占整行。 */
+  .kxed-bar-filter { flex: 0 0 auto; }
+  /* 换行按 flex-basis 判断：搜索框用较小的起点分剩余宽度，「筛选」带上条数变宽也不会掉到下一行。 */
+  .kxed-table-toolbar-search:has(.kxed-bar-filter) > .kxed-table-search-wrap { flex-basis: 8rem; max-width: none; }
+  .kxed-bar-filter:has(.kxed-bar-filter-pinned, .kxed-advanced-search-card) { flex: 1 1 100%; }
+  .kxed-bar-filter:has(.kxed-advanced-search-card) > .kxed-bar-filter-actions { width: 100%; }
+  .kxed-bar-filter-fields > .kxed-field:not(.kxed-bar-filter-pinned) { display: none; }
+  .kxed-bar-filter-fields > .kxed-bar-filter-pinned { flex: 1 1 100%; min-width: 0; }
+  /* 有抽屉或面板时栏里的「重置」让位给底部那一个。 */
+  .kxed-bar-filter-actions:has(> .kxed-bar-filter-advanced-trigger, > .kxed-filter-modal-scope) > [data-livecell-click] { display: none; }
+  .kxed-bar-filter-wide { display: none !important; }
+  .kxed-bar-filter-drawer-basic { display: contents; }
+  .kxed-bar-filter-drawer {
+    inset-block-start: auto;
+    inset-block-end: 0;
+    inset-inline: 0;
+    width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    border-inline-start: 0;
+    border-top: 1px solid var(--kxed-divider);
+    border-radius: var(--kxed-radius-lg) var(--kxed-radius-lg) 0 0;
+  }
+  .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end),
+  [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) { transform: translateY(100%); }
+  .kxed-bar-filter-drawer-head, .kxed-bar-filter-drawer-body, .kxed-bar-filter-drawer-footer { padding-inline: var(--kxed-space-4); }
+  .kxed-advanced-search-grid { grid-template-columns: minmax(0, 1fr); }
+}

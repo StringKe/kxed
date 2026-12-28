@@ -1,0 +1,265 @@
+/* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
+
+.kxed-button {
+  --kxed-button-height: var(--kxed-control-height-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  position: relative;
+  /* 加载圈从上沿外滑入，超出部分裁掉。 */
+  overflow: clip;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-spacing-xs);
+  min-height: var(--kxed-button-height);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-button-px);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 档位取 Mantine Button：xs 到 xl 的高度、左右内边距与同名字号；compact-* 同档字号，高度与内边距更小。 */
+.kxed-button:is([data-kxed-size="xs"], [data-kxed-size="compact-xs"]) { font-size: var(--kxed-font-size-xs); }
+.kxed-button:is([data-kxed-size="md"], [data-kxed-size="compact-md"]) { font-size: var(--kxed-font-size-md); }
+.kxed-button:is([data-kxed-size="lg"], [data-kxed-size="compact-lg"]) { font-size: var(--kxed-font-size-lg); }
+.kxed-button:is([data-kxed-size="xl"], [data-kxed-size="compact-xl"]) { font-size: var(--kxed-font-size-xl); }
+
+/* 带图标的一侧内边距收到 2/3，图标与文字间距 --kxed-spacing-xs，同 Mantine Button 的 section。:where 只占一级特异度，菜单项等借用按钮 class 的地方仍按各自样式排版。 */
+.kxed-button:where(:has(> .kxed-button-section[data-position="start"])) { padding-inline-start: calc(var(--kxed-button-px) / 1.5); }
+.kxed-button:where(:has(> .kxed-button-section[data-position="end"])) { padding-inline-end: calc(var(--kxed-button-px) / 1.5); }
+.kxed-button[data-kxed-size="xs"] { --kxed-button-height: var(--kxed-control-height-xs); --kxed-button-px: var(--kxed-button-px-xs); }
+.kxed-button[data-kxed-size="md"] { --kxed-button-height: var(--kxed-control-height-md); --kxed-button-px: var(--kxed-button-px-md); }
+.kxed-button[data-kxed-size="lg"] { --kxed-button-height: var(--kxed-control-height-lg); --kxed-button-px: var(--kxed-button-px-lg); }
+.kxed-button[data-kxed-size="xl"] { --kxed-button-height: var(--kxed-control-height-xl); --kxed-button-px: var(--kxed-button-px-xl); }
+.kxed-button[data-kxed-size="compact-xs"] { --kxed-button-height: var(--kxed-control-height-compact-xs); --kxed-button-px: var(--kxed-button-px-compact-xs); }
+.kxed-button[data-kxed-size="compact-sm"] { --kxed-button-height: var(--kxed-control-height-compact-sm); --kxed-button-px: var(--kxed-button-px-compact-sm); }
+.kxed-button[data-kxed-size="compact-md"] { --kxed-button-height: var(--kxed-control-height-compact-md); --kxed-button-px: var(--kxed-button-px-compact-md); }
+.kxed-button[data-kxed-size="compact-lg"] { --kxed-button-height: var(--kxed-control-height-compact-lg); --kxed-button-px: var(--kxed-button-px-compact-lg); }
+.kxed-button[data-kxed-size="compact-xl"] { --kxed-button-height: var(--kxed-control-height-compact-xl); --kxed-button-px: var(--kxed-button-px-compact-xl); }
+
+/* 按下只下移 1px，底色保持 hover 色，与 Mantine Button、ActionIcon 相同。菜单项借用了按钮 class，但 Mantine Menu.Item 没有按下反馈。 */
+:is(.kxed-button, .kxed-action-icon):not([role="menuitem"]):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(var(--kxed-press-shift));
+}
+
+/* 按下下移 1px 只给 Mantine 9.9.1 里带全局 active 类的组件：CloseButton、Pagination 控件（含当前页），以及层 1 要并入 Button、ActionIcon 的图标键与文字键；按下不换底色，保持 hover 色。页签、分段、Chip、日历、触发器与条目行在 Mantine 里没有按下反馈。CloseButton 与 Button 一样即时切换，其余几个另声明过渡（fast、ease-out），压过各组件自带的 transition。 */
+:is(
+  .kxed-pagination-item,
+  .kxed-tab-add,
+  .kxed-transfer-actions button,
+  button.kxed-table-tree-toggle,
+  .kxed-markdown-toolbar button:not(.kxed-button),
+  .kxed-theme-switch-trigger
+):not(:disabled, [aria-disabled="true"]) {
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(
+  .kxed-close-button,
+  .kxed-pagination-item,
+  .kxed-tab-add,
+  .kxed-transfer-actions button,
+  button.kxed-table-tree-toggle,
+  .kxed-markdown-toolbar button:not(.kxed-button),
+  .kxed-theme-switch-trigger
+):active:not(:disabled, [aria-disabled="true"]) {
+  transform: translateY(var(--kxed-press-shift));
+}
+
+:is(.kxed-button, .kxed-action-icon):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 禁用态与 Mantine Button、ActionIcon 相同：底色与文字取 disabled 色，所有变体一致。暗色下 disabled 底色与卡片同色，边框改用 disabled 描边，否则在卡片上只剩文字。 */
+:is(.kxed-button, .kxed-action-icon):is(:disabled, [data-kxed-disabled]),
+.kxed-table-row-actions[inert] :is(.kxed-button, .kxed-action-icon) {
+  border-color: light-dark(transparent, var(--kxed-disabled-border));
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+/* ActionIcon：ActionIcon::make 与带 hidden_label 的触发器，几何照 Mantine ActionIcon.module.css，配色与 hover 和 .kxed-button 共用 color.css 的变体变量。默认 md；xs 到 xl 读 --kxed-icon-button-*，input-* 与同名按钮、输入等高。
+   Mantine 的 ActionIcon 不规定图标大小，图标边长是 kxed 自己的默认：xs、sm 取 14px，md、input-xs、input-sm 取 16px，其余取 20px。 */
+.kxed-action-icon {
+  --kxed-action-icon-size: var(--kxed-icon-button-md);
+  --kxed-action-icon-glyph: var(--kxed-icon-size-md);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-action-icon-size);
+  height: var(--kxed-action-icon-size);
+  min-width: var(--kxed-action-icon-size);
+  min-height: var(--kxed-action-icon-size);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+.kxed-action-icon[data-kxed-size="xs"] { --kxed-action-icon-size: var(--kxed-icon-button-xs); --kxed-action-icon-glyph: var(--kxed-icon-size-sm); }
+.kxed-action-icon[data-kxed-size="sm"] { --kxed-action-icon-size: var(--kxed-icon-button-sm); --kxed-action-icon-glyph: var(--kxed-icon-size-sm); }
+.kxed-action-icon[data-kxed-size="lg"] { --kxed-action-icon-size: var(--kxed-icon-button-lg); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
+.kxed-action-icon[data-kxed-size="xl"] { --kxed-action-icon-size: var(--kxed-icon-button-xl); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
+.kxed-action-icon[data-kxed-size="input-xs"] { --kxed-action-icon-size: var(--kxed-control-height-xs); }
+.kxed-action-icon[data-kxed-size="input-sm"] { --kxed-action-icon-size: var(--kxed-control-height-sm); }
+.kxed-action-icon[data-kxed-size="input-md"] { --kxed-action-icon-size: var(--kxed-control-height-md); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
+.kxed-action-icon[data-kxed-size="input-lg"] { --kxed-action-icon-size: var(--kxed-control-height-lg); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
+.kxed-action-icon[data-kxed-size="input-xl"] { --kxed-action-icon-size: var(--kxed-control-height-xl); --kxed-action-icon-glyph: var(--kxed-icon-size-lg); }
+.kxed-action-icon > .kxed-button-section > svg { width: var(--kxed-action-icon-glyph); height: var(--kxed-action-icon-glyph); }
+/* section 里的图标键（密码显示键、字段复制键）边长与图标随字段档位，键在 section 里居中；默认档 sm 不写属性。 */
+:is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-sm); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-sm); }
+.kxed-field[data-kxed-size="xs"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xs); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xs); }
+.kxed-field[data-kxed-size="md"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-md); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-md); }
+.kxed-field[data-kxed-size="lg"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-lg); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-lg); }
+.kxed-field[data-kxed-size="xl"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xl); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xl); }
+
+/* 未读数这类 badge 压在右上角，不改变方块的边长。 */
+.kxed-action-icon > .kxed-action-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+  height: var(--kxed-pill-height-sm);
+  border: 2px solid var(--kxed-surface);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-role-bg, var(--kxed-danger));
+  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 关闭、移除与清除键，由 sdui::close_button 渲染，几何、颜色与状态照 Mantine CloseButton.module.css。
+   档位与 variant 包在 :where() 里只占一级特异度，各处的定位 class 在后加载的样式里就能改写尺寸。 */
+.kxed-close-button {
+  --kxed-close-size: var(--kxed-icon-button-md);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-close-size);
+  height: var(--kxed-close-size);
+  min-width: var(--kxed-close-size);
+  min-height: var(--kxed-close-size);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-close-color);
+  font: inherit;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kxed-close-button:where([data-kxed-size="xs"]) { --kxed-close-size: var(--kxed-icon-button-xs); }
+.kxed-close-button:where([data-kxed-size="sm"]) { --kxed-close-size: var(--kxed-icon-button-sm); }
+.kxed-close-button:where([data-kxed-size="lg"]) { --kxed-close-size: var(--kxed-icon-button-lg); }
+.kxed-close-button:where([data-kxed-size="xl"]) { --kxed-close-size: var(--kxed-icon-button-xl); }
+
+.kxed-close-button:not(:disabled, [data-disabled], [data-variant="transparent"]):hover {
+  background: var(--kxed-close-hover);
+}
+
+.kxed-close-button:is(:disabled, [data-disabled]) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.kxed-close-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 叉号框默认占按钮的 70%，与 Mantine 的 --cb-icon-size 相同；通知、Alert 用 --kxed-close-icon-size 改成定值。 */
+.kxed-close-icon {
+  display: inline-flex;
+  flex: none;
+  width: var(--kxed-close-icon-size, 70%);
+  height: var(--kxed-close-icon-size, 70%);
+  pointer-events: none;
+}
+
+.kxed-close-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 标签上的移除键：照 Mantine Pill 的 .remove，撑满标签高度，只圆行末两角，颜色跟随标签文字。 */
+.kxed-tag:has(> .kxed-tag-close) {
+  padding-inline-end: 0;
+}
+
+.kxed-tag-close {
+  align-self: stretch;
+  width: auto;
+  height: auto;
+  min-width: var(--kxed-pill-remove-min-width);
+  min-height: 0;
+  border-radius: 0;
+  border-start-end-radius: var(--kxed-radius-pill);
+  border-end-end-radius: var(--kxed-radius-pill);
+  padding-inline: var(--kxed-pill-remove-ps) var(--kxed-pill-remove-pe);
+  color: inherit;
+}
+
+.kxed-link {
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+.kxed-link:hover {
+  text-decoration: underline;
+}
+
+/* 带图标的文字链（区块右上角「查看全部」加箭头）：图标与文字同一行居中，图标比正文小一档。 */
+.kxed-link:has(> .kxed-button-section) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-link > .kxed-button-section > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
+/* 相邻按钮成组，几何同 Mantine Button.Group 与 ActionIcon.Group：间距为 0，首尾只留外侧圆角，中间直角，相邻描边各取一半拼成 1px。
+   子项可以是按钮本身，也可以是包着按钮的 Tooltip 外层，首尾按子项算。聚焦的那个抬高一层，焦点环不被邻居盖住。 */
+.kxed-button-group { display: flex; flex-wrap: nowrap; gap: 0; }
+.kxed-button-group > :is(.kxed-button, .kxed-action-icon):focus,
+.kxed-button-group > * > :is(.kxed-button, .kxed-action-icon):focus { position: relative; z-index: 1; }
+:is(.kxed-button-group > :not(:only-child):first-child, .kxed-button-group > :not(:only-child):first-child > *):is(.kxed-button, .kxed-action-icon) {
+  border-start-end-radius: 0; border-end-end-radius: 0; border-inline-end-width: 0.5px;
+}
+:is(.kxed-button-group > :not(:only-child):last-child, .kxed-button-group > :not(:only-child):last-child > *):is(.kxed-button, .kxed-action-icon) {
+  border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-width: 0.5px;
+}
+:is(.kxed-button-group > :not(:only-child, :first-child, :last-child), .kxed-button-group > :not(:only-child, :first-child, :last-child) > *):is(.kxed-button, .kxed-action-icon) {
+  border-radius: 0; border-inline-width: 0.5px;
+}
+
+/* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；
+   pill 与输入框清除键（transparent）、页签与列表行（sm 及以下）紧挨着别的可点元素，外扩会盖住它们。 */
+@media (width < 36rem), (pointer: coarse) {
+  .kxed-close-button:not([data-variant="transparent"]):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"])::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--kxed-touch-target)) / 2));
+  }
+}

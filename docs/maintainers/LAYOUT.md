@@ -45,13 +45,15 @@ crates/                    主包与冒烟测试
   web-site/                独立站群与前端 Web 层（HTML Head/SEO/PWA/Sitemap/SitePolicy/AssetManifest/ETag）
   macros/                  query/mutation/subscription、task、event、resident、Validate 及 seaorm/settings 过程宏
   livecell/                服务端驱动 UI 引擎、SDUI 组件库、Fly 后台与应用前端构建资产
-    assets/                Livecell / SDUI / Fly 样式与浏览器运行时产物
-    browser/               浏览器端 TypeScript 运行时源码
-    browser-build/         浏览器打包插件，构建时复用高频字符串和属性名
+    assets/                前端构建产物与第三方文件，Rust 编译时读取，不手改
     docs/                  LIVECELL、SDUI、LIVECELL-COMPONENT、FLY、FLY-DESIGN 与 FLY-GUIDE 手册
-    e2e/                   真实浏览器端到端回归测试
     src/                   engine、sdui 与 fly 源码实现
     tests/                 Livecell 与 SDUI 集成测试
+    web/                   前端工程
+      build/               打包入口清单，复制手写文件与第三方文件的脚本
+      src/                 TypeScript 运行时、样式、手写脚本与图标源码
+      tests/unit/          单元测试与真实浏览器组件测试
+      tests/e2e/           启动真实服务的端到端回归测试
   runtime/                 运行时（fabric、procedure、task、event、presence、resident）
     assets/                Procedure 浏览器客户端脚本资产
     docs/                  FABRIC、FABRIC-TRANSPORT、TASK、STORAGE、REDIS、EVENT、PRESENCE 与 RESIDENT 合同

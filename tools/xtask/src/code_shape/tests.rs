@@ -1,5 +1,6 @@
-use super::{audit_path, is_owned, is_source_file, near_limit, validate_args};
-use crate::code_shape::{comments, limits, waits};
+use super::{audit_path, is_owned, is_source_file, near_limit, repository_files, validate_args};
+use crate::code_shape::{comments, css_logical, css_media, css_tokens, limits, waits};
+use crate::support;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
@@ -117,6 +118,35 @@ fn patched_upstream_crates_and_vendored_assets_are_not_audited() {
     assert!(!is_owned("examples/web-spa/web/kxed-vite.ts"));
     assert!(is_owned("examples/web-spa/web/src/main.ts"));
     assert!(is_owned("plugins/rpc-ts/client/tests/generated.test.ts"));
+}
+
+/// 样式规则按目录前缀选文件，前缀与真实目录对不上时不报错，只是一个文件也不查。
+#[test]
+fn livecell_css_rules_cover_every_source_file_and_skip_the_copies() {
+    let root = support::workspace_root();
+    let styles: Vec<PathBuf> = repository_files(&root)
+        .unwrap()
+        .into_iter()
+        .filter_map(|path| path.strip_prefix(&root).ok().map(Path::to_path_buf))
+        .filter(|path| {
+            path.starts_with("crates/livecell")
+                && !path.starts_with("crates/livecell/tests")
+                && path.extension().is_some_and(|extension| extension == "css")
+        })
+        .collect();
+    assert!(!styles.is_empty());
+    for path in styles {
+        let found = css_logical::failures(&path, &["margin-left: 0;"]);
+        assert_eq!(found.len(), 1, "{}", path.display());
+    }
+    let menu = Path::new("crates/livecell/web/src/styles/menu.css");
+    assert!(root.join(menu).is_file());
+    assert_eq!(css_tokens::failures(menu, &["color: #fff;"]).len(), 1);
+    assert_eq!(
+        css_media::failures(menu, &["@media (max-width: 36rem) {"]).len(),
+        1
+    );
+    assert!(!is_owned("crates/livecell/assets/menu.css"));
 }
 
 #[test]

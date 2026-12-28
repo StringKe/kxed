@@ -90,10 +90,11 @@ fn browser() -> impl View {
 #### 脚本依赖与失败恢复
 
 - 无页面根节点的 HTTP 页面用 `Layout::head_tags()`。它启用主题、模板方法与内置组件，不建立消息连接。Alpine 必须在运行时之后加载。
-- 浏览器入口为 [index.ts](../browser/index.ts)。`kxed-form-widgets.js` 提供表单、选择和标签交互，`kxed-sdui-components.js` 提供日期、时间、颜色等控件。首屏需要的脚本在 Alpine 前注册。
+- 浏览器入口为 [index.ts](../web/src/index.ts)。`kxed-form-widgets.js` 提供表单、选择和标签交互，`kxed-sdui-components.js` 提供日期、时间、颜色等控件。首屏需要的脚本在 Alpine 前注册。
 - 后续渲染复用相同资源键，并发请求共享结果。只有已发布到静态目录的资源使用外部静态地址。
 - 加载失败时，聚焦或点击控件可触发重试。`MaskInput`、`PinInput` 和 `RangePicker` 的显示值与提交值分开。同步脚本失败时保留输入，恢复后需重新提交。
-- 在 `crates/livecell` 运行 `vp run bundle`、`vp check`、`node_modules/.bin/tsc --noEmit` 和 `vp test run` 检查构建、格式、类型和交互。
+- 样式、脚本和图标的源码在 `crates/livecell/web/src/`，构建后写入 `crates/livecell/assets/`，Rust 编译时从那里读取。改完源码要重新打包并一起提交，不手改 `assets/`。
+- 在 `crates/livecell/web` 运行 `vp run bundle`、`vp check`、`node_modules/.bin/tsc --noEmit` 和 `vp test run` 检查构建、格式、类型和交互。
 
 ### 浏览器扩展点：多协议客户端与视图补丁连接
 
@@ -192,7 +193,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 ### 主题 token
 
-[基础与语义变量](../assets/tokens.css)、[组件变量](../assets/tokens-components.css)、[动效](../assets/motion.css)和[配色](../assets/color.css)分别维护。组件使用 `--kxed-*` 变量。
+[基础与语义变量](../web/src/styles/tokens.css)、[组件变量](../web/src/styles/tokens-components.css)、[动效](../web/src/styles/motion.css)和[配色](../web/src/styles/color.css)分别维护。组件使用 `--kxed-*` 变量。
 
 | 分类 | 核心变量 | 取值与规则 |
 | --- | --- | --- |

@@ -14,6 +14,7 @@ pub use document::{CommandTransport, PushTransport};
 pub use notices::NoticeCopy;
 pub use static_doc::StaticDocumentOptions;
 pub use style_bundle::STYLE_CSS;
+pub(crate) use style_bundle::core_styles;
 #[allow(unused_imports)]
 pub use theme::{PanelTheme, Radius, ThemePreference};
 

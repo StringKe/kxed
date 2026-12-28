@@ -584,7 +584,7 @@ let schema = schema.component(
 - `map_field` 按源值给一个目标赋值，`fill_fields` 按源值给多个目标赋值。未命中映射时跳过该动作。例如上例清空站点时，邀请域名仍会清空，其他三项会保留。如需一并清空，在映射之前加 `.clear_fields(["language", "currency", "timezone"])`。`clear` 写入空字符串，`set` 写入指定值。
 - `map_field_with` 和 `fill_fields_with` 在服务端渲染时根据 `ClosureCtx` 构造映射。映射随页面下发，只放当前用户可见的数据。需要查库或重新判断权限时，使用[服务端字段变化回调](#服务端字段变化回调)，提交时仍须校验字段组合。
 
-若本次渲染不需要联动，用 `visible`、`hidden` 或 `hidden_if` 控制是否输出联动组件。可对照[组件定义](../src/sdui/fields/form_effect.rs)、[浏览器执行顺序](../browser/components/form-effect.ts)和[初载保留旧值的测试](../browser/tests/components-form-effect.test.mjs)。
+若本次渲染不需要联动，用 `visible`、`hidden` 或 `hidden_if` 控制是否输出联动组件。可对照[组件定义](../src/sdui/fields/form_effect.rs)、[浏览器执行顺序](../web/src/components/form-effect.ts)和[初载保留旧值的测试](../web/tests/unit/components-form-effect.test.mjs)。
 
 ## 认证表单
 

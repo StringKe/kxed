@@ -1,7 +1,7 @@
 use crate::code_shape::css_tokens;
 use std::path::Path;
 
-const COMPONENT: &str = "crates/livecell/assets/pickers.css";
+const COMPONENT: &str = "crates/livecell/web/src/styles/pickers.css";
 
 fn flagged(path: &str, lines: &[&str]) -> Vec<String> {
     css_tokens::failures(Path::new(path), lines)
@@ -88,8 +88,14 @@ fn small_widths_and_custom_property_sizes_off_the_ladder_are_rejected() {
         "}",
     ];
     assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4"]);
-    assert!(flagged("crates/livecell/assets/tokens.css", &lines).is_empty());
-    assert!(flagged("crates/livecell/assets/tokens-components.css", &lines).is_empty());
+    assert!(flagged("crates/livecell/web/src/styles/tokens.css", &lines).is_empty());
+    assert!(
+        flagged(
+            "crates/livecell/web/src/styles/tokens-components.css",
+            &lines
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -162,9 +168,10 @@ fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
         "  color: #fff;",
     ];
     for path in [
-        "crates/livecell/assets/tokens.css",
-        "crates/livecell/assets/tokens-components.css",
-        "crates/livecell/assets/motion.css",
+        "crates/livecell/web/src/styles/tokens.css",
+        "crates/livecell/web/src/styles/tokens-components.css",
+        "crates/livecell/web/src/styles/motion.css",
+        "crates/livecell/assets/menu.css",
         "crates/livecell/assets/vendor/upstream.css",
         "crates/livecell/tests/fixtures/plugin.css",
         "examples/livecell-custom-field/README.md",
@@ -173,7 +180,7 @@ fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
         assert!(flagged(path, &lines).is_empty(), "{path}");
     }
     assert_eq!(
-        flagged("crates/livecell/assets/admin.css", &lines),
+        flagged("crates/livecell/web/src/styles/admin.css", &lines),
         ["1", "2", "3"]
     );
 }

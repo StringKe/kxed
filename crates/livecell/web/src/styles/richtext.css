@@ -1,0 +1,204 @@
+/* 富文本字段外观。服务端给 .kxed-rich-text-editor 与挂载元素 .kxed-rich-text-content，里面的切换行、编辑区、状态、图片清单与字数由组件建；编辑器本身的样式是 jodit.min.css，配色在 richtext-theme.css。 */
+
+.kxed-rich-text-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 锁定外观与 TextInput 同源：禁用换 disabled 底色与字色、opacity 0.6，只读不换外观。 */
+.kxed-rich-text-editor[data-kxed-richtext-locked="disabled"] {
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  opacity: 0.6;
+}
+
+.kxed-rich-text-content,
+.kxed-richtext,
+.kxed-richtext-body {
+  min-width: 0;
+}
+
+.kxed-richtext-bar,
+.kxed-richtext-tools,
+.kxed-richtext-tabs,
+.kxed-richtext-image,
+.kxed-richtext-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-richtext-bar {
+  justify-content: space-between;
+  padding: var(--kxed-space-2);
+  border-bottom: 1px solid var(--kxed-border);
+}
+
+.kxed-richtext-tab,
+.kxed-richtext-button {
+  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  cursor: pointer;
+}
+
+.kxed-richtext-tab:hover:not([disabled]),
+.kxed-richtext-button:hover:not([disabled]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-richtext-tab:focus-visible,
+.kxed-richtext-button:focus-visible,
+.kxed-richtext-status:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-richtext-tab[aria-selected="true"],
+.kxed-richtext-button[aria-pressed="true"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-richtext[data-mode="html"] .kxed-richtext-button[data-width],
+.kxed-richtext-button[hidden],
+.kxed-richtext-notice:empty,
+.kxed-richtext-images:empty {
+  display: none;
+}
+
+.kxed-richtext-notice {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-border);
+  font-size: var(--kxed-font-size-sm);
+}
+
+/* 外框与圆角归 .kxed-rich-text-editor：内嵌编辑器和它的工具栏、状态栏都是直角。 */
+.kxed-richtext-body .jodit-container:not(.jodit_inline) {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--kxed-surface);
+}
+
+.kxed-richtext-body .jodit-container .jodit-toolbar__box,
+.kxed-richtext-body .jodit-container .jodit-status-bar {
+  border-radius: 0;
+}
+
+/* 高度交给 flex 分配。Jodit 写在元素上的像素值按当时量到的尺寸算，字段在隐藏页签或折叠区里建好时量到的是 0。 */
+.kxed-richtext-body .jodit-container:not(.jodit_inline) > * {
+  flex: none;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) > .jodit-jodit__workplace-slot_center_true {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-workplace {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.kxed-richtext-body .jodit-container:not(.jodit_inline) .jodit-wysiwyg_iframe {
+  min-height: 100% !important;
+  max-height: 100% !important;
+}
+
+/* HTML 模式只剩代码框：工具栏与状态栏收起，容器高度不变，代码框撑满。 */
+.kxed-richtext[data-mode="html"] .jodit-toolbar__box,
+.kxed-richtext[data-mode="html"] .jodit-status-bar {
+  display: none;
+}
+
+.kxed-richtext[data-mode="rich"][data-width="phone"] .jodit-wysiwyg_iframe {
+  max-width: var(--kxed-richtext-content-width, 390px);
+  margin-inline: auto;
+}
+
+/* 占位文字挂在编辑区外层，手机宽度下跟着正文居中。 */
+.kxed-richtext[data-mode="rich"][data-width="phone"] .jodit-placeholder {
+  inset-inline: max(0px, calc((100% - var(--kxed-richtext-content-width, 390px)) / 2)) !important;
+  width: auto !important;
+}
+
+/* 代码不随正文的书写方向走。 */
+.kxed-richtext-body .jodit-source__mirror {
+  direction: ltr;
+}
+
+/* 工具栏吸顶时停在后台页头下面；弹窗与抽屉自己滚动，全屏时盖住页头，都贴顶。 */
+.kxed-panel .jodit_sticky:not(.jodit_fullsize) > .jodit-toolbar__box {
+  top: var(--kxed-topbar-height);
+}
+
+.kxed-panel :is(dialog, [role="dialog"]) .jodit_sticky > .jodit-toolbar__box {
+  top: 0;
+}
+
+/* 状态行在没有内容时高度为零，仍可聚焦：被挡下的保存把焦点带到这里。 */
+.kxed-richtext-status > span:not(:empty) {
+  display: block;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-richtext-alert {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-richtext-images {
+  display: grid;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-border);
+  list-style: none;
+}
+
+.kxed-richtext-thumbnail {
+  width: var(--kxed-control-height-lg);
+  height: var(--kxed-control-height-lg);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-default-hover);
+  object-fit: cover;
+}
+
+.kxed-richtext-image-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--kxed-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-richtext-image-state {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-richtext-image[data-state="failed"] .kxed-richtext-image-state {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-richtext-count {
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  text-align: end;
+}

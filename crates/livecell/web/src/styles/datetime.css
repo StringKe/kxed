@@ -1,0 +1,299 @@
+/* 日期、日期时间、时间与区间选择器：输入框本身是打开浮层的按钮，弹出月历或时间面板，筛选快捷预设收进弹层左侧面板。 */
+
+.kxed-date-picker {
+  position: relative;
+  display: block;
+}
+
+.kxed-date-picker > .kxed-input-wrap {
+  width: 100%;
+}
+
+/* 文字靠左单行省略。禁用沿用字段外壳，只读不换外观、只换默认光标。 */
+.kxed-date-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kxed-date-input[data-kxed-readonly="true"] {
+  cursor: default;
+}
+
+.kxed-date-input-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-date-input-placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-field-invalid .kxed-date-input-placeholder {
+  color: var(--kxed-danger);
+}
+
+.kxed-calendar {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  inset-inline-start: 0;
+  transform-origin: top;
+  inset-block-start: calc(100% + var(--kxed-space-2));
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  overflow-x: auto;
+  border: 1px solid var(--kxed-popover-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface-elevated);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-calendar[data-kxed-align="end"] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+/* 日期区间弹层：左侧快捷预设列表 + 右侧月历并排。 */
+:is(.kxed-range-calendar-split, .kxed-range-calendar:has(> .kxed-range-presets-sidebar)) {
+  display: flex;
+  align-items: stretch;
+  padding-inline-start: var(--kxed-space-1);
+}
+
+.kxed-range-presets-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  border-inline-end: 1px solid light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+  margin-inline-end: var(--kxed-range-preset-gutter);
+  padding-inline-end: var(--kxed-range-preset-gutter);
+}
+
+:is(.kxed-range-preset-item, .kxed-range-preset) {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-range-preset-py) var(--kxed-range-preset-px);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(.kxed-range-preset-item, .kxed-range-preset):hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-range-presets-sidebar + .kxed-range-calendar-main {
+  flex: 1 1 auto;
+  min-width: 16rem;
+}
+
+.kxed-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--kxed-calendar-header-mb);
+}
+
+.kxed-calendar-title {
+  flex: 1;
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: center;
+}
+
+.kxed-overlay-anchor.kxed-calendar-title-tooltip {
+  display: flex;
+  flex: 1;
+}
+
+button.kxed-calendar-title,
+.kxed-calendar-nav {
+  height: var(--kxed-day-size);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+button.kxed-calendar-title {
+  padding: 0 var(--kxed-space-2);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-calendar-nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
+}
+
+.kxed-calendar-nav > svg { width: 60%; height: 60%; }
+
+button.kxed-calendar-title:hover,
+.kxed-calendar-nav:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-calendar-nav:disabled {
+  opacity: 0.2;
+  cursor: not-allowed;
+}
+
+.kxed-calendar-grid {
+  width: calc(7 * (var(--kxed-day-size) + 2 * var(--kxed-calendar-cell-pad)));
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.kxed-calendar-weekday {
+  padding-block-end: var(--kxed-calendar-weekday-pb);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-calendar-cell {
+  padding: var(--kxed-calendar-cell-pad);
+  text-align: center;
+}
+
+.kxed-calendar-day {
+  display: block;
+  width: 100%;
+  height: var(--kxed-day-size);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: calc(var(--kxed-day-size) / var(--kxed-day-font-ratio));
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-calendar-day:hover:not(:disabled):not([aria-selected="true"]):not([data-kxed-in-range="true"]) {
+  background: var(--kxed-default-hover);
+}
+
+/* 下面四条同特异度，靠顺序定胜负：周末、本月以外、禁用、选中。 */
+.kxed-calendar-day[data-weekend="true"] {
+  color: var(--kxed-red-6);
+}
+
+.kxed-calendar-day[data-kxed-outside="true"] {
+  color: var(--kxed-muted);
+  opacity: 0.5;
+}
+
+.kxed-calendar-day:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.kxed-calendar-day[aria-selected="true"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-calendar-day[aria-selected="true"]:hover:not(:disabled) {
+  background: var(--kxed-primary-hover);
+}
+
+.kxed-calendar-day[data-kxed-in-range="true"]:not([aria-selected="true"]) {
+  border-radius: 0;
+  background: var(--kxed-primary-light);
+}
+
+.kxed-calendar-day[data-kxed-range-edge="start"] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.kxed-calendar-day[data-kxed-range-edge="end"] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.kxed-calendar-day[data-kxed-range-edge="both"] {
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-calendar-period {
+  font-size: var(--kxed-input-font-size);
+}
+
+:is(button.kxed-calendar-title, .kxed-calendar-nav, .kxed-calendar-day, .kxed-date-range-clear, .kxed-range-preset-item, .kxed-range-preset):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-date-range {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 「至」是连接词，不是取值：常规字重、占位色，两端日期才是读者要看的。 */
+.kxed-date-range-separator {
+  padding: 0 var(--kxed-space-1);
+  color: var(--kxed-placeholder);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-query-filter .kxed-date-range-separator {
+  padding: 0;
+}
+
+/* 清除键叠在按钮右端一个控件高宽的区域正中，按钮为它让出这段宽度。 */
+.kxed-date-input:has(+ .kxed-date-range-clear) {
+  padding-inline-end: var(--kxed-input-height);
+}
+
+.kxed-date-input + .kxed-date-range-clear {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin-inline-start: calc((var(--kxed-input-height) + var(--kxed-close-size)) / -2);
+  margin-inline-end: calc((var(--kxed-input-height) - var(--kxed-close-size)) / 2);
+}
+
+@media (width < 36rem) {
+  :is(.kxed-range-calendar-split, .kxed-range-calendar:has(> .kxed-range-presets-sidebar)) {
+    flex-direction: column;
+  }
+
+  .kxed-range-presets-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-inline-end: 0;
+    border-bottom: 1px solid light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+    margin-inline-end: 0;
+    padding-inline-end: 0;
+    padding-bottom: var(--kxed-space-2);
+  }
+
+  .kxed-range-preset-item {
+    width: auto;
+  }
+}

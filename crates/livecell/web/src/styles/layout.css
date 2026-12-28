@@ -1,0 +1,299 @@
+/* 响应式栅格。服务端只写 --kxed-cols* 与 --kxed-span*，断点由这里决定，因此同一份变量同时覆盖视口断点与容器断点，组件不必知道自己被放进多宽的位置。sm、md、lg 三档分别从 48rem、62rem、75rem 起生效。 */
+
+/* 用通用语法注册：非通用语法必须带 initial-value，而带了 initial-value 之后 var(--kxed-span-md, ...) 永远命中初值，断点回退链就再也不会向上一档取值。inherits: false 让跨列值不被嵌套栅格继承。 */
+@property --kxed-cols {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-sm {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-md {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-lg {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-sm {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-md {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-lg {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-full {
+  syntax: "*";
+  inherits: false;
+}
+
+/* 栅格默认不是尺寸容器，页面要让子项按容器宽度换列时写 --kxed-query: inline-size。 */
+.kxed-grid,
+.kxed-split,
+.kxed-stat-grid,
+.kxed-infolist,
+.kxed-infolist-split {
+  container-name: kxed;
+  container-type: var(--kxed-query, normal);
+}
+
+/* 弹窗与抽屉正文区始终是尺寸容器，内部栅格按自身可用宽度而非外层视口换列。 */
+.kxed-modal-body,
+.kxed-drawer-body {
+  container: kxed / inline-size;
+}
+
+/* 卡片栅格总是尺寸容器，跨列卡片按 100cqi 推算列数；另起名字，嵌套栅格的 @container kxed 不会改认它。 */
+.kxed-widgets {
+  container: kxed-widgets / inline-size;
+}
+
+.kxed-grid {
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+/* 栅格间距是定值：列宽随容器伸缩，gutter 固定 16px，落在 8px 网格上。 */
+.kxed-split,
+.kxed-infolist-split {
+  display: grid;
+  gap: var(--kxed-space-4);
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+.kxed-grid > *,
+.kxed-split > *,
+.kxed-widgets > *,
+.kxed-stat-grid > *,
+.kxed-infolist > *,
+.kxed-infolist-split > * {
+  grid-column: var(--kxed-span-full, span var(--kxed-span, 1));
+  min-width: 0;
+}
+
+@media (width >= 48rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-sm, var(--kxed-span, 1)));
+  }
+}
+
+@media (width >= 62rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+  }
+}
+
+@media (width >= 75rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)))));
+  }
+}
+
+@media (width < 36rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-grid > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span 1);
+  }
+}
+
+/* 容器查询完整接管 kxed 尺寸容器内的断点：写在 @media 之后且覆盖 < 48rem 回退，保证窄弹窗、抽屉与显式 inline-size 容器只服从容器宽度，不与外层视口规则打架。 */
+@container kxed (width < 48rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span, 1));
+  }
+}
+
+@container kxed (width >= 48rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-sm, var(--kxed-span, 1)));
+  }
+}
+
+@container kxed (width >= 62rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+  }
+}
+
+@container kxed (width >= 75rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)))));
+  }
+}
+
+@container kxed (width < 36rem) {
+  .kxed-grid,
+  .kxed-infolist-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-grid > *,
+  .kxed-infolist-split > * {
+    grid-column: var(--kxed-span-full, span 1);
+  }
+}
+
+/* 表单默认两列、放不下时一列。只在表单宿主（资源表单、弹窗与抽屉正文、跳转占位）及其内部直接放字段的容器上生效。选择器包在 :where() 里保持零特异度，[hidden]、紧凑间距、向导底栏与应用样式因此自然优先。 */
+/* 每个宿主重置列数，外层表单写的 Schema::columns 不会继承进弹窗。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) {
+  --kxed-form-cols: 2;
+}
+
+/* 18rem 是一列字段的最小宽度：容器窄于两列加间距时自动回落一列。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) {
+  display: grid;
+  gap: var(--kxed-space-4);
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - (var(--kxed-form-cols) - 1) * var(--kxed-space-4)) / var(--kxed-form-cols))), 1fr));
+}
+
+/* 非字段子元素整行，字段占一格，长字段整行。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(*) {
+  grid-column: var(--kxed-span-full, 1 / -1);
+  min-width: 0;
+}
+
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(.kxed-field) {
+  grid-column: var(--kxed-span-full, auto);
+}
+
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(.kxed-field-wide) {
+  grid-column: var(--kxed-span-full, 1 / -1);
+}
+
+/* 与 livecell.css 的栅格开关对齐同一条：开关沉到格底，与同排输入框的控件行对齐。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field:not(.kxed-field-inline))) > :where(.kxed-field-inline) {
+  min-height: var(--kxed-input-height);
+  align-self: end;
+}
+
+/* 表单里声明了列数的栅格，长字段没写跨列时占整行。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) .kxed-grid > .kxed-field-wide:not([style*="--kxed-span"]) {
+  grid-column: 1 / -1;
+}
+
+.kxed-sr-only-focusable {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.kxed-sr-only-focusable:focus,
+.kxed-sr-only-focusable:focus-visible {
+  position: fixed;
+  inset-block-start: var(--kxed-space-2);
+  inset-inline-start: var(--kxed-space-2);
+  z-index: var(--kxed-z-overlay);
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-md);
+  text-decoration: none;
+  white-space: normal;
+}
+
+[aria-invalid="true"] {
+  scroll-margin-top: calc(var(--kxed-topbar-height, var(--kxed-control-height-md)) + var(--kxed-space-4));
+}

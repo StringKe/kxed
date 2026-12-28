@@ -1,0 +1,349 @@
+/* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
+
+body.kxed-account-body {
+  margin: 0;
+}
+
+.kxed-account-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  margin: 0;
+  padding-block: var(--kxed-space-5);
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-account-form:first-of-type {
+  border-top: 0;
+  padding-block-start: 0;
+}
+
+/* 同组的后续表单（逐个租户的切换按钮）紧跟上一张，不画分隔线。 */
+.kxed-account-form:has(+ .kxed-account-form-continued) {
+  padding-block-end: 0;
+}
+
+.kxed-account-form-continued {
+  border-top: 0;
+  padding-block-start: var(--kxed-space-2);
+}
+
+.kxed-account-note {
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+/* 只读分组（登录标识、恢复码）与表单分组同样排：标题与内容之间留同一档间距。 */
+.kxed-account-group {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-account-form > h2,
+.kxed-account-group-title {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+/* 登录表单的「记住我」按惯例靠行尾；只收缩外壳到内容宽，勾选框与文字的顺序和点击区不变，RTL 下自动镜像。 */
+.kxed-account-form > .kxed-checkbox-field:has(> input[name="remember"]) {
+  justify-self: end;
+}
+
+.kxed-account-form button[type="submit"] {
+  justify-self: start;
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-account-form:only-of-type button[type="submit"].kxed-color-primary {
+  justify-self: stretch;
+}
+
+.kxed-account-page {
+  min-height: 100dvh;
+  background:
+    radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, var(--kxed-primary) 6%, transparent), transparent),
+    var(--kxed-canvas);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-account-page .kxed-simple-page {
+  min-height: 100dvh;
+  background: transparent;
+}
+
+.kxed-account-page .kxed-simple-page-panel {
+  width: min(28rem, 100%);
+  padding: var(--kxed-space-6) var(--kxed-space-5);
+}
+
+/* 整页结果（403、404、500 与 data-full-page）在账户页的面板里只占自身高度，不按后台内容区的视口高度撑开。 */
+.kxed-account-page .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
+  min-height: 0;
+}
+
+.kxed-account-error,
+.kxed-account-notice {
+  margin: 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  overflow-wrap: anywhere;
+}
+
+.kxed-account-error {
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+}
+
+.kxed-account-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (width < 36rem) {
+  .kxed-account-page .kxed-simple-page-panel {
+    padding: var(--kxed-space-5) var(--kxed-space-4);
+  }
+}
+
+.kxed-account-content {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+  max-width: 72rem;
+}
+
+.kxed-account-user {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-account-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--kxed-avatar-size-md);
+  height: var(--kxed-avatar-size-md);
+  border-radius: 50%;
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-account-user-name {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-account-cards {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-account-card {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+  scroll-margin-top: 4.5rem;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: calc(var(--kxed-space-4) + var(--kxed-space-1)) var(--kxed-space-5);
+  background: var(--kxed-surface);
+}
+
+.kxed-account-card h2 {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-account-card .kxed-account-form {
+  min-width: 0;
+  padding-block: 0;
+  border-top: 0;
+}
+
+.kxed-account-card .kxed-account-form-continued {
+  padding-block-start: var(--kxed-space-2);
+}
+
+/* 与其他表单同一套列数：默认两列，放不下两个 18rem 时回落一列。只有一个字段的表单不分列，按单列限宽。 */
+.kxed-account-card .kxed-account-form:has(> .kxed-field ~ .kxed-field) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - var(--kxed-space-4)) / 2)), 1fr));
+}
+
+/* 字段数为奇数时首个字段也占整行：不留落单的半行，后面成对的字段仍排在同一行。 */
+.kxed-account-card .kxed-account-form > :not(.kxed-field),
+.kxed-account-card .kxed-account-form > .kxed-field:nth-child(1 of .kxed-field):nth-last-child(odd of .kxed-field) {
+  grid-column: 1 / -1;
+}
+
+.kxed-account-card .kxed-account-form:not(:has(> .kxed-field ~ .kxed-field)) > .kxed-field {
+  max-width: 30rem;
+}
+
+/* 独立账户文档不加载 runtime，tooltipPlugin 不执行：问号说明由 CSS 打开，也没有 Floating UI 把面板推回视口，所以以整个字段定位、从行首展开且不超过字段宽。 */
+.kxed-account-page .kxed-tooltip:is(:hover, :focus-within) > .kxed-tooltip-panel[hidden] {
+  display: block;
+}
+
+.kxed-account-page .kxed-field {
+  position: relative;
+}
+
+.kxed-account-page .kxed-field .kxed-tooltip {
+  position: static;
+}
+
+.kxed-account-page .kxed-tooltip > .kxed-tooltip-panel {
+  left: auto;
+  inset-inline-start: 0;
+  max-width: min(18rem, 100%);
+  translate: none;
+}
+
+.kxed-account-page .kxed-tooltip-panel > .kxed-tooltip-arrow {
+  display: none;
+}
+
+.kxed-account-card button[type="submit"],
+.kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
+  justify-self: start;
+  width: auto;
+}
+
+.kxed-account-identifiers {
+  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+  max-width: 30rem;
+}
+
+.kxed-account-identifiers > dt {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+  white-space: nowrap;
+}
+
+.kxed-account-identifiers > dd {
+  margin: 0;
+  color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 36rem) {
+  .kxed-account-identifiers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kxed-space-1);
+  }
+
+  .kxed-account-identifiers > dd {
+    margin-bottom: var(--kxed-space-2);
+  }
+
+  .kxed-account-identifiers > dd:last-child {
+    margin-bottom: 0;
+  }
+}
+
+@media (width < 48rem) {
+  .kxed-account-card {
+    padding: var(--kxed-space-4);
+  }
+}
+
+.kxed-account-redirect {
+  display: grid;
+  justify-items: center;
+  gap: var(--kxed-space-4);
+  padding-block: var(--kxed-space-2);
+  text-align: center;
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-account-redirect-icon {
+  display: grid;
+  place-items: center;
+  width: var(--kxed-avatar-size-lg);
+  height: var(--kxed-avatar-size-lg);
+  border: 1px solid color-mix(in srgb, var(--kxed-success) 24%, transparent);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-success-light);
+  color: var(--kxed-success-text);
+}
+
+.kxed-account-redirect-icon > svg {
+  width: var(--kxed-space-6);
+  height: var(--kxed-space-6);
+}
+
+.kxed-account-redirect-copy {
+  display: grid;
+  justify-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-account-redirect-heading {
+  margin: 0;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-xl);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xl);
+  text-wrap: balance;
+}
+
+.kxed-account-redirect-detail {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  overflow-wrap: anywhere;
+}
+
+.kxed-account-redirect-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  border-radius: var(--kxed-radius-pill);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-account-redirect-spinner {
+  flex: none;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  border: var(--kxed-icon-stroke) solid color-mix(in srgb, var(--kxed-primary) 24%, transparent);
+  border-top-color: var(--kxed-primary);
+  border-radius: var(--kxed-radius-pill);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+.kxed-account-redirect-actions {
+  display: grid;
+  width: 100%;
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-account-redirect-actions > .kxed-button {
+  width: 100%;
+}

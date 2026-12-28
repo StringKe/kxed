@@ -1,0 +1,286 @@
+/* 列装饰与展示型列的样式，随用到的列一起发布，不进页面基础样式表。图标契约：<span class="kxed-table-cell-icon" aria-hidden="true">，与取值同处一个 <td>。药丸契约：<span class="kxed-badge kxed-color-*" data-variant="light">，语义色也可由 <td> 继承。 */
+/* 进度条契约：<span class="kxed-table-progress" role="progressbar" style="--kxed-progress:<百分比>%"> 包住 <span class="kxed-table-progress-bar">，读数是它的兄弟节点 .kxed-table-progress-value。 */
+/* 星级契约：<span class="kxed-table-rating" role="img"> 包住 N 个 <span class="kxed-table-rating-star">，点亮的星带 data-filled。 */
+
+.kxed-table-cell-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+/* 数值与金额列：右对齐由列声明写进 style，这里保证等宽数字与整段不折行。 */
+.kxed-table-number,
+.kxed-money-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kxed-money-positive {
+  color: var(--kxed-success-text);
+}
+
+.kxed-money-negative {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-money-zero {
+  color: var(--kxed-muted);
+}
+
+.kxed-table-progress {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 3rem;
+  max-width: 12rem;
+  height: var(--kxed-space-2);
+  overflow: hidden;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-track);
+  vertical-align: middle;
+}
+
+/* 宽度只读 --kxed-progress，取值由服务端算成纯数字百分比，记录内容进不了这条声明。 */
+.kxed-table-progress-bar {
+  width: var(--kxed-progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  transition: width var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
+.kxed-table-progress-value {
+  margin-inline-start: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-half);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* 星形用 clip-path 绘制，不依赖图标集或外部字体。 */
+.kxed-table-rating-star {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  background: var(--kxed-rating-empty);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.kxed-table-rating-star[data-filled] {
+  background: var(--kxed-role-bg, var(--kxed-rating-fill));
+}
+
+/* 行内编辑控件：静止时就有描边，读者看得出这一格能改；宽度跟内容走，下拉箭头紧贴文字而不是甩到列尾。 */
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input) {
+  width: auto;
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+}
+
+.kxed-table .kxed-table-cell > .kxed-select-compact {
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+}
+
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):hover:not(:disabled, [readonly], :focus) {
+  border-color: var(--kxed-control-border-hover);
+}
+
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):focus {
+  border-color: var(--kxed-ring);
+}
+
+/* 开关列：滑块旁写出当前状态的文字，两段文案按 :checked 只留一段。
+   按文字基线对齐：居中排布时整块的基线落在滑块下沿，在单元格里会比同行文字高出几像素。 */
+.kxed-toggle-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--kxed-space-2);
+  white-space: nowrap;
+}
+
+.kxed-toggle-cell > .kxed-toggle {
+  align-self: center;
+}
+
+.kxed-table-cell > input.kxed-toggle {
+  vertical-align: middle;
+}
+
+.kxed-toggle-cell > .kxed-toggle:checked ~ .kxed-toggle-off,
+.kxed-toggle-cell > .kxed-toggle:not(:checked) ~ .kxed-toggle-on {
+  display: none;
+}
+
+/* 列上声明了语义色（`.class(Color::Warning.class())`）时，单元格的文字与描边图标取这个角色色。 */
+.kxed-table-cell[class*="kxed-color-"] {
+  color: var(--kxed-role);
+}
+
+/* 单元格里的复制按钮跟着取值走，不占满整格。 */
+.kxed-table-cell > [data-kxed-copy-button] {
+  margin-inline-start: var(--kxed-space-2);
+  vertical-align: middle;
+}
+
+/* 快捷筛选链接平时与正文同色同形，不压在徽标底色上；悬停才出下划线提示可点击筛选。 */
+.kxed-link.kxed-table-filter-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.kxed-link.kxed-table-filter-link:hover {
+  text-decoration: underline;
+}
+
+/* 行内数字输入列：右对齐与等宽数字，附前后缀时由外层 wrap 横排对齐。 */
+.kxed-table-number-input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-number-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-table-number-input-wrap > input.kxed-input {
+  width: auto;
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+}
+
+.kxed-table .kxed-table-cell .kxed-select-trigger[class*="kxed-color-"] {
+  border-color: var(--kxed-role-outline, var(--kxed-control-border));
+  background-color: var(--kxed-role-light, var(--kxed-surface));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+/* 动作驱动行内开关列：使用 button[role="switch"] 呈现轨道开关，禁止点击瞬间本地预翻转。档位取 Switch 的 sm（38×20），与表单开关一致；行内位置的开关档位 Mantine 没有规定，这是 kxed 自定的。 */
+.kxed-action-toggle {
+  display: inline-flex;
+  align-items: center;
+  /* 按基线对齐时开关坐在文字基线上，比同行文字高；它与单行文字等高，贴行顶即居中。 */
+  vertical-align: top;
+  gap: var(--kxed-space-2);
+  white-space: nowrap;
+}
+
+.kxed-action-toggle-switch {
+  --kxed-switch-width: var(--kxed-switch-width-sm);
+  --kxed-check-size: var(--kxed-check-size-sm);
+  --kxed-switch-thumb: var(--kxed-switch-thumb-sm);
+  --kxed-switch-pad: var(--kxed-switch-pad-sm);
+  position: relative;
+  flex: none;
+  width: var(--kxed-switch-width);
+  height: var(--kxed-check-size);
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-pill);
+  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-action-toggle-switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
+  width: var(--kxed-switch-thumb);
+  height: var(--kxed-switch-thumb);
+  border-radius: 50%;
+  background: var(--kxed-white);
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translateY(-50%);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"] {
+  border-color: var(--kxed-role-bg, var(--kxed-primary));
+  background: var(--kxed-role-bg, var(--kxed-primary));
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]::after {
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:dir(rtl)::after {
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
+}
+
+.kxed-action-toggle-switch:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--kxed-switch-disabled-border);
+  background: var(--kxed-switch-disabled);
+  cursor: not-allowed;
+}
+
+.kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"])::after {
+  background: var(--kxed-switch-disabled-knob);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--kxed-switch-disabled-on);
+  background: var(--kxed-switch-disabled-on);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"])::after {
+  background: var(--kxed-switch-disabled-on-knob);
+}
+
+.kxed-action-toggle-label {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-action-toggle:has(> .kxed-action-toggle-switch[aria-checked="true"]) > .kxed-action-toggle-label {
+  color: var(--kxed-text);
+}
+
+/* 动作驱动行内选择列：紧凑着色药丸触发器与只读降级徽章。 */
+.kxed-action-select {
+  display: inline-flex;
+  align-items: center;
+}
+
+.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger {
+  /* 与只读降级的徽章同档，同一列里可改与不可改的行等大。 */
+  min-height: var(--kxed-badge-height-md);
+  height: auto;
+  gap: var(--kxed-space-1);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-badge-px-md);
+  font-size: var(--kxed-badge-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger > .kxed-button-section > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
+.kxed-action-select-badge {
+  cursor: default;
+}

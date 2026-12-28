@@ -1,0 +1,254 @@
+/* 只读详情用 <dl> 语义，两列铺开条目；窄屏折成一列，避免长值被挤成竖排单字。 */
+.kxed-infolist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--kxed-spacing-sm) var(--kxed-space-5);
+  margin: 0;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+/* 跨列写在 layout.css 的 span 链上，窄屏单列轨道里 span 2 会长出隐式第二列；条目一律只占这一列。 */
+@media (width < 36rem) {
+  .kxed-infolist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-infolist > .kxed-infolist-entry {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 单列轨道写成 minmax(0, 1fr)：缺省的 auto 轨道按最长不折行内容撑开，代码块的长行会把条目连同整页撑出横向滚动。 */
+.kxed-infolist-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+}
+
+.kxed-infolist-entry-label {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-infolist-entry-value {
+  min-width: 0;
+  margin: 0;
+  color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kxed-infolist-entry-mono > .kxed-infolist-entry-value {
+  font-family: var(--kxed-font-mono);
+}
+
+/* inline 标签布局是 flex：anywhere 让值的最小宽度趋近 0，不给伸展就会被挤成逐字竖排。 */
+.kxed-infolist-entry-value {
+  flex: 1 1 8rem;
+  /* 复制键与徽标比一行字高；统一取其高度，带控件的行与纯文字行等高。 */
+  min-height: var(--kxed-control-height-compact-sm);
+}
+
+/* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kxed-space-2);
+}
+
+/* 长值在自己这一列内折行，复制键始终紧跟在值后面，不另起一行。 */
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) > :not([data-kxed-copy-button]) {
+  min-width: 0;
+}
+
+/* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。图标比正文小，12px。 */
+.kxed-infolist-entry-value > [data-kxed-copy-button] {
+  flex: none;
+  margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
+}
+
+.kxed-infolist-entry-value > [data-kxed-copy-button] > .kxed-button-section > svg {
+  width: var(--kxed-icon-size-xs);
+  height: var(--kxed-icon-size-xs);
+}
+
+/* 代码块与 JSON 块条目横跨两列，不被挤进右半。 */
+.kxed-infolist-entry:has(> .kxed-infolist-entry-value > :is(.kxed-infolist-code, .kxed-json)) {
+  grid-column: 1 / -1;
+}
+
+.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) {
+  position: relative;
+  display: block;
+}
+
+/* 顶行：左端语言标签，右端复制键，两者都悬浮在块内，块的上内边距给这一行留高。 */
+.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) > [data-kxed-copy-button] {
+  position: absolute;
+  top: var(--kxed-space-2);
+  inset-inline-end: var(--kxed-space-2);
+}
+
+.kxed-infolist-code-language {
+  position: absolute;
+  top: var(--kxed-space-2);
+  inset-inline-start: calc(var(--kxed-space-3) + 1px);
+  display: flex;
+  align-items: center;
+  height: var(--kxed-icon-button-md);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-code-language + :is(.kxed-infolist-code, .kxed-json) {
+  padding-block-start: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
+}
+
+/* JSON 树在详情里与代码块同一张纸面；行尾的路径复制键仍靠右，右内边距沿用 json-view.css 给它留的位置。 */
+.kxed-infolist-entry-value > .kxed-json {
+  inline-size: 100%;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding-block-end: var(--kxed-space-2);
+  padding-inline-start: var(--kxed-space-3);
+  background: var(--kxed-code-bg);
+}
+
+.kxed-infolist-entry-helper {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-placeholder {
+  color: var(--kxed-muted);
+}
+
+/* 值上的徽章是 light variant 的 .kxed-badge，没有语义色时继承 <dd> 的角色变量，再回退中性底色。 */
+.kxed-infolist-entry-value .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-infolist-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  color: var(--kxed-muted);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.kxed-infolist-image {
+  display: block;
+  max-width: 100%;
+  /* 没写 size 的图片按原尺寸会撑高所在行；contain 在限高后保持比例，无固有尺寸的 SVG 也落在这个盒子里。 */
+  max-height: calc(var(--kxed-control-height-xl) * 4);
+  height: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  object-fit: contain;
+}
+
+.kxed-infolist-image-circle {
+  border-radius: var(--kxed-radius-pill);
+}
+
+.kxed-infolist-color {
+  display: inline-block;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  vertical-align: var(--kxed-inline-icon-baseline);
+}
+
+.kxed-infolist-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 对象数组嵌套一层，条目之间用边框分隔，避免与外层 entry 的 label 混读。 */
+.kxed-infolist-repeatable {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-infolist-repeatable-item {
+  display: grid;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface);
+}
+
+.kxed-infolist-boolean {
+  display: inline-flex;
+  align-items: center;
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-infolist-url {
+  color: var(--kxed-role, var(--kxed-primary-text));
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.kxed-infolist-url:hover {
+  text-decoration: underline;
+}
+
+/* 长行保留原样，在代码块自身里横向滚动，不撑宽页面。 */
+.kxed-infolist-code {
+  width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-code-bg);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) > .kxed-infolist-code {
+  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
+  /* 单行代码块也要装得下悬浮的复制键，键不伸出灰底。 */
+  min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
+}
+
+.kxed-infolist-key-values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--kxed-space-1) var(--kxed-space-3);
+  margin: 0;
+}
+
+.kxed-infolist-key-values > dt {
+  color: var(--kxed-muted);
+}
+
+.kxed-infolist-key-values > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* entry 的 tooltip 是包在值外的 SDUI Tooltip，外观与开合由 overlay.css 给出；这里只让锚点不改变值的排版。 */
+.kxed-infolist-entry-tooltip {
+  max-width: 100%;
+}

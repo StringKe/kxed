@@ -1,0 +1,219 @@
+/* 语义色。Color::class() 产出 .kxed-color-<name>，角色外观由 --kxed-role-* 决定，因此 button、badge、icon、链接与筛选指示条共用同一份语义色，新增语义色只要补一条 .kxed-color-<name> 变量块。 */
+
+/* --kxed-role-* 有意不在 :root 声明。自定义属性一旦在 :root 有值，消费处 var(--kxed-role, fallback) 的回退分支就永远不会命中，没有语义色 class 的元素会被角色值污染。 */
+
+/* data-kxed-theme 覆盖 color-scheme，light-dark() 因此整页换档，不必为组件写第二套 class。属性缺席时 tokens.css 在 :root 声明的 color-scheme 生效，跟随操作系统。 */
+:root[data-kxed-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-kxed-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-kxed-theme="system"] {
+  color-scheme: light dark;
+}
+
+/* 角色变量分档：role-bg/hover/fg 用于实心填充，role-light* 用于浅底，role-outline* 用于描边，role 用于前景色。 */
+.kxed-color-primary {
+  --kxed-role: var(--kxed-primary-text);
+  --kxed-role-bg: var(--kxed-primary);
+  --kxed-role-hover: var(--kxed-primary-hover);
+  --kxed-role-fg: var(--kxed-primary-fg);
+  --kxed-role-light: var(--kxed-primary-light);
+  --kxed-role-light-hover: var(--kxed-primary-light-hover);
+  --kxed-role-light-color: var(--kxed-primary-light-color);
+  --kxed-role-outline: var(--kxed-primary-text);
+  --kxed-role-outline-hover: var(--kxed-primary-outline-hover);
+}
+
+.kxed-color-danger {
+  --kxed-role: var(--kxed-danger-text);
+  --kxed-role-bg: var(--kxed-danger);
+  --kxed-role-hover: var(--kxed-danger-hover);
+  --kxed-role-fg: var(--kxed-danger-fg);
+  --kxed-role-light: var(--kxed-danger-light);
+  --kxed-role-light-hover: var(--kxed-danger-light-hover);
+  --kxed-role-light-color: var(--kxed-danger-light-color);
+  --kxed-role-outline: var(--kxed-danger-text);
+  --kxed-role-outline-hover: var(--kxed-danger-outline-hover);
+}
+
+.kxed-color-success {
+  --kxed-role: var(--kxed-success-text);
+  --kxed-role-bg: var(--kxed-success);
+  --kxed-role-hover: var(--kxed-success-hover);
+  --kxed-role-fg: var(--kxed-success-fg);
+  --kxed-role-light: var(--kxed-success-light);
+  --kxed-role-light-hover: var(--kxed-success-light-hover);
+  --kxed-role-light-color: var(--kxed-success-light-color);
+  --kxed-role-outline: var(--kxed-success-text);
+  --kxed-role-outline-hover: var(--kxed-success-outline-hover);
+}
+
+.kxed-color-warning {
+  --kxed-role: var(--kxed-warning-text);
+  --kxed-role-bg: var(--kxed-warning);
+  --kxed-role-hover: var(--kxed-warning-hover);
+  --kxed-role-fg: var(--kxed-warning-fg);
+  --kxed-role-light: var(--kxed-warning-light);
+  --kxed-role-light-hover: var(--kxed-warning-light-hover);
+  --kxed-role-light-color: var(--kxed-warning-light-color);
+  --kxed-role-outline: var(--kxed-warning-text);
+  --kxed-role-outline-hover: var(--kxed-warning-outline-hover);
+}
+
+.kxed-color-info {
+  --kxed-role: var(--kxed-info-text);
+  --kxed-role-bg: var(--kxed-info);
+  --kxed-role-hover: var(--kxed-info-hover);
+  --kxed-role-fg: var(--kxed-info-fg);
+  --kxed-role-light: var(--kxed-info-light);
+  --kxed-role-light-hover: var(--kxed-info-light-hover);
+  --kxed-role-light-color: var(--kxed-info-light-color);
+  --kxed-role-outline: var(--kxed-info-text);
+  --kxed-role-outline-hover: var(--kxed-info-outline-hover);
+}
+
+/* 复制键复制成功后换 teal：角色变量由同元素的 tone 档派生，覆盖 tone 即整套换色。 */
+[data-kxed-copy-button][data-kxed-copied="true"] { --kxed-tone-0: var(--kxed-teal-0); --kxed-tone-1: var(--kxed-teal-1); --kxed-tone-2: var(--kxed-teal-2); --kxed-tone-4: var(--kxed-teal-4); --kxed-tone-6: var(--kxed-teal-6); --kxed-tone-7: var(--kxed-teal-7); --kxed-tone-8: var(--kxed-teal-8); --kxed-tone-9: var(--kxed-teal-9); }
+
+/* 命名色只登记 Mantine 变体规则要用到的档位，角色变量在下面统一按 tokens.css 语义色同一套规则派生。 */
+.kxed-color-dark { --kxed-tone-0: var(--kxed-dark-0); --kxed-tone-1: var(--kxed-dark-1); --kxed-tone-2: var(--kxed-dark-2); --kxed-tone-4: var(--kxed-dark-4); --kxed-tone-6: var(--kxed-dark-6); --kxed-tone-7: var(--kxed-dark-7); --kxed-tone-8: var(--kxed-dark-8); --kxed-tone-9: var(--kxed-dark-9); }
+.kxed-color-gray { --kxed-tone-0: var(--kxed-gray-0); --kxed-tone-1: var(--kxed-gray-1); --kxed-tone-2: var(--kxed-gray-2); --kxed-tone-4: var(--kxed-gray-4); --kxed-tone-6: var(--kxed-gray-6); --kxed-tone-7: var(--kxed-gray-7); --kxed-tone-8: var(--kxed-gray-8); --kxed-tone-9: var(--kxed-gray-9); }
+.kxed-color-red { --kxed-tone-0: var(--kxed-red-0); --kxed-tone-1: var(--kxed-red-1); --kxed-tone-2: var(--kxed-red-2); --kxed-tone-4: var(--kxed-red-4); --kxed-tone-6: var(--kxed-red-6); --kxed-tone-7: var(--kxed-red-7); --kxed-tone-8: var(--kxed-red-8); --kxed-tone-9: var(--kxed-red-9); }
+.kxed-color-pink { --kxed-tone-0: var(--kxed-pink-0); --kxed-tone-1: var(--kxed-pink-1); --kxed-tone-2: var(--kxed-pink-2); --kxed-tone-4: var(--kxed-pink-4); --kxed-tone-6: var(--kxed-pink-6); --kxed-tone-7: var(--kxed-pink-7); --kxed-tone-8: var(--kxed-pink-8); --kxed-tone-9: var(--kxed-pink-9); }
+.kxed-color-grape { --kxed-tone-0: var(--kxed-grape-0); --kxed-tone-1: var(--kxed-grape-1); --kxed-tone-2: var(--kxed-grape-2); --kxed-tone-4: var(--kxed-grape-4); --kxed-tone-6: var(--kxed-grape-6); --kxed-tone-7: var(--kxed-grape-7); --kxed-tone-8: var(--kxed-grape-8); --kxed-tone-9: var(--kxed-grape-9); }
+.kxed-color-violet { --kxed-tone-0: var(--kxed-violet-0); --kxed-tone-1: var(--kxed-violet-1); --kxed-tone-2: var(--kxed-violet-2); --kxed-tone-4: var(--kxed-violet-4); --kxed-tone-6: var(--kxed-violet-6); --kxed-tone-7: var(--kxed-violet-7); --kxed-tone-8: var(--kxed-violet-8); --kxed-tone-9: var(--kxed-violet-9); }
+.kxed-color-indigo { --kxed-tone-0: var(--kxed-indigo-0); --kxed-tone-1: var(--kxed-indigo-1); --kxed-tone-2: var(--kxed-indigo-2); --kxed-tone-4: var(--kxed-indigo-4); --kxed-tone-6: var(--kxed-indigo-6); --kxed-tone-7: var(--kxed-indigo-7); --kxed-tone-8: var(--kxed-indigo-8); --kxed-tone-9: var(--kxed-indigo-9); }
+.kxed-color-blue { --kxed-tone-0: var(--kxed-blue-0); --kxed-tone-1: var(--kxed-blue-1); --kxed-tone-2: var(--kxed-blue-2); --kxed-tone-4: var(--kxed-blue-4); --kxed-tone-6: var(--kxed-blue-6); --kxed-tone-7: var(--kxed-blue-7); --kxed-tone-8: var(--kxed-blue-8); --kxed-tone-9: var(--kxed-blue-9); }
+.kxed-color-cyan { --kxed-tone-0: var(--kxed-cyan-0); --kxed-tone-1: var(--kxed-cyan-1); --kxed-tone-2: var(--kxed-cyan-2); --kxed-tone-4: var(--kxed-cyan-4); --kxed-tone-6: var(--kxed-cyan-6); --kxed-tone-7: var(--kxed-cyan-7); --kxed-tone-8: var(--kxed-cyan-8); --kxed-tone-9: var(--kxed-cyan-9); }
+.kxed-color-teal { --kxed-tone-0: var(--kxed-teal-0); --kxed-tone-1: var(--kxed-teal-1); --kxed-tone-2: var(--kxed-teal-2); --kxed-tone-4: var(--kxed-teal-4); --kxed-tone-6: var(--kxed-teal-6); --kxed-tone-7: var(--kxed-teal-7); --kxed-tone-8: var(--kxed-teal-8); --kxed-tone-9: var(--kxed-teal-9); }
+.kxed-color-green { --kxed-tone-0: var(--kxed-green-0); --kxed-tone-1: var(--kxed-green-1); --kxed-tone-2: var(--kxed-green-2); --kxed-tone-4: var(--kxed-green-4); --kxed-tone-6: var(--kxed-green-6); --kxed-tone-7: var(--kxed-green-7); --kxed-tone-8: var(--kxed-green-8); --kxed-tone-9: var(--kxed-green-9); }
+.kxed-color-lime { --kxed-tone-0: var(--kxed-lime-0); --kxed-tone-1: var(--kxed-lime-1); --kxed-tone-2: var(--kxed-lime-2); --kxed-tone-4: var(--kxed-lime-4); --kxed-tone-6: var(--kxed-lime-6); --kxed-tone-7: var(--kxed-lime-7); --kxed-tone-8: var(--kxed-lime-8); --kxed-tone-9: var(--kxed-lime-9); }
+.kxed-color-yellow { --kxed-tone-0: var(--kxed-yellow-0); --kxed-tone-1: var(--kxed-yellow-1); --kxed-tone-2: var(--kxed-yellow-2); --kxed-tone-4: var(--kxed-yellow-4); --kxed-tone-6: var(--kxed-yellow-6); --kxed-tone-7: var(--kxed-yellow-7); --kxed-tone-8: var(--kxed-yellow-8); --kxed-tone-9: var(--kxed-yellow-9); }
+.kxed-color-orange { --kxed-tone-0: var(--kxed-orange-0); --kxed-tone-1: var(--kxed-orange-1); --kxed-tone-2: var(--kxed-orange-2); --kxed-tone-4: var(--kxed-orange-4); --kxed-tone-6: var(--kxed-orange-6); --kxed-tone-7: var(--kxed-orange-7); --kxed-tone-8: var(--kxed-orange-8); --kxed-tone-9: var(--kxed-orange-9); }
+
+.kxed-color-dark,
+.kxed-color-gray,
+.kxed-color-red,
+.kxed-color-pink,
+.kxed-color-grape,
+.kxed-color-violet,
+.kxed-color-indigo,
+.kxed-color-blue,
+.kxed-color-cyan,
+.kxed-color-teal,
+.kxed-color-green,
+.kxed-color-lime,
+.kxed-color-yellow,
+.kxed-color-orange {
+  --kxed-role: light-dark(var(--kxed-tone-6), var(--kxed-tone-4));
+  --kxed-role-bg: light-dark(var(--kxed-tone-6), var(--kxed-tone-8));
+  --kxed-role-hover: light-dark(var(--kxed-tone-7), var(--kxed-tone-9));
+  --kxed-role-fg: var(--kxed-white);
+  --kxed-role-light: light-dark(var(--kxed-tone-1), color-mix(in srgb, var(--kxed-tone-9), black 50%));
+  --kxed-role-light-hover: light-dark(var(--kxed-tone-2), color-mix(in srgb, var(--kxed-tone-9), black 30%));
+  --kxed-role-light-color: light-dark(var(--kxed-tone-9), var(--kxed-tone-0));
+  --kxed-role-outline: var(--kxed-role);
+  --kxed-role-outline-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 5%, transparent), color-mix(in srgb, var(--kxed-tone-4) 5%, transparent));
+}
+
+/* 按钮与 ActionIcon 变体的取色与 Mantine default-variant-colors-resolver 一致。没有变体 class 时按 filled 画，没有颜色 class 时取主色，同 Mantine 的默认值。禁用态在 buttons.css，特异度更高，盖过这里。 */
+:is(.kxed-button, .kxed-action-icon) {
+  --kxed-button-bg: var(--kxed-role-bg, var(--kxed-primary));
+  --kxed-button-hover: var(--kxed-role-hover, var(--kxed-primary-hover));
+  --kxed-button-color: var(--kxed-role-fg, var(--kxed-primary-fg));
+  --kxed-button-bd: transparent;
+  border-color: var(--kxed-button-bd);
+  background: var(--kxed-button-bg);
+  color: var(--kxed-button-color);
+}
+
+/* 菜单项借用了按钮 class，悬停底色归各自菜单的样式表（Mantine Menu.Item 是 gray-1 / dark-4），这里排除，否则特异度更高的按钮悬停会盖成实心主色。 */
+:is(.kxed-button, .kxed-action-icon):not([role="menuitem"]):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--kxed-button-hover);
+}
+
+.kxed-button-default {
+  --kxed-button-bg: var(--kxed-surface);
+  --kxed-button-hover: var(--kxed-default-hover);
+  --kxed-button-color: var(--kxed-bright);
+  --kxed-button-bd: var(--kxed-border);
+}
+
+.kxed-button-light {
+  --kxed-button-bg: var(--kxed-role-light, var(--kxed-primary-light));
+  --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-button-outline {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: var(--kxed-role-outline-hover, var(--kxed-primary-outline-hover));
+  --kxed-button-color: var(--kxed-role-outline, var(--kxed-primary-text));
+  --kxed-button-bd: var(--kxed-role-outline, var(--kxed-primary-text));
+}
+
+.kxed-button-subtle {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-button-transparent {
+  --kxed-button-bg: transparent;
+  --kxed-button-hover: transparent;
+  --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+/* Mantine 的 hover 是 darken(white, 0.01)。 */
+.kxed-button-white {
+  --kxed-button-bg: var(--kxed-white);
+  --kxed-button-hover: color-mix(in srgb, var(--kxed-white), black 1%);
+  --kxed-button-color: var(--kxed-role-bg, var(--kxed-primary));
+}
+
+/* 不画成按钮的链接是 Mantine Anchor：颜色 class 给的文字色，默认主色。 */
+.kxed-link {
+  color: var(--kxed-role, var(--kxed-primary-text));
+}
+
+/* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。写在颜色规则之后，同特异度时靠先后顺序盖过它们。 */
+.kxed-link[data-kxed-disabled] {
+  color: var(--kxed-disabled-color);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.kxed-action-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--kxed-pill-height-sm);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
+}
+
+.kxed-button-section,
+.kxed-infolist-entry-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+:is(.kxed-button-section, .kxed-infolist-entry-icon) > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
+}
+
+.kxed-infolist-entry-value {
+  color: var(--kxed-role, var(--kxed-text));
+}

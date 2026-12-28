@@ -299,7 +299,7 @@ fn default_document_bundles_core_styles_and_orders_theme_script_before_links() {
 }
 
 #[test]
-fn core_styles_matches_style_css_and_includes_fly_stylesheets() {
+fn core_styles_include_fly_stylesheets() {
     let assets = crate::Assets::livecell();
     let paths: Vec<&str> = assets
         .styles_slice()
@@ -312,13 +312,6 @@ fn core_styles_matches_style_css_and_includes_fly_stylesheets() {
     assert!(paths.contains(&"assets/fly-table-ux.css"), "{paths:?}");
     assert!(paths.contains(&"assets/fly-enhancements.css"), "{paths:?}");
     assert!(paths.contains(&"assets/fly-polish.css"), "{paths:?}");
-
-    let concatenated: String = assets
-        .styles_slice()
-        .iter()
-        .map(|style| style.source.content())
-        .collect();
-    assert_eq!(concatenated, crate::STYLE_CSS);
 }
 
 #[test]

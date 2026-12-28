@@ -1,8 +1,7 @@
 use super::css_tokens::strip_comments;
 use std::path::Path;
 
-const SCOPE: &str = "crates/livecell/assets/";
-const VENDOR: &str = "/assets/vendor/";
+const SCOPE: &str = "crates/livecell/web/src/";
 /// 物理左右的外边距与内边距在从右到左的页面里贴错边，改写成 `margin-inline-*`、`padding-inline-*`。
 const SIDE_PROPERTIES: &[&str] = &[
     "margin-left",
@@ -21,7 +20,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     let Some(name) = path.to_str() else {
         return Vec::new();
     };
-    if !name.ends_with(".css") || !name.starts_with(SCOPE) || name.contains(VENDOR) {
+    if !name.ends_with(".css") || !name.starts_with(SCOPE) {
         return Vec::new();
     }
     let mut failures = Vec::new();

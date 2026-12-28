@@ -1,0 +1,186 @@
+/* 表格工具：列设置与筛选面板、已生效筛选条、分组标题行、汇总行与拖拽把手。汇总行和分组标题行都是 <tr>，与数据行同处一个 <tbody>，只改视觉不改表格结构。 */
+
+/* 外壳只负责定位面板；入口 <summary> 带 .kxed-button，外观与几何全部来自 Button。 */
+.kxed-table-column-toggle,
+.kxed-table-filter-panel {
+  position: relative;
+  width: fit-content;
+}
+
+/* 列设置入口只有图标：按钮收成正方形，高度仍随工具条取档。 */
+.kxed-button.kxed-table-columns-trigger {
+  width: var(--kxed-button-height);
+  padding-inline: 0;
+}
+
+/* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：opacity 小于 1 会让 ::details-content 成为层叠上下文，把面板的 z-index 困在里面，过渡期间被后面的 .kxed-table-scroll 盖住。 */
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) {
+  interpolate-size: allow-keywords;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)::details-content {
+  height: 0;
+  overflow: clip;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[open]::details-content {
+  height: auto;
+  overflow: visible;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) > div {
+  opacity: 0;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[open] > div {
+  opacity: 1;
+
+  /* 收起时 content-visibility 跳过子树样式计算，面板没有「上一帧」可过渡，展开的淡入必须靠起始样式。 */
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* 换页后 runtime 把原本开着的面板重新展开（client/page-restore），不再播一遍展开动画；动画期间内容不可聚焦，焦点也送不回去。 */
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[data-kxed-reopened]::details-content,
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[data-kxed-reopened] > div {
+  transition: none;
+}
+
+/* 列设置与筛选面板均采用浮层定位，展开时不顶开工具栏与下方表格。 */
+.kxed-table-column-toggle > div,
+.kxed-table-filter-panel > div {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + var(--kxed-space-2));
+  z-index: var(--kxed-z-dropdown);
+  min-width: 15rem;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  max-height: calc(var(--kxed-row-height-default) * 6);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--kxed-space-2);
+  padding: var(--kxed-space-3);
+  border: 1px solid var(--kxed-popover-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-lg);
+  transform-origin: top;
+}
+
+.kxed-table-column-toggle > div[data-kxed-placement="top"],
+.kxed-table-filter-panel > div[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
+/* 列设置：顶栏固定，只有列表区滚动；列表区限高 8 个小号控件高（288px），列少时随内容收缩。
+   面板竖排、列表可收缩：浮层定位在矮视口里给面板写内联 max-height 时，挤的是列表而不是顶栏。 */
+.kxed-table-column-toggle > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.kxed-table-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-block-end: 1px solid var(--kxed-popover-border);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  white-space: nowrap;
+}
+
+.kxed-table-column-count > strong {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-bold);
+}
+
+.kxed-table-column-actions {
+  display: flex;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-table-column-list {
+  display: grid;
+  gap: var(--kxed-space-2);
+  min-height: 0;
+  max-height: calc(var(--kxed-control-height-sm) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--kxed-space-3);
+}
+
+.kxed-table-filter-panel > div {
+  min-width: 20rem;
+  max-height: calc(var(--kxed-row-height-default) * 10);
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-4);
+  grid-template-columns: 1fr;
+}
+
+.kxed-table-filter-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-table-group-header > th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: calc(var(--kxed-z-sticky) - 1);
+  padding: var(--kxed-space-2) var(--kxed-table-cell-x);
+  border-top: 1px solid var(--kxed-divider);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: start;
+}
+
+.kxed-table-summary {
+  background: var(--kxed-subtle);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-table-summary-cell {
+  border-top: 1px solid var(--kxed-divider);
+  white-space: nowrap;
+}
+
+.kxed-table-description {
+  display: block;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-xs);
+}
+.kxed-table-description[data-kxed-monospace] { font-family: var(--kxed-font-mono); }
+
+/* 把手是整列单元格，必须保持 table-cell，否则行内单元格错位、命中区落到 table 上。 */
+.kxed-table-reorder-handle {
+  white-space: nowrap;
+  color: var(--kxed-muted);
+  cursor: grab;
+}
+
+/* 拖动中的行与落点线，属性由浏览器端 reorder 扩展写入，外观与 tree 的拖拽提示相同。 */
+.kxed-table-row[data-kxed-dragging="true"] > td {
+  opacity: 0.5;
+}
+
+.kxed-table-row[data-kxed-drop-position="before"] > td {
+  box-shadow: inset 0 2px 0 var(--kxed-primary);
+}
+
+.kxed-table-row[data-kxed-drop-position="after"] > td {
+  box-shadow: inset 0 -2px 0 var(--kxed-primary);
+}

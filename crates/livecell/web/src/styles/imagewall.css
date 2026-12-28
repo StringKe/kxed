@@ -1,0 +1,203 @@
+/* 图片墙的样式契约：.kxed-image-wall 是一行可换行的方块，依次是已有图片、本次选中的图片、加号方块和提示。方块高度固定，宽度由 --kxed-tile-ratio（宽除以高）算出，放不下时等比缩小。 */
+
+.kxed-image-wall {
+  --kxed-tile-height: var(--kxed-thumb-size-lg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+/* 两张列表只是容器，方块直接排进墙里，新选的图紧跟在已有图片后面。 */
+.kxed-image-wall-list {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-image-tile {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, calc(var(--kxed-tile-height) * var(--kxed-tile-ratio, 1)));
+  aspect-ratio: var(--kxed-tile-ratio, 1);
+  overflow: hidden;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+}
+
+/* 方块的高度来自比例，内容用绝对定位铺满，不依赖百分比高度。 */
+.kxed-image-tile-view,
+.kxed-image-tile > img {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-image-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.kxed-image-wall[data-fit="cover"] .kxed-image-tile img {
+  object-fit: cover;
+}
+
+.kxed-image-tile-view > svg {
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+}
+
+a.kxed-image-tile-view:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: calc(var(--kxed-focus-offset) * -1);
+}
+
+/* 刚传上来的那份盖在服务端给的图上面，点击仍落在下面的链接上。 */
+.kxed-image-tile-fresh {
+  background: var(--kxed-subtle);
+  pointer-events: none;
+}
+
+/* 加号方块：虚线框，拖入时由字段根上的 data-accept 与 data-reject 点亮。 */
+.kxed-image-add {
+  border-style: dashed;
+  border-color: var(--kxed-border);
+  padding: 0;
+  background: var(--kxed-surface);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-image-add > svg {
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+}
+
+.kxed-image-add:hover:not(:disabled) {
+  border-color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
+}
+
+.kxed-image-add:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-image-add:disabled {
+  cursor: default;
+}
+
+.kxed-file-upload[data-accept] :is(.kxed-image-add, .kxed-image-wall-list:not(.kxed-upload-pending) > .kxed-image-tile:only-child) {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-text);
+}
+
+.kxed-file-upload[data-reject] :is(.kxed-image-add, .kxed-image-wall-list:not(.kxed-upload-pending) > .kxed-image-tile:only-child) {
+  border-color: var(--kxed-danger);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-text);
+}
+
+.kxed-field-invalid .kxed-image-add {
+  border-color: var(--kxed-danger);
+}
+
+/* 单图字段选了文件后，加号让位给那张图的方块。 */
+.kxed-file-upload[data-single] .kxed-image-wall:has(> .kxed-upload-pending > li) > .kxed-image-add {
+  display: none;
+}
+
+/* 单图字段换图时原方块不动，进度盖在原图上，本次选中的那张不另起方块。 */
+.kxed-file-upload[data-single][data-filled] .kxed-upload-pending {
+  display: none;
+}
+
+.kxed-file-upload[data-failed] .kxed-upload-pending-item,
+.kxed-file-upload[data-single][data-filled][data-failed] .kxed-image-tile,
+.kxed-image-tile.kxed-file-rejected {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-image-tile-progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-1);
+  padding: var(--kxed-space-2);
+  background: var(--kxed-overlay);
+  color: var(--kxed-white);
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-image-tile-progress > progress {
+  width: 100%;
+  height: var(--kxed-space-1);
+  accent-color: var(--kxed-primary);
+}
+
+.kxed-image-tile-reason {
+  padding: var(--kxed-space-1);
+  color: var(--kxed-danger-text);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 操作键收在方块底部的一条底板上：悬停或键盘聚焦时出现，没有悬停的触屏上一直可见。 */
+.kxed-image-tile-actions {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  background: var(--kxed-surface);
+  opacity: 0;
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-image-tile:hover > .kxed-image-tile-actions,
+.kxed-image-tile:focus-within > .kxed-image-tile-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .kxed-image-tile-actions {
+    opacity: 1;
+  }
+}
+
+.kxed-file-upload[data-uploading] .kxed-image-tile-actions {
+  display: none;
+}
+
+.kxed-image-wall > .kxed-upload-hint {
+  flex: 1 1 calc(var(--kxed-tile-height) * 1.5);
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: calc(var(--kxed-tile-height) * 1.5);
+  text-align: start;
+}
+
+.kxed-image-wall > .kxed-upload-hint > span + span::before {
+  content: none;
+}

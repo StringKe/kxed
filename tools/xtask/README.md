@@ -21,7 +21,7 @@ cargo xtask release --list
 | --- | --- |
 | 只删除引用 | 直接返回 |
 | 所有更新均从已知基线快进到当前 `HEAD`，每次变更仅涉及普通、不可执行的 `*.md` 或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
-| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh) |
+| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh)。包含 `crates/livecell/web/` 时，编译前先在该目录运行 `vp check` |
 
 例如只改 `crates/core/src/lib.rs`，钩子只选择 `kxed-core`。要单独复现这次编译检查，运行以下命令。
 
@@ -35,6 +35,7 @@ Cargo 开启该包的全部特性，检查库和二进制目标，按需编译�
 - 客户端使用各自的包清单。fuzz 使用其指定的 nightly 检查二进制和测试目标。`tests/repo/fixtures/` 是打包消费者模板，只查改动的 Rust 文件格式。`third_party/` 不直接运行格式化或全特性编译。
 - 改动工作区清单、锁文件或根工具链配置，或删除成员清单时，运行 `cargo metadata --locked --format-version 1` 核对对应工作区。改动第三方补丁也会校验根工作区。若已检查同一工作区的成员，直接复用 Cargo 的清单和依赖解析。
 - 推送新分支时，按远端名称或推送地址找到远端的 `main` 跟踪分支，与共同祖先比较。找不到时改用本地 `main`。首次推送 `main` 或新分支没有共同基线时，钩子会提示按新增文件检查。已有远端分支的旧提交在本地缺失时，先 `git fetch` 再重试。
+- 前端检查使用当前工作区 `crates/livecell/web/node_modules` 里的工具。没有安装依赖时中止推送并提示运行 `npm ci`。前端测试和重新打包比对只在远端 CI 与完整门禁中运行。
 - 工作区另有改动时，代码检查从待推提交生成临时副本，不改动暂存区和工作文件。格式或编译失败会中止推送。修正后重新提交并推送。
 
 普通包的编译检查使用 `target/push-check`，纯文档检查使用 `target/docs-check`，避开日常构建锁。已设 `CARGO_TARGET_DIR` 时使用该目录下同名的子目录。首次运行需要编译依赖，后续推送复用 Cargo 的构建产物。

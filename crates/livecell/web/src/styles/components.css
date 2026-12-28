@@ -1,0 +1,349 @@
+/* 尺寸只经 data-kxed-size 给组件层变量赋值，sm 是没有属性时的缺省；这里用双 class 选择器提高特异度，不依赖加载顺序。Slider 样式随字段放在 sdui/assets/slider.css。 */
+
+.kxed-placeholder {
+  margin: 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+}
+
+:is(.kxed-input, .kxed-textarea)::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+/* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
+.kxed-field-invalid :is(.kxed-input, .kxed-select, .kxed-textarea),
+.kxed-field-invalid :is(.kxed-input, .kxed-textarea)::placeholder {
+  color: var(--kxed-danger);
+}
+
+/* 输入框与下拉悬停边框与聚焦光晕平滑过渡，错误态与禁用态保持自身边框色。 */
+:is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select) {
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 禁用照 Mantine Input：边框不变，换 disabled 底色与字色，整体 opacity 0.6。外框画在 wrap 上，透明度也给 wrap，里面的控件不再叠一层。编辑器、选择器、TagsInput、PinInput 与 KeyValue 行在各自的样式文件里写同一条规则。 */
+.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+:is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"]) {
+  color: var(--kxed-disabled-color);
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+  cursor: not-allowed;
+}
+
+/* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
+:is(.kxed-input, .kxed-textarea)[readonly] { caret-color: transparent; }
+
+/* Chrome 给 disabled 的 select 加 0.7 透明度，只读 select 的文字因此像禁用，这里还原。 */
+.kxed-select[data-kxed-readonly="true"] {
+  opacity: 1;
+}
+
+/* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，每个字段外壳回到 sm，嵌套字段不继承外层档位。方框 16/20/24/30/36，开关轨道 32×16、38×20、46×24、56×30、72×36。 */
+:root,
+.kxed-field {
+  --kxed-check-size: var(--kxed-check-size-sm); --kxed-radio-dot: var(--kxed-radio-dot-sm); --kxed-switch-width: var(--kxed-switch-width-sm); --kxed-switch-thumb: var(--kxed-switch-thumb-sm); --kxed-switch-pad: var(--kxed-switch-pad-sm);
+}
+
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xs"] { --kxed-check-size: var(--kxed-check-size-xs); --kxed-radio-dot: var(--kxed-radio-dot-xs); --kxed-switch-width: var(--kxed-switch-width-xs); --kxed-switch-thumb: var(--kxed-switch-thumb-xs); --kxed-switch-pad: var(--kxed-switch-pad-xs); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="md"] { --kxed-check-size: var(--kxed-check-size-md); --kxed-radio-dot: var(--kxed-radio-dot-md); --kxed-switch-width: var(--kxed-switch-width-md); --kxed-switch-thumb: var(--kxed-switch-thumb-md); --kxed-switch-pad: var(--kxed-switch-pad-md); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] { --kxed-check-size: var(--kxed-check-size-lg); --kxed-radio-dot: var(--kxed-radio-dot-lg); --kxed-switch-width: var(--kxed-switch-width-lg); --kxed-switch-thumb: var(--kxed-switch-thumb-lg); --kxed-switch-pad: var(--kxed-switch-pad-lg); }
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xl"] { --kxed-check-size: var(--kxed-check-size-xl); --kxed-radio-dot: var(--kxed-radio-dot-xl); --kxed-switch-width: var(--kxed-switch-width-xl); --kxed-switch-thumb: var(--kxed-switch-thumb-xl); --kxed-switch-pad: var(--kxed-switch-pad-xl); }
+
+/* 表头全选是 button（要发 TableState 意图），外观与行复选框共用下列规则，状态由 aria-checked 表达。 */
+input.kxed-checkbox,
+input.kxed-radio, .kxed-table-select-all {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
+  margin: 0;
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-surface);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+input.kxed-radio {
+  border-radius: 50%;
+}
+
+:is(input.kxed-checkbox, .kxed-table-select-all)::before {
+  content: "";
+  width: calc(var(--kxed-check-size) / 4);
+  height: calc(var(--kxed-check-size) / 2);
+  margin-top: calc(var(--kxed-space-half) * -1);
+  border: solid var(--kxed-primary-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+}
+
+input.kxed-radio::before {
+  content: "";
+  width: var(--kxed-radio-dot);
+  height: var(--kxed-radio-dot);
+  border-radius: 50%;
+  background: var(--kxed-primary-fg);
+  transform: scale(0);
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio):checked, .kxed-table-select-all[aria-checked="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+}
+
+input.kxed-checkbox:checked::before, .kxed-table-select-all[aria-checked="true"]::before {
+  transform: rotate(45deg) scale(1);
+}
+
+input.kxed-radio:checked::before {
+  transform: scale(1);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-table-select-all):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+:is(input.kxed-checkbox, input.kxed-radio, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"]) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  cursor: not-allowed;
+}
+
+:is(input.kxed-checkbox, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"])::before {
+  border-color: var(--kxed-disabled-color);
+}
+
+input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
+  background: var(--kxed-disabled-color);
+}
+
+/* 只读的勾选与开关渲染为 disabled 加 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，未勾选的方框与关闭的 Switch 轨道换 --kxed-readonly 底色，光标不显示为可点。 */
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-color-input)[data-kxed-readonly="true"] {
+  cursor: default;
+}
+
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-readonly="true"]:not(:checked) {
+  --kxed-switch-bg: var(--kxed-readonly);
+  background: var(--kxed-readonly);
+}
+
+/* Switch：拇指边距取 --kxed-switch-pad，开合位移是轨道宽减拇指减两侧边距；关闭轨道取 Mantine 的 gray-3 与 dark-5，开关色可由字段注入。 */
+input.kxed-toggle {
+  /* 轨道当前底色，同时是滑块中心指示点的颜色。 */
+  --kxed-switch-bg: var(--kxed-toggle-off, var(--kxed-switch-off));
+  --kxed-switch-knob: var(--kxed-white);
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: var(--kxed-switch-width);
+  height: var(--kxed-check-size);
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-switch-bg);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-popover) ease, border-color var(--kxed-duration-popover) ease;
+}
+
+input.kxed-toggle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
+  width: var(--kxed-switch-thumb);
+  height: var(--kxed-switch-thumb);
+  border: 0;
+  border-radius: 50%;
+  /* 指示点直径是滑块的 40%。 */
+  background: radial-gradient(circle closest-side, var(--kxed-switch-bg) 40%, var(--kxed-switch-knob) calc(40% + 0.5px));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  transform: translateY(-50%);
+  transition: transform var(--kxed-duration-popover) ease;
+}
+
+input.kxed-toggle:checked {
+  --kxed-switch-bg: var(--kxed-toggle-on, var(--kxed-primary));
+  border-color: var(--kxed-switch-bg);
+}
+
+input.kxed-toggle:checked::after {
+  border-color: transparent;
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
+}
+
+input.kxed-toggle:dir(rtl):checked::after {
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
+}
+
+input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
+  --kxed-switch-bg: var(--kxed-switch-disabled);
+  --kxed-switch-knob: var(--kxed-switch-disabled-knob);
+  border-color: var(--kxed-switch-disabled-border);
+  cursor: not-allowed;
+}
+input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-switch-bg: var(--kxed-switch-disabled-on); --kxed-switch-knob: var(--kxed-switch-disabled-on-knob); border-color: var(--kxed-switch-disabled-on); }
+
+/* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
+.kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):not(:checked, :disabled) {
+  border-color: var(--kxed-danger);
+}
+
+/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。控件旁的文字、选项文字与字段标题 label 随档位取 --kxed-input-font-size。 */
+.kxed-checkbox-field,
+.kxed-toggle-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* field-shell 给 .kxed-field 设了 align-content: start，被撑高的布尔字段会让控件贴顶。 */
+  align-content: center;
+  gap: var(--kxed-space-1) var(--kxed-space-3);
+}
+
+:is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-check-size);
+  cursor: pointer;
+}
+
+.kxed-checkbox-field > :is(.kxed-helper, .kxed-error) {
+  flex-basis: 100%;
+  padding-inline-start: calc(var(--kxed-check-size) + var(--kxed-space-3));
+}
+
+.kxed-toggle-field > :is(.kxed-helper, .kxed-error) {
+  flex-basis: 100%;
+  padding-inline-start: calc(var(--kxed-switch-width) + var(--kxed-space-3));
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list) {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list).kxed-options-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-3) var(--kxed-space-5);
+}
+
+:is(.kxed-radio-group, .kxed-checkbox-list) label {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-check-size);
+  cursor: pointer;
+}
+
+/* Tag 与 TagsInput、Cascader、TreeSelect 的已选项同一套几何，照 Mantine Pill default。档位变量在 livecell.css：写了 data-kxed-size 的 Tag 取自己的档，没写的回到 sm；字段里的已选项不写档位，继承字段外壳。 */
+.kxed-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--kxed-pill-height);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-pill-px);
+  background: light-dark(var(--kxed-gray-1), var(--kxed-dark-7));
+  color: var(--kxed-text);
+  font-size: var(--kxed-pill-font-size);
+  line-height: 1;
+}
+
+.kxed-tag:not([data-kxed-size]) {
+  --kxed-pill-height: var(--kxed-tag-height-sm);
+  --kxed-pill-font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-field .kxed-tag:not([data-kxed-size]) {
+  --kxed-pill-height: inherit;
+  --kxed-pill-font-size: inherit;
+}
+
+/* 表单分组：带标题的容器，根元素默认没有外框，外框由下面的 data-kxed-surface 规则给。 */
+.kxed-section,
+.kxed-fieldset {
+  display: grid;
+  /* 在栅格里被拉到与同行等高时，标题与正文贴着顶部，多出的高度留在末尾，不分摊到每一行。 */
+  align-content: start;
+  gap: var(--kxed-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+/* legend 保留原生渲染，落在外框线上。 */
+.kxed-fieldset legend {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-section-header {
+  float: inline-start;
+  display: grid;
+  gap: var(--kxed-space-1);
+  width: 100%;
+  padding: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+/* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
+.kxed-section-header > h2,
+.kxed-section-title > h2 {
+  margin: 0;
+  font: inherit;
+}
+
+/* 说明收进问号时，问号跟在标题文字后面。 */
+.kxed-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+/* 标题栏里的控件（例如启用开关）靠区块行尾，内边距保证长标题时仍隔开；不随标题收缩，字号字重回到正文，不跟标题走。 */
+.kxed-section-suffix { display: flex; flex: none; align-items: center; gap: var(--kxed-space-2); margin-inline-start: auto; padding-inline-start: var(--kxed-space-2);font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-regular); line-height: var(--kxed-line-height-sm); }
+
+.kxed-section-description {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-sm);
+}
+
+/* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
+.kxed-section-body,
+.kxed-fieldset-body {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-grid {
+  display: grid;
+  gap: var(--kxed-space-4);
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+/* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 与面板里的字段。 */
+:is(.kxed-tabs, .kxed-tab-panel) {
+  display: grid;
+  gap: var(--kxed-space-4);
+}

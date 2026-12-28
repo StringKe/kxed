@@ -25,7 +25,7 @@ pub struct Step {
 const NO_ENV: &[(&str, &str)] = &[];
 /// HTML 只是 lint 的副产物，不发布；stable rustdoc 没有不产 HTML 的 lint 方式。
 const RUSTDOC_LINT: &[(&str, &str)] = &[("RUSTDOCFLAGS", "-D warnings")];
-const ENGINE: Option<&str> = Some("crates/livecell");
+const LIVECELL_WEB: Option<&str> = Some("crates/livecell/web");
 
 fn spawn(
     name: &'static str,
@@ -243,9 +243,15 @@ pub fn all() -> Vec<Step> {
                 in_process("guide-check", guide_check::run_all),
             ],
         ),
-        spawn("browser-check", "vp", &["check"], ENGINE, NO_ENV),
-        spawn("browser-test", "vp", &["test"], ENGINE, NO_ENV),
-        spawn("browser-bundle", "vp", &["run", "bundle"], ENGINE, NO_ENV),
+        spawn("browser-check", "vp", &["check"], LIVECELL_WEB, NO_ENV),
+        spawn("browser-test", "vp", &["test"], LIVECELL_WEB, NO_ENV),
+        spawn(
+            "browser-bundle",
+            "vp",
+            &["run", "bundle"],
+            LIVECELL_WEB,
+            NO_ENV,
+        ),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
         in_process("vite-plugin-check", super::vite::plugin_check),
         in_process("rpc-targets", super::rpc_targets::run),

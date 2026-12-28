@@ -127,7 +127,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 
 用 `Widgets` 组织卡片，默认随容器宽度排列。`column_span` 调整单卡跨度。用 `bare()` 去掉外壳时，内嵌表格保留自身边框与圆角。并排的统计卡会均分可用空间。
 
-Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 75rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../assets/widget.css)。
+Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 75rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../web/src/styles/widget.css)。
 
 核对指标时给出时间范围、单位和筛选条件。空数据、过期与加载失败分开呈现，避免把加载失败画成零值。异步卡片的超时与重试见 [Fly 仪表盘](FLY.md#卡片状态映射与并发预算)。
 

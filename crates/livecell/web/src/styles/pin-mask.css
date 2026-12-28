@@ -1,0 +1,58 @@
+.kxed-pin-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-pin-input > .kxed-pin-cell {
+  width: var(--kxed-input-height);
+  height: var(--kxed-input-height);
+  padding: 0;
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-pin-input > .kxed-pin-cell::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell,
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell::placeholder {
+  color: var(--kxed-danger);
+}
+
+.kxed-pin-input > .kxed-pin-cell:focus::placeholder {
+  color: transparent;
+}
+
+.kxed-pin-input > .kxed-pin-cell[readonly] {
+  caret-color: transparent;
+}
+
+.kxed-pin-input > .kxed-pin-cell:disabled {
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+
+input[data-kxed-carrier] {
+  display: none;
+}
+
+.kxed-mask-input {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 掩码占位只在聚焦时显示；作者写的 placeholder 不带这个属性。 */
+.kxed-mask-input[data-kxed-mask-hint]:not(:focus)::placeholder {
+  color: transparent;
+}

@@ -125,6 +125,17 @@ for range in "${ranges[@]}"; do
     root="$work/tree"
     GIT_INDEX_FILE="$work/index" git checkout-index --all --ignore-skip-worktree-bits --prefix="$root/"
   fi
+  web=crates/livecell/web
+  if grep -zq "^$web/" "$work/changes" && [[ -f "$root/$web/package.json" ]]; then
+    if [[ ! -x "$PWD/$web/node_modules/.bin/vp" ]]; then
+      echo "pre-push: 缺少前端依赖，请先在 $web 运行 npm ci。" >&2
+      exit 1
+    fi
+    # 临时副本里没有依赖目录，借用当前工作区的。
+    [[ "$root" == "$PWD" ]] || ln -s "$PWD/$web/node_modules" "$root/$web/node_modules"
+    echo "pre-push: 在 $web 运行 vp check"
+    (cd "$root/$web" && ./node_modules/.bin/vp check < /dev/null)
+  fi
   bash "$hooks/check-crates.sh" "$root" "$work/changes"
   if [[ -d "$root/tools/xtask/src/code_shape" ]]; then
     echo 'pre-push: cargo xtask code-shape'

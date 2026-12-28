@@ -56,7 +56,7 @@
 | cargo-xwin | gate 的 `windows-check` 交叉检查 | `cargo install --locked cargo-xwin`（首次自动缓存 MSVC SDK） | 该步 FAIL |
 | cargo-fuzz | `fuzz run/replay/cmin` | `cargo install cargo-fuzz --version 0.13.2 --locked` | fuzz 命令 FAIL |
 | fuzz nightly | gate 的 `fuzz-check` 编译检查 | `rustup toolchain install nightly-2026-10-01 --profile minimal` | 该步 FAIL |
-| vp（Vite+） | 浏览器脚本与 Vite 插件检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell`、`crates/plugins/assets/rpc-ts/client` 与 `crates/plugins/assets/vite-plugin` 执行 `npm ci` | 该步 FAIL |
+| vp（Vite+） | 浏览器脚本与 Vite 插件检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell/web`、`crates/plugins/assets/rpc-ts/client` 与 `crates/plugins/assets/vite-plugin` 执行 `npm ci` | 该步 FAIL |
 | npx | OpenAPI `redocly` 校验 | Node.js 22.12+（随 `vp` 提供） | 该步 FAIL |
 | JDK | 编译并运行生成的 Java 21 客户端样例 | JDK 21+（`javac` 与 `java` 在 PATH） | 该步 FAIL |
 | curl | `rpc-targets` 抓取 `/openapi.json` | 系统自带 | 该步 FAIL |

@@ -1,0 +1,179 @@
+/* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈的位置由 data-position 决定，没写时在右上角。顶部的栈在页面有顶栏时让到顶栏下方，没有时（如登录页）贴视口顶。
+   --kxed-notification-from 是进场的起点，也是离场的终点：靠边的从那一侧滑入，居中的从上下滑入；--kxed-notification-side 是行尾方向的正负号。 */
+.kxed-notifications {
+  --kxed-notifications-inset: var(--kxed-space-4);
+  --kxed-notification-side: 1;
+  --kxed-notification-from: calc(var(--kxed-notification-side) * 100%) 0;
+  /* Mantine 通知进出场的曲线。 */
+  --kxed-notification-ease: cubic-bezier(0.51, 0.3, 0, 1.21);
+  position: fixed;
+  z-index: var(--kxed-z-notification);
+  top: calc(var(--kxed-notifications-offset, 0px) + var(--kxed-space-4));
+  inset-inline-end: var(--kxed-notifications-inset);
+  /* 用 flex 不用 grid：grid 的行高不能为负，离场通知的负外边距抵不掉 gap，移除时下一条会跳一下。 */
+  display: flex;
+  flex-direction: column;
+  width: min(27.5rem, calc(100vw - 2 * var(--kxed-notifications-inset)));
+  gap: var(--kxed-space-4);
+  pointer-events: none;
+  transition: translate var(--kxed-duration-notification) var(--kxed-ease-out);
+}
+
+.kxed-notifications:dir(rtl) { --kxed-notification-side: -1; }
+
+.kxed-notifications[data-position$="start"] {
+  --kxed-notification-side: -1;
+  inset-inline: var(--kxed-notifications-inset) auto;
+}
+
+.kxed-notifications[data-position$="start"]:dir(rtl) { --kxed-notification-side: 1; }
+
+.kxed-notifications[data-position$="center"] {
+  --kxed-notification-from: 0 -100%;
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+.kxed-notifications[data-position^="bottom"] {
+  top: auto;
+  bottom: var(--kxed-notifications-inset);
+}
+
+.kxed-notifications[data-position="bottom-center"] { --kxed-notification-from: 0 100%; }
+
+body:has(.kxed-panel-topbar, .kxed-page-header) .kxed-notifications {
+  --kxed-notifications-offset: var(--kxed-topbar-height);
+}
+
+/* Mix 布局的顶栏在窄屏多一行一级入口。 */
+@media (width < 48rem) {
+  body:has(.kxed-panel[data-kxed-layout="mix"]) .kxed-notifications {
+    --kxed-notifications-offset: calc(var(--kxed-topbar-height) + var(--kxed-control-height-sm));
+  }
+}
+
+.kxed-notification {
+  --kxed-notification-accent: var(--kxed-primary);
+  --kxed-notification-fg: var(--kxed-primary-fg);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--kxed-spacing-xs);
+  overflow: hidden;
+  interpolate-size: allow-keywords;
+  border-radius: var(--kxed-radius);
+  padding-block: var(--kxed-spacing-xs);
+  padding-inline: var(--kxed-notification-pad-start) var(--kxed-spacing-xs);
+  background: var(--kxed-surface-elevated);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-lg);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  pointer-events: auto;
+  transition: opacity var(--kxed-duration-notification) var(--kxed-notification-ease), translate var(--kxed-duration-notification) var(--kxed-notification-ease);
+}
+
+/* 服务端插入的节点没有 x-show，进场用 @starting-style。 */
+@starting-style {
+  .kxed-notification {
+    opacity: 0;
+    translate: var(--kxed-notification-from);
+  }
+}
+
+.kxed-notification::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--kxed-radius);
+  inset-inline-start: var(--kxed-space-1);
+  width: var(--kxed-notification-bar-width);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-notification-accent);
+}
+
+.kxed-notification[data-level="info"] {
+  --kxed-notification-accent: var(--kxed-info);
+  --kxed-notification-fg: var(--kxed-info-fg);
+}
+
+.kxed-notification[data-level="success"] {
+  --kxed-notification-accent: var(--kxed-success);
+  --kxed-notification-fg: var(--kxed-success-fg);
+}
+
+.kxed-notification[data-level="warning"] {
+  --kxed-notification-accent: var(--kxed-warning);
+  --kxed-notification-fg: var(--kxed-warning-fg);
+}
+
+.kxed-notification[data-level="danger"] {
+  --kxed-notification-accent: var(--kxed-danger);
+  --kxed-notification-fg: var(--kxed-danger-fg);
+}
+
+/* 已读只降一级：正文换成次要文字色、色条换成中性边框色，文字对比度仍不低于 4.5:1；不用透明度，透明度会把次要文字压到不可读。 */
+.kxed-notification[data-read="true"] {
+  --kxed-notification-accent: var(--kxed-border);
+  color: var(--kxed-muted);
+}
+
+/* 服务端删掉的通知由 runtime 放回原位并写 data-state="leaving"，动画结束后移出 DOM。放回的节点对浏览器是新插入的，会命中上面的 @starting-style：位移、高度与间距若用 transition 会直接落在终点，所以全部写进关键帧并关掉 transition。 */
+.kxed-notification[data-state="leaving"] {
+  --kxed-collapse-gap: var(--kxed-space-4);
+  pointer-events: none;
+  animation: kxed-notification-out var(--kxed-duration-notification) var(--kxed-notification-ease) both, kxed-collapse var(--kxed-duration-notification) linear both;
+  transition: none;
+}
+
+/* Mantine Notification 的关闭键：iconSize 16，暗色悬停底取 dark-8（Notification.tsx 与 Notification.module.css 的 .closeButton）。 */
+.kxed-notification-close {
+  --kxed-close-icon-size: var(--kxed-icon-size-md);
+  --kxed-close-hover: var(--kxed-notification-close-hover);
+}
+
+.kxed-notification > .kxed-notification-close:focus-visible {
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+/* runtime 自建的命令失败与仍在等待通知：结构与 SDUI 通知相同，样式只用 runtime 自带的这份 CSS，没有装 SDUI 的页面也能显示。它们直接挂在栈里；SDUI 的栈自身 gap 为 0、按分区留间距，这里补上与分区相同的间距。 */
+.kxed-notification-stack > .kxed-notification[data-livecell-runtime]:not(:first-child) {
+  margin-top: var(--kxed-space-4);
+}
+
+.kxed-command-notice-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--kxed-space-half);
+}
+
+.kxed-command-notice-title,
+.kxed-command-notice-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kxed-command-notice-title {
+  color: light-dark(var(--kxed-gray-9), var(--kxed-white));
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-command-notice-message {
+  color: var(--kxed-muted);
+}
+
+.kxed-command-notice-actions {
+  display: flex;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-2);
+}
+
+/* 窄屏通知栈铺满一行，左右位置不再有区别，一律从所在的上边或下边滑入。 */
+@media (width < 36rem) {
+  .kxed-notifications {
+    --kxed-notification-from: 0 -100%;
+    width: calc(100vw - 2 * var(--kxed-notifications-inset));
+  }
+
+  .kxed-notifications[data-position^="bottom"] { --kxed-notification-from: 0 100%; }
+}

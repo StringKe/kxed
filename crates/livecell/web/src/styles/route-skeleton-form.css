@@ -1,0 +1,146 @@
+/* 跳转占位的表单与详情正文：分节、栅格与条目用真实组件的 class，这里只补外层间距和字段块的高度，数值取自 resource.css 与 field-shell.css。 */
+.kxed-sk-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-sk-form > :is(.kxed-section, .kxed-fieldset, .kxed-tabs) + :is(.kxed-section, .kxed-fieldset, .kxed-tabs) {
+  margin-block-start: var(--kxed-space-2);
+}
+
+/* 目标页的 collapse.css、layouts.css 与 wizard.css 在来源页上不一定已加载，下面这几处间距取它们的值。 */
+.kxed-collapse > .kxed-sk-panels {
+  display: grid;
+  gap: var(--kxed-space-3) var(--kxed-collapse-column-gap, var(--kxed-space-3));
+  padding: 0 var(--kxed-collapse-pad-x, var(--kxed-space-4)) var(--kxed-space-4);
+}
+
+/* 标题行高是一行 16px 字加上下各 12，正文上内边距是 5。 */
+.kxed-sk-panels > .kxed-sk-toggle {
+  min-height: calc(var(--kxed-font-size-md) * var(--kxed-line-height-md) + 2 * var(--kxed-spacing-sm));
+  margin-block-end: calc(var(--kxed-spacing-xs) / 2 - var(--kxed-space-3));
+}
+
+.kxed-sk-form :is(.kxed-section-compact > .kxed-section-body, .kxed-fieldset-compact, .kxed-fieldset-compact > .kxed-fieldset-body) {
+  gap: var(--kxed-space-3);
+}
+
+.kxed-sk-form .kxed-fieldset-compact {
+  --kxed-surface-pad: var(--kxed-space-3) var(--kxed-space-4);
+}
+
+.kxed-sk-form-actions {
+  display: flex;
+  gap: var(--kxed-space-2);
+  padding-block: var(--kxed-space-3);
+}
+
+/* 标题与标签的色块只有字高，上下留白补足真实行高。 */
+.kxed-sk-heading {
+  width: 22%;
+  height: var(--kxed-font-size-md);
+  margin-block: calc((1lh - var(--kxed-font-size-md)) / 2);
+}
+
+/* legend 按内容收缩，百分比宽会塌成零；字号与真实 legend 相同。 */
+.kxed-sk-form .kxed-fieldset > legend > .kxed-sk-heading {
+  width: 6rem;
+  height: var(--kxed-font-size-sm);
+  margin-block: calc((1lh - var(--kxed-font-size-sm)) / 2);
+}
+
+.kxed-sk-caption {
+  width: 30%;
+  height: var(--kxed-font-size-sm);
+  margin-block: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-md) - 1) / 2);
+}
+
+.kxed-field > .kxed-sk-caption {
+  margin-block-end: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-md) - 1) / 2 + var(--kxed-space-1));
+}
+
+/* 只读条目的取值行按复制键与徽标的高度留位。 */
+.kxed-infolist-entry > .kxed-sk-caption {
+  margin-block: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-sm) - 1) / 2);
+}
+
+.kxed-infolist-entry > .kxed-sk-line {
+  margin-block: calc((var(--kxed-control-height-compact-sm) - var(--kxed-font-size-sm)) / 2);
+}
+
+.kxed-sk-hint {
+  width: 45%;
+  height: var(--kxed-font-size-xs);
+  margin-block-end: var(--kxed-space-2);
+}
+
+.kxed-sk-area {
+  height: calc(var(--kxed-control-height-xl) * 1.3);
+}
+
+.kxed-sk-editor {
+  height: calc(var(--kxed-control-height-xl) * 3.5);
+}
+
+/* 带上 .kxed-sk-form：后加载的 collections.css 与 wizard.css 也写 .kxed-wizard-list，同特异度会把步骤条改成横排栅格。 */
+.kxed-sk-form .kxed-sk-steps {
+  display: flex;
+  justify-content: space-between;
+}
+
+.kxed-sk-steps > div {
+  display: flex;
+  flex: 0 1 12rem;
+  align-items: center;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-sk-steps .kxed-sk-tab {
+  flex: 1 1 auto;
+}
+
+/* 竖排的间距写在步骤上而不是 gap：已加载的 wizard.css 把步骤条的 gap 归零。 */
+@media (width < 36rem) {
+  .kxed-sk-form .kxed-sk-steps {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .kxed-sk-steps > div {
+    flex: none;
+  }
+
+  .kxed-sk-steps > div:not(:last-child) {
+    min-height: calc(var(--kxed-step-icon-md) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+    padding-block-end: var(--kxed-spacing-xs);
+  }
+}
+
+.kxed-sk-dot {
+  flex: none;
+  width: var(--kxed-step-icon-md);
+  height: var(--kxed-step-icon-md);
+  border-radius: var(--kxed-radius-pill);
+}
+
+.kxed-sk-upload {
+  height: calc(var(--kxed-control-height-xl) * 2);
+}
+
+.kxed-sk-rich {
+  height: calc(var(--kxed-control-height-xl) * 8);
+}
+
+.kxed-field.kxed-sk-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-sk-switch {
+  flex: none;
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-icon-size-md);
+  border-radius: var(--kxed-radius-pill);
+}

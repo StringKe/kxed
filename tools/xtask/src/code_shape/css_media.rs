@@ -1,22 +1,17 @@
 use super::css_tokens::strip_comments;
 use std::path::Path;
 
-const SCOPE: &str = "crates/livecell/assets/";
-const VENDOR: &str = "/assets/vendor/";
+const SCOPE: &str = "crates/livecell/web/src/";
 /// 与 Mantine 默认断点 xs/sm/md/lg/xl 同值；`<` 与 `>=` 在同一档上互补，边界像素只落在一侧。
 const BREAKPOINTS: &[&str] = &["36rem", "48rem", "62rem", "75rem", "88rem"];
 /// livecell.css 的 31.25em 与 Mantine 全局样式里 `em(500px)` 的 `text-size-adjust` 规则同值，只服务横屏字号放大。
-const EXEMPT: &str = "crates/livecell/assets/livecell.css";
+const EXEMPT: &str = "crates/livecell/web/src/styles/livecell.css";
 
 pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     let Some(name) = path.to_str() else {
         return Vec::new();
     };
-    if !name.ends_with(".css")
-        || !name.starts_with(SCOPE)
-        || name.contains(VENDOR)
-        || name == EXEMPT
-    {
+    if !name.ends_with(".css") || !name.starts_with(SCOPE) || name == EXEMPT {
         return Vec::new();
     }
     let mut failures = Vec::new();

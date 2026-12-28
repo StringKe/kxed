@@ -145,7 +145,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ## 设计系统
 
-控件共用 [tokens.css](../assets/tokens.css)（基础与语义层）和 [tokens-components.css](../assets/tokens-components.css)（组件层）。Fly 后台另按[页面规范](FLY-DESIGN.md)确定信息层级。
+控件共用 [tokens.css](../web/src/styles/tokens.css)（基础与语义层）和 [tokens-components.css](../web/src/styles/tokens-components.css)（组件层）。Fly 后台另按[页面规范](FLY-DESIGN.md)确定信息层级。
 
 ### 响应式断点
 
@@ -217,7 +217,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - **按压反馈** 按钮、关闭键、图标键与分页控件（含当前页）按下下移 `--kxed-press-shift`（1px），底色保持 hover 色；禁用时不响应。页签、分段、Chip、ToggleButtons、日历、输入类触发器、菜单项、选项与导航项没有按下反馈。定义于 `buttons.css`。
 - **行内样式约束** 行内 `style` 同样禁止手写几何字面量（如圆形图片挂 `kxed-infolist-image-circle` 读 `--kxed-radius-pill`）。
 
-表格、列表与带格子的 `Descriptions` 用 `TableDensity` 控制单元格内边距。内容换行、徽章和行操作都会影响实际行高。嵌套表可以用 `toolbar_size(Size::Xs)` 单独收紧工具栏。[tables.css](../assets/tables.css) 对普通表格的中等密度有专门规则。
+表格、列表与带格子的 `Descriptions` 用 `TableDensity` 控制单元格内边距。内容换行、徽章和行操作都会影响实际行高。嵌套表可以用 `toolbar_size(Size::Xs)` 单独收紧工具栏。[tables.css](../web/src/styles/tables.css) 对普通表格的中等密度有专门规则。
 
 | `TableDensity` | `data-density` | 表格纵向 / 横向 | 列表、带格子的详情纵向 / 横向 |
 | --- | --- | --- | --- |
@@ -345,7 +345,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### CSS token 检查
 
-`cargo xtask code-shape` 会扫描 `crates/livecell/assets/`（不含 `tokens.css`、`tokens-components.css`、`motion.css` 与 `vendor/`）及示例目录中的全部 CSS，命中以下任一字面量写法即报错（实现见 `css_tokens.rs` 与 `css_calc.rs`）。
+`cargo xtask code-shape` 会扫描 `crates/livecell/web/src/`（不含 `tokens.css`、`tokens-components.css` 与 `motion.css`）及示例目录中的全部 CSS，命中以下任一字面量写法即报错（实现见 `css_tokens.rs` 与 `css_calc.rs`）。
 
 - 十六进制颜色字面量。
 - `height`、`min-height`、`max-height`、`block-size` 中的 `rem` 字面量。

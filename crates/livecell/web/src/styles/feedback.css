@@ -1,0 +1,321 @@
+/* 反馈组件：Result、EmptyState、Skeleton、Alert。颜色一律读语义色的 --kxed-role* 变量，动效只引用 motion.css 的关键帧与时长 token。 */
+
+/* 结果页换进来时淡入，交代「刚刚发生了什么」。 */
+.kxed-result {
+  display: grid;
+  justify-items: center;
+  padding: var(--kxed-space-7) var(--kxed-space-6);
+  text-align: center;
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
+.kxed-result-icon {
+  display: grid;
+  place-items: center;
+  width: var(--kxed-thumb-size-md);
+  height: var(--kxed-thumb-size-md);
+  margin-bottom: var(--kxed-space-5);
+  color: var(--kxed-role, var(--kxed-muted));
+}
+
+.kxed-result-icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* 403、404、500 与显式整页结论（429/503 等）：插画加状态码，整组在内容区里垂直居中，不贴在页面顶部。 */
+.kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
+  align-content: center;
+  min-height: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap, var(--kxed-space-5)));
+}
+
+/* 页头已占一段高度，整页高度的结果块再叠上去会撑出整页纵向滚动条，在页体里按内容高度排。 */
+.kxed-resource-page-body .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
+  min-height: 0;
+}
+
+.kxed-result-icon:has(> .kxed-result-art),
+.kxed-result-icon > svg.kxed-result-art {
+  width: min(100%, 15rem);
+  height: auto;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-result-art .kxed-art-pane {
+  fill: var(--kxed-surface);
+}
+
+.kxed-result-code {
+  font-weight: var(--kxed-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-3);
+  background: color-mix(in srgb, currentcolor 12%, transparent);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-result-title {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xl);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xl);
+}
+
+.kxed-result-subtitle {
+  max-width: 36rem;
+  margin: var(--kxed-space-2) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-result-request-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-1);
+  margin: var(--kxed-space-2) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-result-request-id code {
+  font-family: var(--kxed-font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.kxed-result-extra {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-5);
+}
+
+.kxed-result-content {
+  width: min(40rem, 100%);
+  margin-top: var(--kxed-space-5);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-5) var(--kxed-space-6);
+  background: var(--kxed-subtle);
+  text-align: start;
+}
+
+.kxed-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--kxed-spacing-xs);
+  padding: var(--kxed-space-6) var(--kxed-space-4);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-md);
+  text-align: center;
+}
+
+.kxed-empty > .kxed-empty-icon {
+  margin-bottom: 0;
+}
+
+.kxed-empty-title {
+  margin: 0;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-lg);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-h1);
+  text-wrap: balance;
+}
+
+.kxed-empty-description {
+  max-width: 32rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.kxed-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--kxed-spacing-sm);
+}
+
+.kxed-empty-simple {
+  gap: var(--kxed-space-2);
+  padding: var(--kxed-space-3);
+}
+
+.kxed-empty-simple .kxed-empty-icon {
+  width: var(--kxed-empty-icon-sm);
+}
+
+.kxed-skeleton-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-skeleton-paragraph {
+  display: grid;
+  flex: 1;
+  gap: var(--kxed-space-3);
+  min-width: 8rem;
+}
+
+.kxed-skeleton-block {
+  display: block;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-skeleton);
+}
+
+.kxed-skeleton-round .kxed-skeleton-block {
+  border-radius: var(--kxed-radius-pill);
+}
+
+/* 占位条与它替代的文字同高：标题取 lg 字号，正文取 sm 字号。 */
+.kxed-skeleton-title {
+  width: 38%;
+  height: var(--kxed-font-size-lg);
+}
+
+.kxed-skeleton-line {
+  width: var(--kxed-skeleton-width, 100%);
+  height: var(--kxed-font-size-sm);
+}
+
+.kxed-skeleton-avatar {
+  flex: none;
+  width: var(--kxed-avatar-size-md);
+  height: var(--kxed-avatar-size-md);
+}
+
+.kxed-skeleton-circle,
+.kxed-skeleton-round .kxed-skeleton-circle {
+  border-radius: 50%;
+}
+
+/* 按钮与输入占位读所在档位的控件高度，加载完换成真实控件时布局不跳。 */
+.kxed-skeleton-button {
+  width: 5rem;
+  height: var(--kxed-input-height);
+}
+
+.kxed-skeleton-input {
+  width: 100%;
+  height: var(--kxed-input-height);
+}
+
+.kxed-skeleton-image {
+  width: var(--kxed-thumb-size-lg);
+  height: var(--kxed-thumb-size-lg);
+}
+
+/* 减少动态效果时 --kxed-loop-pulse 为 0s，呼吸停在不透明态。 */
+.kxed-skeleton-active .kxed-skeleton-block {
+  animation: kxed-pulse var(--kxed-loop-pulse) linear infinite;
+}
+
+.kxed-alert {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kxed-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-alert-banner {
+  border-radius: 0;
+}
+
+/* 关闭时淡出并收拢高度：x-show 在根上，根自己的 transition 决定 Alpine 何时把它隐藏。height 从 auto 收到 0 靠 interpolate-size，不支持的浏览器只淡出，到点整块消失。 */
+.kxed-alert-leave {
+  overflow: hidden;
+  interpolate-size: allow-keywords;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in), height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in);
+}
+
+.kxed-alert-hidden {
+  height: 0;
+  padding-block: 0;
+  opacity: 0;
+}
+
+/* 图标与首行文字居中对齐：上边距取行高与图标之差的一半。 */
+.kxed-alert-icon {
+  flex: none;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+  margin-top: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-icon-size-lg)) / 2);
+}
+
+.kxed-alert-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kxed-alert-body {
+  display: grid;
+  flex: 1;
+  gap: var(--kxed-spacing-xs);
+  min-width: 0;
+}
+
+/* break-word 不计入最小内容宽度之外的断点：动作挤占空间时整词换行，只有超长的单个词才在词中折断。 */
+.kxed-alert-title {
+  margin: 0;
+  font-weight: var(--kxed-font-weight-bold);
+  overflow-wrap: break-word;
+}
+
+.kxed-alert-description {
+  margin: 0;
+  color: var(--kxed-bright);
+  overflow-wrap: break-word;
+}
+
+.kxed-alert-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: var(--kxed-space-2);
+}
+
+/* 窄屏下正文占满图标右侧整行，动作换到正文下方并与正文左缘对齐，文字不被按钮挤成窄条。 */
+@media (width < 36rem) {
+  .kxed-alert:has(> .kxed-alert-actions) {
+    flex-wrap: wrap;
+  }
+
+  .kxed-alert:has(> .kxed-alert-actions) > .kxed-alert-body {
+    flex-basis: 100%;
+  }
+
+  .kxed-alert:has(> .kxed-alert-icon):has(> .kxed-alert-actions) > .kxed-alert-body {
+    flex-basis: calc(100% - var(--kxed-icon-size-lg) - var(--kxed-space-4));
+  }
+
+  .kxed-alert-icon ~ .kxed-alert-actions {
+    align-self: auto;
+    margin-inline-start: calc(var(--kxed-icon-size-lg) + var(--kxed-space-4));
+  }
+}
+
+/* Mantine Alert 的关闭键：transparent、叉号 16、按钮 20，颜色取 Alert 文字色（Alert.tsx 与 Alert.module.css 的 .closeButton）。
+   上下边距抵掉它与文字行高的差，Alert 的高度不随它变。 */
+.kxed-alert-close {
+  --kxed-close-size: var(--kxed-alert-close-size);
+  --kxed-close-icon-size: var(--kxed-icon-size-md);
+  margin-block: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-close-size)) / 2);
+  color: inherit;
+}

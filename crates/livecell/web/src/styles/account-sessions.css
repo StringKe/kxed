@@ -1,0 +1,122 @@
+/* 账户中心活跃会话与登录设备管理页样式：全部颜色、间距、圆角与字阶均读取 tokens.css。 */
+.kxed-fly-sessions-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-fly-sessions-header > h2 {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-fly-sessions-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-fly-sessions-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-fly-sessions-table th,
+.kxed-fly-sessions-table td {
+  padding: var(--kxed-space-2) calc(var(--kxed-space-2) + var(--kxed-space-half));
+  border-bottom: 1px solid var(--kxed-divider);
+  vertical-align: middle;
+  text-align: start;
+}
+
+.kxed-fly-sessions-table th:last-child,
+.kxed-fly-sessions-table td:last-child {
+  text-align: end;
+}
+
+.kxed-fly-sessions-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.kxed-fly-sessions-table tbody tr:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-fly-sessions-table th {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-fly-sessions-device {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kxed-fly-sessions-device-name {
+  font-weight: var(--kxed-font-weight-medium);
+  color: var(--kxed-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 11rem;
+}
+
+.kxed-fly-sessions-meta {
+  white-space: nowrap;
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--kxed-text);
+}
+
+.kxed-fly-sessions-actions-cell {
+  white-space: nowrap;
+  text-align: end;
+}
+
+.kxed-fly-sessions-current-note {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  white-space: nowrap;
+}
+
+.kxed-fly-sessions-details {
+  display: grid;
+  gap: var(--kxed-space-2);
+  justify-items: end;
+}
+
+.kxed-fly-sessions-details > summary {
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.kxed-fly-sessions-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kxed-fly-sessions-confirm {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  white-space: normal;
+  max-width: 16rem;
+}

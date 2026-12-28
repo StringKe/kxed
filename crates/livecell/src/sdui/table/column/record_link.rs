@@ -18,7 +18,7 @@ pub struct RecordLink {
 }
 
 impl RecordLink {
-    /// 标成整行的入口：浏览器在点到行内非交互区域时触发它（`browser/extensions/table-row-link.ts`）。
+    /// 标成整行的入口：浏览器在点到行内非交互区域时触发它（`web/src/extensions/table-row-link.ts`）。
     pub(crate) fn for_row(mut self) -> Self {
         self.row = true;
         self

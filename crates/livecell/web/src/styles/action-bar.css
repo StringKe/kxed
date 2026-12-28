@@ -1,0 +1,142 @@
+/* 批量操作条：随内容定宽的圆角描边卡片，依次是数量、分隔线、动作与行尾关闭键。浮动形态固定在视口底部并带阴影，页面内的形态只留边框。窄屏下动作区换到独立一行，数量与关闭键留在首行。 */
+
+.kxed-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-spacing-sm);
+  width: fit-content;
+  min-width: 0;
+  max-width: calc(100% - 2 * var(--kxed-space-4));
+  margin-inline: auto;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-spacing-xs) var(--kxed-spacing-sm);
+  background: var(--kxed-body);
+  color: var(--kxed-text);
+  animation: kxed-pop var(--kxed-duration-mid) ease;
+}
+
+.kxed-action-bar[data-state="leaving"] {
+  animation: kxed-pop-out var(--kxed-duration-mid) ease forwards;
+}
+
+.kxed-action-bar-count {
+  font-size: var(--kxed-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kxed-action-bar-divider {
+  align-self: stretch;
+  border-inline-start: 1px solid var(--kxed-border);
+}
+
+.kxed-action-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-spacing-sm);
+}
+
+/* 选中行没有权限时动作一个也不输出，连同分隔线一起收起。 */
+.kxed-action-bar-actions:empty,
+.kxed-action-bar-divider:has(+ .kxed-action-bar-actions:empty) {
+  display: none;
+}
+
+/* 浮动条自成叠放上下文，条上弹出的气泡与菜单随它定层：须高于表格从 z-sticky 起叠到 +5 的表头与刷新指示，又要低于固定格展开浮层时的 z-topbar - 1。 */
+.kxed-action-bar-bottom {
+  position: fixed;
+  z-index: calc(var(--kxed-z-sticky) + 6);
+  inset-block-end: var(--kxed-action-bar-offset);
+  /* 以主内容区为界：有侧栏时让开它的当前宽度，没有骨架时就是视口。 */
+  inset-inline: var(--kxed-panel-main-start, 0px) 0;
+  max-width: calc(100% - var(--kxed-panel-main-start, 0px) - 2 * var(--kxed-space-4));
+  box-shadow: var(--kxed-shadow-md);
+}
+
+/* 同一位置的条共用一个锚点名，后一条贴着文档里的前一条往上堆叠；只有一条时没有锚点可用，取回退值仍离底一个偏移。放在 @supports 里：带 var() 的声明解析期不会被丢弃，不支持 anchor() 的浏览器会把它算成 auto，条就掉出底部。shortcut: 那些浏览器里几条仍叠在一起，需要覆盖时改由 action-bar 扩展写位置。 */
+@supports (inset-block-end: anchor(--kxed-action-bar start, 0px)) {
+  .kxed-action-bar-bottom {
+    --kxed-action-bar-anchor: --kxed-action-bar;
+    anchor-name: var(--kxed-action-bar-anchor);
+    inset-block-end: calc(anchor(var(--kxed-action-bar-anchor) start, calc(var(--kxed-action-bar-offset) - var(--kxed-space-2))) + var(--kxed-space-2));
+  }
+}
+
+.kxed-action-bar-start {
+  --kxed-action-bar-anchor: --kxed-action-bar-start;
+  inset-inline: calc(var(--kxed-panel-main-start, 0px) + var(--kxed-action-bar-offset)) auto;
+  margin-inline: 0;
+}
+
+.kxed-action-bar-end {
+  --kxed-action-bar-anchor: --kxed-action-bar-end;
+  inset-inline: auto var(--kxed-action-bar-offset);
+  margin-inline: 0;
+}
+
+/* 堆叠时下面那条向上弹出的气泡与菜单会伸到上面那条的位置，抬高一层才不被它盖住。 */
+.kxed-action-bar-bottom:has([data-kxed-floating="true"]) {
+  z-index: calc(var(--kxed-z-sticky) + 7);
+}
+
+/* 条上动作的 Modal 显示期间把浮动条抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+.kxed-action-bar-bottom:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
+  z-index: var(--kxed-z-overlay);
+}
+
+/* 弹窗与抽屉里按视口固定会压住它们的页脚，改为贴在正文底部。 */
+:is(.kxed-modal-body, .kxed-drawer-body) .kxed-action-bar-bottom {
+  --kxed-panel-main-start: 0px;
+  position: sticky;
+  anchor-name: none;
+  inset: auto 0 0;
+  margin-inline: auto;
+}
+
+:is(.kxed-modal-body, .kxed-drawer-body) .kxed-action-bar-start {
+  margin-inline: 0 auto;
+}
+
+:is(.kxed-modal-body, .kxed-drawer-body) .kxed-action-bar-end {
+  margin-inline: auto 0;
+}
+
+/* 浮动条在场时页面末尾让出它的高度，滚到底时分页与页尾操作不被盖住。 */
+.kxed-panel-content:has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)),
+body:not(:has(.kxed-panel-content)):has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)) {
+  padding-block-end: var(--kxed-action-bar-clearance);
+}
+
+@media (width < 48rem) {
+  /* 动作多时条换成两行，末尾多让一截。shortcut: 固定值只够两行，三行以上会盖住页尾，需要时改为按实测条高让位。 */
+  .kxed-panel-content:has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)),
+  body:not(:has(.kxed-panel-content)):has(.kxed-action-bar-bottom:not(.kxed-modal-body *, .kxed-drawer-body *)) {
+    padding-block-end: calc(var(--kxed-action-bar-clearance) + var(--kxed-action-bar-count) * var(--kxed-space-8));
+  }
+}
+
+@media (width < 36rem) {
+  .kxed-action-bar-divider {
+    display: none;
+  }
+
+  /* 关闭键留在首行而动作换到第二行；DOM 里动作在前，所以 Tab 先到动作再回到关闭键：清除是最后一步，接受这个顺序。 */
+  .kxed-action-bar-actions {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .kxed-action-bar-close {
+    margin-inline-start: auto;
+  }
+
+  .kxed-action-bar-start,
+  .kxed-action-bar-end {
+    --kxed-action-bar-anchor: --kxed-action-bar;
+    inset-inline: 0;
+    margin-inline: auto;
+  }
+}

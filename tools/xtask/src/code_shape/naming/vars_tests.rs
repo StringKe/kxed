@@ -104,9 +104,9 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
         "const url = process.env.KXED_BROWSER_BASE_URL",
     ];
     assert_eq!(
-        env_failures("crates/livecell/e2e/support.mjs", &suite),
+        env_failures("crates/livecell/web/tests/e2e/support.mjs", &suite),
         [
-            "crates/livecell/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"
+            "crates/livecell/web/tests/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"
         ]
     );
 }

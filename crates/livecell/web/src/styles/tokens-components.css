@@ -1,0 +1,347 @@
+/* 设计 token 的组件层：控件、图形与浮层的固定几何，组件 CSS 按 data-kxed-size 选档读取；基础与语义两层在 tokens.css。 */
+:root {
+  /* 控件尺寸 xs/sm/md/lg/xl，sm 是默认档，高度与按钮内边距取 Mantine Button/Input；同一行、同一工具条的控件取同一档。compact-* 只给按钮。 */
+  --kxed-control-height-xs: 1.875rem;
+  --kxed-control-height-sm: 2.25rem;
+  --kxed-control-height-md: 2.625rem;
+  --kxed-control-height-lg: 3.125rem;
+  --kxed-control-height-xl: 3.75rem;
+  --kxed-control-height-compact-xs: 1.375rem;
+  --kxed-control-height-compact-sm: 1.625rem;
+  --kxed-control-height-compact-md: 1.875rem;
+  --kxed-control-height-compact-lg: 2.125rem;
+  --kxed-control-height-compact-xl: 2.5rem;
+  --kxed-table-pad-x-md: 0.625rem;
+  --kxed-table-pad-y-md: 0.4375rem;
+  --kxed-button-px-xs: 0.875rem;
+  --kxed-button-px-sm: 1.125rem;
+  --kxed-button-px-md: 1.375rem;
+  --kxed-button-px-lg: 1.625rem;
+  --kxed-button-px-xl: 2rem;
+  --kxed-button-px-compact-xs: 0.4375rem;
+  --kxed-button-px-compact-sm: 0.5rem;
+  --kxed-button-px-compact-md: 0.625rem;
+  --kxed-button-px-compact-lg: 0.75rem;
+  --kxed-button-px-compact-xl: 0.875rem;
+  /* 输入框左右内边距是高度的三分之一，同 Mantine Input。 */
+  --kxed-textarea-py-xs: 0.28125rem;
+  --kxed-textarea-py-sm: 0.34375rem;
+  --kxed-textarea-py-md: 0.4375rem;
+  --kxed-textarea-py-lg: 0.59375rem;
+  --kxed-textarea-py-xl: 0.8125rem;
+  --kxed-input-px-xs: calc(var(--kxed-control-height-xs) / 3);
+  --kxed-input-px-sm: calc(var(--kxed-control-height-sm) / 3);
+  --kxed-input-px-md: calc(var(--kxed-control-height-md) / 3);
+  --kxed-input-px-lg: calc(var(--kxed-control-height-lg) / 3);
+  --kxed-input-px-xl: calc(var(--kxed-control-height-xl) / 3);
+  /* 小于控件档的点击区下限，用于星级、树节点开关这类小件，不跟 Size 换档。 */
+  --kxed-hit-min: 1.5rem;
+  /* 页签分组外框与页签条分隔线之间的空隙。 */
+  --kxed-tab-group-gap: 0.375rem;
+  --kxed-rating-size-xs: 0.875rem;
+  --kxed-rating-size-sm: 1.125rem;
+  --kxed-rating-size-md: 1.25rem;
+  --kxed-rating-size-lg: 1.75rem;
+  --kxed-rating-size-xl: 2rem;
+  --kxed-section-action-size-xs: 1.375rem;
+  --kxed-section-action-size-sm: 1.625rem;
+  --kxed-section-action-size-md: 1.75rem;
+  --kxed-section-action-size-lg: 2rem;
+  --kxed-section-action-size-xl: 2.5rem;
+  --kxed-section-action-glyph-xs: 1rem;
+  --kxed-section-action-glyph-sm: 1.25rem;
+  --kxed-section-action-glyph-md: 1.375rem;
+  --kxed-section-action-glyph-lg: 1.5rem;
+  --kxed-section-action-glyph-xl: 1.75rem;
+  --kxed-icon-button-xs: 1.125rem;
+  --kxed-icon-button-sm: 1.375rem;
+  --kxed-icon-button-md: 1.75rem;
+  --kxed-icon-button-lg: 2.125rem;
+  --kxed-icon-button-xl: 2.75rem;
+  /* 标签移除键取 Mantine Pill.module.css 的 .remove，Alert 关闭键取 Alert.module.css 的 .closeButton。 */
+  --kxed-pill-remove-min-width: 2em;
+  --kxed-pill-remove-ps: 0.1em;
+  --kxed-pill-remove-pe: 0.3em;
+  --kxed-alert-close-size: 1.25rem;
+  --kxed-pill-height-sm: 1.125rem;
+  --kxed-pill-height-lg: 1.625rem;
+  /* Tag 与字段里的已选项五档高度，取 Mantine Pill。 */
+  --kxed-tag-height-xs: 1.125rem;
+  --kxed-tag-height-sm: 1.375rem;
+  --kxed-tag-height-md: 1.5625rem;
+  --kxed-tag-height-lg: 1.75rem;
+  --kxed-tag-height-xl: 2rem;
+  /* Badge 五档高度、字号与左右内边距，取 Mantine Badge。 */
+  --kxed-badge-height-xs: 1rem;
+  --kxed-badge-height-sm: 1.125rem;
+  --kxed-badge-height-md: 1.25rem;
+  --kxed-badge-height-lg: 1.625rem;
+  --kxed-badge-height-xl: 2rem;
+  --kxed-badge-font-size-xs: 0.5625rem;
+  --kxed-badge-font-size-sm: var(--kxed-font-size-3xs);
+  --kxed-badge-font-size-md: var(--kxed-font-size-2xs);
+  --kxed-badge-font-size-lg: 0.8125rem;
+  --kxed-badge-font-size-xl: var(--kxed-font-size-md);
+  --kxed-badge-px-xs: 0.375rem;
+  --kxed-badge-px-sm: 0.5rem;
+  --kxed-badge-px-md: 0.625rem;
+  --kxed-badge-px-lg: 0.75rem;
+  --kxed-badge-px-xl: 1rem;
+  --kxed-pill-group-gap-xs: 0.375rem;
+  --kxed-pill-group-gap-sm: 0.5rem;
+  --kxed-pill-group-gap-md: 0.625rem;
+  --kxed-pill-group-gap-lg: 0.75rem;
+  /* Checkbox、Radio、Switch 五档，取 Mantine 的 --checkbox-size-*、--radio-size-*、--switch-*-*：check-size 兼作 Switch 轨道高与 label 行高。 */
+  --kxed-check-size-xs: 1rem;
+  --kxed-check-size-sm: 1.25rem;
+  --kxed-check-size-md: 1.5rem;
+  --kxed-check-size-lg: 1.875rem;
+  --kxed-check-size-xl: 2.25rem;
+  --kxed-radio-dot-xs: 0.375rem;
+  --kxed-radio-dot-sm: 0.5rem;
+  --kxed-radio-dot-md: 0.625rem;
+  --kxed-radio-dot-lg: 0.875rem;
+  --kxed-radio-dot-xl: 1rem;
+  --kxed-switch-width-xs: 2rem;
+  --kxed-switch-width-sm: 2.375rem;
+  --kxed-switch-width-md: 2.875rem;
+  --kxed-switch-width-lg: 3.5rem;
+  --kxed-switch-width-xl: 4.5rem;
+  --kxed-switch-thumb-xs: 0.75rem;
+  --kxed-switch-thumb-sm: 0.875rem;
+  --kxed-switch-thumb-md: 1.125rem;
+  --kxed-switch-thumb-lg: 1.375rem;
+  --kxed-switch-thumb-xl: 1.75rem;
+  --kxed-switch-pad-xs: 0.125rem;
+  --kxed-switch-pad-sm: 0.15625rem;
+  --kxed-switch-pad-md: 0.1875rem;
+  --kxed-switch-pad-lg: 0.1875rem;
+  --kxed-switch-pad-xl: 0.21875rem;
+  --kxed-icon-size-xs: 0.75rem;
+  --kxed-icon-size-sm: 0.875rem;
+  --kxed-icon-size-md: 1rem;
+  --kxed-icon-size-lg: 1.25rem;
+  --kxed-combobox-chevron-size-xs: 0.875rem;
+  --kxed-combobox-chevron-size-sm: 1.125rem;
+  --kxed-combobox-chevron-size-md: 1.25rem;
+  --kxed-combobox-chevron-size-lg: 1.5rem;
+  --kxed-combobox-chevron-size-xl: 1.75rem;
+  --kxed-collapse-chevron-size: 0.9375rem;
+  /* 菜单项、选项与导航项的行高；表格行高由 tables.css 的 data-density 决定，不读这组。 */
+  --kxed-row-height-dense: 2rem;
+  --kxed-row-height-default: 2.5rem;
+  --kxed-row-height-comfortable: 3rem;
+  /* 折角、圆点、勾与叉号这类 CSS 画的小图形；同一种图形全仓一个边长，线条图形同一个粗细。 */
+  --kxed-chevron-size: 0.4375rem;
+  --kxed-icon-stroke: 1.5px;
+  /* 光学对齐的位移：旋转后的折角向开口方向回拉的量，行内色块相对文字基线的下沉量。 */
+  --kxed-chevron-nudge: 0.1rem;
+  --kxed-inline-icon-baseline: -0.15rem;
+  /* 边框画的实心三角：表头排序与树形表格展开取 caret，统计趋势取更大的 trend-arrow；half 是底边的一半。 */
+  --kxed-caret-half: 0.25rem;
+  --kxed-caret-height: 0.3rem;
+  --kxed-trend-arrow-half: 0.35rem;
+  --kxed-trend-arrow-height: 0.5rem;
+  --kxed-dot-size-sm: 0.375rem;
+  --kxed-dot-size-md: 0.625rem;
+  --kxed-dot-size-lg: 0.75rem;
+  --kxed-notification-bar-width: 0.375rem;
+  --kxed-avatar-size-xs: 1rem;
+  --kxed-avatar-size-sm: 1.625rem;
+  --kxed-avatar-size-md: 2.375rem;
+  --kxed-avatar-size-lg: 3.5rem;
+  --kxed-avatar-size-xl: 5.25rem;
+  /* 首字母字号是头像边长除以它。 */
+  --kxed-avatar-font-ratio: 2.5;
+  /* Pagination、线型 Progress 与 Stat 的几何。 */
+  --kxed-pagination-size-xs: 1.375rem;
+  --kxed-pagination-size-sm: 1.625rem;
+  --kxed-pagination-size-md: 2rem;
+  --kxed-pagination-size-lg: 2.375rem;
+  --kxed-pagination-size-xl: 2.75rem;
+  --kxed-progress-size-xs: 0.1875rem;
+  --kxed-progress-size-sm: 0.3125rem;
+  --kxed-progress-size-md: 0.5rem;
+  --kxed-progress-size-lg: 0.75rem;
+  --kxed-progress-size-xl: 1rem;
+  --kxed-stat-value-size: 1.875rem;
+  --kxed-stat-affix-font-size: 0.65em;
+  --kxed-stat-icon-size: 2.875rem;
+  --kxed-stat-diff-gap: 0.1875rem;
+  --kxed-timeline-title-gap: 0.3125rem;
+  --kxed-thumb-size-sm: 2.75rem;
+  --kxed-thumb-size-md: 4.5rem;
+  --kxed-thumb-size-lg: 6rem;
+  --kxed-qr-size: 11rem;
+  --kxed-kbd-min-width: 1.125rem;
+  --kxed-stripe-size: 1.25rem;
+  /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
+  --kxed-topbar-height: 3.5rem;
+  --kxed-touch-target: 2.75rem;
+  --kxed-app-switcher-height: 2.125rem;
+  --kxed-expired-banner-block-size: 8.5rem;
+  --kxed-card-header-height-xs: 2.5rem;
+  --kxed-card-header-height-sm: 2.75rem;
+  --kxed-card-header-height-md: 3rem;
+  --kxed-card-header-height-lg: 3.5rem;
+  --kxed-card-header-height-xl: 4rem;
+  --kxed-drawer-header-height: 3.75rem;
+  --kxed-ring-size-sm: 5rem;
+  --kxed-ring-size-md: 7.5rem;
+  --kxed-ring-size-lg: 10rem;
+  --kxed-spin-size-xs: 1.125rem;
+  --kxed-spin-size-sm: 1.375rem;
+  --kxed-spin-size-md: 2.25rem;
+  --kxed-spin-size-lg: 2.75rem;
+  --kxed-spin-size-xl: 3.625rem;
+  /* Modal 标题栏：内边距 16 加内容 28 凑成 60 高，行尾比左右内边距少 5；进出场从上方 30 处滑入。 */
+  --kxed-modal-header-min-height: 1.75rem;
+  --kxed-modal-header-end-pull: 0.3125rem;
+  --kxed-modal-shift: 1.875rem;
+  /* 不带箭头的 Tooltip 与触发器的间距，与 tooltip 扩展里浮层接管后的取值一致。 */
+  --kxed-tooltip-offset: 0.3125rem;
+  --kxed-notification-pad-start: 1.375rem;
+  --kxed-action-bar-offset: 1.875rem;
+  /* 页面上浮动批量条的条数，由 action-bar 扩展写在根元素上。 */
+  --kxed-action-bar-count: 1;
+  /* 浮动批量条在页面末尾占掉的高度：离底偏移加每条一行的条高。 */
+  --kxed-action-bar-clearance: calc(var(--kxed-action-bar-offset) + var(--kxed-action-bar-count) * var(--kxed-space-8));
+  --kxed-step-icon-xs: 2.125rem;
+  --kxed-step-icon-sm: 2.25rem;
+  --kxed-step-icon-md: 2.625rem;
+  --kxed-step-icon-lg: 3rem;
+  --kxed-step-icon-xl: 3.25rem;
+  /* 步骤说明比标题小 2px。 */
+  --kxed-step-description-shrink: 0.125rem;
+  /* 页内目录的内边距随字号伸缩；左内边距每深一层加一个 pad-x。 */
+  --kxed-anchor-pad-y: 0.3em;
+  --kxed-anchor-pad-x: 0.8em;
+  --kxed-timeline-bullet-size-sm: 1rem;
+  --kxed-timeline-bullet-size-md: 1.25rem;
+  --kxed-timeline-bullet-size-lg: 1.5rem;
+  --kxed-empty-icon-sm: 2.5rem;
+  --kxed-empty-icon-md: 3rem;
+  /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
+  --kxed-dropdown-max-height: 16rem;
+  --kxed-breadcrumb-current-max: 24rem;
+  --kxed-panel-max-height: 24rem;
+  --kxed-editor-min-height: 10rem;
+  --kxed-editor-max-height: 32rem;
+  /* 跨页导航占位里指标卡与图表卡的最小高度，输入框与指标卡的最小宽度。 */
+  --kxed-skeleton-stat-height: 5rem;
+  --kxed-skeleton-chart-height: 14rem;
+  --kxed-skeleton-min-width: 12rem;
+  /* 自定义取色器、时间面板、滑块与数字步进器的固定几何与色板渐变。 */
+  --kxed-color-hue-gradient: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+  --kxed-color-sat-white: linear-gradient(to right, #fff, transparent);
+  --kxed-color-sat-black: linear-gradient(to bottom, transparent, #000);
+  /* 取色浮层五档取 Mantine ColorPicker 的 --cp-width-*、--cp-saturation-height-*、--cp-thumb-size-*。 */
+  --kxed-color-width-xs: 11.25rem;
+  --kxed-color-width-sm: 12.5rem;
+  --kxed-color-width-md: 15rem;
+  --kxed-color-width-lg: 17.5rem;
+  --kxed-color-width-xl: 20rem;
+  --kxed-color-saturation-height-xs: 6.25rem;
+  --kxed-color-saturation-height-sm: 6.875rem;
+  --kxed-color-saturation-height-md: 7.5rem;
+  --kxed-color-saturation-height-lg: 8.75rem;
+  --kxed-color-saturation-height-xl: 10rem;
+  --kxed-color-thumb-size-xs: 0.5rem;
+  --kxed-color-thumb-size-sm: 0.75rem;
+  --kxed-color-thumb-size-md: 1rem;
+  --kxed-color-thumb-size-lg: 1.25rem;
+  --kxed-color-thumb-size-xl: 1.375rem;
+  --kxed-color-preview-size-xs: 1rem;
+  --kxed-color-preview-size-sm: 1.125rem;
+  --kxed-color-preview-size-md: 1.375rem;
+  --kxed-color-preview-size-lg: 1.75rem;
+  --kxed-color-preview-size-xl: 2.25rem;
+  --kxed-time-panel-height: 12.5rem;
+  --kxed-time-control-height: 2em;
+  --kxed-time-control-min-width: 2.5em;
+  --kxed-time-preset-px: 0.5em;
+  /* 月历五档：日格与头部控件的边长、星期行下内边距（该档间距的一半）。 */
+  --kxed-day-size-xs: 1.875rem;
+  --kxed-day-size-sm: 2.25rem;
+  --kxed-day-size-md: 2.625rem;
+  --kxed-day-size-lg: 3rem;
+  --kxed-day-size-xl: 3.375rem;
+  /* 日格字号是日格边长除以它。 */
+  --kxed-day-font-ratio: 2.8;
+  --kxed-calendar-weekday-pb-xs: 0.3125rem;
+  --kxed-calendar-weekday-pb-sm: 0.375rem;
+  --kxed-calendar-weekday-pb-md: 0.5rem;
+  --kxed-calendar-weekday-pb-lg: 0.625rem;
+  --kxed-calendar-weekday-pb-xl: 1rem;
+  --kxed-calendar-cell-pad: 0.03125rem;
+  --kxed-calendar-header-mb: 0.625rem;
+  --kxed-range-preset-py: 0.52em;
+  --kxed-range-preset-px: 0.8em;
+  --kxed-range-preset-gutter: 0.5em;
+  --kxed-number-stepper-width-xs: 1.0625rem;
+  --kxed-number-stepper-width-sm: 1.5rem;
+  --kxed-number-stepper-width-md: 1.6875rem;
+  --kxed-number-stepper-width-lg: 1.9375rem;
+  --kxed-number-stepper-width-xl: 2.125rem;
+  --kxed-number-chevron-xs: 0.625rem;
+  --kxed-number-chevron-sm: 0.875rem;
+  --kxed-number-chevron-md: 1rem;
+  --kxed-number-chevron-lg: 1.125rem;
+  --kxed-number-chevron-xl: 1.25rem;
+  --kxed-popconfirm-min-width: 15rem;
+  --kxed-slider-mark-size: 0.375rem;
+  /* Slider 轨道高，拇指直径是它的两倍，取 Mantine --slider-size-*。 */
+  --kxed-slider-size-xs: 0.25rem;
+  --kxed-slider-size-sm: 0.375rem;
+  --kxed-slider-size-md: 0.5rem;
+  --kxed-slider-size-lg: 0.625rem;
+  --kxed-slider-size-xl: 0.75rem;
+  /* Chip 取 Mantine Chip.module.css 的高度、内边距、对勾与间距。 */
+  --kxed-chip-height-xs: 1.4375rem;
+  --kxed-chip-height-sm: 1.75rem;
+  --kxed-chip-height-md: 2rem;
+  --kxed-chip-height-lg: 2.25rem;
+  --kxed-chip-height-xl: 2.5rem;
+  --kxed-chip-px-xs: 1rem;
+  --kxed-chip-px-sm: 1.25rem;
+  --kxed-chip-px-md: 1.5rem;
+  --kxed-chip-px-lg: 1.75rem;
+  --kxed-chip-px-xl: 2rem;
+  --kxed-chip-checked-px-xs: 0.5125rem;
+  --kxed-chip-checked-px-sm: 0.625rem;
+  --kxed-chip-checked-px-md: 0.73125rem;
+  --kxed-chip-checked-px-lg: 0.84375rem;
+  --kxed-chip-checked-px-xl: 0.98125rem;
+  --kxed-chip-icon-xs: 0.5625rem;
+  --kxed-chip-icon-sm: 0.75rem;
+  --kxed-chip-icon-md: 0.875rem;
+  --kxed-chip-icon-lg: 1rem;
+  --kxed-chip-icon-xl: 1.125rem;
+  --kxed-chip-spacing-xs: 0.625rem;
+  --kxed-chip-spacing-sm: 0.75rem;
+  --kxed-chip-spacing-md: 1rem;
+  --kxed-chip-spacing-lg: 1.25rem;
+  --kxed-chip-spacing-xl: 1.375rem;
+  /* 下拉选项上下与左右内边距，取 Mantine --combobox-option-padding-*。 */
+  --kxed-option-py-xs: 0.25rem;
+  --kxed-option-py-sm: 0.375rem;
+  --kxed-option-py-md: 0.5rem;
+  --kxed-option-py-lg: 0.625rem;
+  --kxed-option-py-xl: 0.875rem;
+  --kxed-option-px-xs: 0.5rem;
+  --kxed-option-px-sm: 0.625rem;
+  --kxed-option-px-md: 0.75rem;
+  --kxed-option-px-lg: 1rem;
+  --kxed-option-px-xl: 1.25rem;
+  /* 分组标题字号相对选项字号的比例。 */
+  --kxed-option-group-font-scale: 0.85;
+  --kxed-combobox-max-height: 13.75rem;
+  --kxed-cascader-max-height: 16.25rem;
+  --kxed-cascader-column-width: 12.5rem;
+  /* SegmentedControl 选项的左右内边距，取 Mantine --sc-padding-*。 */
+  --kxed-segmented-px-xs: 0.375rem;
+  --kxed-segmented-px-sm: 0.625rem;
+  --kxed-segmented-px-md: 0.875rem;
+  --kxed-segmented-px-lg: 1rem;
+  --kxed-segmented-px-xl: 1.25rem;
+}

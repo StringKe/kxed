@@ -1,0 +1,49 @@
+/* 外壳与内部 input 同带 kxed-tags-input，因此外壳规则限定在 div 上。照 Mantine PillsInput（multiline 输入框加 Pill.Group）：内边距取多行档，标签与输入框间距按档，输入框行高 1.6em、最小宽 100px。 */
+
+div.kxed-tags-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-pill-group-gap);
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-textarea-py) var(--kxed-input-px);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+
+div.kxed-tags-input:has(> input:disabled) {
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.kxed-tags-input input {
+  flex: 1;
+  min-width: 6.25rem;
+  height: calc(var(--kxed-input-font-size) * 1.6);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  outline: none;
+}
+
+.kxed-tags-input input::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-field-invalid .kxed-tags-input input,
+.kxed-field-invalid .kxed-tags-input input::placeholder {
+  color: var(--kxed-danger);
+}
+
+/* 已选项的标签与移除键取 components.css 的 .kxed-tag 与 buttons.css 的 .kxed-tag-close，与 Cascader、TreeSelect 同一份。 */
+.kxed-tags-clear {
+  margin-inline-start: auto;
+}

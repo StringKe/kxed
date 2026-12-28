@@ -847,6 +847,10 @@
 
 ### 变更
 
+- **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。下发的文件名、内容和资源地址不变，应用无需改动。
+  - `assets/` 只放构建产物与第三方文件。来源重名，或文件在 `web/src/` 里找不到来源时，构建报错。`cargo xtask code-shape` 改为检查 `web/src/` 下的样式。
+  - 推送改动包含 `crates/livecell/web/` 时，钩子在该目录运行 `vp check`。远端 CI 另跑前端测试，并核对重新打包的结果与仓库一致。
+
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
 - **批量操作条换成随内容定宽的卡片（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更)。

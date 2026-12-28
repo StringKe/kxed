@@ -1,0 +1,25 @@
+/* ECharts 图表与仪表盘容器样式，尺寸与配色全部读取 Livecell 语义令牌。 */
+.kxed-chart {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.kxed-chart-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+}
+
+.kxed-chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--kxed-skeleton-chart-height);
+  aspect-ratio: 640 / 240;
+  margin: 0;
+  text-align: center;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}

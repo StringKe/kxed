@@ -1,0 +1,158 @@
+/* 窄屏堆叠：`data-stack="narrow"` 的表格在 36rem 以下把每行排成一张卡片。标题列通栏，其余列两列并排并带列名，行操作排在卡片底部，选择框贴在卡片右上角。行操作里同一个动作可以写成宽屏与窄屏两份：宽屏只显示 kxed-row-wide-only，卡片里只显示 kxed-row-narrow-only。 */
+/* 菜单触发键另写一条：要压过 menu.css 里图标触发键的 display: inline-flex。 */
+.kxed-row-narrow-only,
+.kxed-table .kxed-menu > .kxed-row-narrow-only,
+.kxed-table:not([data-stack="narrow"]) .kxed-menu-row:has(> .kxed-popconfirm > .kxed-row-narrow-only) {
+  display: none;
+}
+
+/* 并进「更多」菜单的窄屏副本连同菜单行一起隐藏，宽屏菜单里不留空行；卡片里菜单行保持原有排版。 */
+@media (width >= 36rem) {
+  .kxed-menu-row:has(> .kxed-popconfirm > .kxed-row-narrow-only) {
+    display: none;
+  }
+}
+
+@media (width < 36rem) {
+  /* 卡片里每列都带列名排开，不提供列设置。右侧区只剩它时整块收起，空 flex 项会占掉一份列间距。 */
+  .kxed-table-wrap:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options > .kxed-table-column-toggle,
+  .kxed-table-wrap:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options:has(> .kxed-table-column-toggle:only-child) {
+    display: none;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-row-wide-only {
+    display: none;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-row-narrow-only {
+    display: inline-flex;
+  }
+
+  .kxed-table[data-stack="narrow"] {
+    display: block;
+    min-width: 0 !important;
+  }
+
+  /* 表格排成块后 caption 仍是 table-caption，会缩成最窄内容宽、一行两个字。 */
+  .kxed-table[data-stack="narrow"] > caption {
+    display: block;
+  }
+
+  /* 表头收成一排排序链接：卡片没有列头，排序入口不能随之消失。 */
+  .kxed-table[data-stack="narrow"] > .kxed-table-head {
+    display: block;
+  }
+
+  .kxed-table[data-stack="narrow"] > .kxed-table-head > .kxed-table-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kxed-space-2) var(--kxed-space-4);
+    padding: var(--kxed-space-2) var(--kxed-space-4);
+  }
+
+  /* 没有排序列时整行不占位，卡片上方不留空条。 */
+  .kxed-table[data-stack="narrow"] > .kxed-table-head > .kxed-table-row:not(:has(.kxed-table-sort)) {
+    display: none;
+  }
+
+  .kxed-table[data-stack="narrow"] > .kxed-table-head .kxed-table-header-cell {
+    display: none;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .kxed-table[data-stack="narrow"] > .kxed-table-head .kxed-table-header-cell:has(.kxed-table-sort) {
+    display: block;
+  }
+
+  .kxed-table[data-stack="narrow"] :is(tbody, .kxed-table-group-header, .kxed-table-expanded-row) {
+    display: block;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--kxed-space-2) var(--kxed-space-4);
+    padding: var(--kxed-space-3) var(--kxed-space-4);
+    border-bottom: 1px solid var(--kxed-divider);
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none;
+    border: 0;
+    padding: 0;
+    text-align: start !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 徽标、标签与时间在宽屏不换行，卡片里允许折行，长文本不会被卡片右缘切断。 */
+  .kxed-table[data-stack="narrow"] .kxed-table-cell :is(.kxed-badge, .kxed-tag, time, .kxed-tooltip-target) {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell[data-stack-empty] {
+    display: none;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell[data-stack-title] {
+    grid-column: 1 / -1;
+    padding-inline-end: var(--kxed-space-6);
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-md);
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell[data-stack-title]::before {
+    display: none;
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> input[type="checkbox"]) {
+    position: absolute;
+    inset-block-start: var(--kxed-space-3);
+    inset-inline: auto var(--kxed-space-4) !important;
+    z-index: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* 有选择框的卡片，空值标题铺满的点击区与焦点框让出右上角，不与选择框相叠。 */
+  .kxed-table[data-stack="narrow"] .kxed-table-row:has(> .kxed-table-cell > input[type="checkbox"]) .kxed-table-empty-link::after {
+    inset-inline-end: var(--kxed-space-6);
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> .kxed-table-row-actions) {
+    grid-column: 1 / -1;
+    width: auto !important;
+    padding-top: var(--kxed-space-2);
+    border-top: 1px solid var(--kxed-divider);
+  }
+
+  .kxed-table[data-stack="narrow"] .kxed-table-row-actions {
+    flex-wrap: wrap;
+    margin-inline-start: calc(-1 * var(--kxed-space-2));
+  }
+
+  .kxed-table[data-stack="narrow"] :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
+    position: static;
+    background: none;
+    box-shadow: none;
+  }
+
+  .kxed-table[data-stack="narrow"] :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after {
+    display: none;
+  }
+}

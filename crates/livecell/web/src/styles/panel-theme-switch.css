@@ -1,0 +1,71 @@
+/* 主题切换是与折叠键同形的 subtle 图标按钮，与用户菜单、租户切换同高；面板沿用 menu.css，当前档在菜单里用主色与勾标出。 */
+.kxed-theme-switch {
+  display: inline-flex;
+  flex: none;
+}
+
+.kxed-theme-switch-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-theme-switch-trigger:hover:not(:disabled),
+.kxed-theme-switch-trigger[aria-expanded='true'] {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-theme-switch-trigger:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-theme-switch-trigger:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-theme-switch-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: var(--kxed-icon-size-md);
+}
+
+.kxed-theme-switch-icon > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
+}
+
+.kxed-theme-switch-panel {
+  min-width: 9rem;
+}
+
+.kxed-theme-switch-panel .kxed-theme-switch-option[aria-checked='true'] {
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-theme-switch-option[aria-checked='true']::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: calc(var(--kxed-chevron-size) * 2);
+  margin-inline-end: var(--kxed-space-1);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+}

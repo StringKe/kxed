@@ -9,7 +9,7 @@ fn check(name: &str, source: &str) -> Vec<String> {
 fn prefixed_and_component_local_attributes_pass() {
     let css = ".kxed-nav-item[data-kxed-active=\"true\"] {}\n.kxed-badge[data-variant=\"light\"] {}\n.kxed-table[data-density=\"small\"] {}\n.kxed-chip[data-kxed-size=\"sm\"] {}\n";
     assert_eq!(
-        check("crates/livecell/assets/x.css", css),
+        check("crates/livecell/web/src/styles/x.css", css),
         Vec::<String>::new()
     );
     let rust = "trigger.data(\"kxed-active\", \"true\").data(\"activeness\", \"1\");\n";
@@ -36,9 +36,9 @@ fn unprefixed_runtime_words_fail() {
     let css = ".kxed-global-search-result[data-active=\"true\"] {}\n";
     let rust = "trigger.data(\"active\", \"true\");\n.attr(\"x-bind:data-busy\", \"busy\")\n";
     assert_eq!(
-        check("crates/livecell/assets/account.css", css),
+        check("crates/livecell/web/src/styles/account.css", css),
         [
-            "crates/livecell/assets/account.css:1: data attribute `data-active` is written `data-kxed-active`"
+            "crates/livecell/web/src/styles/account.css:1: data attribute `data-active` is written `data-kxed-active`"
         ]
     );
     assert_eq!(

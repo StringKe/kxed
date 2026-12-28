@@ -1,0 +1,349 @@
+.kxed-table-wrap {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kxed-space-3);
+}
+
+.kxed-table-scroll {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: clip;
+  /* 经典滚动条默认 15 至 17px 且不随主题；细条加 muted 派生色，明暗主题都跟着 muted 变。 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--kxed-muted) 60%, transparent) transparent;
+}
+
+.kxed-table-scroll:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+/* 鼠标在内容上按下也会让滚动区拿到焦点，这时按键不画焦点环；键盘 Tab 进来的照常画。 */
+:is(.kxed-table-scroll, .kxed-fly-pat-table-wrap, .kxed-infolist-code)[data-kxed-pointer-focus] { outline: none; }
+
+@media (width < 48rem) {
+  .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {
+    min-width: 8ch;
+  }
+}
+
+/* 控件读工具条 data-kxed-size 给出的 --kxed-input-*，同取一档并按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
+.kxed-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+/* 产品动作按钮没有自己的档位时随工具条取档，与搜索框和筛选入口同高；显式写了 size 的按钮保留自己的档。 */
+.kxed-table-toolbar .kxed-button:not([data-kxed-size]) {
+  --kxed-button-height: var(--kxed-input-height);
+  --kxed-button-px: inherit;
+  font-size: var(--kxed-input-font-size);
+}
+
+.kxed-table-toolbar-search,
+.kxed-table-toolbar-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-table-toolbar-search {
+  flex: 1 1 18rem;
+}
+
+.kxed-table-toolbar-options {
+  margin-inline-start: auto;
+}
+
+.kxed-table-search {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 22rem;
+  height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-control-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-input-px);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 工具条搜索框带放大镜：外壳接管伸缩尺寸，图标不拦点击，焦点仍落在输入框上。 */
+.kxed-table-search-wrap { position: relative; display: flex; flex: 1 1 14rem; min-width: 0; max-width: 22rem; }
+.kxed-table-search-wrap > .kxed-table-search { flex: 1 1 auto; max-width: none; padding-inline-start: calc(var(--kxed-input-px) + var(--kxed-icon-size-md) + var(--kxed-space-2)); }
+.kxed-table-search-icon { position: absolute; inset-block: 0; inset-inline-start: var(--kxed-input-px); display: flex; align-items: center; color: var(--kxed-placeholder); pointer-events: none; }
+.kxed-table-search-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); }
+
+.kxed-table-search::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+/* 基础表格、Descriptions 和 List 共用密度，单独使用时也要有完整间距。 */
+.kxed-table,
+.kxed-infolist:where([data-kxed-surface="card"], [data-kxed-surface="filled"]),
+.kxed-list { --kxed-table-cell-x: var(--kxed-space-4); --kxed-table-cell-y: var(--kxed-space-3); }
+[data-density="middle"] { --kxed-table-cell-x: var(--kxed-space-3); --kxed-table-cell-y: var(--kxed-space-2); }
+[data-density="small"], [data-density="compact"] { --kxed-table-cell-x: var(--kxed-space-2); --kxed-table-cell-y: var(--kxed-space-1); }
+/* 面板默认的 Comfortable 就是 middle：表格行距取竖向 7px、横向 10px，large 保留更宽松的一档。 */
+.kxed-table[data-density="middle"] { --kxed-table-cell-x: var(--kxed-table-pad-x-md); --kxed-table-cell-y: var(--kxed-table-pad-y-md); }
+.kxed-table :is(.kxed-table-cell, .kxed-table-header-cell, .kxed-table-summary-cell) {
+  padding-block: var(--kxed-table-cell-y);
+  padding-inline: var(--kxed-table-cell-x);
+}
+
+.kxed-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-md);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  caption-side: bottom;
+}
+
+.kxed-table > caption {
+  padding-block: var(--kxed-spacing-xs);
+  padding-inline: var(--kxed-table-cell-x);
+  color: var(--kxed-muted);
+}
+
+.kxed-table-header-cell {
+  position: relative;
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-table-head-bg);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  /* 字号比正文小一档，行盒仍取正文行的高度，表头行与同密度的数据行等高。 */
+  line-height: calc(var(--kxed-font-size-sm) * var(--kxed-line-height-md));
+  letter-spacing: 0.02em;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.kxed-table-sort {
+  /* 顶端对齐：右对齐列反向排布后链接基线取自没有文字的箭头，按基线对齐会撑高表头行。 */
+  display: inline-flex; vertical-align: top; align-items: center;
+  gap: var(--kxed-space-1);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+@media (width < 36rem) { .kxed-table-sort { min-height: var(--kxed-control-height-sm); } }
+
+/* 右对齐列的排序箭头放到文字前面：箭头隐藏时仍占位，放在右侧会让表头文字右缘与单元格数字右缘错开。 */
+.kxed-table-header-cell[data-align="end"] .kxed-table-sort { flex-direction: row-reverse; }
+
+.kxed-table-sort:hover {
+  color: var(--kxed-bright);
+}
+
+.kxed-table-sort:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 排序方向用 SVG mask 表示：未排序显示上下双箭头弱提示，已排序切为单向高亮箭头。 */
+.kxed-table-sort::after {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--kxed-dot-size-lg);
+  height: var(--kxed-dot-size-lg);
+  background-color: var(--kxed-placeholder);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0;
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 未排序的双箭头只在悬停或键盘聚焦时出现；占位保留，出现时表头不跳动。触屏没有悬停，一直显示。 */
+.kxed-table-header-cell:is(:hover, [aria-sort="ascending"], [aria-sort="descending"]) .kxed-table-sort::after,
+.kxed-table-sort:focus-visible::after { opacity: 1; }
+@media (hover: none) { .kxed-table-sort::after { opacity: 1; } }
+
+.kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  background-color: var(--kxed-primary-text);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  transform: rotate(180deg);
+}
+
+.kxed-table-cell {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.kxed-table-cell:not(
+  [data-wrap="true"],
+  .kxed-table-lead,
+  .kxed-table-reorder-handle,
+  .kxed-table-fixed-start,
+  .kxed-table-fixed-end,
+  [data-pin],
+  :has(.kxed-table-row-actions, .kxed-overlay-anchor, .kxed-menu, .kxed-select-compact, .kxed-action, [data-kxed-copy-button])
+) {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 悬停提示的外层是 inline-block，会按内容撑宽而不收缩，单元格的省略号因此失效；改成块级后随单元格宽度收缩并自带省略号。 */
+.kxed-table-cell > .kxed-tooltip-target { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.kxed-table-cell[data-wrap="true"] {
+  min-width: 12rem;
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 每行都画上沿线，首行的线透明：行高处处相等，不会首行矮 1px。 */
+.kxed-table-body .kxed-table-row .kxed-table-cell {
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-body > .kxed-table-row:first-child > .kxed-table-cell {
+  border-top-color: transparent;
+}
+
+/* 行底色画在 tr 上，单元格透明。Chrome 把 tr 的 background 也拆成逐格画，列边落在半像素上会透出下层颜色，成一道竖线；内阴影是整行一笔画，盖住这道线。
+   --kxed-table-row-bg 是各状态的底色，主题可以给半透明色；--kxed-table-row-fill 是它叠在 surface 上得到的不透明色（算式按 alpha 反推 color-mix 的权重），叠画不会加深，固定列也用它盖住滚过去的内容。登记成颜色才能过渡。 */
+@property --kxed-table-row-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+.kxed-table { --kxed-table-row-bg: transparent; }
+.kxed-table-body .kxed-table-row {
+  --kxed-table-row-fill: rgb(from color-mix(in srgb, rgb(from var(--kxed-table-row-bg) r g b / calc(alpha / (1000 - 999 * alpha))) 99.9%, var(--kxed-surface)) r g b / 1);
+  background: var(--kxed-table-row-fill);
+  box-shadow: inset 0 0 0 100vh var(--kxed-table-row-fill);
+  transition: --kxed-table-row-bg var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 悬停底色只给整行可点的行。行本身不进 tab 序，键盘焦点落在行内控件上时整行取同一底色，焦点所在的记录一眼可辨。空态、错误这类整行提示不是记录，不变色。 */
+.kxed-table-body .kxed-table-row:where(:not([data-state])):is(:has([data-kxed-row-link]):hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-subtle); }
+
+/* 选中行保留正文色、叠一层主色 light 底；悬停时加深一档。 */
+.kxed-table-body .kxed-table-row[aria-selected="true"] { --kxed-table-row-bg: var(--kxed-primary-light); }
+.kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-primary-light-hover); }
+.kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell { color: var(--kxed-text); }
+
+.kxed-table-cell > time,
+.kxed-table-cell > .kxed-tag {
+  white-space: nowrap;
+}
+
+/* 没有映射到语义色的徽章继承 <td> 上的角色变量，两者都没有时回退中性底色而不是主色。 */
+.kxed-table-cell .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-table-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  white-space: nowrap;
+}
+
+/* 包着按钮的 Popconfirm、Menu 与动作锚点是 inline-block，行盒按基线多出 3px，改成 flex 才与无操作的行同高。 */
+.kxed-table-row-actions > :is(.kxed-overlay-anchor, .kxed-menu, .kxed-action) {
+  display: flex;
+}
+
+/* 行内操作的尺寸与变体全由位置默认给出（compact-xs、subtle），这里不再改写几何。触屏上点击区用伪元素向上下外扩，可见几何不变。 */
+@media (width < 36rem), (pointer: coarse) {
+  /* 按钮自身的裁切会连外扩点击区一起裁掉。 */
+  :is(.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *), .kxed-button.kxed-table-inline-action) { overflow: visible; }
+  :is(.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *), .kxed-button.kxed-table-inline-action)::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--kxed-space-1)) 0;
+  }
+}
+
+/* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
+.kxed-table-row[data-livecell-added] > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
+  position: relative;
+}
+
+.kxed-table-row[data-livecell-added] > td::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--kxed-primary-light);
+  opacity: 0;
+  pointer-events: none;
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out) reverse;
+}
+
+.kxed-table-empty,
+.kxed-table-forbidden,
+.kxed-table-error {
+  grid-column: 1 / -1;
+  padding: var(--kxed-space-6) var(--kxed-space-4);
+  text-align: center;
+}
+
+.kxed-table-empty,
+.kxed-table-forbidden { color: var(--kxed-muted); }
+
+.kxed-table-error { color: var(--kxed-danger-text); }
+
+/* Table 和 EmptyState 共用图标，表格单独出现时不会加载 feedback.css。 */
+.kxed-empty-icon {
+  width: var(--kxed-empty-icon-md);
+  margin-bottom: var(--kxed-spacing-xs);
+  color: var(--kxed-muted);
+}
+.kxed-empty-icon > svg { display: block; width: 100%; }
+.kxed-table-empty > .kxed-empty-icon { margin-inline: auto; }
+
+/* 空态与读取失败的动作按自身档位显示，不受行内操作的 compact 规则影响。 */
+.kxed-table-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  margin-block-start: var(--kxed-space-3);
+}
+
+/* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧并与表体保持统一呼吸间距。 */
+.kxed-table-pagination {
+  justify-content: flex-end;
+  padding-block-start: var(--kxed-space-1);
+}
+
+/* 工具条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */
+.kxed-table-toolbar-options > .kxed-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-table-toolbar-options > .kxed-field > .kxed-label {
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+  white-space: nowrap;
+}

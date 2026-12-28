@@ -1,0 +1,12 @@
+/* 富文本正文的显示外框。正文本身的排版是应用给的样式，在 <kxed-rich-html> 的 Shadow DOM 里。 */
+
+/* 文章里的 position: fixed 以这层为准：超出部分裁掉，层级不高过导航。不能写在宿主上，文章的 :host 规则改得到宿主。 */
+.kxed-rich-html-frame {
+  contain: layout paint;
+  isolation: isolate;
+  min-width: 0;
+}
+
+kxed-rich-html {
+  display: block;
+}

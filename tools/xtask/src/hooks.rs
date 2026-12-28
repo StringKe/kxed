@@ -31,6 +31,7 @@ fn install() -> Result<()> {
     println!(
         "              其他推送检查改动的 Rust 文件格式，用 cargo check --locked 检查直接改动的包"
     );
+    println!("              改动 crates/livecell/web/ 时另在该目录运行 vp check");
     Ok(())
 }
 

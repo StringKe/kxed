@@ -1,0 +1,217 @@
+/* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板静止时不用 transform 与 overflow：菜单项里的确认弹窗是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切；开合只淡入淡出。 */
+.kxed-menu { position: relative; display: inline-block; }
+.kxed-menu-trigger:not(.kxed-button) {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kxed-menu-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+
+.kxed-menu-panel {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  display: grid;
+  gap: 0;
+  min-width: 11rem;
+  max-width: min(20rem, calc(100vw - 2 * var(--kxed-space-4)));
+  border: 1px solid var(--kxed-popover-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1);
+  background: var(--kxed-surface-elevated);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-md);
+  text-align: start;
+  outline: none;
+}
+
+.kxed-menu-panel[data-placement^="bottom"] { top: calc(100% + var(--kxed-space-2)); }
+.kxed-menu-panel[data-placement^="top"],
+.kxed-menu-panel[data-kxed-placement="top"] { bottom: calc(100% + var(--kxed-space-2)); }
+.kxed-menu-panel[data-placement$="start"] { inset-inline-start: 0; }
+.kxed-menu-panel[data-placement$="end"] { inset-inline-end: 0; }
+
+.kxed-menu-sub { position: relative; }
+.kxed-menu-submenu { top: calc(var(--kxed-space-1) * -1 - 1px); inset-inline-start: 100%; }
+.kxed-menu-row,
+.kxed-menu-group { display: grid; gap: 0; }
+.kxed-menu-row { position: relative; }
+.kxed-menu-row > .kxed-action,
+.kxed-menu-row > .kxed-popconfirm { display: block; }
+.kxed-menu-form { display: contents; }
+
+/* 菜单项档位写在根面板的 data-kxed-size 上，子菜单继承：sm 是 32 行高放 14/22 字阶，xs 取 --kxed-control-height-xs 放 12/20，md 取 --kxed-row-height-default 放 16/24。 */
+.kxed-menu-panel:not(.kxed-menu-submenu) {
+  --kxed-menu-row: var(--kxed-row-height-dense);
+  --kxed-menu-font-size: var(--kxed-font-size-sm);
+  --kxed-menu-line-height: var(--kxed-line-height-sm);
+  --kxed-menu-line-box: var(--kxed-line-box-sm);
+}
+.kxed-menu-panel[data-kxed-size="xs"] {
+  --kxed-menu-row: var(--kxed-control-height-xs);
+  --kxed-menu-font-size: var(--kxed-font-size-xs);
+  --kxed-menu-line-height: var(--kxed-line-height-xs);
+  --kxed-menu-line-box: var(--kxed-line-box-xs);
+}
+.kxed-menu-panel:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
+  --kxed-menu-row: var(--kxed-row-height-default);
+  --kxed-menu-font-size: var(--kxed-font-size-md);
+  --kxed-menu-line-height: var(--kxed-line-height-md);
+  --kxed-menu-line-box: var(--kxed-line-box-md);
+}
+
+/* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。上下内边距是行高与文字行盒之差的一半。 */
+.kxed-menu-panel .kxed-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  height: auto;
+  min-height: var(--kxed-menu-row);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: calc((var(--kxed-menu-row) - var(--kxed-menu-line-box)) / 2) var(--kxed-space-3);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-menu-font-size);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-menu-line-height);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+/* 悬停与键盘焦点各管各的：鼠标点开菜单后没有项带焦点底色，悬停时也只有一处高亮。 */
+.kxed-menu-panel .kxed-menu-item:hover,
+.kxed-menu-panel .kxed-menu-item:focus-visible,
+.kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-menu-item-hover); }
+.kxed-menu-panel .kxed-menu-item:focus:not(:focus-visible) { outline: none; }
+.kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-red-6); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-danger-light-hover); }
+/* 暂停、停用这类可逆的风险动作用橙色，与红色的删除区分；不触发危险分隔线，位置按声明顺序。 */
+.kxed-menu-panel .kxed-menu-item.kxed-color-warning { color: var(--kxed-orange-6); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-warning:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-warning-light-hover); }
+
+/* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
+.kxed-menu-panel[data-confirming] { visibility: hidden; pointer-events: none; animation-name: none; }
+.kxed-menu-panel[data-confirming] .kxed-popconfirm-panel { visibility: visible; pointer-events: auto; }
+
+/* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。点击后 runtime 立即写的忙碌 aria-disabled 不算禁用，否则每次点菜单项都闪一下禁用灰与禁止光标。 */
+.kxed-menu-panel .kxed-menu-item:disabled,
+.kxed-menu-panel .kxed-menu-item[aria-disabled="true"]:not([data-kxed-busy="true"]) { background: transparent; color: var(--kxed-disabled-color); opacity: 0.6; cursor: not-allowed; }
+.kxed-menu-panel .kxed-action-badge { margin-inline-start: auto; }
+.kxed-menu-row[data-shortcut] .kxed-menu-item { padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-5)); }
+.kxed-menu-shortcut {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--kxed-space-3);
+  display: flex;
+  align-items: center;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  pointer-events: none;
+}
+.kxed-menu-heading {
+  padding: calc((var(--kxed-menu-row) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: default;
+}
+.kxed-menu-divider { height: 1px; margin: var(--kxed-space-1) 0; background: var(--kxed-popover-border); }
+.kxed-menu-label { flex: 1; min-width: 0; }
+.kxed-menu-chevron {
+  flex: none;
+  width: calc(var(--kxed-icon-size-sm) / 2);
+  height: calc(var(--kxed-icon-size-sm) / 2);
+  border-top: var(--kxed-icon-stroke) solid currentColor;
+  border-right: var(--kxed-icon-stroke) solid currentColor;
+  rotate: 45deg;
+}
+[dir="rtl"] .kxed-menu-chevron { rotate: -135deg; }
+
+/* 顶栏语言与时区切换器沿用 menu 面板，触发器与主题切换同高、图标居中防挤压。 */
+.kxed-locale-switch,
+.kxed-timezone-switch { display: inline-flex; flex: none; }
+.kxed-locale-switch-trigger,
+.kxed-timezone-switch-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: var(--kxed-space-1);
+  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-space-2);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):is(:hover, [aria-expanded='true']) { background: var(--kxed-default-hover); }
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
+.kxed-locale-switch-icon,
+.kxed-timezone-switch-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+:is(.kxed-locale-switch-icon, .kxed-timezone-switch-icon) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
+.kxed-timezone-switch-trigger[data-kxed-tz-dual='true'] { padding: 2px var(--kxed-space-2); }
+.kxed-timezone-switch-lines {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+}
+.kxed-timezone-switch-primary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--kxed-space-1);
+  line-height: 1.15;
+}
+.kxed-timezone-switch-clock { color: var(--kxed-muted); font-variant-numeric: tabular-nums; }
+.kxed-timezone-switch-local {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--kxed-space-1);
+  font-size: var(--kxed-font-size-2xs);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: 1.1;
+  color: var(--kxed-muted);
+}
+.kxed-timezone-switch-local[hidden] { display: none; }
+.kxed-timezone-switch-local-clock { font-variant-numeric: tabular-nums; }
+.kxed-menu-panel .kxed-locale-option[aria-current='true'],
+.kxed-menu-panel .kxed-timezone-option[aria-checked='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
+.kxed-timezone-option[aria-checked='true']::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: calc(var(--kxed-chevron-size) * 2);
+  margin-inline: auto var(--kxed-space-1);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+}
+
+@media (width < 48rem) {
+  .kxed-timezone-switch-lines { display: none; }
+}

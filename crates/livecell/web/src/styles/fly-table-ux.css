@@ -1,0 +1,230 @@
+/* 表格 UX 增强：表行点击高亮、多级表头 ColumnGroup、紧凑表格与多列固定交互。 */
+
+/* 手型只给点了会进记录的格子；带控件的格子、展开格与操作格不算，与 table-row-link.ts 的判断一致。 */
+.kxed-table-row:has(> .kxed-table-cell [data-kxed-row-link]) > .kxed-table-cell:not(.kxed-table-expand-cell, :has(input, select, textarea, [role="combobox"], [role="switch"], .kxed-action-select, > .kxed-table-row-actions)) {
+  cursor: pointer;
+}
+
+/* 表行点击高亮：方便核对超宽财务/报表行。 */
+.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) {
+  --kxed-table-row-bg: var(--kxed-subtle);
+}
+
+/* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。 */
+.kxed-table-head tr:has(.kxed-table-column-group, .kxed-table-group-col) .kxed-table-header-cell,
+.kxed-table-head .kxed-table-column-group,
+.kxed-table-head .kxed-table-group-col,
+.kxed-table-head .kxed-table-header-group {
+  background: color-mix(in srgb, var(--kxed-table-head-bg) 82%, var(--kxed-text) 5%);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-head :is(.kxed-table-column-group, .kxed-table-group-col, .kxed-table-header-group, .kxed-table-header-cell[colspan]) {
+  text-align: center;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  color: var(--kxed-muted);
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-head :is(.kxed-table-column-group, .kxed-table-header-group, .kxed-table-header-cell[colspan]):last-child {
+  border-inline-end: 0;
+}
+
+.kxed-table-head tr + tr .kxed-table-header-cell {
+  border-inline-end: 1px solid var(--kxed-divider);
+  padding-block: var(--kxed-space-2);
+}
+
+.kxed-table-head tr + tr .kxed-table-header-cell:last-child {
+  border-inline-end: 0;
+}
+
+.kxed-repeater-table-scroll > table,
+.kxed-repeatable-table > table {
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-repeater-table th,
+.kxed-repeatable-table th {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+}
+
+.kxed-repeater-table td,
+.kxed-repeatable-table td {
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  vertical-align: middle;
+}
+
+.kxed-repeater-table.kxed-repeater-compact td,
+.kxed-repeater-table.kxed-repeater-compact th,
+.kxed-density-compact .kxed-repeater-table td,
+.kxed-density-compact .kxed-repeater-table th {
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+}
+
+.kxed-repeater-table .kxed-repeater-row:last-child > td,
+.kxed-repeatable-table tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+/* Dashboard TableWidget 卡片表格：与主表格保持同一表头底色、字阶与等宽数字。 */
+.kxed-table-widget-scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.kxed-table-widget {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.kxed-table-widget-th {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-table-head-bg);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  letter-spacing: 0.02em;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.kxed-table-widget-td {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+  vertical-align: middle;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-table-widget tbody tr:last-child > .kxed-table-widget-td {
+  border-bottom: 0;
+}
+
+.kxed-table-widget[data-striped="true"] tbody tr:nth-child(even) > .kxed-table-widget-td {
+  background: color-mix(in srgb, var(--kxed-subtle) 45%, var(--kxed-surface));
+}
+
+:is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="center"] {
+  text-align: center;
+}
+
+:is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="right"] {
+  text-align: end;
+}
+
+/* 窄屏每行排成一张卡片，单元格带列名，数据不必在容器里横滚。 */
+@media (width < 36rem) {
+  .kxed-table-widget[data-stack="narrow"] :is(thead, tbody) { display: block; }
+  .kxed-table-widget[data-stack="narrow"] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .kxed-table-widget[data-stack="narrow"] tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--kxed-space-1) var(--kxed-space-4); padding: var(--kxed-space-2) var(--kxed-space-3); border-bottom: 1px solid var(--kxed-divider); }
+  .kxed-table-widget[data-stack="narrow"] .kxed-table-widget-td { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; text-align: start; }
+  .kxed-table-widget[data-stack="narrow"] .kxed-table-widget-td::before { content: attr(data-label); display: block; color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); line-height: var(--kxed-line-height-xs); }
+}
+
+.kxed-table-widget-empty {
+  margin: 0;
+  padding: var(--kxed-space-5) var(--kxed-space-4);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  text-align: center;
+}
+
+.kxed-col-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 1;
+  width: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.kxed-col-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--kxed-space-1);
+  inset-inline-end: 0;
+  width: 2px;
+  border-radius: var(--kxed-radius-pill);
+  background: transparent;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-col-resize-handle:is(:hover, :focus-visible, [data-resizing="true"])::after {
+  background: var(--kxed-primary);
+}
+
+/* 单元格焦点态特异性高于行 hover/selected/highlighted/pinned，确保方向键导航清晰可见。指针点击也会聚焦单元格（供方向键与复制起步），只在键盘操作时画出来。 */
+.kxed-table .kxed-table-body .kxed-table-row .kxed-table-cell[data-kxed-cell-focused="true"]:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+  background: color-mix(in srgb, var(--kxed-ring) 18%, var(--kxed-surface));
+}
+
+/* 排序链接的热区撑满整个表头格（th 是定位容器），点空白处同样排序；键盘仍只停在这一个链接上。 */
+.kxed-table-sort::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.kxed-sort-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kxed-space-4);
+  height: var(--kxed-space-4);
+  padding-inline: var(--kxed-space-1);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-selection-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-control-height-xs);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-selection-stats:empty {
+  display: none;
+}
+
+.kxed-selection-stats strong {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-medium);
+}

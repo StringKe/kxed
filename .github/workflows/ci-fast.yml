@@ -265,6 +265,37 @@ jobs:
       - name: Verify embedded client.js bundle is up to date
         run: git diff --exit-code crates/runtime/assets/procedure/client.js
 
+  livecell-web:
+    name: Verify Livecell Frontend
+    needs: fast-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: crates/livecell/web/package-lock.json
+      - name: Install dependencies
+        working-directory: crates/livecell/web
+        run: npm ci
+      - name: Check formatting, lint, tests, and bundle
+        working-directory: crates/livecell/web
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vp check
+          ./node_modules/.bin/vp test run
+          ./node_modules/.bin/vp run bundle
+      - name: Verify crates/livecell/assets is up to date
+        run: |
+          set -euo pipefail
+          changes="$(git status --porcelain --untracked-files=all -- crates/livecell/assets)"
+          echo "${changes}"
+          test -z "${changes}"
+
   ci-summary:
     name: CI Fast Summary
     if: always()
@@ -280,6 +311,7 @@ jobs:
       - test-redis-multiprocess
       - packaging-dry-run
       - rpc-ts-client
+      - livecell-web
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -296,6 +328,7 @@ jobs:
           RESULT_TEST_REDIS_MULTIPROCESS: ${{ needs.test-redis-multiprocess.result }}
           RESULT_PACKAGING_DRY_RUN: ${{ needs.packaging-dry-run.result }}
           RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
+          RESULT_LIVECELL_WEB: ${{ needs.livecell-web.result }}
         run: |
           set -euo pipefail
           REQUIRED_JOBS=(
@@ -310,6 +343,7 @@ jobs:
             "test-redis-multiprocess:RESULT_TEST_REDIS_MULTIPROCESS"
             "packaging-dry-run:RESULT_PACKAGING_DRY_RUN"
             "rpc-ts-client:RESULT_RPC_TS_CLIENT"
+            "livecell-web:RESULT_LIVECELL_WEB"
           )
           failed=0
           {

@@ -1,0 +1,19 @@
+/* 明细表占满整行，不落进描述列表的某一列。 */
+.kxed-infolist > :has(.kxed-table-scroll) {
+  grid-column: 1 / -1;
+}
+
+.kxed-infolist .kxed-table-scroll > table {
+  width: 100%;
+  background: transparent;
+}
+
+/* 窄屏横向滚动时两侧出现阴影提示还有列：local 遮罩随内容滚走，scroll 阴影固定在边缘，到头时被遮罩盖住。 */
+.kxed-infolist .kxed-table-scroll {
+  --kxed-scroll-shade: color-mix(in srgb, var(--kxed-text) 14%, transparent);
+  background:
+    linear-gradient(to right, var(--kxed-surface) 30%, transparent) left / var(--kxed-space-8) 100% no-repeat local,
+    linear-gradient(to left, var(--kxed-surface) 30%, transparent) right / var(--kxed-space-8) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--kxed-scroll-shade), transparent) left / var(--kxed-space-3) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--kxed-scroll-shade), transparent) right / var(--kxed-space-3) 100% no-repeat scroll;
+}

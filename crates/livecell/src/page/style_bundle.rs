@@ -1,29 +1,41 @@
-//! 内置样式按加载顺序拼成一份 `style.css`；顺序与 `asset::bundle::core_styles` 一致，后者逐文件下发同一组源。
+//! 核心样式清单只在这里写一次：`STYLE_CSS` 按这个顺序拼成一份 `style.css`，`core_styles` 逐文件下发同一组源。
 
-pub const STYLE_CSS: &str = concat!(
-    include_str!("../../assets/tokens.css"),
-    include_str!("../../assets/tokens-components.css"),
-    include_str!("../../assets/motion.css"),
-    include_str!("../../assets/route-skeleton.css"),
-    include_str!("../../assets/route-skeleton-form.css"),
-    include_str!("../../assets/livecell.css"),
-    include_str!("../../assets/field-shell.css"),
-    include_str!("../../assets/components.css"),
-    include_str!("../../assets/surface.css"),
-    include_str!("../../assets/buttons.css"),
-    include_str!("../../assets/button-loading.css"),
-    include_str!("../../assets/collections.css"),
-    include_str!("../../assets/tables.css"),
-    include_str!("../../assets/infolist.css"),
-    include_str!("../../assets/widget.css"),
-    include_str!("../../assets/uploads.css"),
-    include_str!("../../assets/actions.css"),
-    include_str!("../../assets/notification.css"),
-    include_str!("../../assets/color.css"),
-    include_str!("../../assets/layout.css"),
-    include_str!("../../assets/slots.css"),
-    include_str!("../../assets/table-tools.css"),
-    include_str!("../../assets/fly-table-ux.css"),
-    include_str!("../../assets/fly-enhancements.css"),
-    include_str!("../../assets/fly-polish.css")
-);
+macro_rules! core_style_files {
+    ($($path:literal),+ $(,)?) => {
+        pub const STYLE_CSS: &str = concat!(
+            $(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path))),+
+        );
+
+        pub(crate) fn core_styles() -> Vec<crate::Style> {
+            vec![$(crate::style!(file: $path)),+]
+        }
+    };
+}
+
+core_style_files![
+    "assets/tokens.css",
+    "assets/tokens-components.css",
+    "assets/motion.css",
+    "assets/route-skeleton.css",
+    "assets/route-skeleton-form.css",
+    "assets/livecell.css",
+    "assets/field-shell.css",
+    "assets/components.css",
+    "assets/surface.css",
+    "assets/buttons.css",
+    "assets/button-loading.css",
+    "assets/collections.css",
+    "assets/tables.css",
+    "assets/infolist.css",
+    "assets/widget.css",
+    "assets/uploads.css",
+    "assets/actions.css",
+    "assets/notification.css",
+    "assets/color.css",
+    "assets/layout.css",
+    "assets/slots.css",
+    "assets/table-tools.css",
+    "assets/fly-table-ux.css",
+    "assets/fly-enhancements.css",
+    "assets/fly-polish.css",
+];

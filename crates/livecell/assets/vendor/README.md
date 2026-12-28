@@ -2,15 +2,15 @@
 
 Livecell 将下表中的脚本与样式随应用分发，页面从同源资源路径加载。表中链接用于核对上游版本。应用运行时无需从这些网址下载脚本。
 
-[默认资源](../../src/asset/mod.rs)先执行主题脚本，再加载运行时和声明为 `before_alpine` 的扩展，最后初始化 Alpine。页面差异更新由 [View Patcher](../../browser/dom/view-patcher.ts) 处理。自定义脚本的插入位置见[文档渲染](../../src/page/document.rs)。
+[默认资源](../../src/asset/mod.rs)先执行主题脚本，再加载运行时和声明为 `before_alpine` 的扩展，最后初始化 Alpine。页面差异更新由 [View Patcher](../../web/src/dom/view-patcher.ts) 处理。自定义脚本的插入位置见[文档渲染](../../src/page/document.rs)。
 
 | 依赖 | 固定来源 | 加载方式 |
 | --- | --- | --- |
 | Alpine.js 3.17.5 | [CSP 构建](https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.5/dist/cdn.min.js) | 依次加载 Livecell 运行时、`before_alpine` 脚本和 Alpine。表达式遵循 [CSP 子集](../../docs/LIVECELL.md#alpine-csp-子集) |
 | Prism 1.30.0 | [npm 包](https://cdn.jsdelivr.net/npm/prismjs@1.30.0/) | [代码编辑器](../../src/sdui/fields/code_editor/mod.rs)先加载 `prism.min.js`（内含 markup、CSS、clike 和 JavaScript），再按[语言映射](../../src/sdui/fields/code_editor/syntax.rs)加载扩展语法 |
 | Apache ECharts 6.1.0 | [压缩构建](https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js) | [图表渲染器](../../src/sdui/widgets/chart/render.rs)按需加载 ECharts、驱动和图表样式 |
-| Floating UI DOM 1.8.0 | [依赖清单](../../package.json)与[锁文件](../../package-lock.json) | [浮层定位](../../browser/extensions/floating.ts)通过构建工具打入组件脚本，无独立压缩文件 |
-| Jodit 4.22.3 | [npm 包](https://cdn.jsdelivr.net/npm/jodit@4.22.3/)的 `es2021` 构建 | [富文本字段](../../browser/components/richtext/loader.ts)按配置加载 `jodit.min.js` 与 `jodit.min.css`，付费版与云端版换成应用给的地址 |
+| Floating UI DOM 1.8.0 | [依赖清单](../../web/package.json)与[锁文件](../../web/package-lock.json) | [浮层定位](../../web/src/extensions/floating.ts)通过构建工具打入组件脚本，无独立压缩文件 |
+| Jodit 4.22.3 | [npm 包](https://cdn.jsdelivr.net/npm/jodit@4.22.3/)的 `es2021` 构建 | [富文本字段](../../web/src/components/richtext/loader.ts)按配置加载 `jodit.min.js` 与 `jodit.min.css`，付费版与云端版换成应用给的地址 |
 | Ace 1.43.3 | [npm 包](https://cdn.jsdelivr.net/npm/ace-builds@1.43.3/)的 `src-min-noconflict` | 切到 HTML 模式时由 Jodit 依次加载，版本与 Jodit 默认一致 |
 | js-beautify 1.14.4 | [npm 包](https://cdn.jsdelivr.net/npm/js-beautify@1.14.4/) | 点「整理格式」时加载 `beautify.js`、`beautify-css.js`、`beautify-html.js` |
 
@@ -58,11 +58,11 @@ PY
 
 ## 升级后检查
 
-1. Alpine、ECharts、Prism 语言文件、Jodit、Ace 与 js-beautify（共 19 个）由 npm 开发依赖提供。在 `crates/livecell` 改 `package.json` 里对应包的版本（写死，不带 `^` 和 `~`），执行 `npm install --ignore-scripts`，再执行 `npm run vendor` 复制到本目录。`node browser-build/copy-vendor.mjs --check` 只比较不写。Prism 语言文件在上游文件末尾补一个换行，与摘要表一致。复制后更新上方表格的版本、SHA-256 和许可证，升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
+1. Alpine、ECharts、Prism 语言文件、Jodit、Ace 与 js-beautify（共 19 个）由 npm 开发依赖提供。在 `crates/livecell/web` 改 `package.json` 里对应包的版本（写死，不带 `^` 和 `~`），执行 `npm install --ignore-scripts`，再执行 `npm run vendor` 复制到本目录。`node build/copy-vendor.mjs --check` 只比较不写。Prism 语言文件在上游文件末尾补一个换行，与摘要表一致。复制后更新上方表格的版本、SHA-256 和许可证，升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
 2. `prism.min.js` 是 jsDelivr 用 Terser 合并压缩的文件，npm 包里没有，仍按上表链接手工下载。保留上游压缩文件、换行和版权声明，核实差异后再更新版本和 SHA-256。
 3. 升级 Prism 时用[代码编辑器测试](../../src/sdui/fields/code_editor/tests.rs)核对核心脚本先于语言文件。升级 ECharts 时用[图表测试](../../src/sdui/widgets/tests/chart.rs)确认普通统计卡没有多加载图表资源。
-4. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../vite.config.ts)核对输出，并复查[浮层定位测试](../../browser/tests/floating-fly.test.mjs)。
-5. 升级 Jodit 时只在同一主版本内升（[加载器](../../browser/components/richtext/loader.ts)拒绝其他主版本），同时把 Ace 与 js-beautify 换成新版 Jodit 默认地址里的版本。执行 `npm run vendor` 与 `vp run bundle`，复查 `richtext-*` 测试。
+4. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell/web` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../web/build/bundles.ts)核对输出，并复查[浮层定位测试](../../web/tests/unit/floating-fly.test.mjs)。
+5. 升级 Jodit 时只在同一主版本内升（[加载器](../../web/src/components/richtext/loader.ts)拒绝其他主版本），同时把 Ace 与 js-beautify 换成新版 Jodit 默认地址里的版本。执行 `npm run vendor` 与 `vp run bundle`，复查 `richtext-*` 测试。
 
 ## 许可证
 

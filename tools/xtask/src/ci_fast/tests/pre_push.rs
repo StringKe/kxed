@@ -216,6 +216,37 @@ fn moves_check_both_packages_while_deletions_and_assets_do_not_run_rustfmt() {
 }
 
 #[test]
+fn livecell_web_changes_run_the_frontend_check_before_cargo() {
+    let repo = Repo::for_pushes();
+    repo.commit(".gitignore", "node_modules/");
+    let base = repo.commit("crates/livecell/Cargo.toml", "[package]");
+    let web = repo.commit("crates/livecell/web/package.json", "{}");
+    let push = update("main", &base, &web);
+    repo.expect(&push, false, "");
+    repo.script(
+        "work/crates/livecell/web/node_modules/.bin/vp",
+        r#"echo "vp $* in ${PWD##*/crates/}" >> "$HOME/calls"
+test ! -e "$HOME/vp-fail""#,
+    );
+    let vp = "vp check in livecell/web";
+    let calls = format!("{vp}\n{CHECK} crates/livecell/Cargo.toml");
+    repo.check(&push, &calls);
+    repo.write("crates/livecell/web/draft.ts", "uncommitted");
+    repo.check(&push, &calls);
+    let fail = repo.0.path().join("vp-fail");
+    fs::write(&fail, "").unwrap();
+    repo.expect(&push, false, vp);
+    fs::remove_file(fail).unwrap();
+    let rust = repo.commit("crates/livecell/src/lib.rs", "lib");
+    repo.commit("README.md", "notes");
+    let code = repo.commit("crates/livecell/src/lib.rs", "changed");
+    repo.check(
+        &update("main", &rust, &code),
+        &format!("fmt crates/livecell/src/lib.rs\n{CHECK} crates/livecell/Cargo.toml"),
+    );
+}
+
+#[test]
 fn new_topic_uses_remote_main_and_unknown_baseline_blocks_without_running_cargo() {
     let repo = Repo::for_pushes();
     repo.commit("crates/a/Cargo.toml", "[package]");

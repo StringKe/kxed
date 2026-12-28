@@ -1,0 +1,220 @@
+/* 表格视图：树形缩进与展开区、固定列与固定表头、刷新遮罩、骨架与无权限态。树形首列的缩进在 tables.css 提供的 --kxed-table-cell-x 上按深度累加。 */
+
+.kxed-table { --kxed-table-lead: 3rem; }
+.kxed-table-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+  margin-inline-end: var(--kxed-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+span.kxed-table-tree-toggle { cursor: default; }
+
+/* 展开方向用 CSS 三角表示：收起指向行尾，展开指向下方。 */
+button.kxed-table-tree-toggle::before {
+  content: "";
+  border-block: var(--kxed-caret-half) solid transparent;
+  border-inline-start: var(--kxed-caret-height) solid currentcolor;
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+button.kxed-table-tree-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); color: var(--kxed-text); }
+.kxed-table-tree-toggle:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+.kxed-table-expanded-cell { padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4); border-top: 1px solid var(--kxed-divider); background: var(--kxed-default-hover); }
+.kxed-table-row + .kxed-table-expanded-row .kxed-table-expanded-cell { border-top-style: dashed; }
+.kxed-table-lead { width: var(--kxed-table-lead); min-width: var(--kxed-table-lead); }
+/* 空态表格是固定布局：没有数据行撑列宽，选择列的表头必须自带宽度，否则被平均分成与其他列一样宽。 */
+.kxed-table-header-cell:has(> .kxed-table-select-all) { width: var(--kxed-table-lead); }
+
+/* 白、黑这类接近页面底色的颜色靠描边才看得见，描边取分隔线色，明暗主题各自换色。 */
+.kxed-table-swatch { border: 1px solid var(--kxed-border); }
+.kxed-table-column-setting { display: flex; align-items: center; gap: var(--kxed-space-1); }
+.kxed-table-column-setting > :first-child { flex: 1 1 auto; }
+
+/* 固定表头与横向滚动：默认仅允许横向滚动并用 overflow-y: clip 杜绝内部垂直滚动条；仅在显式声明 max_height 时开启纵向滚动。 */
+.kxed-table-scroll[data-overflow="auto"] { overflow-x: auto; overflow-y: clip; }
+.kxed-table-scroll[data-overflow="auto"]:is([data-max-height], :has(> .kxed-table[data-sticky-head])) { overflow: auto; }
+
+.kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--kxed-z-sticky) + 2);
+  background: var(--kxed-table-head-bg);
+}
+.kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell { top: var(--kxed-head-row-1-height, 0px); }
+
+/* 表头随页面吸顶靠单轴滚动容器：滚动区 overflow-x: auto 配 overflow-y: clip 时只在横向成为滚动容器，表头越过它贴住页面，固定列仍贴滚动区左右。不支持的浏览器把滚动区当纵向滚动容器，top 偏移会把表头压到首行上，所以整段只在支持时生效，否则表头随页面滚走。 */
+@supports named-feature(single-axis-scroll-container) {
+  /* sticky_header()：偏移默认 0，Panel 内默认顶栏高度，可由 sticky_header_offset() 改写；设了 max_height 的表格在自己的滚动区里吸顶。整个 thead 纵向吸顶、单元格只管横向固定：多行表头一起走，窄屏固定列退回正常流时表头格也不掉队，交汇格的层级在 thead 内照旧。 */
+  .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head {
+    position: sticky;
+    top: var(--kxed-table-sticky-top, 0px);
+    z-index: calc(var(--kxed-z-sticky) + 2);
+  }
+  .kxed-panel .kxed-table[data-sticky-page]:not([data-sticky-head]) > .kxed-table-head { top: var(--kxed-table-sticky-top, var(--kxed-topbar-height)); }
+  /* 窄屏堆叠成卡片时表头只剩一排排序链接，不是列头，不吸顶。 */
+  @media (width < 36rem) {
+    .kxed-table[data-sticky-page][data-stack="narrow"] > .kxed-table-head { position: static; }
+  }
+
+  /* Panel 里的表格（含横向滚动与固定列）默认吸在顶栏下沿；窄屏不吸顶，留给 sticky_header() 显式开启。 */
+  @media (width >= 48rem) {
+    .kxed-panel .kxed-table:not([data-sticky-head]) > .kxed-table-head {
+      position: sticky;
+      top: var(--kxed-table-sticky-top, var(--kxed-topbar-height));
+      z-index: calc(var(--kxed-z-sticky) + 2);
+    }
+  }
+}
+
+/* 固定列统一由 data-pin 与 fixed-* 驱动，data-shadow-start/end 只由 kxedScrollShadow() 写入：对应方向有被盖住的内容时才显示边缘阴影。末端另加一层外阴影，起始侧只有 ::after 内阴影。底色与所在行同色且不透明（见 tables.css），盖住滚过去的内容。 */
+:is(.kxed-table-fixed-start, .kxed-table-fixed-end, .kxed-table [data-pin="start"], .kxed-table [data-pin="end"]) { position: sticky; z-index: var(--kxed-z-sticky); background: var(--kxed-table-row-fill, var(--kxed-surface)); }
+.kxed-table [data-pin="start"] { inset-inline-start: var(--kxed-pin-offset, 0px); }
+.kxed-table [data-pin="end"] { inset-inline-end: var(--kxed-pin-offset, 0px); }
+.kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
+  --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
+  box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
+}
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) { box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow); }
+.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]),
+.kxed-table[data-sticky-head] > .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) { z-index: calc(var(--kxed-z-sticky) + 3); background: var(--kxed-table-head-bg); }
+
+/* 展开浮层或菜单时始终抬高当前固定格，防止被 DOM 靠后行的 position: sticky 固定格层叠上下文压住，层级仍低于顶栏。 */
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(
+  [aria-haspopup][aria-expanded="true"],
+  [data-kxed-floating="true"]
+) { z-index: calc(var(--kxed-z-topbar) - 1); }
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) { z-index: var(--kxed-z-overlay); }
+.kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { background: var(--kxed-subtle); }
+:is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge="start"], [data-pin-edge="end"])::after {
+  --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 14%, transparent), color-mix(in srgb, var(--kxed-black) 42%, transparent));
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--kxed-space-3);
+  pointer-events: none;
+  transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+:is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { inset-inline-end: calc(-1 * var(--kxed-space-3)); }
+:is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { inset-inline-start: calc(-1 * var(--kxed-space-3)); }
+.kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+.kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+[dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow); }
+
+/* 标题列的空值占位只有一个符号宽：点击区与焦点框由链接（或行动作按钮）的伪元素铺满整格，占位文字、列宽与行高不变。定位容器是单元格，:where 不加特异度，固定列仍是 sticky；按钮自身不能定位或位移，否则伪元素会缩回按钮大小，加载圈因此按弹性布局的静态位置居中。 */
+:where(.kxed-table-cell:has(.kxed-table-empty-link)) { position: relative; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link { position: static; transform: none !important; outline: none; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link::before { inset: auto; margin: 0; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link::after { content: ""; position: absolute; inset: 0; }
+.kxed-table .kxed-table-cell .kxed-table-empty-link:focus-visible::after { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
+.kxed-table-cell:has(.kxed-table-empty-link) > button.kxed-table-tree-toggle { position: relative; z-index: 1; }
+
+/* 刷新遮罩：保留上一页数据，只盖一层半透明面。服务端在取数中渲染时写 aria-busy，浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。遮罩常驻且透明，往返超过 delay-busy 才淡入，结束时立即消失，短请求不闪。 */
+.kxed-table-scroll::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--kxed-z-sticky) + 4);
+  background: color-mix(in srgb, var(--kxed-surface) 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
+.kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::after,
+[data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::after {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: progress;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+/* 遮罩旋转指示与遮罩同时淡入：长表格中点常在首屏之下，因此水平居中、纵向固定在表头下约三行处；transform 留给 kxed-spin。 */
+.kxed-table-scroll::before {
+  content: "";
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--kxed-z-sticky) + 5);
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+  margin: min(calc(var(--kxed-row-height-default) * 3), 50%) auto auto;
+  border: 2px solid var(--kxed-primary);
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::before,
+.kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::before,
+[data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::before {
+  display: block;
+  opacity: 1;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+.kxed-table-skeleton .kxed-table-cell > [aria-hidden="true"] {
+  display: block;
+  height: var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-divider);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+}
+
+/* 各行可用的操作数不同，操作从固定列左缘排起，排在首位的「详情」等常驻操作每行同一位置，不随右对齐上下跳。外移一个按钮内边距，让第一个按钮的文字与表头「操作」左缘对齐。 */
+.kxed-table-body .kxed-table-row-actions { justify-content: flex-start; margin-inline-start: calc(-1 * var(--kxed-space-2)); }
+
+/* 表格比各列内容宽时，自动布局把多出的宽度按比例也分给操作列，按钮从操作列左缘排起就落在表格中段；没声明宽度的操作列按 1% 收到按钮所需宽度，多出的宽度留给数据列，操作贴着表格右缘。 */
+.kxed-table-cell:has(> .kxed-table-row-actions):not([data-width]) { width: 1%; }
+
+/* 窄屏容器放不下固定列加相邻列：固定列回到正常流，不再盖住相邻列的表头与单元格、拦截点击。 */
+@media (width < 36rem) {
+  .kxed-table :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) { position: static; }
+  .kxed-table :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after { content: none; }
+  /* 空值占位铺满整格要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
+  .kxed-table .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) { position: relative; inset: auto !important; z-index: auto; }
+}
+
+/* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
+@media (width < 36rem) {
+  .kxed-table-fixed-start-edge::after,
+  .kxed-table-fixed-end-edge::after { width: var(--kxed-space-1); }
+  .kxed-table-fixed-start-edge::after { inset-inline-end: calc(-1 * var(--kxed-space-1)); }
+  .kxed-table-fixed-end-edge::after { inset-inline-start: calc(-1 * var(--kxed-space-1)); }
+}
+.kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
+
+/* 全选按钮只清掉按钮自带内边距；按基线对齐会让表头行随勾号与横线的高度变高，因此居中对齐。 */
+.kxed-table-select-all { vertical-align: middle; padding: 0; }
+/* 半选：树表父行的 indeterminate 与表头的 mixed 同一条横线。 */
+.kxed-table-select-all[aria-checked="mixed"],
+input.kxed-checkbox:indeterminate { border-color: var(--kxed-primary); background: var(--kxed-primary); }
+.kxed-table-select-all[aria-checked="mixed"]::before,
+input.kxed-checkbox:indeterminate::before {
+  width: calc(var(--kxed-check-size) / 2);
+  height: 0;
+  margin-top: 0;
+  border-width: 0 0 2px;
+  transform: none;
+}
+
+/* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */
+.kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) { table-layout: fixed; }
+.kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) .kxed-table-header-cell { overflow: hidden; text-overflow: ellipsis; }
+
+/* 筛选无结果时空态已带「清除筛选」，筛选条上的同名链接不再重复出现。 */
+.kxed-table-wrap:has(.kxed-table-row[data-state="empty"]) .kxed-filter-chips-clear { display: none; }
+
+/* 窄屏收起次要列：表头、单元格与汇总格同时隐藏，手机上只留主列与操作，不必横向滚动才够得到操作。 */
+@media (width < 36rem) {
+  .kxed-table .kxed-col-narrow-hidden { display: none; }
+}

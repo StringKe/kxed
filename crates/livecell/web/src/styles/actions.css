@@ -1,0 +1,171 @@
+.kxed-action {
+  display: inline-block;
+}
+
+/* Modal 与 Drawer 共用的宽度阶梯，data-kxed-overlay-size 只改这一个变量；Drawer 上下方向时它是高度。它不是控件档位 data-kxed-size，面板里的工具条与按钮因此不随面板宽度变高变矮。 */
+.kxed-modal,
+.kxed-drawer {
+  --kxed-overlay-size: 27.5rem;
+  /* 对话框常挂在不折行的表格行操作与按钮里，正文不继承 nowrap。 */
+  white-space: normal;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="sm"] {
+  --kxed-overlay-size: 23.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="lg"] {
+  --kxed-overlay-size: 38.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="xl"] {
+  --kxed-overlay-size: 48.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="full"] {
+  --kxed-overlay-size: 100%;
+}
+
+/* 对话框：按钮区靠右，主按钮在最右。滚动在视口大小的根上，面板不裁切，里面的下拉与锚点浮层可以伸出面板。 */
+.kxed-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kxed-z-overlay);
+  display: grid;
+  /* 列宽取视口内宽，面板的 100% 才在窄屏上生效；auto 列按面板的 27.5rem 撑开，窄屏上面板越出视口。 */
+  grid-template-columns: minmax(0, 1fr);
+  place-items: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--kxed-space-4);
+}
+
+.kxed-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--kxed-overlay);
+}
+
+.kxed-modal-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--kxed-overlay-size), 100%);
+  max-height: calc(100dvh - 2 * var(--kxed-space-4));
+  overflow: visible;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-body);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xl);
+}
+
+:root[data-kxed-scroll-lock] {
+  overflow: hidden;
+}
+
+.kxed-modal-panel:focus-visible {
+  outline: none;
+}
+
+/* 面板打开后才从服务端取回：取回前根上只有遮罩，正中转一个与 Spin 同几何的加载圈。 */
+.kxed-modal:not(:has(> .kxed-modal-panel))::after {
+  content: "";
+  position: relative;
+  width: var(--kxed-spin-size-md);
+  height: var(--kxed-spin-size-md);
+  border: calc(var(--kxed-spin-size-md) / 8) solid var(--kxed-primary);
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+/* x-show 在根上，Alpine 按根的过渡时长结束阶段：根整体淡入淡出，面板同时从上方滑下（Mantine fade-down 200ms）。减少动态效果时时长归零。 */
+.kxed-modal-enter,
+.kxed-modal-enter > .kxed-modal-panel,
+.kxed-modal-leave,
+.kxed-modal-leave > .kxed-modal-panel {
+  transition: opacity var(--kxed-duration-mid) ease, translate var(--kxed-duration-mid) ease;
+}
+
+.kxed-modal-hidden {
+  opacity: 0;
+}
+
+.kxed-modal-hidden > .kxed-modal-panel {
+  translate: 0 calc(-1 * var(--kxed-modal-shift));
+}
+
+.kxed-modal-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-modal-header-min-height);
+  margin-inline-end: calc(-1 * var(--kxed-modal-header-end-pull));
+}
+
+.kxed-modal-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.kxed-modal-description {
+  margin: var(--kxed-space-2) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-error {
+  margin: var(--kxed-space-3) 0 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: var(--kxed-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.kxed-modal-body:empty {
+  display: none;
+}
+
+.kxed-modal-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-5);
+}
+
+.kxed-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+@media (width < 36rem) {
+  .kxed-modal {
+    padding: var(--kxed-space-3);
+  }
+
+  .kxed-modal-panel {
+    max-height: calc(100dvh - 2 * var(--kxed-space-3));
+  }
+}

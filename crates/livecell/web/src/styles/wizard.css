@@ -1,0 +1,305 @@
+/* 向导步骤条：状态写在 kxed-wizard-step-<status> 上。 */
+
+.kxed-wizard {
+  gap: var(--kxed-space-5);
+}
+
+/* 档位写在步骤条上，序号尺寸只在步骤条里生效；默认档 md 不写属性。点状变体排在各档之后，同特异度时圆点边长胜出，档位只改它的字号与间距。 */
+.kxed-wizard-list {
+  --kxed-step-icon: var(--kxed-step-icon-md);
+  --kxed-step-fz: var(--kxed-font-size-md);
+  --kxed-step-spacing: var(--kxed-spacing-md);
+  --kxed-step-outline: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+}
+
+.kxed-wizard-list[data-kxed-size="xs"] {
+  --kxed-step-icon: var(--kxed-step-icon-xs);
+  --kxed-step-fz: var(--kxed-font-size-xs);
+  --kxed-step-spacing: var(--kxed-spacing-xs);
+}
+
+.kxed-wizard-list[data-kxed-size="sm"] {
+  --kxed-step-icon: var(--kxed-step-icon-sm);
+  --kxed-step-fz: var(--kxed-font-size-sm);
+  --kxed-step-spacing: var(--kxed-spacing-sm);
+}
+
+.kxed-wizard-list[data-kxed-size="lg"] {
+  --kxed-step-icon: var(--kxed-step-icon-lg);
+  --kxed-step-fz: var(--kxed-font-size-lg);
+  --kxed-step-spacing: var(--kxed-spacing-lg);
+}
+
+.kxed-wizard-list[data-kxed-size="xl"] {
+  --kxed-step-icon: var(--kxed-step-icon-xl);
+  --kxed-step-fz: var(--kxed-font-size-xl);
+  --kxed-step-spacing: var(--kxed-spacing-xl);
+}
+
+.kxed-wizard-dot > .kxed-wizard-list {
+  --kxed-step-icon: var(--kxed-space-2);
+}
+
+.kxed-wizard-list {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-wizard-step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-width: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  text-align: start;
+}
+
+/* 只有 Wizard 的步骤是按钮；FlowSteps 的步骤只读，没有手形光标。 */
+button.kxed-wizard-step {
+  cursor: pointer;
+}
+
+.kxed-wizard-step:last-child {
+  flex: 0 1 auto;
+}
+
+.kxed-wizard-step:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 连线接在标题之后、伸到下一步之前；前一步完成时整段变主色，进度一眼可读。 */
+.kxed-wizard-step:not(:last-child)::after {
+  content: "";
+  flex: 1 1 auto;
+  min-width: var(--kxed-space-4);
+  height: 2px;
+  margin-inline-start: var(--kxed-space-1);
+  background: var(--kxed-step-outline);
+  transition: background-color var(--kxed-duration-popover) ease;
+}
+
+.kxed-wizard-step-finish:not(:last-child)::after {
+  background: var(--kxed-primary);
+}
+
+.kxed-wizard-step-icon,
+.kxed-wizard-step-dot {
+  --kxed-step-color: var(--kxed-step-outline);
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-step-icon);
+  height: var(--kxed-step-icon);
+  border: 2px solid var(--kxed-step-color);
+  border-radius: 50%;
+  background: var(--kxed-step-color);
+  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
+  font-size: var(--kxed-step-fz);
+  font-weight: var(--kxed-font-weight-bold);
+  line-height: 1;
+  transition: background-color var(--kxed-duration-popover) ease, border-color var(--kxed-duration-popover) ease;
+}
+
+.kxed-wizard-step-icon > svg {
+  width: 60%;
+  height: 60%;
+}
+
+.kxed-wizard-step-dot {
+  border-width: 0;
+}
+
+.kxed-wizard-step-process :is(.kxed-wizard-step-icon, .kxed-wizard-step-dot) {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-wizard-step-process .kxed-wizard-step-dot,
+.kxed-wizard-step-finish :is(.kxed-wizard-step-icon, .kxed-wizard-step-dot) {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-wizard-step-error :is(.kxed-wizard-step-icon, .kxed-wizard-step-dot) {
+  border-color: var(--kxed-danger);
+  background: var(--kxed-danger);
+  color: var(--kxed-danger-fg);
+}
+
+.kxed-wizard-step-text {
+  display: grid;
+  min-width: 0;
+}
+
+.kxed-wizard-step-label {
+  font-size: var(--kxed-step-fz);
+  line-height: 1;
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-wizard-step-error .kxed-wizard-step-label {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-wizard-step-description {
+  margin-block: calc(var(--kxed-step-spacing) / 3);
+  color: var(--kxed-muted);
+  font-size: calc(var(--kxed-step-fz) - var(--kxed-step-description-shrink));
+  line-height: 1;
+}
+
+/* 导航式：步骤之间用折角分隔，当前步用底部主色线标出，不画连线。 */
+.kxed-wizard-navigation .kxed-wizard-list {
+  box-shadow: var(--kxed-tab-rule);
+}
+
+.kxed-wizard-navigation .kxed-wizard-step {
+  align-self: stretch;
+  padding-block: var(--kxed-space-3);
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
+  border-bottom-color: var(--kxed-primary);
+}
+
+.kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
+  flex: none;
+  width: var(--kxed-space-2);
+  min-width: 0;
+  height: var(--kxed-space-2);
+  margin-inline-start: auto;
+  border-top: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  background: none;
+  rotate: 45deg;
+}
+
+[dir="rtl"] .kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
+  rotate: -135deg;
+}
+
+.kxed-wizard-errors {
+  display: grid;
+  gap: var(--kxed-space-1);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-danger-light);
+}
+
+.kxed-wizard-actions {
+  display: flex;
+  gap: var(--kxed-space-2);
+  justify-content: flex-end;
+}
+
+/* 窄屏改为竖排，保留每一步的序号、标题、描述与竖向连线；导航式窄屏只展示当前步标题，其余步名称作为按钮可访问名保留。 */
+@media (width < 36rem) {
+  .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-list {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step {
+    position: relative;
+    flex: none;
+    align-items: flex-start;
+    min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+    padding-block-end: var(--kxed-spacing-xs);
+  }
+
+  .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step:last-child {
+    min-height: 0;
+    padding-block-end: 0;
+  }
+
+  .kxed-wizard:not(.kxed-wizard-navigation) .kxed-wizard-step:not(:last-child)::after {
+    position: absolute;
+    inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
+    inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
+    width: 2px;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+  }
+
+  .kxed-wizard-navigation .kxed-wizard-step:not([aria-current="step"]) {
+    flex: 0 0 auto;
+  }
+
+  .kxed-wizard-navigation .kxed-wizard-step[aria-current="step"] {
+    flex: 1 1 auto;
+  }
+
+  .kxed-wizard-navigation .kxed-wizard-step:not([aria-current="step"]) .kxed-wizard-step-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kxed-wizard-navigation .kxed-wizard-step-description {
+    display: none;
+  }
+
+  .kxed-wizard-navigation .kxed-wizard-step-label {
+    white-space: nowrap;
+  }
+}
+
+/* 竖排：步骤条居左、面板与动作占右列，连线改到序号下方竖着连到下一步；窄容器回到横排。 */
+@media (width >= 48rem) {
+  .kxed-wizard-vertical {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--kxed-space-6);
+  }
+
+  .kxed-wizard-vertical > .kxed-wizard-list {
+    grid-row: 1 / span 3;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .kxed-wizard-vertical > :not(.kxed-wizard-list) {
+    grid-column: 2;
+  }
+
+  .kxed-wizard-vertical .kxed-wizard-step {
+    position: relative;
+    flex: none;
+    align-items: flex-start;
+    min-height: calc(var(--kxed-step-icon) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+    padding-block-end: var(--kxed-spacing-xs);
+  }
+
+  .kxed-wizard-vertical .kxed-wizard-step:last-child {
+    min-height: 0;
+    padding-block-end: 0;
+  }
+
+  .kxed-wizard-vertical .kxed-wizard-step:not(:last-child)::after {
+    position: absolute;
+    inset-block: calc(var(--kxed-step-icon) + var(--kxed-spacing-xs) / 2) calc(var(--kxed-spacing-xs) / 2);
+    inset-inline-start: calc(var(--kxed-step-icon) / 2 - 1px);
+    width: 2px;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+  }
+}

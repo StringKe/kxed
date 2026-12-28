@@ -12,9 +12,9 @@ use std::time::Duration;
 
 const EXAMPLE: &str = "kxed-example-livecell-foundation";
 const FLY_TENANT: &str = "kxed-example-fly-tenant";
-const ENGINE: &str = "crates/livecell";
+const LIVECELL_WEB: &str = "crates/livecell/web";
 
-/// 用真实 Chrome 跑 `e2e/` 下全部 `*.test.mjs`，对象是 foundation 与 fly-tenant 两个 example；页面在亮、暗与移动三种模式下不得有脚本错误、失败请求、横向溢出与 axe 违规，交互、组件与 runtime 预算各有专门文件。
+/// 用真实 Chrome 跑 `web/tests/e2e/` 下全部 `*.test.mjs`，对象是 foundation 与 fly-tenant 两个 example；页面在亮、暗与移动三种模式下不得有脚本错误、失败请求、横向溢出与 axe 违规，交互、组件与 runtime 预算各有专门文件。
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("browser-regression requires POSIX SIGTERM semantics");
@@ -56,7 +56,7 @@ pub fn run() -> Result<()> {
         fly_cluster::wait_ready(cluster, 1)?;
         support::run(
             Command::new("vp")
-                .current_dir(root.join(ENGINE))
+                .current_dir(root.join(LIVECELL_WEB))
                 .env(
                     "KXED_TEST_BROWSER_BASE_URL",
                     format!("http://127.0.0.1:{port}"),
@@ -66,7 +66,7 @@ pub fn run() -> Result<()> {
                     format!("http://127.0.0.1:{}", cluster.nodes[0].http),
                 )
                 .env("KXED_TEST_FLY_SEED_PASSWORD", &fly_password)
-                .args(["test", "run", "--config", "e2e/vite.config.ts"]),
+                .args(["test", "run", "--config", "tests/e2e/vite.config.ts"]),
         )?;
         ensure_running(&mut process, EXAMPLE)?;
         stop_cleanly(&mut process, Duration::from_secs(20))?;

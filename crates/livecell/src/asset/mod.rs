@@ -143,7 +143,7 @@ pub struct Assets {
 impl Assets {
     pub fn livecell() -> Self {
         Self {
-            styles: bundle::core_styles(),
+            styles: crate::page::core_styles(),
             // 主题脚本不能 defer：它要在首次绘制前把配色属性写到 <html> 上，否则深色偏好会闪一下浅色。
             scripts: vec![
                 crate::script!(file: "assets/theme.js")

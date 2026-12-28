@@ -1,7 +1,7 @@
 use crate::code_shape::css_logical;
 use std::path::Path;
 
-const COMPONENT: &str = "crates/livecell/assets/menu.css";
+const COMPONENT: &str = "crates/livecell/web/src/styles/menu.css";
 
 fn count(path: &str, line: &str) -> usize {
     css_logical::failures(Path::new(path), &[line]).len()
@@ -61,13 +61,13 @@ fn comments_selectors_and_variable_names_are_ignored() {
 }
 
 #[test]
-fn vendor_and_other_scopes_are_ignored() {
+fn build_outputs_and_other_scopes_are_ignored() {
     for path in [
+        "crates/livecell/assets/menu.css",
         "crates/livecell/assets/vendor/a.css",
-        "crates/livecell/assets/vendor/x/b.css",
+        "crates/plugins/src/a.css",
+        "crates/livecell/web/src/scripts/a.js",
     ] {
         assert_eq!(count(path, "margin-left: 0;"), 0, "{path}");
     }
-    assert_eq!(count("crates/plugins/src/a.css", "margin-left: 0;"), 0);
-    assert_eq!(count("crates/livecell/assets/a.js", "margin-left: 0;"), 0);
 }

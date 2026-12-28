@@ -1,0 +1,179 @@
+/* 自定义 Slider：照 Mantine 的几何，轨道高是 --kxed-slider-size，拇指与刻度点由它推出；轨道左右各缩进一个 size，灰底与填充条向两端伸回去，拇指停在端点时不出界。 */
+
+.kxed-slider-root {
+  --kxed-slider-direction: to right;
+  --kxed-slider-rail: var(--kxed-track);
+  /* sm 档不写 data-kxed-size；组件默认档是 md。 */
+  --kxed-slider-size: var(--kxed-slider-size-sm);
+  display: grid;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  user-select: none;
+}
+
+.kxed-slider-root[data-kxed-size="xs"] { --kxed-slider-size: var(--kxed-slider-size-xs); }
+.kxed-slider-root[data-kxed-size="md"] { --kxed-slider-size: var(--kxed-slider-size-md); }
+.kxed-slider-root[data-kxed-size="lg"] { --kxed-slider-size: var(--kxed-slider-size-lg); }
+.kxed-slider-root[data-kxed-size="xl"] { --kxed-slider-size: var(--kxed-slider-size-xl); }
+
+.kxed-slider-root:dir(rtl) {
+  --kxed-slider-direction: to left;
+}
+
+.kxed-slider-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: calc(2 * var(--kxed-slider-size));
+  margin-inline: var(--kxed-slider-size);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kxed-slider-track::before {
+  content: "";
+  position: absolute;
+  inset-inline: calc(-1 * var(--kxed-slider-size));
+  top: 50%;
+  height: var(--kxed-slider-size);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-slider-rail);
+  transform: translateY(-50%);
+}
+
+.kxed-slider-bar {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--kxed-slider-size));
+  top: 50%;
+  width: calc(var(--kxed-slider-fill, 0%) + var(--kxed-slider-size));
+  height: var(--kxed-slider-size);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-primary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.kxed-slider-mark {
+  position: absolute;
+  inset-inline-start: var(--kxed-mark-pos, 0%);
+  top: 50%;
+  width: var(--kxed-slider-size);
+  height: var(--kxed-slider-size);
+  border: 2px solid light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  border-radius: 50%;
+  background: var(--kxed-white);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.kxed-slider-mark:dir(rtl) {
+  transform: translate(50%, -50%);
+}
+
+.kxed-slider-mark[data-kxed-filled="true"] {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-slider-thumb {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: var(--kxed-slider-fill, 0%);
+  top: 50%;
+  width: calc(2 * var(--kxed-slider-size));
+  height: calc(2 * var(--kxed-slider-size));
+  border: var(--kxed-space-1) solid light-dark(var(--kxed-primary), var(--kxed-white));
+  border-radius: 50%;
+  background: light-dark(var(--kxed-white), var(--kxed-primary));
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-slider-thumb:dir(rtl) {
+  transform: translate(50%, -50%);
+}
+
+.kxed-slider-thumb:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb {
+  cursor: grabbing;
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+.kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb:dir(rtl) {
+  transform: translate(50%, -50%) scale(1.05);
+}
+
+.kxed-slider-tooltip {
+  position: absolute;
+  bottom: calc(100% + var(--kxed-space-2));
+  left: 50%;
+  border-radius: var(--kxed-radius-sm);
+  padding: calc(var(--kxed-spacing-xs) / 2);
+  background: light-dark(var(--kxed-gray-9), var(--kxed-dark-4));
+  color: var(--kxed-white);
+  box-shadow: var(--kxed-shadow-sm);
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--kxed-line-height-xs);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-slider-thumb:is(:hover, :focus-visible) > .kxed-slider-tooltip,
+.kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-tooltip {
+  opacity: 1;
+}
+
+.kxed-slider-root[data-disabled="true"] .kxed-slider-track,
+.kxed-slider-root[data-disabled="true"] .kxed-slider-thumb {
+  cursor: not-allowed;
+}
+
+.kxed-slider-root[data-disabled="true"] .kxed-slider-bar {
+  background: var(--kxed-disabled-color);
+}
+
+.kxed-slider-root[data-disabled="true"] .kxed-slider-mark[data-kxed-filled="true"] {
+  border-color: var(--kxed-disabled-border);
+}
+
+/* 禁用时拇指不可见，但保留在可访问树里报读当前值。 */
+.kxed-slider-root[data-disabled="true"] .kxed-slider-thumb {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 只读保留主色填充与拇指，只把未填充底轨换 --kxed-readonly 且光标改为默认。 */
+.kxed-slider-root[data-readonly="true"] {
+  --kxed-slider-rail: var(--kxed-readonly);
+}
+
+.kxed-slider-root[data-readonly="true"] .kxed-slider-track,
+.kxed-slider-root[data-readonly="true"] .kxed-slider-thumb {
+  cursor: default;
+}
+
+.kxed-field-invalid .kxed-slider-bar {
+  background: var(--kxed-danger);
+}
+
+.kxed-field-invalid .kxed-slider-thumb {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-slider-pips {
+  display: flex;
+  justify-content: space-between;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+}

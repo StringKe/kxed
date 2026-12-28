@@ -2,12 +2,12 @@ use super::css_calc;
 use std::path::Path;
 
 /// Livecell、SDUI 与 Fly 的组件 CSS 只读设计 token，字面量会让同一行控件高度错位、动效时长各自漂移（crates/livecell/docs/SDUI.md#设计系统）。
-const SCOPES: &[&str] = &["crates/livecell/assets/", "examples/fly-tenant/"];
-/// token 与关键帧的唯一来源，字面量只允许出现在这两份里。
+const SCOPES: &[&str] = &["crates/livecell/web/src/", "examples/fly-tenant/"];
+/// token 与关键帧的唯一来源，字面量只允许出现在这几份里。
 const SOURCES: &[&str] = &[
-    "crates/livecell/assets/tokens.css",
-    "crates/livecell/assets/tokens-components.css",
-    "crates/livecell/assets/motion.css",
+    "crates/livecell/web/src/styles/tokens.css",
+    "crates/livecell/web/src/styles/tokens-components.css",
+    "crates/livecell/web/src/styles/motion.css",
 ];
 const VENDOR: &str = "/assets/vendor/";
 const HEIGHTS: &[&str] = &[
@@ -79,7 +79,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
 pub(super) fn line_problems(code: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if code.contains("@keyframes") {
-        problems.push("defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from engine/assets/motion.css".to_owned());
+        problems.push("defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from web/src/styles/motion.css".to_owned());
     }
     for declaration in code.split(['{', '}', ';']) {
         let Some((property, value)) = declaration.split_once(':') else {
