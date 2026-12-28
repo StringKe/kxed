@@ -1,5 +1,6 @@
-//! Menu 与 ActionGroup 折叠的合同验证。断言只看公开 API 渲染出的 HTML。
+//! Menu 与 ActionGroup 折叠的合同验证。断言只看公开 API 渲染出的 HTML；`contract` 另外比对生成的前端常量。
 
+mod contract;
 mod items;
 mod overflow;
 

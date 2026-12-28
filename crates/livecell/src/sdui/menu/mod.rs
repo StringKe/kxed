@@ -1,5 +1,7 @@
 //! Menu：触发按钮加 `role="menu"` 下拉面板。菜单项复用 `Action` 与 `Link` 的渲染、授权、禁用与确认；开合归 runtime 的 `kxedMenu` 与 `kxedSubmenu` 组件，同层方向键漫游归 browser `menu` 扩展。
 
+#[cfg(test)]
+mod contract;
 mod item;
 #[cfg(test)]
 mod tests;

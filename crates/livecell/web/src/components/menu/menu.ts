@@ -1,5 +1,5 @@
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { menuItems } from './menu-keys'
+import { menuItems, ROOT } from './menu-keys'
 import { claimOpen, completedFor, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
 
 export interface MenuOptions {
@@ -60,8 +60,8 @@ function followConfirm(trigger: Element, panel: HTMLElement, onClosed: () => voi
 function ownsKey(event: Event) {
   const root = event.currentTarget
   if (!(event.target instanceof Element) || !(root instanceof Element)) return false
-  const layer = event.target.closest('[role=dialog],[role=alertdialog],[role=menu],[data-livecell-menu]')
-  return layer === root || (layer?.getAttribute('role') === 'menu' && layer.closest('[data-livecell-menu]') === root)
+  const layer = event.target.closest(`[role=dialog],[role=alertdialog],[role=menu],${ROOT}`)
+  return layer === root || (layer?.getAttribute('role') === 'menu' && layer.closest(ROOT) === root)
 }
 
 // 开合状态归 Alpine，同层菜单项之间的方向键漫游与首字母跳转在 runtime 的 menu 扩展里。

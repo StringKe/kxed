@@ -2,6 +2,7 @@ mod backend_kind;
 mod binaries;
 mod comments;
 mod css_calc;
+mod css_contract;
 mod css_layers;
 mod css_logical;
 mod css_media;
@@ -86,9 +87,10 @@ pub fn run(args: Vec<String>) -> Result<()> {
         &read,
     ));
     failures.extend(wire_names::stale_exemptions(&read));
+    failures.extend(css_contract::failures(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, keeps its rules inside the four cascade layers, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, keeps its rules inside the four cascade layers, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, menu.css matches the generated menu contract, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
             files.iter().filter(|path| !is_stylesheet(path)).count()
         );
         let near = near_limit(sizes);
@@ -256,6 +258,8 @@ fn is_test_file(path: &Path) -> bool {
 mod backend_kind_tests;
 #[cfg(test)]
 mod css_calc_tests;
+#[cfg(test)]
+mod css_contract_tests;
 #[cfg(test)]
 mod css_layers_tests;
 #[cfg(test)]

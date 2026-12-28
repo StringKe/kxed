@@ -1,10 +1,11 @@
 import { stepIndex } from '#runtime/dom/roving'
 import type { KxedPlugin } from '#runtime/behavior/contract'
+import { MENU_PART } from './contract'
 
 // Menu 的同层焦点漫游，按 WAI-ARIA menu pattern。开合、子菜单进出与 Escape 由 kxedMenu 与 kxedSubmenu 组件处理，这里只在已打开的一层菜单里移动焦点，不持有任何菜单状态。
 const ITEM = '[role^="menuitem"]'
 const MENU = '[role="menu"]'
-const ROOT = '[data-livecell-menu]'
+export const ROOT = `[${MENU_PART.rootAttribute}]`
 const NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End']
 
 function enabled(item: HTMLElement): boolean {
