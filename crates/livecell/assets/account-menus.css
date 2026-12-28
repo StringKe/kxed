@@ -24,23 +24,20 @@
     font: inherit;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-user-menu-trigger:hover:not(:disabled),
-  .kxed-tenant-switcher-trigger:hover:not(:disabled) {
-    background: var(--kxed-default-hover);
-  }
+    &:hover:not(:disabled) {
+      background: var(--kxed-default-hover);
+    }
 
-  .kxed-user-menu-trigger:disabled,
-  .kxed-tenant-switcher-trigger:disabled {
-    color: var(--kxed-disabled-color);
-    cursor: not-allowed;
-  }
+    &:disabled {
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
 
-  .kxed-user-menu-trigger:focus-visible,
-  .kxed-tenant-switcher-trigger:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   .kxed-user-menu-panel,
@@ -59,11 +56,10 @@
     padding: var(--kxed-space-1);
     background: var(--kxed-surface-elevated);
     box-shadow: var(--kxed-shadow-md);
-  }
 
-  .kxed-user-menu-panel:focus,
-  .kxed-tenant-switcher-panel:focus {
-    outline: none;
+    &:focus {
+      outline: none;
+    }
   }
 
   /* 纯 CSS 无法判断碰撞：窄屏按视口左右留白展开，top: auto 让面板仍落在触发器下方。 */
@@ -153,17 +149,17 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
-    color: var(--kxed-disabled-color);
-    cursor: not-allowed;
-  }
+    &:is(:disabled, [aria-disabled="true"]) {
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
 
-  .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:hover,
-  .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:focus-visible {
-    background: var(--kxed-menu-item-hover);
-    text-decoration: none;
+    &:hover,
+    &:focus-visible {
+      background: var(--kxed-menu-item-hover);
+      text-decoration: none;
+    }
   }
 
   .kxed-user-menu-panel .kxed-user-menu-items [role="menuitem"]:focus-visible,
@@ -207,21 +203,21 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  /* 当前租户与不可用租户不吃通用的悬停底色：前者保持选中色，后者没有悬停反馈。 */
-  .kxed-tenant-switcher-item:not([aria-disabled="true"], .kxed-tenant-switcher-current):is(:hover, :focus-visible) {
-    background: var(--kxed-default-hover);
+    /* 当前租户与不可用租户不吃通用的悬停底色：前者保持选中色，后者没有悬停反馈。 */
+    &:not([aria-disabled="true"], .kxed-tenant-switcher-current):is(:hover, :focus-visible) {
+      background: var(--kxed-default-hover);
+    }
   }
 
   .kxed-tenant-switcher-current {
     background: var(--kxed-primary-light);
     color: var(--kxed-primary-light-color);
     font-weight: var(--kxed-font-weight-medium);
-  }
 
-  .kxed-tenant-switcher-current:is(:hover, :focus-visible) {
-    background: var(--kxed-primary-light-hover);
+    &:is(:hover, :focus-visible) {
+      background: var(--kxed-primary-light-hover);
+    }
   }
 
   .kxed-tenant-switcher-item[aria-disabled="true"] {

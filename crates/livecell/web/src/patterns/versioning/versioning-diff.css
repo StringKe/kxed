@@ -44,25 +44,25 @@
     width: 100%;
     border-collapse: collapse;
     text-align: start;
-  }
 
-  .kxed-diff-fields th,
-  .kxed-diff-fields td {
-    padding: var(--kxed-space-2) var(--kxed-space-3);
-    border-block-end: 1px solid var(--kxed-divider);
-    vertical-align: top;
-  }
+    & th,
+    & td {
+      padding: var(--kxed-space-2) var(--kxed-space-3);
+      border-block-end: 1px solid var(--kxed-divider);
+      vertical-align: top;
+    }
 
-  .kxed-diff-fields th {
-    background: var(--kxed-table-head-bg);
-    color: var(--kxed-muted);
-    font-size: var(--kxed-font-size-xs);
-    font-weight: var(--kxed-font-weight-medium);
-    white-space: nowrap;
-  }
+    & th {
+      background: var(--kxed-table-head-bg);
+      color: var(--kxed-muted);
+      font-size: var(--kxed-font-size-xs);
+      font-weight: var(--kxed-font-weight-medium);
+      white-space: nowrap;
+    }
 
-  .kxed-diff-fields tbody tr:last-child td {
-    border-block-end: 0;
+    & tbody tr:last-child td {
+      border-block-end: 0;
+    }
   }
 
   .kxed-diff-row-added {
@@ -167,11 +167,13 @@
     color: var(--kxed-text);
   }
 
-  .kxed-diff-hunk-header td {
-    padding: var(--kxed-space-1) var(--kxed-space-3);
-    background: var(--kxed-subtle);
-    color: var(--kxed-muted);
-    font-size: var(--kxed-font-size-xs);
+  .kxed-diff-hunk-header {
+    & td {
+      padding: var(--kxed-space-1) var(--kxed-space-3);
+      background: var(--kxed-subtle);
+      color: var(--kxed-muted);
+      font-size: var(--kxed-font-size-xs);
+    }
   }
 
   .kxed-diff-split-sep {

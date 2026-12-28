@@ -157,25 +157,25 @@
     transition:
       background var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-account-nav-link:hover {
-    background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
-  }
+    &:hover {
+      background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+    }
 
-  .kxed-account-nav-link:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
-  }
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
 
-  .kxed-account-nav-link[aria-current="page"] {
-    background: var(--kxed-primary-light);
-    color: var(--kxed-primary-light-color);
-    font-weight: var(--kxed-font-weight-medium);
-  }
+    &[aria-current="page"] {
+      background: var(--kxed-primary-light);
+      color: var(--kxed-primary-light-color);
+      font-weight: var(--kxed-font-weight-medium);
+    }
 
-  .kxed-account-nav-link[aria-current="page"]:hover {
-    background: var(--kxed-primary-light-hover);
+    &[aria-current="page"]:hover {
+      background: var(--kxed-primary-light-hover);
+    }
   }
 
   /* 未显式指定跨页当前项时，页内锚点由浏览器的 scroll-target-group 随滚动与点击选出。 */
@@ -184,14 +184,16 @@
       scroll-target-group: auto;
     }
 
-    .kxed-account-nav-link:target-current {
-      background: var(--kxed-primary-light);
-      color: var(--kxed-primary-light-color);
-      font-weight: var(--kxed-font-weight-medium);
-    }
+    .kxed-account-nav-link {
+      &:target-current {
+        background: var(--kxed-primary-light);
+        color: var(--kxed-primary-light-color);
+        font-weight: var(--kxed-font-weight-medium);
+      }
 
-    .kxed-account-nav-link:target-current:hover {
-      background: var(--kxed-primary-light-hover);
+      &:target-current:hover {
+        background: var(--kxed-primary-light-hover);
+      }
     }
   }
 
@@ -213,18 +215,20 @@
   }
 
   /* 卡片自己就是分组，表单不再画分隔线与上下留白。 */
-  .kxed-account-workspace .kxed-account-card .kxed-account-form {
-    min-width: 0;
-    padding-block: 0;
-    border-top: 0;
-  }
+  .kxed-account-workspace .kxed-account-card {
+    & .kxed-account-form {
+      min-width: 0;
+      padding-block: 0;
+      border-top: 0;
+    }
 
-  .kxed-account-workspace .kxed-account-card .kxed-account-form-continued {
-    padding-block-start: var(--kxed-space-2);
-  }
+    & .kxed-account-form-continued {
+      padding-block-start: var(--kxed-space-2);
+    }
 
-  .kxed-account-workspace .kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
-    justify-self: start;
+    & .kxed-account-form:only-of-type button[type="submit"] {
+      justify-self: start;
+    }
   }
 
   @media (width < 48rem) {
@@ -258,14 +262,14 @@
       border: 1px solid var(--kxed-border);
       background: var(--kxed-surface);
       white-space: nowrap;
-    }
 
-    .kxed-account-nav-link[aria-current="page"] {
-      border-color: color-mix(in srgb, var(--kxed-primary) 28%, transparent);
-    }
+      &[aria-current="page"] {
+        border-color: color-mix(in srgb, var(--kxed-primary) 28%, transparent);
+      }
 
-    .kxed-account-nav-link:focus-visible {
-      outline-offset: var(--kxed-focus-offset-inset);
+      &:focus-visible {
+        outline-offset: var(--kxed-focus-offset-inset);
+      }
     }
 
     .kxed-account-card {

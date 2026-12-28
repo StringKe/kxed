@@ -31,6 +31,16 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &:hover {
+      background: var(--kxed-default-hover);
+      color: var(--kxed-text);
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: 0;
+    }
   }
 
   @media (width < 36rem) {
@@ -41,26 +51,16 @@
     }
   }
 
-  .kxed-breadcrumb-link:hover {
-    background: var(--kxed-default-hover);
-    color: var(--kxed-text);
-  }
-
-  .kxed-breadcrumb-link:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: 0;
-  }
-
   .kxed-breadcrumb-current {
     max-width: var(--kxed-breadcrumb-current-max);
     color: var(--kxed-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
 
-  .kxed-breadcrumb-current:not([aria-current]) {
-    color: var(--kxed-muted);
+    &:not([aria-current]) {
+      color: var(--kxed-muted);
+    }
   }
 
   .kxed-breadcrumb-ellipsis {
@@ -98,24 +98,24 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  a.kxed-sub-nav-item:hover {
-    background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
-  }
+    a&:hover {
+      background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+    }
 
-  a.kxed-sub-nav-item:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset-inset);
-  }
+    a&:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
 
-  span.kxed-sub-nav-item {
-    color: var(--kxed-muted);
-    cursor: not-allowed;
-  }
+    span& {
+      color: var(--kxed-muted);
+      cursor: not-allowed;
+    }
 
-  .kxed-sub-nav-item[data-kxed-active="true"] {
-    border-bottom-color: var(--kxed-primary);
+    &[data-kxed-active="true"] {
+      border-bottom-color: var(--kxed-primary);
+    }
   }
 
   @media (width < 36rem) {

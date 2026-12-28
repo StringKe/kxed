@@ -23,19 +23,19 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-  }
 
-  .kxed-version-rail::after {
-    content: "";
-    flex: 1 1 auto;
-    width: var(--kxed-space-half);
-    margin-block: var(--kxed-space-1);
-    border-radius: var(--kxed-radius-pill);
-    background: var(--kxed-divider);
-  }
+    &::after {
+      content: "";
+      flex: 1 1 auto;
+      width: var(--kxed-space-half);
+      margin-block: var(--kxed-space-1);
+      border-radius: var(--kxed-radius-pill);
+      background: var(--kxed-divider);
+    }
 
-  .kxed-version-item:last-child > .kxed-version-rail::after {
-    display: none;
+    .kxed-version-item:last-child > &::after {
+      display: none;
+    }
   }
 
   .kxed-version-dot {
@@ -61,19 +61,19 @@
     transition:
       border-color var(--kxed-duration-fast) var(--kxed-ease-out),
       background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-version-card:hover {
-    border-color: var(--kxed-border-hover);
-  }
+    &:hover {
+      border-color: var(--kxed-border-hover);
+    }
 
-  .kxed-version-item[data-kxed-active="true"] > .kxed-version-card {
-    border-color: var(--kxed-primary);
-    background: var(--kxed-primary-light);
-  }
+    .kxed-version-item[data-kxed-active="true"] > & {
+      border-color: var(--kxed-primary);
+      background: var(--kxed-primary-light);
+    }
 
-  .kxed-version-item[data-compare-role] > .kxed-version-card {
-    border-color: var(--kxed-info);
+    .kxed-version-item[data-compare-role] > & {
+      border-color: var(--kxed-info);
+    }
   }
 
   .kxed-version-header {
@@ -225,11 +225,11 @@
     background: var(--kxed-surface);
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-sm);
-  }
 
-  .kxed-version-compare-select:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   .kxed-version-compare-controls {
@@ -277,11 +277,11 @@
     color: var(--kxed-text);
     font-family: var(--kxed-font);
     font-size: var(--kxed-font-size-sm);
-  }
 
-  .kxed-version-rollback-textarea:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   @media (width < 48rem) {

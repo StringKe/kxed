@@ -49,56 +49,62 @@
     padding-inline: var(--kxed-space-3);
     background: var(--kxed-subtle);
     font-weight: var(--kxed-font-weight-medium);
+
+    &::after {
+      content: "";
+      flex: none;
+      width: var(--kxed-chevron-size);
+      height: var(--kxed-chevron-size);
+      margin-top: calc(-1 * var(--kxed-chevron-nudge));
+      border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+      border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
+      rotate: 45deg;
+      transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    }
+
+    &[aria-expanded="true"]::after {
+      margin-top: var(--kxed-chevron-nudge);
+      rotate: -135deg;
+    }
   }
 
-  .kxed-fly .kxed-tenant-switcher-trigger::after {
-    content: "";
-    flex: none;
-    width: var(--kxed-chevron-size);
-    height: var(--kxed-chevron-size);
-    margin-top: calc(-1 * var(--kxed-chevron-nudge));
-    border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
-    border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
-    rotate: 45deg;
-    transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
-  }
-
-  .kxed-fly .kxed-tenant-switcher-trigger[aria-expanded="true"]::after {
-    margin-top: var(--kxed-chevron-nudge);
-    rotate: -135deg;
-  }
-
-  .kxed-fly :is(.kxed-section, .kxed-section-body, .kxed-tabs, .kxed-tab-panel, .kxed-infolist, .kxed-infolist-item) {
-    min-width: 0;
-  }
-  .kxed-fly .kxed-infolist .kxed-table-header-cell {
-    position: static;
+  .kxed-fly {
+    & :is(.kxed-section, .kxed-section-body, .kxed-tabs, .kxed-tab-panel, .kxed-infolist, .kxed-infolist-item) {
+      min-width: 0;
+    }
+    & .kxed-infolist .kxed-table-header-cell {
+      position: static;
+    }
   }
   @media (width >= 36rem) {
-    .kxed-fly .kxed-infolist .kxed-table-cell:has(> .kxed-infolist-code) {
-      width: 100%;
-      max-inline-size: 0;
-    }
-    .kxed-fly .kxed-infolist .kxed-table td:not(:has(> .kxed-infolist-code)) {
-      white-space: nowrap;
+    .kxed-fly .kxed-infolist {
+      & .kxed-table-cell:has(> .kxed-infolist-code) {
+        width: 100%;
+        max-inline-size: 0;
+      }
+      & .kxed-table td:not(:has(> .kxed-infolist-code)) {
+        white-space: nowrap;
+      }
     }
   }
 
   /* 最外层带边框、带标题的 Section 把标题画成通栏标题栏：根的内边距与间距归零，标题栏和正文各留自己的内边距。分隔线画在正文上沿，折叠分节收起时正文不占位，线跟着消失。嵌套在其他容器里的、plain 的、不出标题的 Section 都不匹配。 */
-  .kxed-fly .kxed-section {
-    --kxed-section-bar-y: var(--kxed-space-3);
-    --kxed-section-bar-x: var(--kxed-space-5);
-    --kxed-section-bar-end: var(--kxed-section-bar-x);
-    --kxed-section-body-y: var(--kxed-spacing-lg);
-  }
-  .kxed-fly .kxed-section-compact {
-    --kxed-section-bar-y: var(--kxed-space-2);
-    --kxed-section-bar-x: var(--kxed-space-4);
-    --kxed-section-body-y: var(--kxed-space-3);
-  }
-  /* 折叠分节的标题栏行尾多留一个折角的位置。 */
-  .kxed-fly .kxed-section-collapsible {
-    --kxed-section-bar-end: calc(var(--kxed-section-bar-x) + var(--kxed-space-6));
+  .kxed-fly {
+    & .kxed-section {
+      --kxed-section-bar-y: var(--kxed-space-3);
+      --kxed-section-bar-x: var(--kxed-space-5);
+      --kxed-section-bar-end: var(--kxed-section-bar-x);
+      --kxed-section-body-y: var(--kxed-spacing-lg);
+    }
+    & .kxed-section-compact {
+      --kxed-section-bar-y: var(--kxed-space-2);
+      --kxed-section-bar-x: var(--kxed-space-4);
+      --kxed-section-body-y: var(--kxed-space-3);
+    }
+    /* 折叠分节的标题栏行尾多留一个折角的位置。 */
+    & .kxed-section-collapsible {
+      --kxed-section-bar-end: calc(var(--kxed-section-bar-x) + var(--kxed-space-6));
+    }
   }
   .kxed-fly
     .kxed-section:is(
@@ -107,52 +113,40 @@
     ):has(> .kxed-section-header h2) {
     gap: 0;
     padding: 0;
-  }
-  .kxed-fly
-    .kxed-section:is(
-      [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
-      [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
-    ):has(> .kxed-section-header h2)
-    > .kxed-section-header {
-    padding-block: var(--kxed-section-bar-y);
-    padding-inline: var(--kxed-section-bar-x) var(--kxed-section-bar-end);
-  }
-  .kxed-fly
-    .kxed-section:is(
-      [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
-      [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
-    ):has(> .kxed-section-header h2)
-    > .kxed-section-body {
-    border-block-start: 1px solid var(--kxed-divider);
-    padding: var(--kxed-section-body-y) var(--kxed-section-bar-x);
-  }
-  .kxed-fly
-    .kxed-section:is(
-      [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *),
-      [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
-    ):has(> .kxed-section-header h2)
-    > .kxed-section-toggle::after {
-    inset-inline-end: var(--kxed-section-bar-x);
+
+    & > .kxed-section-header {
+      padding-block: var(--kxed-section-bar-y);
+      padding-inline: var(--kxed-section-bar-x) var(--kxed-section-bar-end);
+    }
+    & > .kxed-section-body {
+      border-block-start: 1px solid var(--kxed-divider);
+      padding: var(--kxed-section-body-y) var(--kxed-section-bar-x);
+    }
+    & > .kxed-section-toggle::after {
+      inset-inline-end: var(--kxed-section-bar-x);
+    }
   }
 
   /* 后台页只用四档字阶：页面标题 18、区块标题 16、正文 14、辅助 12。 */
-  .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
-    font-size: var(--kxed-font-size-lg);
-    line-height: var(--kxed-line-height-lg);
-    font-weight: var(--kxed-font-weight-medium);
-  }
-  .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
-    text-wrap: balance;
-    color: var(--kxed-bright);
-  }
-  .kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
-    font-size: var(--kxed-font-size-sm);
-    line-height: var(--kxed-line-height-sm);
-  }
-  .kxed-fly :is(.kxed-section-header, .kxed-account-form > h2) {
-    font-size: var(--kxed-font-size-md);
-    line-height: var(--kxed-line-height-md);
-    font-weight: var(--kxed-font-weight-medium);
+  .kxed-fly {
+    & :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
+      font-size: var(--kxed-font-size-lg);
+      line-height: var(--kxed-line-height-lg);
+      font-weight: var(--kxed-font-weight-medium);
+    }
+    & :is(.kxed-resource-page-heading, .kxed-panel-heading) {
+      text-wrap: balance;
+      color: var(--kxed-bright);
+    }
+    & :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
+      font-size: var(--kxed-font-size-sm);
+      line-height: var(--kxed-line-height-sm);
+    }
+    & :is(.kxed-section-header, .kxed-account-form > h2) {
+      font-size: var(--kxed-font-size-md);
+      line-height: var(--kxed-line-height-md);
+      font-weight: var(--kxed-font-weight-medium);
+    }
   }
 
   /* 模拟登录横幅落在内容栅格与账户页内，配圆角与警告色细描边，与卡片纸面对齐。 */
@@ -168,41 +162,45 @@
   }
 
   /* 页面里的表格（独立列表，以及区块、section、详情里的明细表）都收进带圆角的纸面外框，不设 overflow: hidden 以免裁切行内菜单与确认浮层；首尾行单元格补齐内圆角防直角底色刺出。 */
-  .kxed-fly .kxed-resource-page-body .kxed-table-wrap > .kxed-table-scroll {
-    border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius-md);
-    background-color: var(--kxed-surface);
+  .kxed-fly .kxed-resource-page-body {
+    & .kxed-table-wrap > .kxed-table-scroll {
+      border: 1px solid var(--kxed-divider);
+      border-radius: var(--kxed-radius-md);
+      background-color: var(--kxed-surface);
+    }
+    & .kxed-table-scroll > .kxed-table {
+      border-radius: var(--kxed-radius-md);
+    }
+    & .kxed-table > .kxed-table-head > tr:first-child > :first-child {
+      border-start-start-radius: var(--kxed-radius-md-inner);
+    }
+    & .kxed-table > .kxed-table-head > tr:first-child > :last-child {
+      border-start-end-radius: var(--kxed-radius-md-inner);
+    }
+    & .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :first-child {
+      border-end-start-radius: var(--kxed-radius-md-inner);
+    }
+    & .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :last-child {
+      border-end-end-radius: var(--kxed-radius-md-inner);
+    }
+    & :is(.kxed-table:not(:has(> tfoot)) > tbody, .kxed-table > tfoot) > tr:last-child {
+      border-end-start-radius: var(--kxed-radius-md-inner);
+      border-end-end-radius: var(--kxed-radius-md-inner);
+    }
+    & .kxed-table > tfoot > tr:last-child > :first-child {
+      border-end-start-radius: var(--kxed-radius-md-inner);
+    }
+    & .kxed-table > tfoot > tr:last-child > :last-child {
+      border-end-end-radius: var(--kxed-radius-md-inner);
+    }
   }
-  .kxed-fly .kxed-resource-page-body .kxed-table-scroll > .kxed-table {
-    border-radius: var(--kxed-radius-md);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :first-child {
-    border-start-start-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :last-child {
-    border-start-end-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :first-child {
-    border-end-start-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :last-child {
-    border-end-end-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body :is(.kxed-table:not(:has(> tfoot)) > tbody, .kxed-table > tfoot) > tr:last-child {
-    border-end-start-radius: var(--kxed-radius-md-inner);
-    border-end-end-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :first-child {
-    border-end-start-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :last-child {
-    border-end-end-radius: var(--kxed-radius-md-inner);
-  }
-  .kxed-fly .kxed-table-pagination:has(.kxed-pagination-total) {
-    justify-content: space-between;
-  }
-  .kxed-fly .kxed-table-pagination .kxed-pagination-total {
-    margin-inline-end: auto;
+  .kxed-fly {
+    & .kxed-table-pagination:has(.kxed-pagination-total) {
+      justify-content: space-between;
+    }
+    & .kxed-table-pagination .kxed-pagination-total {
+      margin-inline-end: auto;
+    }
   }
 
   /* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段；经由透明布局容器（Grid/Group/Stack/Split）包裹分组容器时同样由内层分组承载单层卡片外框。 */
@@ -211,10 +209,11 @@
     border-radius: var(--kxed-radius-md);
     padding: var(--kxed-space-6);
     background: var(--kxed-surface);
-  }
-  /* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
-  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) > .kxed-resource-form-actions {
-    border-top: 1px solid var(--kxed-divider);
+
+    /* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
+    & > .kxed-resource-form-actions {
+      border-top: 1px solid var(--kxed-divider);
+    }
   }
 
   /* 分步表单：步骤条与表单同放一张纸面里，上一步、下一步与提交排在纸面末尾的同一条底栏。 */
@@ -239,14 +238,14 @@
 
   .kxed-fly .kxed-resource-form > .kxed-wizard {
     display: contents;
-  }
 
-  .kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions {
-    grid-column: 1;
-    justify-content: flex-start;
-    margin-inline-start: calc(-1 * var(--kxed-fly-form-pad));
-    padding-block: var(--kxed-space-3);
-    padding-inline: var(--kxed-fly-form-pad) var(--kxed-space-2);
+    & > .kxed-wizard-actions {
+      grid-column: 1;
+      justify-content: flex-start;
+      margin-inline-start: calc(-1 * var(--kxed-fly-form-pad));
+      padding-block: var(--kxed-space-3);
+      padding-inline: var(--kxed-fly-form-pad) var(--kxed-space-2);
+    }
   }
 
   .kxed-fly .kxed-resource-form:has(> .kxed-wizard) > .kxed-resource-form-actions {
@@ -263,13 +262,15 @@
     padding-inline-start: var(--kxed-fly-form-pad);
   }
 
-  .kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions:empty {
-    display: none;
-  }
+  .kxed-fly .kxed-resource-form > .kxed-wizard {
+    & > .kxed-wizard-actions:empty {
+      display: none;
+    }
 
-  .kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-list {
-    padding-block-end: var(--kxed-space-5);
-    border-bottom: 1px solid var(--kxed-divider);
+    & > .kxed-wizard-list {
+      padding-block-end: var(--kxed-space-5);
+      border-bottom: 1px solid var(--kxed-divider);
+    }
   }
 
   .kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions,
@@ -279,34 +280,36 @@
   }
 
   /* 登录、注册、两步验证与确认页只有一个表单：去掉顶部分隔线，主提交按钮占满宽度，单列账户页补齐首字头像行样式。 */
-  .kxed-fly .kxed-simple-page .kxed-account-form:only-of-type {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .kxed-fly .kxed-simple-page .kxed-account-form:only-of-type button[type="submit"] {
-    justify-self: stretch;
-  }
-  .kxed-fly .kxed-simple-page .kxed-account-user {
-    display: flex;
-    align-items: center;
-    gap: var(--kxed-space-2);
-    margin: 0;
-    color: var(--kxed-muted);
-  }
-  .kxed-fly .kxed-simple-page .kxed-account-user-name {
-    color: var(--kxed-text);
-    font-weight: var(--kxed-font-weight-medium);
-  }
-  .kxed-fly .kxed-simple-page .kxed-account-avatar {
-    display: inline-grid;
-    place-items: center;
-    width: var(--kxed-avatar-size-md);
-    height: var(--kxed-avatar-size-md);
-    border-radius: 50%;
-    background: var(--kxed-primary-light);
-    color: var(--kxed-primary-light-color);
-    font-size: var(--kxed-font-size-sm);
-    font-weight: var(--kxed-font-weight-medium);
+  .kxed-fly .kxed-simple-page {
+    & .kxed-account-form:only-of-type {
+      padding-top: 0;
+      border-top: 0;
+    }
+    & .kxed-account-form:only-of-type button[type="submit"] {
+      justify-self: stretch;
+    }
+    & .kxed-account-user {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      margin: 0;
+      color: var(--kxed-muted);
+    }
+    & .kxed-account-user-name {
+      color: var(--kxed-text);
+      font-weight: var(--kxed-font-weight-medium);
+    }
+    & .kxed-account-avatar {
+      display: inline-grid;
+      place-items: center;
+      width: var(--kxed-avatar-size-md);
+      height: var(--kxed-avatar-size-md);
+      border-radius: 50%;
+      background: var(--kxed-primary-light);
+      color: var(--kxed-primary-light-color);
+      font-size: var(--kxed-font-size-sm);
+      font-weight: var(--kxed-font-weight-medium);
+    }
   }
 
   .kxed-fly.kxed-account-page pre {
@@ -326,10 +329,10 @@
     align-items: center;
     gap: var(--kxed-space-2);
     margin-top: var(--kxed-space-2);
-  }
 
-  .kxed-fly .kxed-account-actions > button[type="submit"] {
-    margin-top: 0;
+    & > button[type="submit"] {
+      margin-top: 0;
+    }
   }
 
   .kxed-fly-transfer {
@@ -349,38 +352,42 @@
     background: var(--kxed-surface);
   }
 
-  .kxed-fly-transfer .kxed-account-note {
-    margin: 0;
-    color: var(--kxed-muted);
+  .kxed-fly-transfer {
+    & .kxed-account-note {
+      margin: 0;
+      color: var(--kxed-muted);
+    }
   }
 
   /* 通知 Drawer 时间叠在标题上方，内容独占圆点右侧整列，首个动作按钮与正文左缘对齐。 */
-  .kxed-fly-inbox .kxed-timeline-item {
-    grid-template-areas: "rail label" "rail content";
-    grid-template-columns: var(--kxed-timeline-bullet) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-  }
+  .kxed-fly-inbox {
+    & .kxed-timeline-item {
+      grid-template-areas: "rail label" "rail content";
+      grid-template-columns: var(--kxed-timeline-bullet) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
 
-  .kxed-fly-inbox .kxed-timeline-rail {
-    grid-row: 1 / -1;
-  }
+    & .kxed-timeline-rail {
+      grid-row: 1 / -1;
+    }
 
-  .kxed-fly-inbox .kxed-fly-inbox-entry {
-    display: grid;
-    justify-items: start;
-    gap: var(--kxed-space-2);
-  }
+    & .kxed-fly-inbox-entry {
+      display: grid;
+      justify-items: start;
+      gap: var(--kxed-space-2);
 
-  .kxed-fly-inbox .kxed-fly-inbox-entry > p {
-    margin: 0;
-  }
+      & > p {
+        margin: 0;
+      }
+    }
 
-  .kxed-fly-inbox .kxed-fly-inbox-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--kxed-space-2);
-    margin-inline-start: calc(var(--kxed-button-px-xs) * -1);
+    & .kxed-fly-inbox-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      margin-inline-start: calc(var(--kxed-button-px-xs) * -1);
+    }
   }
 
   @media (width < 48rem) {
@@ -388,15 +395,17 @@
     .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea):where(:not(.kxed-pin-cell)) {
       font-size: var(--kxed-font-size-md);
     }
-    .kxed-fly .kxed-panel {
-      --kxed-panel-gap: var(--kxed-space-4);
-    }
-    .kxed-fly .kxed-account-nav {
-      scrollbar-width: none;
-    }
-    .kxed-fly .kxed-tenant-switcher-trigger {
-      max-inline-size: 8rem;
-      padding-inline: var(--kxed-space-2);
+    .kxed-fly {
+      & .kxed-panel {
+        --kxed-panel-gap: var(--kxed-space-4);
+      }
+      & .kxed-account-nav {
+        scrollbar-width: none;
+      }
+      & .kxed-tenant-switcher-trigger {
+        max-inline-size: 8rem;
+        padding-inline: var(--kxed-space-2);
+      }
     }
     .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
       padding: var(--kxed-space-4);
@@ -405,7 +414,8 @@
       --kxed-fly-form-pad: var(--kxed-space-4);
     }
     .kxed-fly .kxed-resource-page-body > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) {
-      --kxed-surface-pad: var(--kxed-space-4);
+      /* 写默认档位而不是 --kxed-surface-pad：后者会继承给里面的分节与分组，把它们的内边距一起改掉。 */
+      --kxed-surface-pad-size: var(--kxed-space-4);
     }
   }
 
@@ -413,36 +423,40 @@
     .kxed-fly :is(.kxed-fly-impersonating, .kxed-account-intro, .kxed-simple-page-body) > .kxed-alert-banner {
       align-items: flex-start;
     }
-    .kxed-fly .kxed-table[data-stack="narrow"] > tbody > .kxed-table-row:first-child {
-      border-start-start-radius: var(--kxed-radius-md-inner);
-      border-start-end-radius: var(--kxed-radius-md-inner);
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"]:not(:has(> tfoot)) > tbody > .kxed-table-row:last-child {
-      border-bottom: 0;
-      border-end-start-radius: var(--kxed-radius-md-inner);
-      border-end-end-radius: var(--kxed-radius-md-inner);
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"]:has(> tfoot) > tbody > .kxed-table-row:last-child {
-      border-bottom: 0;
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"] > tfoot {
-      display: block;
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"] > tfoot > .kxed-table-summary {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--kxed-space-2) var(--kxed-space-4);
-      padding: var(--kxed-space-3) var(--kxed-space-4);
-      border-top: 1px solid var(--kxed-divider);
-      border-end-start-radius: var(--kxed-radius-md-inner);
-      border-end-end-radius: var(--kxed-radius-md-inner);
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell {
-      border: 0;
-      padding: 0;
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell:empty {
-      display: none;
+    .kxed-fly .kxed-table[data-stack="narrow"] {
+      & > tbody > .kxed-table-row:first-child {
+        border-start-start-radius: var(--kxed-radius-md-inner);
+        border-start-end-radius: var(--kxed-radius-md-inner);
+      }
+      &:not(:has(> tfoot)) > tbody > .kxed-table-row:last-child {
+        border-bottom: 0;
+        border-end-start-radius: var(--kxed-radius-md-inner);
+        border-end-end-radius: var(--kxed-radius-md-inner);
+      }
+      &:has(> tfoot) > tbody > .kxed-table-row:last-child {
+        border-bottom: 0;
+      }
+      & > tfoot {
+        display: block;
+
+        & > .kxed-table-summary {
+          display: flex;
+          flex-wrap: wrap;
+          gap: var(--kxed-space-2) var(--kxed-space-4);
+          padding: var(--kxed-space-3) var(--kxed-space-4);
+          border-top: 1px solid var(--kxed-divider);
+          border-end-start-radius: var(--kxed-radius-md-inner);
+          border-end-end-radius: var(--kxed-radius-md-inner);
+        }
+      }
+      & .kxed-table-summary-cell {
+        border: 0;
+        padding: 0;
+
+        &:empty {
+          display: none;
+        }
+      }
     }
   }
 }

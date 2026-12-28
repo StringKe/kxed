@@ -10,17 +10,17 @@
     padding: var(--kxed-space-1) var(--kxed-space-4);
     border-bottom: 1px solid var(--kxed-divider);
     background: var(--kxed-body);
-  }
 
-  .kxed-panel:not([data-kxed-header="static"]) .kxed-panel-tabs {
-    position: sticky;
-    top: var(--kxed-topbar-height);
-    z-index: calc(var(--kxed-z-topbar) - 1);
-  }
+    .kxed-panel:not([data-kxed-header="static"]) & {
+      position: sticky;
+      top: var(--kxed-topbar-height);
+      z-index: calc(var(--kxed-z-topbar) - 1);
+    }
 
-  .kxed-panel-tabs > nav {
-    flex: 1 1 auto;
-    min-width: 0;
+    & > nav {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
   }
 
   .kxed-panel-tabs-list {
@@ -42,16 +42,16 @@
     border-radius: var(--kxed-radius);
     background: var(--kxed-subtle);
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-panel-tab:hover {
-    background: var(--kxed-default-hover);
-  }
+    &:hover {
+      background: var(--kxed-default-hover);
+    }
 
-  /* 当前标签只靠浅底与主色文字区分，不画描边，避免与聚焦框混淆。 */
-  .kxed-panel-tab[data-kxed-active="true"],
-  .kxed-panel-tab[data-kxed-active="true"]:hover {
-    background: var(--kxed-primary-light);
+    /* 当前标签只靠浅底与主色文字区分，不画描边，避免与聚焦框混淆。 */
+    &[data-kxed-active="true"],
+    &[data-kxed-active="true"]:hover {
+      background: var(--kxed-primary-light);
+    }
   }
 
   .kxed-panel-tab-link {
@@ -64,15 +64,15 @@
     text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
 
-  .kxed-panel-tab-link:not(:last-child) {
-    padding-inline-end: var(--kxed-space-1);
-  }
+    &:not(:last-child) {
+      padding-inline-end: var(--kxed-space-1);
+    }
 
-  .kxed-panel-tab[data-kxed-active="true"] .kxed-panel-tab-link {
-    color: var(--kxed-primary-light-color);
-    font-weight: var(--kxed-font-weight-medium);
+    .kxed-panel-tab[data-kxed-active="true"] & {
+      color: var(--kxed-primary-light-color);
+      font-weight: var(--kxed-font-weight-medium);
+    }
   }
 
   .kxed-panel-tab-link:focus-visible,
@@ -97,11 +97,11 @@
     font: inherit;
     font-size: var(--kxed-font-size-xs);
     cursor: pointer;
-  }
 
-  .kxed-panel-tabs-close-others:hover {
-    background: var(--kxed-default-hover);
-    color: var(--kxed-text);
+    &:hover {
+      background: var(--kxed-default-hover);
+      color: var(--kxed-text);
+    }
   }
 
   /* 窄屏 Mix 的一级入口换到顶栏第二行，顶栏高度不定，标签栏改为随页面滚动。 */

@@ -13,10 +13,10 @@
   .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"], [data-kxed-layout="app"]) {
     grid-template-rows: auto minmax(0, 1fr);
     align-content: start;
-  }
 
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"], [data-kxed-layout="app"]) > .kxed-panel-topbar {
-    grid-column: 1 / -1;
+    & > .kxed-panel-topbar {
+      grid-column: 1 / -1;
+    }
   }
 
   /* 品牌位在顶栏左端，名字不截成省略号之外的样子；横排导航占满品牌与工具区之间的空间。 */
@@ -29,17 +29,17 @@
   /* Mix 侧栏定宽 220px，在 56px 顶栏下沿起排且无上边线，避免双线与错位。 */
   .kxed-panel[data-kxed-layout="mix"] {
     --kxed-sidebar-width: 13.75rem;
-  }
 
-  .kxed-panel[data-kxed-layout="mix"] > .kxed-panel-sidebar {
-    top: var(--kxed-topbar-height);
-    max-height: calc(100dvh - var(--kxed-topbar-height));
-    gap: var(--kxed-space-3);
-  }
+    & > .kxed-panel-sidebar {
+      top: var(--kxed-topbar-height);
+      max-height: calc(100dvh - var(--kxed-topbar-height));
+      gap: var(--kxed-space-3);
+    }
 
-  .kxed-panel[data-kxed-layout="mix"][data-kxed-header="static"] > .kxed-panel-sidebar {
-    top: 0;
-    max-height: 100dvh;
+    &[data-kxed-header="static"] > .kxed-panel-sidebar {
+      top: 0;
+      max-height: 100dvh;
+    }
   }
 
   .kxed-panel[data-kxed-header="static"] .kxed-panel-topbar {
@@ -47,37 +47,41 @@
   }
 
   /* Top 与 Mix 顶栏内的应用切换器采用 34px 紧凑胶囊，与启动器图标按钮和一级横向导航高度和谐对齐。 */
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) .kxed-panel-topbar-start {
-    gap: var(--kxed-space-2);
-  }
+  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) {
+    & .kxed-panel-topbar-start {
+      gap: var(--kxed-space-2);
+    }
 
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) .kxed-panel-topbar .kxed-fly-app-switcher {
-    width: auto;
-    flex: none;
-  }
+    & .kxed-panel-topbar {
+      & .kxed-fly-app-switcher {
+        width: auto;
+        flex: none;
+      }
 
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) .kxed-panel-topbar .kxed-fly-app-switcher-trigger {
-    width: auto;
-    min-height: var(--kxed-app-switcher-height);
-    height: var(--kxed-app-switcher-height);
-    padding: 0 var(--kxed-input-px-xs);
-    gap: var(--kxed-space-2);
-    border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius);
-    background: var(--kxed-subtle);
-    font-size: var(--kxed-font-size-sm);
-    line-height: var(--kxed-line-height-sm);
-  }
+      & .kxed-fly-app-switcher-trigger {
+        width: auto;
+        min-height: var(--kxed-app-switcher-height);
+        height: var(--kxed-app-switcher-height);
+        padding: 0 var(--kxed-input-px-xs);
+        gap: var(--kxed-space-2);
+        border: 1px solid var(--kxed-divider);
+        border-radius: var(--kxed-radius);
+        background: var(--kxed-subtle);
+        font-size: var(--kxed-font-size-sm);
+        line-height: var(--kxed-line-height-sm);
 
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) .kxed-panel-topbar .kxed-fly-app-switcher-trigger:hover {
-    background: var(--kxed-default-hover);
-    border-color: var(--kxed-border);
-  }
+        &:hover {
+          background: var(--kxed-default-hover);
+          border-color: var(--kxed-border);
+        }
+      }
 
-  .kxed-panel:is([data-kxed-layout="top"], [data-kxed-layout="mix"]) .kxed-panel-topbar .kxed-fly-app-badge {
-    width: var(--kxed-icon-button-sm);
-    height: var(--kxed-icon-button-sm);
-    font-size: var(--kxed-font-size-2xs);
+      & .kxed-fly-app-badge {
+        width: var(--kxed-icon-button-sm);
+        height: var(--kxed-icon-button-sm);
+        font-size: var(--kxed-font-size-2xs);
+      }
+    }
   }
 
   /* 桌面上品牌位与工具区都不收缩，横排导航只拿它们之间剩下的宽度，放不下的入口进「更多」，不再压到 logo 上。 */
@@ -120,43 +124,47 @@
       white-space: nowrap;
     }
 
-    .kxed-panel[data-kxed-layout="mix"] .kxed-panel-topbar > .kxed-topnav {
-      order: 1;
-      flex: 1 0 100%;
-      min-width: 0;
-    }
+    .kxed-panel[data-kxed-layout="mix"] {
+      & .kxed-panel-topbar > .kxed-topnav {
+        order: 1;
+        flex: 1 0 100%;
+        min-width: 0;
+      }
 
-    .kxed-panel[data-kxed-layout="mix"] > .kxed-panel-sidebar {
-      top: 0;
-      max-height: 100dvh;
+      & > .kxed-panel-sidebar {
+        top: 0;
+        max-height: 100dvh;
+      }
     }
   }
 
   /* AppLayout：登录后无侧栏独立应用页（/account/... 等），顶栏左端 Brand + 轻量返回，正文居中 SubNavigation。 */
-  .kxed-app-layout .kxed-app-back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--kxed-space-1);
-    flex: none;
-    margin-inline-start: 0;
-    white-space: nowrap;
-  }
+  .kxed-app-layout {
+    & .kxed-app-back {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--kxed-space-1);
+      flex: none;
+      margin-inline-start: 0;
+      white-space: nowrap;
+    }
 
-  .kxed-app-layout .kxed-app-back-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--kxed-icon-size-sm);
-  }
+    & .kxed-app-back-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: var(--kxed-icon-size-sm);
 
-  .kxed-app-layout .kxed-app-back-icon > svg {
-    width: var(--kxed-icon-size-sm);
-    height: var(--kxed-icon-size-sm);
-    flex-shrink: 0;
-  }
+      & > svg {
+        width: var(--kxed-icon-size-sm);
+        height: var(--kxed-icon-size-sm);
+        flex-shrink: 0;
+      }
+    }
 
-  .kxed-app-layout .kxed-sub-navigation {
-    justify-content: center;
+    & .kxed-sub-navigation {
+      justify-content: center;
+    }
   }
 
   /* PageLayout：面向官网、落地页与公开页的通用页壳（header / main / footer / content width）。 */
@@ -178,10 +186,10 @@
     z-index: var(--kxed-z-topbar);
     border-bottom: 1px solid var(--kxed-divider);
     background: var(--kxed-body);
-  }
 
-  .kxed-page-layout[data-kxed-header="static"] .kxed-page-header {
-    position: relative;
+    .kxed-page-layout[data-kxed-header="static"] & {
+      position: relative;
+    }
   }
 
   .kxed-page-header-inner {

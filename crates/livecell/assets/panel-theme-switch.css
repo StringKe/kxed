@@ -21,29 +21,30 @@
     color: var(--kxed-text);
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-theme-switch-trigger:not(:disabled, [aria-disabled="true"]) {
-    transition:
-      background-color var(--kxed-duration-fast) var(--kxed-ease-out),
-      border-color var(--kxed-duration-fast) var(--kxed-ease-out),
-      color var(--kxed-duration-fast) var(--kxed-ease-out),
-      box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
-      transform var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-theme-switch-trigger:hover:not(:disabled),
-  .kxed-theme-switch-trigger[aria-expanded="true"] {
-    background: var(--kxed-default-hover);
-  }
+    &:not(:disabled, [aria-disabled="true"]) {
+      transition:
+        background-color var(--kxed-duration-fast) var(--kxed-ease-out),
+        border-color var(--kxed-duration-fast) var(--kxed-ease-out),
+        color var(--kxed-duration-fast) var(--kxed-ease-out),
+        box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
+        transform var(--kxed-duration-fast) var(--kxed-ease-out);
+    }
 
-  .kxed-theme-switch-trigger:disabled {
-    color: var(--kxed-disabled-color);
-    cursor: not-allowed;
-  }
+    &:hover:not(:disabled),
+    &[aria-expanded="true"] {
+      background: var(--kxed-default-hover);
+    }
 
-  .kxed-theme-switch-trigger:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+    &:disabled {
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   .kxed-theme-switch-icon {
@@ -52,21 +53,21 @@
     justify-content: center;
     flex: none;
     font-size: var(--kxed-icon-size-md);
-  }
 
-  .kxed-theme-switch-icon > svg {
-    width: var(--kxed-icon-size-md);
-    height: var(--kxed-icon-size-md);
-    flex-shrink: 0;
+    & > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+      flex-shrink: 0;
+    }
   }
 
   .kxed-theme-switch-panel {
     min-width: 9rem;
-  }
 
-  .kxed-theme-switch-panel .kxed-theme-switch-option[aria-checked="true"] {
-    color: var(--kxed-primary-light-color);
-    font-weight: var(--kxed-font-weight-medium);
+    & .kxed-theme-switch-option[aria-checked="true"] {
+      color: var(--kxed-primary-light-color);
+      font-weight: var(--kxed-font-weight-medium);
+    }
   }
 
   .kxed-theme-switch-option[aria-checked="true"]::after {

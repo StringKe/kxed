@@ -17,21 +17,25 @@
     font-family: var(--kxed-font);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
-  }
-  .kxed-panel[data-kxed-sidebar="collapsed"] {
-    --kxed-panel-main-start: var(--kxed-sidebar-collapsed);
-    grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
-  }
 
-  /* 过渡只在 Alpine 接管之后生效，使用利落的指数减速曲线避免迟钝黏滞。 */
-  .kxed-panel[data-kxed-sidebar-ready="true"] {
-    transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-out-quint);
-  }
-  /* 折叠键的 X 形跟着侧栏状态走：视口跨断点自动换形态时与侧栏一样不播过渡，只在用户点击时变形。 */
-  .kxed-panel:not([data-kxed-sidebar-ready="true"]) .kxed-panel-toggle .kxed-burger-lines,
-  .kxed-panel:not([data-kxed-sidebar-ready="true"]) .kxed-panel-toggle .kxed-burger-lines::before,
-  .kxed-panel:not([data-kxed-sidebar-ready="true"]) .kxed-panel-toggle .kxed-burger-lines::after {
-    transition: none;
+    &[data-kxed-sidebar="collapsed"] {
+      --kxed-panel-main-start: var(--kxed-sidebar-collapsed);
+      grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
+    }
+
+    /* 过渡只在 Alpine 接管之后生效，使用利落的指数减速曲线避免迟钝黏滞。 */
+    &[data-kxed-sidebar-ready="true"] {
+      transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-out-quint);
+    }
+
+    /* 折叠键的 X 形跟着侧栏状态走：视口跨断点自动换形态时与侧栏一样不播过渡，只在用户点击时变形。 */
+    &:not([data-kxed-sidebar-ready="true"]) .kxed-panel-toggle .kxed-burger-lines {
+      &,
+      &::before,
+      &::after {
+        transition: none;
+      }
+    }
   }
 
   /* border-box 让 max-height 连上下内边距一起算：content-box 会让侧栏比视口高出两倍 padding，内部滚到底的最后一项落在屏外，页底滚动时粘性侧栏被顶起、logo 被切。 */
@@ -48,9 +52,10 @@
     z-index: calc(var(--kxed-z-topbar) - 1);
     max-height: 100vh;
     max-height: 100dvh;
-  }
-  .kxed-fly .kxed-panel-sidebar {
-    gap: var(--kxed-space-3);
+
+    .kxed-fly & {
+      gap: var(--kxed-space-3);
+    }
   }
 
   /* 头部高度扣掉侧栏上下内边距后正好等于顶栏高度，品牌位与顶栏控件中线对齐。 */
@@ -60,9 +65,10 @@
     gap: var(--kxed-space-2);
     min-height: calc(var(--kxed-topbar-height) - 2 * var(--kxed-space-3));
     min-width: 0;
-  }
-  .kxed-panel-sidebar-header > .kxed-brand {
-    min-height: 0;
+
+    & > .kxed-brand {
+      min-height: 0;
+    }
   }
   .kxed-panel-sidebar-section {
     min-width: 0;
@@ -73,13 +79,14 @@
     line-height: var(--kxed-line-height-xs);
     font-weight: var(--kxed-font-weight-medium);
     white-space: nowrap;
-  }
-  .kxed-panel[data-kxed-sidebar-ready="true"] .kxed-panel-sidebar-section {
-    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar-section {
-    opacity: 0;
-    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    .kxed-panel[data-kxed-sidebar-ready="true"] & {
+      transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+    }
+    .kxed-panel[data-kxed-sidebar="collapsed"] & {
+      opacity: 0;
+      transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+    }
   }
   /* 中段被压矮时自己滚动：只有 min-height: 0 时内容会溢出盒子压到页尾上，页头页尾也跟着整栏滚走。 */
   .kxed-panel-sidebar-body {
@@ -90,9 +97,10 @@
   .kxed-panel-sidebar-footer {
     padding-top: var(--kxed-space-3);
     border-top: 1px solid var(--kxed-divider);
-  }
-  .kxed-panel:not([data-kxed-drawer="open"]) .kxed-panel-sidebar-footer:has(> .kxed-sidebar-launcher-link:only-child) {
-    display: none;
+
+    .kxed-panel:not([data-kxed-drawer="open"]) &:has(> .kxed-sidebar-launcher-link:only-child) {
+      display: none;
+    }
   }
   .kxed-sidebar-launcher-link {
     display: none;
@@ -112,39 +120,42 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-panel[data-kxed-drawer="open"] .kxed-sidebar-launcher-link {
-    display: flex;
-  }
-  .kxed-sidebar-launcher-link:hover {
-    background: var(--kxed-default-hover);
-    border-color: var(--kxed-border-hover);
-  }
-  .kxed-sidebar-launcher-link:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset-inset);
-  }
-  .kxed-sidebar-launcher-link > svg {
-    width: var(--kxed-icon-size-md);
-    height: var(--kxed-icon-size-md);
-    flex-shrink: 0;
-    color: var(--kxed-muted);
+
+    .kxed-panel[data-kxed-drawer="open"] & {
+      display: flex;
+    }
+    &:hover {
+      background: var(--kxed-default-hover);
+      border-color: var(--kxed-border-hover);
+    }
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
+    & > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+      flex-shrink: 0;
+      color: var(--kxed-muted);
+    }
   }
   /* 收起键是套用菜单项 class 的按钮，这里只清掉按钮外观，颜色比菜单项弱一档。 */
   .kxed-panel-sidebar-collapse {
     flex: none;
-  }
-  .kxed-panel-sidebar-collapse .kxed-nav-item {
-    width: 100%;
-    border: 0;
-    background: none;
-    color: var(--kxed-muted);
-    font-family: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .kxed-panel-sidebar-collapse .kxed-nav-item:hover {
-    background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+
+    & .kxed-nav-item {
+      width: 100%;
+      border: 0;
+      background: none;
+      color: var(--kxed-muted);
+      font-family: inherit;
+      text-align: start;
+      cursor: pointer;
+
+      &:hover {
+        background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+      }
+    }
   }
   .kxed-panel-main {
     display: flex;
@@ -165,9 +176,10 @@
     position: sticky;
     top: 0;
     z-index: var(--kxed-z-topbar);
-  }
-  .kxed-fly .kxed-panel-topbar {
-    border-bottom-color: var(--kxed-divider);
+
+    .kxed-fly & {
+      border-bottom-color: var(--kxed-divider);
+    }
   }
   .kxed-panel-topbar-start,
   .kxed-panel-topbar-end {
@@ -183,18 +195,16 @@
   }
 
   /* 顶栏只有一行高：面包屑不折行，上级保持原宽，当前页放不下时省略。 */
-  .kxed-panel-topbar-start > nav {
-    min-width: 0;
-  }
-  .kxed-panel-topbar-start .kxed-breadcrumbs {
-    flex-wrap: nowrap;
-  }
-  .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) {
-    flex-shrink: 0;
-  }
-  .kxed-launcher-trigger:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+  .kxed-panel-topbar-start {
+    & > nav {
+      min-width: 0;
+    }
+    & .kxed-breadcrumbs {
+      flex-wrap: nowrap;
+    }
+    & .kxed-breadcrumb-item:not(:last-child) {
+      flex-shrink: 0;
+    }
   }
   .kxed-launcher-trigger {
     display: inline-flex;
@@ -214,16 +224,21 @@
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       border-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-launcher-trigger:hover {
-    background: var(--kxed-subtle);
-    border-color: var(--kxed-border);
-    color: var(--kxed-bright);
-  }
-  .kxed-launcher-trigger > svg {
-    width: var(--kxed-icon-size-md);
-    height: var(--kxed-icon-size-md);
-    flex-shrink: 0;
+
+    &:hover {
+      background: var(--kxed-subtle);
+      border-color: var(--kxed-border);
+      color: var(--kxed-bright);
+    }
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+    & > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+      flex-shrink: 0;
+    }
   }
   .kxed-topbar-divider {
     display: inline-block;
@@ -250,8 +265,10 @@
   .kxed-topbar-divider:has(+ .kxed-panel-topbar-brand:last-child) {
     display: none;
   }
-  .kxed-panel-topbar-brand > .kxed-brand {
-    padding-inline: 0;
+  .kxed-panel-topbar-brand {
+    & > .kxed-brand {
+      padding-inline: 0;
+    }
   }
   .kxed-panel-content {
     flex: 1 1 auto;
@@ -368,13 +385,15 @@
       transform: none;
       visibility: visible;
     }
-    .kxed-panel[data-kxed-sidebar-ready="true"] .kxed-panel-sidebar {
-      transition: transform var(--kxed-duration-mid) var(--kxed-ease-out-quint);
-    }
-    .kxed-panel[data-kxed-sidebar-ready="true"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
-      transition:
-        transform var(--kxed-duration-fast) var(--kxed-ease-out),
-        visibility var(--kxed-duration-fast);
+    .kxed-panel[data-kxed-sidebar-ready="true"] {
+      & .kxed-panel-sidebar {
+        transition: transform var(--kxed-duration-mid) var(--kxed-ease-out-quint);
+      }
+      &:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
+        transition:
+          transform var(--kxed-duration-fast) var(--kxed-ease-out),
+          visibility var(--kxed-duration-fast);
+      }
     }
     .kxed-panel[data-kxed-sidebar-collapsible="true"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
       transform: translateX(-100%);

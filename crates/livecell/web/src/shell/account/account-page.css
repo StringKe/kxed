@@ -25,18 +25,18 @@
     border-radius: var(--kxed-radius-lg);
     padding: var(--kxed-space-6);
     background: var(--kxed-surface);
-  }
 
-  .kxed-simple-page-panel[data-kxed-width="wide"] {
-    width: min(44rem, 100%);
-  }
+    &[data-kxed-width="wide"] {
+      width: min(44rem, 100%);
+    }
 
-  .kxed-simple-page-panel .kxed-button {
-    max-width: 100%;
-    padding-block: var(--kxed-space-1);
-    line-height: var(--kxed-line-height-sm);
-    white-space: normal;
-    text-align: center;
+    & .kxed-button {
+      max-width: 100%;
+      padding-block: var(--kxed-space-1);
+      line-height: var(--kxed-line-height-sm);
+      white-space: normal;
+      text-align: center;
+    }
   }
 
   /* 应用交来的品牌位：logo 与店名垂直居中、留出间距，登录页、账户页顶栏与不带表单的简单页共用同一份。 */
@@ -72,8 +72,10 @@
     text-wrap: balance;
   }
 
-  .kxed-simple-page-heading + .kxed-simple-page-subheading {
-    margin-top: calc(var(--kxed-space-3) * -1);
+  .kxed-simple-page-heading {
+    & + .kxed-simple-page-subheading {
+      margin-top: calc(var(--kxed-space-3) * -1);
+    }
   }
 
   .kxed-simple-page-body {
@@ -101,12 +103,12 @@
     padding: var(--kxed-space-3);
     background: var(--kxed-white);
     color: var(--kxed-black);
-  }
 
-  .kxed-totp-qr :is(img, svg) {
-    width: var(--kxed-qr-size);
-    max-width: 100%;
-    height: var(--kxed-qr-size);
+    & :is(img, svg) {
+      width: var(--kxed-qr-size);
+      max-width: 100%;
+      height: var(--kxed-qr-size);
+    }
   }
 
   .kxed-recovery-codes {

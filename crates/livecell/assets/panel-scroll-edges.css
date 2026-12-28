@@ -5,41 +5,41 @@
 
   .kxed-scroll-edges {
     position: relative;
-  }
 
-  .kxed-scroll-edges::before,
-  .kxed-scroll-edges::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    width: var(--kxed-space-6);
-    z-index: var(--kxed-z-sticky);
-    background: linear-gradient(to right, var(--kxed-body), transparent);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      width: var(--kxed-space-6);
+      z-index: var(--kxed-z-sticky);
+      background: linear-gradient(to right, var(--kxed-body), transparent);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+    }
 
-  .kxed-scroll-edges::before {
-    inset-inline-start: 0;
-  }
+    &::before {
+      inset-inline-start: 0;
+    }
 
-  .kxed-scroll-edges::after {
-    inset-inline-end: 0;
-    background: linear-gradient(to left, var(--kxed-body), transparent);
-  }
+    &::after {
+      inset-inline-end: 0;
+      background: linear-gradient(to left, var(--kxed-body), transparent);
+    }
 
-  .kxed-scroll-edges:dir(rtl)::before {
-    background: linear-gradient(to left, var(--kxed-body), transparent);
-  }
+    &:dir(rtl)::before {
+      background: linear-gradient(to left, var(--kxed-body), transparent);
+    }
 
-  .kxed-scroll-edges:dir(rtl)::after {
-    background: linear-gradient(to right, var(--kxed-body), transparent);
-  }
+    &:dir(rtl)::after {
+      background: linear-gradient(to right, var(--kxed-body), transparent);
+    }
 
-  .kxed-scroll-edges[data-kxed-edge-start="true"]::before,
-  .kxed-scroll-edges[data-kxed-edge-end="true"]::after {
-    opacity: 1;
+    &[data-kxed-edge-start="true"]::before,
+    &[data-kxed-edge-end="true"]::after {
+      opacity: 1;
+    }
   }
 
   .kxed-scroll-arrow {
@@ -61,19 +61,19 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-scroll-arrow:hover {
-    background: var(--kxed-default-hover);
-    color: var(--kxed-text);
-  }
+    &:hover {
+      background: var(--kxed-default-hover);
+      color: var(--kxed-text);
+    }
 
-  .kxed-scroll-arrow[data-kxed-scroll="start"] {
-    inset-inline-start: 0;
-  }
+    &[data-kxed-scroll="start"] {
+      inset-inline-start: 0;
+    }
 
-  .kxed-scroll-arrow[data-kxed-scroll="end"] {
-    inset-inline-end: 0;
+    &[data-kxed-scroll="end"] {
+      inset-inline-end: 0;
+    }
   }
 
   .kxed-scroll-edges[data-kxed-edge-start="true"] > .kxed-scroll-arrow[data-kxed-scroll="start"],
