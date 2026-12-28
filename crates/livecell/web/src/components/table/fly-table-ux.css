@@ -13,13 +13,13 @@
     --kxed-table-row-bg: var(--kxed-subtle);
   }
 
-  /* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。 */
+  /* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。底色不透明，吸顶时才盖得住滚过去的行。 */
   .kxed-table-head {
     & tr:has(.kxed-table-column-group, .kxed-table-group-col) .kxed-table-header-cell,
     & .kxed-table-column-group,
     & .kxed-table-group-col,
     & .kxed-table-header-group {
-      background: color-mix(in srgb, var(--kxed-table-head-bg) 82%, var(--kxed-text) 5%);
+      background: color-mix(in srgb, var(--kxed-table-head-bg), var(--kxed-text) 5%);
       border-bottom: 1px solid var(--kxed-divider);
     }
 

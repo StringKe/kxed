@@ -51,11 +51,10 @@
           flex-wrap: wrap;
           gap: var(--kxed-space-2) var(--kxed-space-4);
           padding: var(--kxed-space-2) var(--kxed-space-4);
-
-          /* 没有排序列时整行不占位，卡片上方不留空条。 */
-          &:not(:has(.kxed-table-sort)) {
-            display: none;
-          }
+        }
+        /* 没有排序列时整行不占位，卡片上方不留空条。 */
+        & > .kxed-table-row:not(:has(.kxed-table-sort)) {
+          display: none;
         }
 
         & .kxed-table-header-cell {
@@ -63,10 +62,9 @@
           padding: 0;
           border: 0;
           background: none;
-
-          &:has(.kxed-table-sort) {
-            display: block;
-          }
+        }
+        & .kxed-table-header-cell:has(.kxed-table-sort) {
+          display: block;
         }
       }
 
@@ -88,7 +86,10 @@
         }
       }
 
+      /* 徽标、标签与时间在宽屏不换行，卡片里允许折行，长文本不会被卡片右缘切断。 */
       & .kxed-table-cell {
+        --kxed-badge-max-width: 100%;
+        --kxed-badge-white-space: normal;
         width: auto !important;
         min-width: 0 !important;
         max-width: none;
@@ -98,8 +99,7 @@
         white-space: normal;
         overflow-wrap: anywhere;
 
-        /* 徽标、标签与时间在宽屏不换行，卡片里允许折行，长文本不会被卡片右缘切断。 */
-        & :is(.kxed-badge, .kxed-tag, time, .kxed-tooltip-target) {
+        & :is(.kxed-tag, time, .kxed-tooltip-target) {
           max-width: 100%;
           white-space: normal;
         }
@@ -122,10 +122,9 @@
           font-size: var(--kxed-font-size-md);
           font-weight: var(--kxed-font-weight-medium);
           line-height: var(--kxed-line-height-md);
-
-          &::before {
-            display: none;
-          }
+        }
+        &[data-stack-title]::before {
+          display: none;
         }
 
         &:has(> input[type="checkbox"]) {

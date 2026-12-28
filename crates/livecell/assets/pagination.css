@@ -17,8 +17,8 @@
     /* 条数下拉跟页码同档：外框读 --kxed-pagination-size，不另写一套尺寸。 */
     & .kxed-picker-root > .kxed-pagination-select,
     & .kxed-pagination-select {
+      --kxed-input-min-width: 6.5rem;
       width: auto;
-      min-width: 6.5rem;
       height: var(--kxed-pagination-size);
       min-height: 0;
     }

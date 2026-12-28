@@ -81,21 +81,14 @@
   }
 
   .kxed-table .kxed-table-cell {
-    /* 行内编辑控件：静止时就有描边，读者看得出这一格能改；宽度跟内容走，下拉箭头紧贴文字而不是甩到列尾。 */
+    /* 行内编辑控件：静止时就有描边（外框画在 input.css），读者看得出这一格能改；宽度跟内容走，下拉箭头紧贴文字而不是甩到列尾。 */
     & > :is(select.kxed-select, input.kxed-input) {
+      --kxed-input-min-width: 5rem;
       width: auto;
-      min-width: 5rem;
       max-width: min(100%, 10rem);
-      border: 1px solid var(--kxed-control-border);
-      border-radius: var(--kxed-radius);
-      background-color: var(--kxed-surface);
 
       &:hover:not(:disabled, [readonly], :focus) {
-        border-color: var(--kxed-control-border-hover);
-      }
-
-      &:focus {
-        border-color: var(--kxed-ring);
+        --kxed-input-border: var(--kxed-control-border-hover);
       }
     }
 
@@ -168,12 +161,9 @@
     gap: var(--kxed-space-1);
 
     & > input.kxed-input {
+      --kxed-input-min-width: 5rem;
       width: auto;
-      min-width: 5rem;
       max-width: min(100%, 10rem);
-      border: 1px solid var(--kxed-control-border);
-      border-radius: var(--kxed-radius);
-      background-color: var(--kxed-surface);
     }
   }
 
@@ -275,13 +265,13 @@
 
     & .kxed-menu-trigger.kxed-action-select-trigger {
       /* 与只读降级的徽章同档，同一列里可改与不可改的行等大。 */
+      --kxed-button-px: var(--kxed-badge-px-md);
+      --kxed-button-font-size: var(--kxed-badge-font-size-md);
       min-height: var(--kxed-badge-height-md);
-      height: auto;
       gap: var(--kxed-space-1);
       border-radius: var(--kxed-radius-pill);
-      padding: 0 var(--kxed-badge-px-md);
-      font-size: var(--kxed-badge-font-size-md);
-      font-weight: var(--kxed-font-weight-medium);
+      /* 两侧等宽，不取按钮带图标那一侧收窄的内边距。 */
+      padding-inline: var(--kxed-button-px);
 
       & > .kxed-button-section > svg {
         width: var(--kxed-icon-size-sm);

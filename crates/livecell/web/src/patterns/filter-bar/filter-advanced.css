@@ -377,9 +377,8 @@
     min-width: 0;
 
     & > input.kxed-input {
+      --kxed-input-px: var(--kxed-space-2);
       flex: 1 1 0;
-      min-width: 0;
-      padding-inline: var(--kxed-space-2);
     }
   }
   .kxed-filter-number-affix {

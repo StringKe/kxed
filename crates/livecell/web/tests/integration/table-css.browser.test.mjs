@@ -55,6 +55,29 @@ test('基础表格的表头、正文与汇总共用密度，加载 Table 后保�
   })
 })
 
+test('外层容器赋的留白盖过密度档，赋的外框画到表格上', async () => {
+  const table = `<div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table" data-density="middle">
+      <thead class="kxed-table-head"><tr><th class="kxed-table-header-cell">客户</th></tr></thead>
+      <tbody><tr><td class="kxed-table-cell">张三</td></tr></tbody></table></div></div>`
+  const body = `
+    <div style="--kxed-table-pad-x: 15px; --kxed-table-pad-y: 6px">${table}<ul class="kxed-list kxed-list-bordered" data-density="small"><li class="kxed-list-item">客户</li></ul></div>
+    <div style="--kxed-table-border: 2px solid red; --kxed-table-radius: 9px; --kxed-table-inner-radius: 7px; --kxed-table-frame-bg: rgb(1, 2, 3)">${table}</div>`
+  await within(body, ['table-view', 'list'], async (page) => {
+    const padded = await page.locator('div:nth-of-type(1) > :is(.kxed-table-wrap, ul) :is(th, td, li)').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).padding))
+    assert.deepEqual(padded, Array(3).fill('6px 15px'))
+    const frames = await page.locator('.kxed-table-scroll').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const style = getComputedStyle(node)
+        return [style.borderTopWidth, style.borderTopLeftRadius, style.backgroundColor, getComputedStyle(node.querySelector('th')).borderTopLeftRadius, getComputedStyle(node.querySelector('td')).borderBottomRightRadius]
+      }),
+    )
+    assert.deepEqual(frames, [
+      ['0px', '0px', 'rgba(0, 0, 0, 0)', '0px', '0px'],
+      ['2px', '9px', 'rgb(1, 2, 3)', '7px', '7px'],
+    ])
+  })
+})
+
 test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', async () => {
   const entry = '<div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label">姓名</dt><dd class="kxed-infolist-entry-value">张三</dd></div>'
   const body = `
@@ -170,7 +193,8 @@ test('同一张表的表头全选框与行勾选框在亮暗两套主题的各�
 
 test('树表父行在半选时显示表头同款横杠，切换后恢复勾号和空框', async () => {
   const body = '<button class="kxed-table-select-all" aria-checked="mixed"></button><input type="checkbox" class="kxed-checkbox">'
-  await within(body, ['table-view'], async (page) => {
+  // 穿梭框的全选也有半选，那种页面不加载 table-view。
+  await within(body, [], async (page) => {
     for (const size of ['xs', 'sm', 'md', 'lg']) {
       const states = await page.evaluate((size) => {
         const row = document.querySelector('input')

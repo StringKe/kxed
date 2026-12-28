@@ -28,6 +28,36 @@
     outline: none;
   }
 
+  /* 表格的纸面外框，默认不画。外层（仪表盘区块、资源页）给 --kxed-table-border、--kxed-table-radius、--kxed-table-inner-radius、--kxed-table-frame-bg 赋值就能画出来。不设 overflow: hidden，以免裁切行内菜单与确认浮层，所以贴边的行与单元格各补内圆角，防直角底色刺出。 */
+  .kxed-table-wrap > .kxed-table-scroll,
+  .kxed-table-widget-scroll {
+    border: var(--kxed-table-border, 0);
+    border-radius: var(--kxed-table-radius, 0);
+    background-color: var(--kxed-table-frame-bg, transparent);
+  }
+  .kxed-table-scroll > .kxed-table {
+    border-radius: var(--kxed-table-radius, 0);
+  }
+  :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child {
+    & > :first-child {
+      border-start-start-radius: var(--kxed-table-inner-radius, 0);
+    }
+    & > :last-child {
+      border-start-end-radius: var(--kxed-table-inner-radius, 0);
+    }
+  }
+  :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child {
+    border-end-start-radius: var(--kxed-table-inner-radius, 0);
+    border-end-end-radius: var(--kxed-table-inner-radius, 0);
+
+    & > :first-child {
+      border-end-start-radius: var(--kxed-table-inner-radius, 0);
+    }
+    & > :last-child {
+      border-end-end-radius: var(--kxed-table-inner-radius, 0);
+    }
+  }
+
   @media (width < 48rem) {
     .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {
       min-width: 8ch;
@@ -42,11 +72,12 @@
     justify-content: space-between;
     gap: var(--kxed-space-2) var(--kxed-space-4);
 
-    /* 产品动作按钮没有自己的档位时随工具条取档，与搜索框和筛选入口同高；显式写了 size 的按钮保留自己的档。 */
+    /* 产品动作按钮没有自己的档位时随工具条取档，与搜索框和筛选入口同高；显式写了 size 的按钮保留自己的档。菜单项借用按钮 class，字号另读 --kxed-menu-font-size，一并给出。 */
     & .kxed-button:not([data-kxed-size]) {
       --kxed-button-height: var(--kxed-input-height);
       --kxed-button-px: inherit;
-      font-size: var(--kxed-input-font-size);
+      --kxed-button-font-size: var(--kxed-input-font-size);
+      --kxed-menu-font-size: var(--kxed-input-font-size);
     }
   }
 
@@ -81,10 +112,6 @@
     font-size: var(--kxed-input-font-size);
     line-height: var(--kxed-input-line-height);
     outline: none;
-    transition:
-      border-color var(--kxed-duration-fast) var(--kxed-ease-out),
-      box-shadow var(--kxed-duration-fast) var(--kxed-ease-out),
-      background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
     &::placeholder {
       color: var(--kxed-placeholder);
@@ -120,21 +147,21 @@
     }
   }
 
-  /* 基础表格、Descriptions 和 List 共用密度，单独使用时也要有完整间距。 */
+  /* 基础表格、Descriptions 和 List 共用密度，单独使用时也要有完整间距。--kxed-table-cell-* 是组件自己算出的取值，外层容器要改留白就给 --kxed-table-pad-x、--kxed-table-pad-y 赋值，赋了值就盖过密度档。 */
   .kxed-table,
   .kxed-infolist:where([data-kxed-surface="card"], [data-kxed-surface="filled"]),
   .kxed-list {
-    --kxed-table-cell-x: var(--kxed-space-4);
-    --kxed-table-cell-y: var(--kxed-space-3);
+    --kxed-table-cell-x: var(--kxed-table-pad-x, var(--kxed-space-4));
+    --kxed-table-cell-y: var(--kxed-table-pad-y, var(--kxed-space-3));
   }
   [data-density="middle"] {
-    --kxed-table-cell-x: var(--kxed-space-3);
-    --kxed-table-cell-y: var(--kxed-space-2);
+    --kxed-table-cell-x: var(--kxed-table-pad-x, var(--kxed-space-3));
+    --kxed-table-cell-y: var(--kxed-table-pad-y, var(--kxed-space-2));
   }
   [data-density="small"],
   [data-density="compact"] {
-    --kxed-table-cell-x: var(--kxed-space-2);
-    --kxed-table-cell-y: var(--kxed-space-1);
+    --kxed-table-cell-x: var(--kxed-table-pad-x, var(--kxed-space-2));
+    --kxed-table-cell-y: var(--kxed-table-pad-y, var(--kxed-space-1));
   }
   .kxed-table {
     width: 100%;
@@ -150,8 +177,8 @@
 
     /* 面板默认的 Comfortable 就是 middle：表格行距取竖向 7px、横向 10px，large 保留更宽松的一档。 */
     &[data-density="middle"] {
-      --kxed-table-cell-x: var(--kxed-table-pad-x-md);
-      --kxed-table-cell-y: var(--kxed-table-pad-y-md);
+      --kxed-table-cell-x: var(--kxed-table-pad-x, var(--kxed-table-pad-x-md));
+      --kxed-table-cell-y: var(--kxed-table-pad-y, var(--kxed-table-pad-y-md));
     }
 
     & :is(.kxed-table-cell, .kxed-table-header-cell, .kxed-table-summary-cell) {

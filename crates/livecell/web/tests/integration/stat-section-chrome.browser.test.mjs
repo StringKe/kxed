@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'widget', 'widget-chrome']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'tables', 'widget', 'widget-chrome']
 let browser
 
 beforeAll(async () => {
