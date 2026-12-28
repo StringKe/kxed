@@ -403,6 +403,45 @@ impl CacheBackend for FaultyStaleBackend {
     fn sorted_clear<'a>(&'a self, _key: &'a str) -> CacheFuture<'a, Result<(), CacheError>> {
         Box::pin(std::future::ready(Err(CacheError::Unavailable)))
     }
+
+    fn sorted_len<'a>(&'a self, _key: &'a str) -> CacheFuture<'a, Result<u64, CacheError>> {
+        Box::pin(std::future::ready(Err(CacheError::Unavailable)))
+    }
+
+    fn sorted_range<'a>(
+        &'a self,
+        _key: &'a str,
+        _offset: usize,
+        _limit: usize,
+    ) -> CacheFuture<'a, Result<Vec<(String, i64)>, CacheError>> {
+        Box::pin(std::future::ready(Err(CacheError::Unavailable)))
+    }
+
+    fn sorted_add_many<'a>(
+        &'a self,
+        _key: &'a str,
+        _entries: &'a [(String, i64)],
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(std::future::ready(Err(CacheError::Unavailable)))
+    }
+
+    fn sorted_replace_all<'a>(
+        &'a self,
+        _key: &'a str,
+        _entries: &'a [(String, i64)],
+        _ttl: Option<Duration>,
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(std::future::ready(Err(CacheError::Unavailable)))
+    }
+
+    fn sorted_around<'a>(
+        &'a self,
+        _key: &'a str,
+        _member: &'a str,
+        _radius: usize,
+    ) -> CacheFuture<'a, Result<Option<Vec<(u64, String, i64)>>, CacheError>> {
+        Box::pin(std::future::ready(Err(CacheError::Unavailable)))
+    }
 }
 
 #[tokio::test]

@@ -281,4 +281,43 @@ impl CacheBackend for SqlCacheStore {
     fn sorted_clear<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<(), CacheError>> {
         Box::pin(Self::sorted_clear(self, key))
     }
+
+    fn sorted_len<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<u64, CacheError>> {
+        Box::pin(Self::sorted_len(self, key))
+    }
+
+    fn sorted_range<'a>(
+        &'a self,
+        key: &'a str,
+        offset: usize,
+        limit: usize,
+    ) -> CacheFuture<'a, Result<Vec<(String, i64)>, CacheError>> {
+        Box::pin(Self::sorted_range(self, key, offset, limit))
+    }
+
+    fn sorted_add_many<'a>(
+        &'a self,
+        key: &'a str,
+        entries: &'a [(String, i64)],
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(Self::sorted_add_many(self, key, entries))
+    }
+
+    fn sorted_replace_all<'a>(
+        &'a self,
+        key: &'a str,
+        entries: &'a [(String, i64)],
+        ttl: Option<Duration>,
+    ) -> CacheFuture<'a, Result<(), CacheError>> {
+        Box::pin(Self::sorted_replace_all(self, key, entries, ttl))
+    }
+
+    fn sorted_around<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+        radius: usize,
+    ) -> CacheFuture<'a, Result<Option<Vec<(u64, String, i64)>>, CacheError>> {
+        Box::pin(Self::sorted_around(self, key, member, radius))
+    }
 }

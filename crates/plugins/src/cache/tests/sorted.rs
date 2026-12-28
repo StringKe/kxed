@@ -221,3 +221,225 @@ async fn multi_level_order_tree_splits_merges_and_drains_cleanly() {
     assert!(board.top(10).await.unwrap().is_empty());
     assert_eq!(board.rank("p:0001").await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn len_range_add_many_replace_all_and_around_work_on_local_backend() {
+    let cache = cache_with(&[]);
+    let board = cache.sorted("lb");
+
+    assert_eq!(board.len().await.unwrap(), 0);
+    assert!(board.range(0, 10).await.unwrap().is_empty());
+    assert_eq!(board.around("missing", 2).await.unwrap(), None);
+
+    // add_many 空切片不创建集合
+    board.add_many(&[]).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 0);
+
+    // add_many 含重复成员（后者覆盖前者）与同分成员
+    board
+        .add_many(&[
+            ("d".to_owned(), 10),
+            ("b".to_owned(), 20),
+            ("a".to_owned(), 20),
+            ("c".to_owned(), 30),
+            ("d".to_owned(), 25),
+            ("e".to_owned(), 5),
+        ])
+        .await
+        .unwrap();
+    // 期望顺序: c(30), d(25), a(20), b(20), e(5)
+    assert_eq!(board.len().await.unwrap(), 5);
+    assert!(board.range(0, 0).await.unwrap().is_empty());
+    assert!(board.range(5, 3).await.unwrap().is_empty());
+    assert_eq!(
+        board.range(0, 2).await.unwrap(),
+        vec![("c".to_owned(), 30), ("d".to_owned(), 25)]
+    );
+    assert_eq!(
+        board.range(2, 2).await.unwrap(),
+        vec![("a".to_owned(), 20), ("b".to_owned(), 20)]
+    );
+    assert_eq!(
+        board.range(3, 10).await.unwrap(),
+        vec![("b".to_owned(), 20), ("e".to_owned(), 5)]
+    );
+
+    // around 边界：首名、中间、末名、radius=0、超大 radius、不存在
+    assert_eq!(board.around("missing", 1).await.unwrap(), None);
+    assert_eq!(
+        board.around("c", 1).await.unwrap(),
+        Some(vec![(1, "c".to_owned(), 30), (2, "d".to_owned(), 25)])
+    );
+    assert_eq!(
+        board.around("a", 0).await.unwrap(),
+        Some(vec![(3, "a".to_owned(), 20)])
+    );
+    assert_eq!(
+        board.around("a", 1).await.unwrap(),
+        Some(vec![
+            (2, "d".to_owned(), 25),
+            (3, "a".to_owned(), 20),
+            (4, "b".to_owned(), 20),
+        ])
+    );
+    assert_eq!(
+        board.around("e", 2).await.unwrap(),
+        Some(vec![
+            (3, "a".to_owned(), 20),
+            (4, "b".to_owned(), 20),
+            (5, "e".to_owned(), 5),
+        ])
+    );
+    assert_eq!(
+        board.around("a", usize::MAX).await.unwrap(),
+        Some(vec![
+            (1, "c".to_owned(), 30),
+            (2, "d".to_owned(), 25),
+            (3, "a".to_owned(), 20),
+            (4, "b".to_owned(), 20),
+            (5, "e".to_owned(), 5),
+        ])
+    );
+
+    // replace_all 带 TTL：原子替换并在到期后整表失效
+    board
+        .replace_all(
+            &[
+                ("x".to_owned(), 100),
+                ("y".to_owned(), 50),
+                ("x".to_owned(), 80),
+            ],
+            Some(Duration::from_millis(80)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(board.len().await.unwrap(), 2);
+    assert_eq!(
+        board.range(0, 10).await.unwrap(),
+        vec![("x".to_owned(), 80), ("y".to_owned(), 50)]
+    );
+    assert_eq!(board.score("c").await.unwrap(), None);
+
+    until("replace_all ttl to expire", async || {
+        board.len().await.unwrap() == 0
+    })
+    .await;
+    assert_eq!(board.around("x", 1).await.unwrap(), None);
+
+    // replace_all 不带 TTL：清除原有 TTL；空切片清空集合
+    board
+        .replace_all(&[("k".to_owned(), 1)], Some(Duration::from_millis(60)))
+        .await
+        .unwrap();
+    board
+        .replace_all(&[("k".to_owned(), 2)], None)
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(board.len().await.unwrap(), 1);
+    assert_eq!(board.score("k").await.unwrap(), Some(2));
+
+    board.replace_all(&[], None).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn add_many_and_replace_all_preserve_state_on_capacity_overflow() {
+    // key "s"(1) + "a"(1+9) + "b"(1+9) = 21 bytes
+    let cache = cache_with(&[("cache.max_capacity_bytes", "21")]);
+    let board = cache.sorted("s");
+    board
+        .add_many(&[("a".to_owned(), 10), ("b".to_owned(), 20)])
+        .await
+        .unwrap();
+    let usage = cache.memory_usage().await.unwrap();
+    assert_eq!(usage.weighted_bytes, 21);
+
+    // 超容量 add_many 必须整体失败，不能部分写入
+    assert_eq!(
+        board
+            .add_many(&[("a".to_owned(), 99), ("c".to_owned(), 30)])
+            .await,
+        Err(CacheError::ValueTooLarge)
+    );
+    assert_eq!(board.len().await.unwrap(), 2);
+    assert_eq!(board.score("a").await.unwrap(), Some(10));
+    assert_eq!(board.score("c").await.unwrap(), None);
+    assert_eq!(cache.memory_usage().await.unwrap(), usage);
+
+    // 超容量 replace_all 必须保留旧集合不被破坏
+    assert_eq!(
+        board
+            .replace_all(
+                &[
+                    ("x".to_owned(), 1),
+                    ("y".to_owned(), 2),
+                    ("z".to_owned(), 3),
+                ],
+                None
+            )
+            .await,
+        Err(CacheError::ValueTooLarge)
+    );
+    assert_eq!(board.len().await.unwrap(), 2);
+    assert_eq!(board.score("b").await.unwrap(), Some(20));
+    assert_eq!(cache.memory_usage().await.unwrap(), usage);
+
+    // 刚好满足容量的 replace_all 正常替换
+    board
+        .replace_all(&[("x".to_owned(), 5), ("y".to_owned(), 6)], None)
+        .await
+        .unwrap();
+    assert_eq!(
+        board.range(0, 10).await.unwrap(),
+        vec![("y".to_owned(), 6), ("x".to_owned(), 5)]
+    );
+    assert_eq!(cache.memory_usage().await.unwrap(), usage);
+}
+
+#[tokio::test]
+async fn range_and_around_match_model_on_multi_level_order_tree() {
+    let cache = cache_with(&[("cache.max_capacity_bytes", "4194304")]);
+    let board = cache.sorted("paged");
+    let entries: Vec<(String, i64)> = (0..260)
+        .map(|i| (format!("u:{i:03}"), ((i * 37) % 40) as i64))
+        .collect();
+    board.add_many(&entries).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 260);
+
+    let mut expected = entries;
+    expected.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    for offset in [0usize, 1, 31, 32, 33, 128, 250, 259, 260] {
+        for limit in [0usize, 1, 15, 64] {
+            let end = offset.saturating_add(limit).min(expected.len());
+            let want = if offset >= expected.len() {
+                Vec::new()
+            } else {
+                expected[offset..end].to_vec()
+            };
+            assert_eq!(
+                board.range(offset, limit).await.unwrap(),
+                want,
+                "offset={offset} limit={limit}"
+            );
+        }
+    }
+
+    for idx in [0usize, 1, 31, 32, 127, 258, 259] {
+        let member = &expected[idx].0;
+        let radius = 3usize;
+        let start = idx.saturating_sub(radius);
+        let end = (idx + radius + 1).min(expected.len());
+        let want: Vec<(u64, String, i64)> = expected[start..end]
+            .iter()
+            .enumerate()
+            .map(|(i, (m, s))| ((start + i + 1) as u64, m.clone(), *s))
+            .collect();
+        assert_eq!(
+            board.around(member, radius).await.unwrap(),
+            Some(want),
+            "idx={idx} member={member}"
+        );
+    }
+}

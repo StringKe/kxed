@@ -87,14 +87,23 @@ impl OrderTree {
     }
 
     pub(super) fn top(&self, limit: usize) -> Vec<(String, i64)> {
+        self.range(0, limit)
+    }
+
+    pub(super) fn range(&self, offset: usize, limit: usize) -> Vec<(String, i64)> {
         if limit == 0 {
             return Vec::new();
         }
         let Some(root) = self.root.as_ref() else {
             return Vec::new();
         };
-        let mut out = Vec::with_capacity(limit.min(root.size));
-        root.collect_top(limit, &mut out);
+        if offset >= root.size {
+            return Vec::new();
+        }
+        let take = limit.min(root.size - offset);
+        let mut out = Vec::with_capacity(take);
+        let mut skip = offset;
+        root.collect_range(&mut skip, take, &mut out);
         out
     }
 }
@@ -199,11 +208,20 @@ impl OrderNode {
         }
     }
 
-    fn collect_top(&self, limit: usize, out: &mut Vec<(String, i64)>) {
+    fn collect_range(&self, skip: &mut usize, limit: usize, out: &mut Vec<(String, i64)>) {
+        if out.len() >= limit {
+            return;
+        }
+        if *skip >= self.size {
+            *skip -= self.size;
+            return;
+        }
         match &self.kind {
             NodeKind::Leaf(items) => {
-                let take = (limit - out.len()).min(items.len());
-                for (Reverse(score), member) in &items[..take] {
+                let start = *skip;
+                *skip = 0;
+                let end = (start + (limit - out.len())).min(items.len());
+                for (Reverse(score), member) in &items[start..end] {
                     out.push((member.to_string(), *score));
                 }
             }
@@ -212,7 +230,11 @@ impl OrderNode {
                     if out.len() >= limit {
                         break;
                     }
-                    child.collect_top(limit, out);
+                    if *skip >= child.size {
+                        *skip -= child.size;
+                        continue;
+                    }
+                    child.collect_range(skip, limit, out);
                 }
             }
         }

@@ -245,3 +245,120 @@ async fn get_or_compute_returns_the_value_another_process_wrote_first() {
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn sorted_set_len_range_add_many_replace_all_and_around() {
+    let prefix = prefix("sorted_ext");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let board_a = a.sorted_in("g1", "leaderboard");
+    let board_b = b.sorted_in("g1", "leaderboard");
+    board_a.clear().await.unwrap();
+
+    assert_eq!(board_b.len().await.unwrap(), 0);
+    assert!(board_b.range(0, 10).await.unwrap().is_empty());
+    assert_eq!(board_b.around("missing", 2).await.unwrap(), None);
+
+    board_a.add_many(&[]).await.unwrap();
+    assert_eq!(board_b.len().await.unwrap(), 0);
+
+    board_a
+        .add_many(&[
+            ("p1".to_owned(), 50),
+            ("p2".to_owned(), 30),
+            ("p3".to_owned(), 40),
+            ("p4".to_owned(), 10),
+            ("p4".to_owned(), 20),
+            ("p5".to_owned(), 10),
+        ])
+        .await
+        .unwrap();
+    // 顺序: p1(50), p3(40), p2(30), p4(20), p5(10)
+    assert_eq!(board_b.len().await.unwrap(), 5);
+    assert!(board_b.range(0, 0).await.unwrap().is_empty());
+    assert!(board_b.range(5, 3).await.unwrap().is_empty());
+    assert_eq!(
+        board_b.range(1, 3).await.unwrap(),
+        vec![
+            ("p3".to_owned(), 40),
+            ("p2".to_owned(), 30),
+            ("p4".to_owned(), 20),
+        ]
+    );
+
+    assert_eq!(board_b.around("missing", 1).await.unwrap(), None);
+    assert_eq!(
+        board_b.around("p1", 1).await.unwrap(),
+        Some(vec![(1, "p1".to_owned(), 50), (2, "p3".to_owned(), 40)])
+    );
+    assert_eq!(
+        board_b.around("p2", 0).await.unwrap(),
+        Some(vec![(3, "p2".to_owned(), 30)])
+    );
+    assert_eq!(
+        board_b.around("p2", 1).await.unwrap(),
+        Some(vec![
+            (2, "p3".to_owned(), 40),
+            (3, "p2".to_owned(), 30),
+            (4, "p4".to_owned(), 20),
+        ])
+    );
+    assert_eq!(
+        board_b.around("p5", 2).await.unwrap(),
+        Some(vec![
+            (3, "p2".to_owned(), 30),
+            (4, "p4".to_owned(), 20),
+            (5, "p5".to_owned(), 10),
+        ])
+    );
+    assert_eq!(
+        board_b.around("p2", usize::MAX).await.unwrap(),
+        Some(vec![
+            (1, "p1".to_owned(), 50),
+            (2, "p3".to_owned(), 40),
+            (3, "p2".to_owned(), 30),
+            (4, "p4".to_owned(), 20),
+            (5, "p5".to_owned(), 10),
+        ])
+    );
+
+    // replace_all 带 TTL
+    board_a
+        .replace_all(
+            &[("n1".to_owned(), 200), ("n2".to_owned(), 100)],
+            Some(Duration::from_millis(250)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(board_b.len().await.unwrap(), 2);
+    assert_eq!(board_b.score("p1").await.unwrap(), None);
+    assert_eq!(
+        board_b.range(0, 5).await.unwrap(),
+        vec![("n1".to_owned(), 200), ("n2".to_owned(), 100)]
+    );
+
+    until_async("redis replace_all ttl to expire", async || {
+        board_b.len().await.unwrap() == 0
+    })
+    .await;
+
+    // replace_all 不带 TTL 与空切片清空
+    board_a
+        .replace_all(&[("k1".to_owned(), 7)], Some(Duration::from_millis(120)))
+        .await
+        .unwrap();
+    board_a
+        .replace_all(&[("k1".to_owned(), 9)], None)
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(board_b.len().await.unwrap(), 1);
+    assert_eq!(board_b.score("k1").await.unwrap(), Some(9));
+
+    board_a.replace_all(&[], None).await.unwrap();
+    assert_eq!(board_b.len().await.unwrap(), 0);
+
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}

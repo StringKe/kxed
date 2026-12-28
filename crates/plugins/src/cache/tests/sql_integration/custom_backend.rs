@@ -290,6 +290,108 @@ async fn cache_plugin_with_custom_backend_runs_without_database_or_redis() {
                 Ok(())
             })
         }
+
+        fn sorted_len<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<u64, CacheError>> {
+            Box::pin(async move {
+                Ok(self
+                    .sorted
+                    .lock()
+                    .unwrap()
+                    .get(key)
+                    .map_or(0, |m| m.len() as u64))
+            })
+        }
+
+        fn sorted_range<'a>(
+            &'a self,
+            key: &'a str,
+            offset: usize,
+            limit: usize,
+        ) -> CacheFuture<'a, Result<Vec<(String, i64)>, CacheError>> {
+            Box::pin(async move {
+                if limit == 0 {
+                    return Ok(Vec::new());
+                }
+                let mut items: Vec<(String, i64)> = self
+                    .sorted
+                    .lock()
+                    .unwrap()
+                    .get(key)
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), *v)).collect())
+                    .unwrap_or_default();
+                items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                Ok(items.into_iter().skip(offset).take(limit).collect())
+            })
+        }
+
+        fn sorted_add_many<'a>(
+            &'a self,
+            key: &'a str,
+            entries: &'a [(String, i64)],
+        ) -> CacheFuture<'a, Result<(), CacheError>> {
+            Box::pin(async move {
+                if entries.is_empty() {
+                    return Ok(());
+                }
+                let mut map = self.sorted.lock().unwrap();
+                let set = map.entry(key.to_owned()).or_default();
+                for (member, score) in entries {
+                    set.insert(member.clone(), *score);
+                }
+                Ok(())
+            })
+        }
+
+        fn sorted_replace_all<'a>(
+            &'a self,
+            key: &'a str,
+            entries: &'a [(String, i64)],
+            _ttl: Option<Duration>,
+        ) -> CacheFuture<'a, Result<(), CacheError>> {
+            Box::pin(async move {
+                let mut map = self.sorted.lock().unwrap();
+                if entries.is_empty() {
+                    map.remove(key);
+                } else {
+                    let mut next = HashMap::new();
+                    for (member, score) in entries {
+                        next.insert(member.clone(), *score);
+                    }
+                    map.insert(key.to_owned(), next);
+                }
+                Ok(())
+            })
+        }
+
+        fn sorted_around<'a>(
+            &'a self,
+            key: &'a str,
+            member: &'a str,
+            radius: usize,
+        ) -> CacheFuture<'a, Result<Option<Vec<(u64, String, i64)>>, CacheError>> {
+            Box::pin(async move {
+                let mut items: Vec<(String, i64)> = self
+                    .sorted
+                    .lock()
+                    .unwrap()
+                    .get(key)
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), *v)).collect())
+                    .unwrap_or_default();
+                items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                let Some(rank) = items.iter().position(|(m, _)| m == member) else {
+                    return Ok(None);
+                };
+                let start = rank.saturating_sub(radius);
+                let end = rank.saturating_add(radius).min(items.len() - 1);
+                Ok(Some(
+                    items[start..=end]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (m, s))| ((start + i + 1) as u64, m.clone(), *s))
+                        .collect(),
+                ))
+            })
+        }
     }
 
     let backend = Arc::new(MemoryBackend::default());

@@ -358,3 +358,105 @@ async fn sorted_set_ttl_applies_to_members_added_or_incremented_after_expire() {
         }
     }
 }
+
+#[tokio::test]
+async fn sql_sorted_set_len_range_add_many_replace_all_and_around() {
+    let (_db, cache) = sqlite_store("sorted_ext").await;
+    let board = cache.sorted_in("season1", "rank");
+
+    assert_eq!(board.len().await.unwrap(), 0);
+    assert!(board.range(0, 5).await.unwrap().is_empty());
+    assert_eq!(board.around("ghost", 2).await.unwrap(), None);
+
+    // 批量写入含重复成员与同分成员
+    board
+        .add_many(&[
+            ("b".to_owned(), 20),
+            ("a".to_owned(), 20),
+            ("c".to_owned(), 30),
+            ("d".to_owned(), 10),
+            ("d".to_owned(), 25),
+            ("e".to_owned(), 5),
+        ])
+        .await
+        .unwrap();
+    // 期望顺序: c(30), d(25), a(20), b(20), e(5)
+    assert_eq!(board.len().await.unwrap(), 5);
+    assert!(board.range(0, 0).await.unwrap().is_empty());
+    assert!(board.range(5, 2).await.unwrap().is_empty());
+    assert_eq!(
+        board.range(1, 3).await.unwrap(),
+        vec![
+            ("d".to_owned(), 25),
+            ("a".to_owned(), 20),
+            ("b".to_owned(), 20),
+        ]
+    );
+
+    assert_eq!(
+        board.around("c", 1).await.unwrap(),
+        Some(vec![(1, "c".to_owned(), 30), (2, "d".to_owned(), 25)])
+    );
+    assert_eq!(
+        board.around("a", 0).await.unwrap(),
+        Some(vec![(3, "a".to_owned(), 20)])
+    );
+    assert_eq!(
+        board.around("a", 1).await.unwrap(),
+        Some(vec![
+            (2, "d".to_owned(), 25),
+            (3, "a".to_owned(), 20),
+            (4, "b".to_owned(), 20),
+        ])
+    );
+    assert_eq!(
+        board.around("e", 2).await.unwrap(),
+        Some(vec![
+            (3, "a".to_owned(), 20),
+            (4, "b".to_owned(), 20),
+            (5, "e".to_owned(), 5),
+        ])
+    );
+
+    // 超过单批 200 条的分批写入与重建
+    let bulk: Vec<(String, i64)> = (0..250).map(|i| (format!("m:{i:03}"), i as i64)).collect();
+    board.replace_all(&bulk, None).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 250);
+    assert_eq!(
+        board.range(0, 2).await.unwrap(),
+        vec![("m:249".to_owned(), 249), ("m:248".to_owned(), 248)]
+    );
+    assert_eq!(
+        board.around("m:248", 1).await.unwrap(),
+        Some(vec![
+            (1, "m:249".to_owned(), 249),
+            (2, "m:248".to_owned(), 248),
+            (3, "m:247".to_owned(), 247),
+        ])
+    );
+
+    // replace_all 带 TTL 过期
+    board
+        .replace_all(
+            &[("p1".to_owned(), 100), ("p2".to_owned(), 50)],
+            Some(Duration::from_millis(80)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(board.len().await.unwrap(), 2);
+    // add_many 保留原有 TTL
+    board.add_many(&[("p3".to_owned(), 75)]).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 3);
+    tokio::time::sleep(Duration::from_millis(140)).await;
+    assert_eq!(board.len().await.unwrap(), 0);
+    assert_eq!(board.around("p1", 1).await.unwrap(), None);
+
+    // replace_all 空切片清空
+    board
+        .replace_all(&[("keep".to_owned(), 1)], None)
+        .await
+        .unwrap();
+    assert_eq!(board.len().await.unwrap(), 1);
+    board.replace_all(&[], None).await.unwrap();
+    assert_eq!(board.len().await.unwrap(), 0);
+}

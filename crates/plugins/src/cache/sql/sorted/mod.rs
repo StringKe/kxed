@@ -1,6 +1,8 @@
+mod batch;
+
 use super::{SqlCacheStore, active_condition, duration_ms, now_unix_ms, unavailable};
 use crate::cache::CacheError;
-use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Order, Query};
+use sea_orm::sea_query::{Alias, Asterisk, Condition, Expr, ExprTrait, OnConflict, Order, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
 use std::time::Duration;
 
@@ -264,5 +266,26 @@ impl SqlCacheStore {
             .await
             .map_err(unavailable)?;
         Ok(())
+    }
+
+    pub(crate) async fn sorted_len(&self, key: &str) -> Result<u64, CacheError> {
+        let now = now_unix_ms();
+        let set_key = self.sorted_key(key);
+        let select = Query::select()
+            .expr_as(Expr::col(Asterisk).count(), Alias::new("cnt"))
+            .from(Alias::new(&self.tables().sorted_sets))
+            .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
+            .cond_where(active_condition(now))
+            .to_owned();
+        let Some(row) = self
+            .database()
+            .query_one(&select)
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(0);
+        };
+        let cnt: i64 = row.try_get("", "cnt").map_err(unavailable)?;
+        Ok(u64::try_from(cnt).unwrap_or(0))
     }
 }

@@ -129,4 +129,34 @@ pub trait CacheBackend: Send + Sync + 'static {
     ) -> CacheFuture<'a, Result<bool, CacheError>>;
 
     fn sorted_clear<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<(), CacheError>>;
+
+    fn sorted_len<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<u64, CacheError>>;
+
+    fn sorted_range<'a>(
+        &'a self,
+        key: &'a str,
+        offset: usize,
+        limit: usize,
+    ) -> CacheFuture<'a, Result<Vec<(String, i64)>, CacheError>>;
+
+    fn sorted_add_many<'a>(
+        &'a self,
+        key: &'a str,
+        entries: &'a [(String, i64)],
+    ) -> CacheFuture<'a, Result<(), CacheError>>;
+
+    fn sorted_replace_all<'a>(
+        &'a self,
+        key: &'a str,
+        entries: &'a [(String, i64)],
+        ttl: Option<Duration>,
+    ) -> CacheFuture<'a, Result<(), CacheError>>;
+
+    #[allow(clippy::type_complexity)]
+    fn sorted_around<'a>(
+        &'a self,
+        key: &'a str,
+        member: &'a str,
+        radius: usize,
+    ) -> CacheFuture<'a, Result<Option<Vec<(u64, String, i64)>>, CacheError>>;
 }

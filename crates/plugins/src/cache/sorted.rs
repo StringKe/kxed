@@ -68,6 +68,49 @@ impl SortedSet {
     pub async fn clear(&self) -> Result<(), CacheError> {
         self.cache.sorted_clear(&self.key).await
     }
+
+    /// 集合中当前的成员总数。
+    pub async fn len(&self) -> Result<u64, CacheError> {
+        self.cache.sorted_len(&self.key).await
+    }
+
+    /// 集合是否为空。
+    pub async fn is_empty(&self) -> Result<bool, CacheError> {
+        Ok(self.len().await? == 0)
+    }
+
+    /// 按分数从高到低、同分按成员名升序的分页切片；`offset` 为 0 起偏移，`limit` 为最多返回条数。
+    pub async fn range(
+        &self,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<(String, i64)>, CacheError> {
+        self.cache.sorted_range(&self.key, offset, limit).await
+    }
+
+    /// 批量写入或更新多个成员的分数；重复成员以后出现者为准。
+    pub async fn add_many(&self, entries: &[(String, i64)]) -> Result<(), CacheError> {
+        self.cache.sorted_add_many(&self.key, entries).await
+    }
+
+    /// 原子或事务重建整个集合并可选设置绝对期限；`entries` 为空时清空集合，`ttl` 为 `None` 时清除原有期限。
+    pub async fn replace_all(
+        &self,
+        entries: &[(String, i64)],
+        ttl: Option<Duration>,
+    ) -> Result<(), CacheError> {
+        self.cache.sorted_replace_all(&self.key, entries, ttl).await
+    }
+
+    /// 定位 `member` 及其前后各 `radius` 名成员，返回 1 起排名 `(rank, member, score)`；成员不存在时为 `None`。
+    #[allow(clippy::type_complexity)]
+    pub async fn around(
+        &self,
+        member: &str,
+        radius: usize,
+    ) -> Result<Option<Vec<(u64, String, i64)>>, CacheError> {
+        self.cache.sorted_around(&self.key, member, radius).await
+    }
 }
 
 impl Cache {
@@ -186,6 +229,86 @@ impl Cache {
             #[cfg(feature = "cache-sql")]
             Backend::Sql(sql) => sql.sorted_clear(key).await,
             Backend::Custom(custom) => custom.sorted_clear(key).await,
+        }
+    }
+
+    pub(crate) async fn sorted_len(&self, key: &str) -> Result<u64, CacheError> {
+        crate::cache::handle::check_key(key)?;
+        match self.backend() {
+            Backend::Local(local) => local.sorted_len(key),
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(redis) => redis.sorted_len(key).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.sorted_len(key).await,
+            Backend::Custom(custom) => custom.sorted_len(key).await,
+        }
+    }
+
+    pub(crate) async fn sorted_range(
+        &self,
+        key: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<(String, i64)>, CacheError> {
+        crate::cache::handle::check_key(key)?;
+        match self.backend() {
+            Backend::Local(local) => local.sorted_range(key, offset, limit),
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(redis) => redis.sorted_range(key, offset, limit).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.sorted_range(key, offset, limit).await,
+            Backend::Custom(custom) => custom.sorted_range(key, offset, limit).await,
+        }
+    }
+
+    pub(crate) async fn sorted_add_many(
+        &self,
+        key: &str,
+        entries: &[(String, i64)],
+    ) -> Result<(), CacheError> {
+        crate::cache::handle::check_key(key)?;
+        match self.backend() {
+            Backend::Local(local) => local.sorted_add_many(key, entries),
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(redis) => redis.sorted_add_many(key, entries).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.sorted_add_many(key, entries).await,
+            Backend::Custom(custom) => custom.sorted_add_many(key, entries).await,
+        }
+    }
+
+    pub(crate) async fn sorted_replace_all(
+        &self,
+        key: &str,
+        entries: &[(String, i64)],
+        ttl: Option<Duration>,
+    ) -> Result<(), CacheError> {
+        crate::cache::handle::check_key(key)?;
+        match self.backend() {
+            Backend::Local(local) => local.sorted_replace_all(key, entries, ttl),
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(redis) => redis.sorted_replace_all(key, entries, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.sorted_replace_all(key, entries, ttl).await,
+            Backend::Custom(custom) => custom.sorted_replace_all(key, entries, ttl).await,
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    pub(crate) async fn sorted_around(
+        &self,
+        key: &str,
+        member: &str,
+        radius: usize,
+    ) -> Result<Option<Vec<(u64, String, i64)>>, CacheError> {
+        crate::cache::handle::check_key(key)?;
+        match self.backend() {
+            Backend::Local(local) => local.sorted_around(key, member, radius),
+            #[cfg(feature = "cache-redis")]
+            Backend::Redis(redis) => redis.sorted_around(key, member, radius).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.sorted_around(key, member, radius).await,
+            Backend::Custom(custom) => custom.sorted_around(key, member, radius).await,
         }
     }
 }

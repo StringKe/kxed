@@ -26,3 +26,13 @@ pub(crate) static COMPARE_AND_SWAP: Script = Script::new(
     r#"local stored = redis.call("GET", KEYS[1]) local ok if ARGV[4] == "1" then ok = stored and string.byte(stored, 1) == 1 and string.sub(stored, 10) == ARGV[1] else ok = (not stored) or string.match(stored, "^-?%d+$") ~= nil end if not ok then return 0 end redis.call("SET", KEYS[1], ARGV[2], "PX", ARGV[3]) return 1"#,
     "a216f9759922ef4a325b1b32aba2cf0de7e54951",
 );
+
+/// 原子重建有序集合并可选设置毫秒过期：`ARGV[1]` 为毫秒 TTL（`"0"` 表示不设过期），后续成对为 `score, member`。
+pub(crate) static SORTED_REPLACE_ALL: Script = Script::from_source(
+    r#"redis.call("DEL", KEYS[1]) local ttl_ms = tonumber(ARGV[1]) local argc = #ARGV if argc > 1 then local chunk = 1000 local i = 2 while i <= argc do local args = {} local j = 0 while i <= argc and j < chunk do j = j + 1 args[j] = ARGV[i] j = j + 1 args[j] = ARGV[i + 1] i = i + 2 end redis.call("ZADD", KEYS[1], unpack(args)) end if ttl_ms and ttl_ms > 0 then redis.call("PEXPIRE", KEYS[1], ttl_ms) end end return 1"#,
+);
+
+/// 原子查询有序集合中目标成员前后 `radius` 名：`ARGV[1]` 为成员名，`ARGV[2]` 为半径；成员缺失返回 `nil`，否则返回 `{start_rank_0based, {member, score, ...}}`。
+pub(crate) static SORTED_AROUND: Script = Script::from_source(
+    r#"local rank = redis.call("ZREVRANK", KEYS[1], ARGV[1]) if not rank then return nil end local radius = tonumber(ARGV[2]) local start = rank - radius if start < 0 then start = 0 end local stop = rank + radius local items = redis.call("ZREVRANGE", KEYS[1], start, stop, "WITHSCORES") return {start, items}"#,
+);
