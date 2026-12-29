@@ -88,7 +88,8 @@ export const backdropGuardPlugin: KxedPlugin = {
 
     const markDirty = (event: Event) => {
       const target = event.target
-      if (!(target instanceof Element) || isTransientControl(target)) return
+      // 脚本接管区域里的事件有程序回填发出的（富文本切到源码模式），用户的改动由区域外的隐藏载体报上来。
+      if (!(target instanceof Element) || isTransientControl(target) || target.closest('[data-livecell-ignore]')) return
       if (target instanceof HTMLInputElement && target.type === 'hidden' && !isTrackableHiddenInput(target)) return
       markFormDirty(target)
       const panel = target.closest(PANEL)

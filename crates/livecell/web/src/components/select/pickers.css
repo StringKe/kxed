@@ -34,9 +34,6 @@
   }
 
   .kxed-picker-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
     max-height: var(--kxed-combobox-max-height);
     overflow-y: auto;
   }
@@ -61,7 +58,6 @@
   }
 
   .kxed-picker-status {
-    margin: 0;
     padding: var(--kxed-space-1) var(--kxed-space-3);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);

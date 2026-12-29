@@ -8,7 +8,6 @@
     gap: var(--kxed-space-2);
   }
   .kxed-select-status {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
   }
@@ -22,12 +21,9 @@
   }
 
   .kxed-select-option {
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: var(--kxed-option-py) var(--kxed-option-px);
-    background: transparent;
     color: inherit;
-    font: inherit;
     font-size: var(--kxed-option-font-size);
     font-weight: var(--kxed-font-weight-regular);
     line-height: var(--kxed-line-height-md);

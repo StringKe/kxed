@@ -33,7 +33,6 @@
   /* keep-all 让 CJK 标题只在空格与标点处折行，不从词中间断开；整行放不下时仍由 anywhere 兜底。 */
   .kxed-resource-page-heading {
     word-break: keep-all;
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-page-heading-font-size, var(--kxed-font-size-xl));
     font-weight: var(--kxed-font-weight-medium);
@@ -44,7 +43,6 @@
 
   .kxed-resource-page-subheading {
     grid-column: 1 / -1;
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -64,7 +62,6 @@
     align-items: center;
     gap: var(--kxed-space-1) var(--kxed-space-4);
     min-width: 0;
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -119,8 +116,12 @@
     border-top: 1px solid var(--kxed-divider);
   }
 
+  /* 详情页的关联表标题没有别的样式，与上下内容的间距靠浏览器默认外边距。 */
+  .kxed-view-relation-heading {
+    margin-block: revert;
+  }
+
   .kxed-resource-page-message {
-    margin: 0;
     padding: var(--kxed-space-5);
     border: 1px dashed var(--kxed-divider);
     border-radius: var(--kxed-radius);
@@ -242,7 +243,6 @@
   }
 
   .kxed-secret-reveal-label {
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-medium);

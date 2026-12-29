@@ -14,9 +14,6 @@
     --kxed-list-item-x: var(--kxed-table-pad-x, var(--kxed-space-4));
     --kxed-list-item-y: var(--kxed-table-pad-y, var(--kxed-space-3));
     display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
 
     &[data-density="middle"] {
       --kxed-list-item-x: var(--kxed-table-pad-x, var(--kxed-space-3));
@@ -151,10 +148,6 @@
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-6) var(--kxed-space-4);
     text-align: center;
-
-    p {
-      margin: 0;
-    }
   }
 
   .kxed-list-state-title {
@@ -208,10 +201,5 @@
   /* 翻页条的控件由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
   .kxed-list-pagination {
     justify-content: flex-end;
-  }
-
-  .kxed-list-title a:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
   }
 }

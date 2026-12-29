@@ -7,7 +7,6 @@
     display: grid;
     grid-template-columns: repeat(var(--kxed-cols-now), minmax(0, 1fr));
     gap: var(--kxed-spacing-sm) var(--kxed-space-5);
-    margin: 0;
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
   }
@@ -64,7 +63,6 @@
 
   .kxed-infolist-entry-value {
     min-width: 0;
-    margin: 0;
     color: var(--kxed-role, var(--kxed-text));
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
@@ -120,6 +118,11 @@
     > :not([data-kxed-copy-button]) {
       min-width: 0;
     }
+  }
+
+  /* 按 HTML 输出的值里，标题与上下内容的间距靠浏览器默认外边距。 */
+  :is(.kxed-infolist-entry-value, .kxed-infolist-entry-value-row) > h1 {
+    margin-block: revert;
   }
 
   /* 语言标签与复制键悬浮在块自身的定位容器里，块前后有槽位内容时也不会错位。 */
@@ -196,7 +199,6 @@
   }
 
   .kxed-infolist-entry-helper {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
@@ -246,9 +248,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--kxed-space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   /* 对象数组嵌套一层，条目之间用边框分隔，避免与外层 entry 的 label 混读。 */
@@ -299,14 +298,12 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--kxed-space-1) var(--kxed-space-3);
-    margin: 0;
 
     > dt {
       color: var(--kxed-muted);
     }
 
     > dd {
-      margin: 0;
       overflow-wrap: anywhere;
     }
   }

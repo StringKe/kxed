@@ -2,6 +2,10 @@
 
 @layer components {
   /* 仪表盘全局筛选栏：与指标卡片保持一致的圆角、描边与间距，筛选表单与「应用 / 重置」操作区分层排布。 */
+  /* 作为网格或弹性子项时，里面放宽表格不能把整页撑宽。 */
+  .kxed-dashboard-with-filters {
+    min-width: 0;
+  }
   .kxed-dashboard-filters {
     display: grid;
     gap: var(--kxed-space-3);
@@ -92,14 +96,12 @@
     grid-column: 1;
   }
   .kxed-widget-heading {
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-md);
   }
   .kxed-widget-description {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -117,11 +119,6 @@
     display: grid;
     gap: var(--kxed-space-3);
     min-width: 0;
-
-    /* 正文由 gap 分隔，产品直接放进来的段落不再叠浏览器默认外边距。 */
-    > p {
-      margin: 0;
-    }
 
     /* 直接放进正文的链接与按钮按自身宽度靠起点，不被 grid 拉成通栏。 */
     > :is(a, button, .kxed-button) {
@@ -150,7 +147,6 @@
 
   /* 单块卡片的状态说明与更新时间：辅助文字，读取失败取危险色，过期取警告色，与真实读数区分。加载中的说明不做透明度呼吸：kxed-pulse 的低谷让辅助文字对比度低于 4.5:1。 */
   .kxed-widget-status {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);

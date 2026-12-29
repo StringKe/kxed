@@ -13,9 +13,7 @@
     height: calc(var(--kxed-burger-size) + var(--kxed-spacing-xs));
     margin: 0;
     padding: calc(var(--kxed-spacing-xs) / 2);
-    border: 0;
     appearance: none;
-    background: transparent;
     color: inherit;
     cursor: pointer;
     touch-action: manipulation;
@@ -32,10 +30,6 @@
     }
     &[data-kxed-size="xl"] {
       --kxed-burger-size: 42px;
-    }
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
 

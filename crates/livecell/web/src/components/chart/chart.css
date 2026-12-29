@@ -20,7 +20,6 @@
     justify-content: center;
     min-height: var(--kxed-island-height, var(--kxed-skeleton-chart-height));
     height: var(--kxed-island-height, auto);
-    margin: 0;
     text-align: center;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);

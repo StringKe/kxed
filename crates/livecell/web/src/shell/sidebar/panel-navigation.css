@@ -18,11 +18,8 @@
     height: var(--kxed-nav-group-height, var(--kxed-row-height-dense));
     overflow: hidden;
     padding: var(--kxed-space-1) var(--kxed-space-3);
-    border: 0;
     border-radius: var(--kxed-radius);
-    background: none;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
     font-weight: var(--kxed-font-weight-medium);
@@ -105,9 +102,6 @@
 
   .kxed-nav-group-items,
   .kxed-nav-children {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: flex;
     flex-direction: column;
     gap: var(--kxed-space-1);

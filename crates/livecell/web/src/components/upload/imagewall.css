@@ -27,9 +27,6 @@
   /* 两张列表只是容器，方块直接排进墙里，新选的图紧跟在已有图片后面。 */
   .kxed-image-wall-list {
     display: contents;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   .kxed-image-tile {
@@ -89,7 +86,6 @@
     border-color: var(--kxed-field-border, var(--kxed-border));
     padding: 0;
     background: var(--kxed-surface);
-    font: inherit;
     cursor: pointer;
     transition:
       border-color var(--kxed-duration-fast) var(--kxed-ease-out),
@@ -103,11 +99,6 @@
     &:hover:not(:disabled) {
       border-color: var(--kxed-primary);
       color: var(--kxed-primary-text);
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
 
     &:disabled {

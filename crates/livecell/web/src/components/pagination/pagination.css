@@ -61,10 +61,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--kxed-space-2);
-    margin: 0;
-    padding: 0;
     font-size: var(--kxed-pagination-fz);
-    list-style: none;
   }
 
   .kxed-pagination-item {
@@ -78,7 +75,6 @@
     padding: 0 calc(var(--kxed-pagination-size) / 4);
     background: var(--kxed-surface);
     color: var(--kxed-text);
-    font: inherit;
     font-variant-numeric: tabular-nums;
     line-height: 1;
     text-decoration: none;
@@ -104,11 +100,6 @@
       border-color: light-dark(var(--kxed-border), var(--kxed-border-hover));
       opacity: 0.4;
       cursor: not-allowed;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
 

@@ -268,11 +268,6 @@
       }
     }
 
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
-
     &:is(:disabled, [aria-disabled="true"]) {
       border-color: var(--kxed-switch-disabled-border);
       background: var(--kxed-switch-disabled);

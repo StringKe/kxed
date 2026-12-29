@@ -74,7 +74,6 @@
   }
 
   .kxed-widget-group-label {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-medium);

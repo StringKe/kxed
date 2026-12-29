@@ -171,7 +171,6 @@
   .kxed-modal-heading {
     flex: 1;
     min-width: 0;
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
@@ -194,6 +193,11 @@
     color: var(--kxed-danger-light-color);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
+
+    /* 预览的整体错误包在段落里，上下各留一行字高。 */
+    & > p {
+      margin-block: 1em;
+    }
   }
 
   .kxed-modal-body {
@@ -226,7 +230,6 @@
   }
 
   .kxed-modal-preview-title {
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
@@ -234,7 +237,6 @@
   }
 
   .kxed-modal-preview-summary {
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -249,8 +251,8 @@
   .kxed-modal-preview-details {
     display: grid;
     gap: var(--kxed-space-1);
-    margin: 0;
     padding-inline-start: var(--kxed-space-5);
+    list-style: disc;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -261,10 +263,18 @@
     gap: var(--kxed-space-1);
     margin: var(--kxed-space-1) 0 0;
     padding-inline-start: var(--kxed-space-4);
+    list-style: disc;
   }
 
   .kxed-modal-preview-error-field {
     font-weight: var(--kxed-font-weight-medium);
+  }
+
+  /* 表单确认框的明细逐条列出，带项目符号与缩进。 */
+  .kxed-form-confirm-details {
+    margin-block: 1em;
+    padding-inline-start: calc(var(--kxed-space-6) + var(--kxed-space-2));
+    list-style: disc;
   }
 
   .kxed-modal-footer {

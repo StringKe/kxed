@@ -10,7 +10,6 @@
     gap: var(--kxed-space-3);
 
     & > h2 {
-      margin: 0;
       font-size: var(--kxed-font-size-md);
       font-weight: var(--kxed-font-weight-medium);
       line-height: var(--kxed-line-height-md);
@@ -27,7 +26,6 @@
 
   .kxed-fly-sessions-table {
     width: 100%;
-    border-collapse: collapse;
     text-align: start;
     font-size: var(--kxed-font-size-sm);
 
@@ -111,7 +109,6 @@
   }
 
   .kxed-fly-sessions-confirm {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);

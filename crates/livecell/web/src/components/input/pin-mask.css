@@ -20,10 +20,6 @@
       outline: none;
       transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
-      &::placeholder {
-        color: var(--kxed-field-placeholder, var(--kxed-placeholder));
-      }
-
       /* 聚焦的格子不显示占位。 */
       &:focus::placeholder {
         color: transparent;

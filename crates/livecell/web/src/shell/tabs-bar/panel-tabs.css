@@ -27,9 +27,6 @@
     display: flex;
     align-items: center;
     gap: var(--kxed-space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -90,11 +87,8 @@
     flex: none;
     min-height: var(--kxed-control-height-xs);
     padding: 0 var(--kxed-space-2);
-    border: 0;
     border-radius: var(--kxed-radius);
-    background: transparent;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-xs);
     cursor: pointer;
 

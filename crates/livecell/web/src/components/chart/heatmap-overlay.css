@@ -53,11 +53,6 @@
       position: absolute;
       inset: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half) / 2)) 0;
     }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
   }
 
   @media (width < 36rem), (pointer: coarse) {

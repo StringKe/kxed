@@ -152,8 +152,6 @@
 
     & .kxed-nav-item {
       width: 100%;
-      border: 0;
-      background: none;
       font-family: inherit;
       text-align: start;
       cursor: pointer;
@@ -232,10 +230,6 @@
       border-color: var(--kxed-border);
       color: var(--kxed-bright);
     }
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
     & > svg {
       width: var(--kxed-icon-size-md);
       height: var(--kxed-icon-size-md);
@@ -297,7 +291,6 @@
     flex-wrap: wrap;
   }
   .kxed-panel-heading {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-lg);
     line-height: var(--kxed-line-height-lg);

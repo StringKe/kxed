@@ -215,7 +215,6 @@
 
   .kxed-repeater-table-scroll > table {
     width: 100%;
-    border-collapse: collapse;
     font-size: var(--kxed-font-size-sm);
   }
 
@@ -278,7 +277,6 @@
       padding: 0 var(--kxed-input-px);
       background: var(--kxed-surface);
       color: inherit;
-      font: inherit;
       font-size: var(--kxed-input-font-size);
       outline: none;
       transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -287,10 +285,6 @@
     select {
       appearance: none;
       padding-inline-end: calc(var(--kxed-input-height) - 2px);
-    }
-
-    input::placeholder {
-      color: var(--kxed-placeholder);
     }
 
     input[readonly] {

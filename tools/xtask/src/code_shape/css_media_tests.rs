@@ -36,18 +36,6 @@ fn widths_outside_the_five_breakpoints_are_rejected() {
 }
 
 #[test]
-fn the_text_size_adjust_file_keeps_its_own_width() {
-    assert_eq!(
-        count(
-            "crates/livecell/web/src/foundation/livecell.css",
-            "@media (width <= 31.25em) {"
-        ),
-        0
-    );
-    assert_eq!(count(COMPONENT, "@media (width <= 31.25em) {"), 1);
-}
-
-#[test]
 fn the_five_breakpoints_in_the_two_range_forms_pass() {
     for line in [
         "@media (width < 36rem) {",

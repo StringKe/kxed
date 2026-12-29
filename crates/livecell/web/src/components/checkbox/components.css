@@ -120,11 +120,6 @@
     scale: 1;
   }
 
-  :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-table-select-all):focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
-  }
-
   :is(input.kxed-checkbox, input.kxed-radio, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"]) {
     border-color: var(--kxed-disabled-border);
     background: var(--kxed-disabled);

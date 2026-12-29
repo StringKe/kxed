@@ -108,14 +108,9 @@
     padding: 0 var(--kxed-input-px);
     background: var(--kxed-surface);
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-input-font-size);
     line-height: var(--kxed-input-line-height);
     outline: none;
-
-    &::placeholder {
-      color: var(--kxed-placeholder);
-    }
   }
 
   /* 工具条搜索框带放大镜：外壳接管伸缩尺寸，图标不拦点击，焦点仍落在输入框上。 */
@@ -213,11 +208,8 @@
     vertical-align: top;
     align-items: center;
     gap: var(--kxed-space-1);
-    border: 0;
     padding: 0;
-    background: transparent;
     color: inherit;
-    font: inherit;
     text-decoration: none;
     cursor: pointer;
 
@@ -228,11 +220,6 @@
 
     &:hover {
       color: var(--kxed-bright);
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
 
     /* 排序方向用 SVG mask 表示：未排序显示上下双箭头弱提示，已排序切为单向高亮箭头。 */
@@ -437,6 +424,11 @@
     color: var(--kxed-text);
     font-weight: var(--kxed-font-weight-medium);
   }
+  /* 空态与无权限态的单元格没有 gap，段落间距写在段落上。 */
+  .kxed-table-forbidden > .kxed-label,
+  :is(.kxed-table-empty, .kxed-table-forbidden) > .kxed-table-description {
+    margin-block: 1em;
+  }
   .kxed-table-error {
     color: var(--kxed-danger-text);
   }
@@ -510,9 +502,6 @@
     overflow-x: auto;
     scrollbar-width: thin;
     border-block-end: 1px solid var(--kxed-divider);
-    padding: 0;
-    margin: 0;
-    list-style: none;
   }
 
   .kxed-table-tab {
@@ -523,11 +512,8 @@
     gap: var(--kxed-space-2);
     min-height: var(--kxed-control-height-sm);
     padding: var(--kxed-space-2) var(--kxed-space-3);
-    border: 0;
     border-block-end: 2px solid transparent;
-    background: transparent;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-sm);

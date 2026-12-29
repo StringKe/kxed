@@ -3,13 +3,11 @@
 @layer components {
   /* 过期提示与草稿恢复提示，由 runtime 直接画，文案不经服务端。写在 .kxed-notification 之前：草稿提示同时带两个 class，同特异度时外观归 .kxed-notification。过期提示在页面上的位置与层级在 offline-notice.css。 */
   .kxed-expired-title {
-    margin: 0;
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-md);
   }
   .kxed-expired-message {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -200,8 +198,12 @@
 
   .kxed-command-notice-title,
   .kxed-command-notice-message {
-    margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* 失败提示里的请求编号行与正文之间的间距靠段落默认外边距。 */
+  .kxed-command-notice-request-id {
+    margin-block: revert;
   }
 
   .kxed-command-notice-title {

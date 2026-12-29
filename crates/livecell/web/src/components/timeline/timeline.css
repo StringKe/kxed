@@ -12,9 +12,6 @@
     display: grid;
     grid-template-columns: fit-content(12rem) var(--kxed-timeline-bullet) minmax(0, 1fr);
     column-gap: var(--kxed-space-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
     font-size: var(--kxed-font-size-md);
     line-height: var(--kxed-line-height-md);
   }

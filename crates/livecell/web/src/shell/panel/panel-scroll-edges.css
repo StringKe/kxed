@@ -45,7 +45,6 @@
     height: var(--kxed-control-height-xs);
     margin-block: auto;
     padding: 0;
-    border: 0;
     border-radius: var(--kxed-radius);
     background: var(--kxed-body);
     color: var(--kxed-muted);

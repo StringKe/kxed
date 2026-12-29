@@ -7,22 +7,16 @@
     display: inline-block;
   }
 
-  .kxed-menu-trigger {
-    &:not(.kxed-button) {
-      display: inline-flex;
-      align-items: center;
-      border: 0;
-      border-radius: var(--kxed-radius);
-      padding: 0;
-      background: transparent;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-    }
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
+  .kxed-menu-trigger:not(.kxed-button) {
+    display: inline-flex;
+    align-items: center;
+    /* 只有图标的触发键还带 .kxed-action-icon，边框与底色要在这里清掉。 */
+    border: 0;
+    border-radius: var(--kxed-radius);
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
   }
 
   .kxed-menu-panel {
@@ -233,11 +227,8 @@
     gap: var(--kxed-space-1);
     min-height: var(--kxed-control-height-sm);
     padding: 0 var(--kxed-space-2);
-    border: 0;
     border-radius: var(--kxed-radius);
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-font-size-xs);
     font-weight: var(--kxed-font-weight-medium);
     line-height: 1;
@@ -247,10 +238,6 @@
 
     &:is(:hover, [aria-expanded="true"]) {
       background: var(--kxed-default-hover);
-    }
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
     &:disabled {
       color: var(--kxed-disabled-color);
