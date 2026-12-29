@@ -138,14 +138,18 @@
 
     &:has(> [data-kxed-copy-button]) > .kxed-infolist-code {
       padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
-      /* 单行代码块也要装得下悬浮的复制键，键不伸出灰底。 */
-      min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
+
+      /* 排在第一个说明前面没有语言标签，首行与复制键同排。减去的 1px 是边框。 */
+      &:first-child {
+        padding-block: calc(var(--kxed-space-2) + (var(--kxed-icon-button-md) - var(--kxed-line-box-xs)) / 2 - 1px);
+      }
     }
   }
 
-  /* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。 */
+  /* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。1lh 取键自己的行高，所以要继承值的行高。 */
   :is(.kxed-infolist-entry-value, .kxed-infolist-entry-value-row) > [data-kxed-copy-button] {
     flex: none;
+    line-height: inherit;
     margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
   }
 
@@ -287,7 +291,6 @@
     border-radius: var(--kxed-radius-md);
     padding: var(--kxed-space-2) var(--kxed-space-3);
     background: var(--kxed-code-bg);
-    font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
   }

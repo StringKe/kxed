@@ -193,7 +193,6 @@
     border-radius: var(--kxed-radius-sm);
     background: var(--kxed-code-bg);
     color: var(--kxed-muted);
-    font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-2xs);
     font-weight: var(--kxed-font-weight-regular);
     line-height: 1.4;

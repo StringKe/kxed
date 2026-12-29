@@ -209,7 +209,6 @@
       border: 1px solid var(--kxed-divider);
       border-radius: var(--kxed-radius);
       background: var(--kxed-code-bg);
-      font-family: var(--kxed-font-mono);
       font-size: var(--kxed-font-size-xs);
       direction: ltr;
       unicode-bidi: isolate;

@@ -254,7 +254,6 @@
       border: 1px solid var(--kxed-divider);
       background: var(--kxed-surface);
       color: var(--kxed-text);
-      font-family: var(--kxed-font-mono);
       user-select: all;
     }
   }

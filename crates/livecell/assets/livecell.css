@@ -57,6 +57,10 @@
     text-transform: none;
   }
 
+  :where(code, kbd, samp, pre) {
+    font-family: var(--kxed-font-mono);
+  }
+
   /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。窄屏横置时阻止浏览器自行放大字号。 */
   body {
     margin: 0;

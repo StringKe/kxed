@@ -85,7 +85,6 @@
     font-size: var(--kxed-font-size-xs);
 
     & code {
-      font-family: var(--kxed-font-mono);
       overflow-wrap: anywhere;
       user-select: all;
     }

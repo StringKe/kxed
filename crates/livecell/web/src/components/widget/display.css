@@ -141,7 +141,6 @@
     padding: 0.12em 0.45em;
     background: var(--kxed-code-bg);
     color: light-dark(var(--kxed-gray-7), var(--kxed-dark-0));
-    font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-xs);
     font-weight: var(--kxed-font-weight-bold);
     line-height: var(--kxed-line-height-md);
