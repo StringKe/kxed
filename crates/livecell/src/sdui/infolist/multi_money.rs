@@ -60,7 +60,7 @@ impl MultiMoneyEntry {
     }
 
     /// 隐藏金额严格为 0 的币种项；所有项都为 0 时回落到条目的 `placeholder`。
-    pub fn hide_zero(mut self) -> Self {
+    pub fn without_zero(mut self) -> Self {
         self.display.hide_zero = true;
         self
     }

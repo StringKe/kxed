@@ -1,6 +1,8 @@
 //! KeyValue 字段：一张键值表。store 里是 `{key, value, id}` 的对象数组，键列与值列各绑一个 `field:<name>.<index>.<key|value>` 目标。
 
 mod codec;
+#[cfg(test)]
+mod codec_tests;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -159,12 +161,12 @@ impl KeyValue {
         self
     }
 
-    /// 是否允许保留不在 `key_options` 白名单内的历史未知键，避免老数据在编辑提交时丢失或被校验拦截。
-    pub fn preserve_unknown_keys(mut self, preserve: bool) -> Self {
+    /// 允许保留不在 `key_options` 白名单内的历史未知键，避免老数据在编辑提交时丢失或被校验拦截。
+    pub fn preserve_unknown_keys(mut self) -> Self {
         self.config
             .write()
             .expect("key value config lock")
-            .preserve_unknown_keys = preserve;
+            .preserve_unknown_keys = true;
         self.ensure_structured_hooks();
         self
     }

@@ -81,7 +81,7 @@ impl MultiMoneyColumn {
     }
 
     /// 隐藏金额严格为 0 的币种项；所有项都为 0 时回落到列的 `placeholder`。
-    pub fn hide_zero(self) -> Self {
+    pub fn without_zero(self) -> Self {
         self.display
             .write()
             .expect("multi money display lock")

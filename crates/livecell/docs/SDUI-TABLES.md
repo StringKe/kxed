@@ -575,7 +575,8 @@ Table::make(state)
 - **长文本截断**
   - `limit(n)` 在服务端按字符数切，多宽的屏幕都只给 n 个字符。`truncate()` 让单元格单行显示，宽度取列实际分到的宽度，放不下用省略号，不撑宽表格。
 
-    ```rust
+    <!-- 不编译：片段示意，仅展示单列链式配置 -->
+    ```rust,ignore
     TextColumn::make("url").label("链接").monospace().copyable().truncate()
     ```
 

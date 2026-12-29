@@ -8,6 +8,7 @@ mod execute;
 mod header;
 mod header_control;
 mod inline_slot;
+mod modal_options;
 mod presentation;
 mod preview;
 mod procedure;

@@ -332,8 +332,8 @@ fn multi_money_column_and_entry_format_each_currency_independently_without_mixin
         "₹360.00 / $15.00"
     );
 
-    // 盈亏语义、hide_zero、stacked 与 XSS 恶意币种键安全降级
-    let pnl_col = MultiMoneyColumn::make("pnl").pnl().hide_zero().stacked();
+    // 盈亏语义、without_zero、stacked 与 XSS 恶意币种键安全降级
+    let pnl_col = MultiMoneyColumn::make("pnl").pnl().without_zero().stacked();
     let pnl_record = Record::new(
         "r2",
         json!({

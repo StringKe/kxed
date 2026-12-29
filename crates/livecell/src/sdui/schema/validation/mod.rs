@@ -4,6 +4,7 @@ mod attributes;
 mod batch;
 mod check;
 mod client;
+mod formats;
 mod pattern;
 mod rules;
 #[cfg(test)]

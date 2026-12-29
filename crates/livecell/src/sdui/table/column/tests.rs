@@ -1,6 +1,5 @@
 use super::{
-    BadgeColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn, TagListColumn,
-    TextColumn, cell_text,
+    BadgeColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn, TextColumn, cell_text,
 };
 use crate::sdui::table::Table;
 use crate::sdui::table::query::TableQuery;
@@ -475,60 +474,4 @@ async fn text_column_subtitle_field_merges_primary_and_secondary_fields_without_
     assert!(!html.contains("<script>"), "{html}");
     // 第二行副字段为空，只渲染 2 个副标题 div
     assert_eq!(html.matches("kxed-table-description").count(), 2, "{html}");
-}
-
-#[test]
-fn tag_list_column_renders_arrays_delimited_strings_colors_limit_and_empty_placeholder() {
-    let from_array = cell(
-        &TagListColumn::make("tags")
-            .color_for("VIP", Color::Success)
-            .max_tags(2),
-        json!({"tags": ["VIP", "KYC", "New", "Promo"]}),
-    );
-    assert!(from_array.contains("kxed-table-tag-list"), "{from_array}");
-    assert!(
-        from_array.contains("kxed-badge kxed-color-success") && from_array.contains(">VIP</span>"),
-        "{from_array}"
-    );
-    assert!(from_array.contains(">KYC</span>"), "{from_array}");
-    assert!(
-        from_array.contains("data-kxed-tag-overflow=\"true\"")
-            && from_array.contains("title=\"New, Promo\"")
-            && from_array.contains(">+2</span>"),
-        "{from_array}"
-    );
-    assert!(!from_array.contains(">New</span>"), "{from_array}");
-
-    let from_csv = cell(
-        &TagListColumn::make("tags"),
-        json!({"tags": " alpha , , beta, <gamma> "}),
-    );
-    assert_eq!(
-        from_csv.matches("class=\"kxed-badge\"").count(),
-        3,
-        "{from_csv}"
-    );
-    assert!(from_csv.contains(">alpha</span>"), "{from_csv}");
-    assert!(from_csv.contains(">beta</span>"), "{from_csv}");
-    assert!(from_csv.contains(">&lt;gamma&gt;</span>"), "{from_csv}");
-    assert!(!from_csv.contains("<gamma>"), "{from_csv}");
-
-    let custom_sep = cell(
-        &TagListColumn::make("tags").separator("|"),
-        json!({"tags": "us-east | eu-west"}),
-    );
-    assert_eq!(
-        custom_sep.matches("class=\"kxed-badge\"").count(),
-        2,
-        "{custom_sep}"
-    );
-    assert!(custom_sep.contains(">us-east</span>"), "{custom_sep}");
-    assert!(custom_sep.contains(">eu-west</span>"), "{custom_sep}");
-
-    let empty = cell(
-        &TagListColumn::make("tags").placeholder("无标签"),
-        json!({"tags": []}),
-    );
-    assert!(empty.contains("无标签"), "{empty}");
-    assert!(!empty.contains("kxed-badge"), "{empty}");
 }

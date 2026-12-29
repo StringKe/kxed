@@ -72,3 +72,19 @@ impl ClearableChange {
         }
     }
 }
+
+impl super::Select {
+    /// 在选项列表顶部插入一条标准显式清空哨兵项（值为 `CLEAR_ACTION_SENTINEL`）。
+    /// 配合 `ClearableChange::parse` / `ClearableChange::from_field` 区分「留空不改」与「显式清空」，防止批量或局部编辑弹窗里空值误清已有数据。
+    pub fn clear_action_option(mut self, label: impl crate::sdui::IntoClosure<String>) -> Self {
+        self.clear_action_option = Some(label.into_closure());
+        self.sync_option_values();
+        self
+    }
+
+    /// 选项为空时在下拉面板中展示的引导提示（如「请先选择上级分组」）；未设置时展示默认空态。
+    pub fn empty_options_message(mut self, message: impl crate::sdui::IntoClosure<String>) -> Self {
+        self.empty_options_message = Some(message.into_closure());
+        self
+    }
+}

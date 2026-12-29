@@ -202,20 +202,6 @@ impl Select {
         self
     }
 
-    /// 在选项列表顶部插入一条标准显式清空哨兵项（值为 `CLEAR_ACTION_SENTINEL`）。
-    /// 配合 `ClearableChange::parse` / `ClearableChange::from_field` 区分「留空不改」与「显式清空」，防止批量或局部编辑弹窗里空值误清已有数据。
-    pub fn clear_action_option(mut self, label: impl IntoClosure<String>) -> Self {
-        self.clear_action_option = Some(label.into_closure());
-        self.sync_option_values();
-        self
-    }
-
-    /// 选项为空时在下拉面板中展示的引导提示（如「请先选择上级分组」）；未设置时展示默认空态。
-    pub fn empty_options_message(mut self, message: impl IntoClosure<String>) -> Self {
-        self.empty_options_message = Some(message.into_closure());
-        self
-    }
-
     /// 选项来自一个 query：input 是 `OptionsInput { search, page, values }`（声明了 `depends_on` 时附带 `context`），输出 `Collection`，每项带 `value` 与 `label`。
     /// 搜索与「加载更多」到达时由 `FormState::options` / `handle_schema_event` 调用它，结果写进 `<name>:options`。
     pub fn remote(mut self, procedure: impl Into<&'static str>) -> Self {
