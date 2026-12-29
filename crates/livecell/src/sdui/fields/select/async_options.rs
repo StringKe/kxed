@@ -117,6 +117,26 @@ pub(crate) async fn load_schema_options_with_state(
     load_filtered_schema_options(schema, namespace, viewer, page, form_state, None).await
 }
 
+/// 仅并发加载未声明 `depends_on` 的 `Select::options_async_with` 字段（供弹窗 `.live()` 字段变更时补充刷新）。
+pub(crate) async fn load_unscoped_stateful_schema_options(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+    form_state: &Value,
+) -> Result<Map<String, Value>, ResourceError> {
+    load_filtered_schema_options_inner(
+        schema,
+        namespace,
+        viewer,
+        page,
+        form_state,
+        Some(true),
+        true,
+    )
+    .await
+}
+
 async fn load_filtered_schema_options(
     schema: &Schema,
     namespace: Option<&'static str>,
@@ -124,6 +144,27 @@ async fn load_filtered_schema_options(
     page: &impl PageLanguage,
     form_state: &Value,
     only_stateful: Option<bool>,
+) -> Result<Map<String, Value>, ResourceError> {
+    load_filtered_schema_options_inner(
+        schema,
+        namespace,
+        viewer,
+        page,
+        form_state,
+        only_stateful,
+        false,
+    )
+    .await
+}
+
+async fn load_filtered_schema_options_inner(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+    form_state: &Value,
+    only_stateful: Option<bool>,
+    skip_with_depends_on: bool,
 ) -> Result<Map<String, Value>, ResourceError> {
     let errors = BTreeMap::new();
     let ctx = ClosureCtx::for_render(&errors, form_state, viewer, RenderOperation::Direct, false)
@@ -134,7 +175,12 @@ async fn load_filtered_schema_options(
     if let Some(namespace) = namespace {
         fields.keep_namespace(namespace);
     }
-    let loaders = collect_loaders(fields.entries(&ctx), &ctx, only_stateful);
+    let loaders = collect_loaders(
+        fields.entries(&ctx),
+        &ctx,
+        only_stateful,
+        skip_with_depends_on,
+    );
     if loaders.is_empty() {
         return Ok(Map::new());
     }
@@ -182,26 +228,46 @@ pub(crate) fn serialize_options(options: &[SelectOption], ctx: &ClosureCtx<'_>) 
 }
 
 pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-    let Some(Value::Object(cache)) = ctx.peek("").and_then(|root| root.get(ASYNC_OPTIONS_KEY))
-    else {
+    let Some(root) = ctx.peek("") else {
         return Vec::new();
     };
-    let items = cache.get(name).or_else(|| {
-        let template = normalize_repeater_key(name);
-        (template != name)
-            .then(|| cache.get(template.as_str()))
-            .flatten()
-    });
+    let items = root
+        .get(ASYNC_OPTIONS_KEY)
+        .and_then(Value::as_object)
+        .and_then(|cache| lookup_cached(cache, name))
+        .or_else(|| {
+            let scope = ctx.scope();
+            if scope.is_empty() {
+                return None;
+            }
+            let rel = name
+                .strip_prefix(scope)
+                .and_then(|rest| rest.strip_prefix('.'))?;
+            root.get(scope)
+                .and_then(|scoped| scoped.get(ASYNC_OPTIONS_KEY))
+                .and_then(Value::as_object)
+                .and_then(|cache| lookup_cached(cache, rel))
+        });
     let Some(Value::Array(items)) = items else {
         return Vec::new();
     };
     items.iter().filter_map(deserialize_option).collect()
 }
 
+fn lookup_cached<'a>(cache: &'a Map<String, Value>, name: &str) -> Option<&'a Value> {
+    cache.get(name).or_else(|| {
+        let template = normalize_repeater_key(name);
+        (template != name)
+            .then(|| cache.get(template.as_str()))
+            .flatten()
+    })
+}
+
 fn collect_loaders(
     initial: Vec<NestedField>,
     ctx: &ClosureCtx<'_>,
     only_stateful: Option<bool>,
+    skip_with_depends_on: bool,
 ) -> Vec<(String, String, AsyncOptionsLoader)> {
     let mut queue: Vec<NestedField> = initial;
     let mut seen_templates = BTreeSet::new();
@@ -213,10 +279,12 @@ fn collect_loaders(
         let scope = queue[idx].scope.clone();
         let async_loader = queue[idx].field.async_options.clone();
         let needs_state = queue[idx].field.async_options_needs_state;
+        let has_depends_on = !queue[idx].field.reactivity.depends_on.is_empty();
         let template = queue[idx].field.template_nested.clone();
         idx += 1;
         if let Some(loader) = async_loader
             && only_stateful.is_none_or(|want| want == needs_state)
+            && (!skip_with_depends_on || !has_depends_on)
             && seen_loaders.insert(name.clone())
         {
             loaders.push((name.clone(), scope.clone(), loader));

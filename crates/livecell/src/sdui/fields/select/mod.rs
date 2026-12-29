@@ -2,6 +2,7 @@
 
 #[cfg(feature = "fly")]
 pub(crate) mod async_options;
+mod clearable;
 mod option;
 mod stale;
 mod unique;
@@ -10,6 +11,7 @@ mod unique;
 pub use async_options::AsyncOptionsInput;
 #[cfg(feature = "fly")]
 pub(crate) use async_options::AsyncOptionsLoader;
+pub use clearable::{CLEAR_ACTION_SENTINEL, ClearableChange};
 pub use option::SelectOption;
 
 use super::choice::choice_style;
@@ -37,11 +39,13 @@ pub struct Select {
     pub(super) search_placeholder: Closure<String>,
     pub(super) loading: Closure<bool>,
     pub(super) loading_message: Closure<String>,
+    pub(super) empty_options_message: Option<Closure<String>>,
     pub(super) has_more: Closure<bool>,
     pub(super) load_more_action: Option<Closure<String>>,
     pub(super) load_more_label: Closure<String>,
     pub(super) option_label_wrap: Closure<bool>,
     pub(super) option_html: bool,
+    pub(super) clear_action_option: Option<Closure<String>>,
     unique_across_items: bool,
     clear_when_not_in_options: bool,
 }
@@ -67,11 +71,13 @@ impl Select {
             search_placeholder: crate::sdui::i18n::msg("sdui-search"),
             loading: Closure::value(false),
             loading_message: crate::sdui::i18n::msg("sdui-select-loading"),
+            empty_options_message: None,
             has_more: Closure::value(false),
             load_more_action: None,
             load_more_label: crate::sdui::i18n::msg("sdui-load-more"),
             option_label_wrap: Closure::value(true),
             option_html: false,
+            clear_action_option: None,
             unique_across_items: false,
             clear_when_not_in_options: false,
         }
@@ -193,6 +199,20 @@ impl Select {
 
     pub fn clearable_if(mut self, clearable: impl IntoClosure<bool>) -> Self {
         self.clearable = clearable.into_closure();
+        self
+    }
+
+    /// 在选项列表顶部插入一条标准显式清空哨兵项（值为 `CLEAR_ACTION_SENTINEL`）。
+    /// 配合 `ClearableChange::parse` / `ClearableChange::from_field` 区分「留空不改」与「显式清空」，防止批量或局部编辑弹窗里空值误清已有数据。
+    pub fn clear_action_option(mut self, label: impl IntoClosure<String>) -> Self {
+        self.clear_action_option = Some(label.into_closure());
+        self.sync_option_values();
+        self
+    }
+
+    /// 选项为空时在下拉面板中展示的引导提示（如「请先选择上级分组」）；未设置时展示默认空态。
+    pub fn empty_options_message(mut self, message: impl IntoClosure<String>) -> Self {
+        self.empty_options_message = Some(message.into_closure());
         self
     }
 

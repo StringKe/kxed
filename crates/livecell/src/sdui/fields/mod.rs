@@ -80,7 +80,7 @@ pub use secret::{SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER, SecretInput}
 pub use segmented::{SegmentedControl, SegmentedOption};
 #[cfg(feature = "fly")]
 pub use select::AsyncOptionsInput;
-pub use select::{Select, SelectOption};
+pub use select::{CLEAR_ACTION_SENTINEL, ClearableChange, Select, SelectOption};
 pub use slider::Slider;
 pub use tags_input::TagsInput;
 pub use text_input::TextInput;

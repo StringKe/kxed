@@ -1,6 +1,7 @@
 mod also_bulk_preview;
 mod bindings;
 mod execution;
+mod modal_async_options;
 mod modal_record;
 mod preview;
 mod preview_none_and_summary;

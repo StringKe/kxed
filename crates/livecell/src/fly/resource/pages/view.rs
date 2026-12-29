@@ -228,7 +228,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 return Ok(());
             }
         }
-        if self.actions.apply(&event, ctx) {
+        if self.actions.apply(&event, ctx).await {
             self.flush_deferred_refresh(ctx).await?;
             return Ok(());
         }

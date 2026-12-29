@@ -5,9 +5,10 @@ use crate::fly::ResourceError;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{add_field_errors, notify_error};
 use crate::sdui::actions::modal_open_field;
+use crate::sdui::fields::select::async_options::{self, ASYNC_OPTIONS_KEY};
 use crate::sdui::{
     ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState, PageLanguage,
-    RenderOperation, modal_field, modal_scope,
+    RenderOperation, Schema, modal_field, modal_scope,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -18,9 +19,9 @@ pub(super) struct PreparedSubmit {
 }
 
 impl ActionState {
-    pub fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
+    pub async fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
         if let ComponentOperation::Update { value } = &event.operation
-            && crate::sdui::value::boolean_state(Some(value)) == Some(false)
+            && let Some(open) = crate::sdui::value::boolean_state(Some(value))
             && let Some(key) = self
                 .forms
                 .keys()
@@ -29,32 +30,258 @@ impl ActionState {
                 })
                 .cloned()
         {
-            let had_preview = self.previews.remove(&key).is_some();
-            let has_confirm = ctx
-                .fields()
-                .field_store()
-                .get(modal_scope(&key))
-                .and_then(|scope| scope.get("$confirm"))
-                .is_some_and(|v| !v.is_null());
-            if had_preview || has_confirm {
-                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            if open {
+                self.load_modal_async_options(&key, ctx).await;
+            } else {
+                let had_preview = self.previews.remove(&key).is_some();
+                let has_confirm = ctx
+                    .fields()
+                    .field_store()
+                    .get(modal_scope(&key))
+                    .and_then(|scope| scope.get("$confirm"))
+                    .is_some_and(|v| !v.is_null());
+                if had_preview || has_confirm {
+                    ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+                }
             }
             return true;
         }
-        let mut matched_key = None;
-        for (key, form) in &mut self.forms {
-            if form.apply(event, ctx.fields()) {
-                matched_key = Some(key.clone());
-                break;
+        let Some(key) = self.match_modal_event_key(event) else {
+            return false;
+        };
+        let resolved = self.resolve_modal_schema(&key, ctx, false);
+        let handled = if let Some((action, schema)) = resolved {
+            let Some(form) = self.forms.get_mut(&key) else {
+                return false;
+            };
+            match form.handle_schema_event(&schema, event, ctx).await {
+                Ok(outcome) if outcome.is_handled() => {
+                    if outcome.change().is_some_and(|change| change.is_changed()) {
+                        self.refresh_modal_async_options_after_change(&key, &action, &schema, ctx)
+                            .await;
+                    } else {
+                        self.sync_modal_async_options_to_store(&key, ctx);
+                    }
+                    true
+                }
+                Ok(_) => false,
+                Err(error) => {
+                    let err = ResourceError::from(error);
+                    apply_action_call_error(&action, &key, &err, ctx, false);
+                    true
+                }
             }
-        }
-        if let Some(key) = matched_key {
+        } else {
+            let Some(form) = self.forms.get_mut(&key) else {
+                return false;
+            };
+            form.apply(event, ctx.fields())
+        };
+        if handled {
             if self.previews.remove(&key).is_some() {
                 ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
             }
             return true;
         }
         false
+    }
+
+    fn match_modal_event_key(&self, event: &ComponentEvent) -> Option<String> {
+        let path = match &event.operation {
+            ComponentOperation::Update { .. } => event.target.strip_prefix("field:")?,
+            ComponentOperation::Call { params, .. }
+                if event.target == crate::sdui::FIELD_LOAD_MORE =>
+            {
+                params.first().and_then(Value::as_str)?
+            }
+            _ => return None,
+        };
+        self.forms
+            .keys()
+            .find(|key| {
+                let scope = modal_scope(key);
+                path.strip_prefix(scope.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+            })
+            .cloned()
+    }
+
+    fn find_action_for_key<'a>(
+        &'a self,
+        key: &'a str,
+    ) -> Option<(&'a ResourceAction, Option<&'a str>)> {
+        for action in &self.actions {
+            let base = self.action_key(&action.name, None);
+            if key == base {
+                return Some((action, None));
+            }
+            if action.scope == ActionScope::Record
+                && let Some(rest) = key.strip_prefix(&base)
+                && let Some(record_id) = rest.strip_prefix(':')
+            {
+                return Some((action, Some(record_id)));
+            }
+        }
+        None
+    }
+
+    fn resolve_modal_schema(
+        &mut self,
+        key: &str,
+        ctx: &EventCtx<'_>,
+        prefill_from_record: bool,
+    ) -> Option<(ResourceAction, Schema)> {
+        let (action, record_id) = self.find_action_for_key(key)?;
+        let action = action.clone();
+        let schema_source = action.action.modal_form()?;
+        let record_snapshot = record_id.and_then(|id| self.record_values.get(id)).cloned();
+        if prefill_from_record
+            && action.fills_from_record()
+            && let Some(ref record) = record_snapshot
+            && let Some(form) = self.forms.get_mut(key)
+            && form.initial().as_object().is_some_and(Map::is_empty)
+        {
+            form.fill(record.clone());
+        }
+        let form_state = self.modal_form_state(key, &action, record_snapshot.as_ref(), ctx);
+        let errors = BTreeMap::new();
+        let mut eval_ctx = ClosureCtx::for_render(
+            &errors,
+            &form_state,
+            ctx.viewer(),
+            RenderOperation::Event,
+            false,
+        )
+        .with_language(ctx.locale(), ctx.catalog());
+        if let Some(ref record) = record_snapshot {
+            eval_ctx = eval_ctx.with_record(record);
+        }
+        let schema = schema_source.get(&eval_ctx);
+        Some((action, schema))
+    }
+
+    fn modal_form_state(
+        &self,
+        key: &str,
+        action: &ResourceAction,
+        record_snapshot: Option<&Value>,
+        ctx: &EventCtx<'_>,
+    ) -> Value {
+        let Some(form) = self.forms.get(key) else {
+            return Value::Object(Map::new());
+        };
+        if action.fills_from_record()
+            && let Some(record) = record_snapshot
+            && form.initial().as_object().is_some_and(Map::is_empty)
+        {
+            let mut prefilled = FormState::scoped(modal_scope(key));
+            prefilled.fill(record.clone());
+            return prefilled.current(ctx.fields());
+        }
+        form.current(ctx.fields())
+    }
+
+    async fn load_modal_async_options(&mut self, key: &str, ctx: &mut EventCtx<'_>) {
+        let Some((action, schema)) = self.resolve_modal_schema(key, ctx, true) else {
+            return;
+        };
+        let record_snapshot = self
+            .find_action_for_key(key)
+            .and_then(|(_, record_id)| record_id)
+            .and_then(|id| self.record_values.get(id))
+            .cloned();
+        let form_state = self.modal_form_state(key, &action, record_snapshot.as_ref(), ctx);
+        match async_options::load_schema_options_with_state(
+            &schema,
+            None,
+            ctx.viewer(),
+            &*ctx,
+            &form_state,
+        )
+        .await
+        {
+            Ok(options) => {
+                if let Some(form) = self.forms.get_mut(key) {
+                    form.set_async_options(options);
+                }
+                self.sync_modal_async_options_to_store(key, ctx);
+            }
+            Err(error) => {
+                apply_action_call_error(&action, key, &error, ctx, false);
+            }
+        }
+    }
+
+    async fn refresh_modal_async_options_after_change(
+        &mut self,
+        key: &str,
+        action: &ResourceAction,
+        schema: &Schema,
+        ctx: &mut EventCtx<'_>,
+    ) {
+        let record_snapshot = self
+            .find_action_for_key(key)
+            .and_then(|(_, record_id)| record_id)
+            .and_then(|id| self.record_values.get(id))
+            .cloned();
+        let form_state = self.modal_form_state(key, action, record_snapshot.as_ref(), ctx);
+        let need_stateless = self
+            .forms
+            .get(key)
+            .is_some_and(|form| form.async_options().is_empty());
+        let mut merged = self
+            .forms
+            .get(key)
+            .map(|form| form.async_options().clone())
+            .unwrap_or_default();
+        if need_stateless {
+            match async_options::load_stateless_schema_options(schema, None, ctx.viewer(), &*ctx)
+                .await
+            {
+                Ok(stateless) => {
+                    for (field, options) in stateless {
+                        merged.entry(field).or_insert(options);
+                    }
+                }
+                Err(error) => {
+                    apply_action_call_error(action, key, &error, ctx, false);
+                }
+            }
+        }
+        match async_options::load_unscoped_stateful_schema_options(
+            schema,
+            None,
+            ctx.viewer(),
+            &*ctx,
+            &form_state,
+        )
+        .await
+        {
+            Ok(stateful) => {
+                for (field, options) in stateful {
+                    merged.insert(field, options);
+                }
+            }
+            Err(error) => {
+                apply_action_call_error(action, key, &error, ctx, false);
+            }
+        }
+        if let Some(form) = self.forms.get_mut(key) {
+            form.set_async_options(merged);
+        }
+        self.sync_modal_async_options_to_store(key, ctx);
+    }
+
+    fn sync_modal_async_options_to_store(&self, key: &str, ctx: &mut EventCtx<'_>) {
+        let Some(form) = self.forms.get(key) else {
+            return;
+        };
+        if !form.async_options().is_empty() {
+            ctx.write_field(
+                modal_field(key, ASYNC_OPTIONS_KEY),
+                Value::Object(form.async_options().clone()),
+            );
+        }
     }
 
     pub(super) fn prepare_submit(
@@ -145,6 +372,7 @@ impl ActionState {
             (true, Some(record)) => {
                 let mut prefilled = FormState::scoped(modal_scope(key));
                 prefilled.fill(record.clone());
+                prefilled.set_async_options(form.async_options().clone());
                 prefilled.submit_for_record(&validator, &dehydrator, Some(record), ctx)
             }
             _ => form.submit_for_record(&validator, &dehydrator, record_snapshot, ctx),

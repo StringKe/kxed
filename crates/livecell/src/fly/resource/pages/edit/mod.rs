@@ -233,7 +233,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 return Ok(());
             }
         }
-        if self.actions.apply(&event, ctx) {
+        if self.actions.apply(&event, ctx).await {
             return Ok(());
         }
         if form::apply_change(

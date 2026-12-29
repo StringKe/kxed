@@ -208,3 +208,142 @@ fn resolved_options_deduplicates_async_options_against_static() {
         ]
     );
 }
+
+#[test]
+fn clear_action_option_prepends_sentinel_and_clearable_change_distinguishes_empty_clear_and_set() {
+    let select = Select::make("owner")
+        .clear_action_option("清空归属")
+        .clear_when_not_in_options()
+        .options([
+            SelectOption::new("u1", "Alice"),
+            SelectOption::new("u2", "Bob"),
+        ]);
+    let ctx = ClosureCtx::empty();
+    let resolved: Vec<(String, String)> = select
+        .resolved_options("owner", &ctx)
+        .into_iter()
+        .map(|opt| (opt.value.get(&ctx), opt.label.get(&ctx)))
+        .collect();
+    assert_eq!(
+        resolved,
+        vec![
+            (CLEAR_ACTION_SENTINEL.to_owned(), "清空归属".to_owned()),
+            ("u1".to_owned(), "Alice".to_owned()),
+            ("u2".to_owned(), "Bob".to_owned()),
+        ]
+    );
+    let html = select.render_to_string();
+    assert!(
+        html.contains(CLEAR_ACTION_SENTINEL) && html.contains("清空归属"),
+        "{html}"
+    );
+
+    assert_eq!(ClearableChange::parse(None), ClearableChange::Unchanged);
+    assert_eq!(ClearableChange::parse(Some("")), ClearableChange::Unchanged);
+    assert_eq!(
+        ClearableChange::parse(Some("   ")),
+        ClearableChange::Unchanged
+    );
+    assert_eq!(
+        ClearableChange::parse(Some(CLEAR_ACTION_SENTINEL)),
+        ClearableChange::Clear
+    );
+    assert_eq!(
+        ClearableChange::parse(Some("  u1  ")),
+        ClearableChange::Set("u1".to_owned())
+    );
+    assert_eq!(
+        ClearableChange::from_field(&serde_json::json!({}), "owner"),
+        ClearableChange::Unchanged
+    );
+    assert_eq!(
+        ClearableChange::from_field(&serde_json::json!({ "owner": null }), "owner"),
+        ClearableChange::Unchanged
+    );
+    assert_eq!(
+        ClearableChange::from_field(&serde_json::json!({ "owner": "" }), "owner"),
+        ClearableChange::Unchanged
+    );
+    assert_eq!(
+        ClearableChange::from_field(
+            &serde_json::json!({ "owner": CLEAR_ACTION_SENTINEL }),
+            "owner"
+        ),
+        ClearableChange::Clear
+    );
+    assert_eq!(
+        ClearableChange::from_field(&serde_json::json!({ "owner": "u2" }), "owner"),
+        ClearableChange::Set("u2".to_owned())
+    );
+    assert_eq!(ClearableChange::Unchanged.into_option(), None);
+    assert_eq!(ClearableChange::Clear.into_option(), Some(None));
+    assert_eq!(
+        ClearableChange::Set("u2".to_owned()).into_option(),
+        Some(Some("u2".to_owned()))
+    );
+}
+
+#[test]
+fn depends_on_accepts_single_parent_field_and_list() {
+    let single = Select::make("city").depends_on("region");
+    assert_eq!(single.field.reactivity.depends_on, vec!["region"]);
+
+    let multi = Select::make("slot")
+        .depends_on("site")
+        .depends_on(["channel", "site"]);
+    assert_eq!(multi.field.reactivity.depends_on, vec!["site", "channel"]);
+}
+
+#[test]
+fn empty_options_message_renders_when_options_empty_and_hides_when_populated() {
+    let empty_html = Select::make("city")
+        .empty_options_message("请先选择所属大区")
+        .render_to_string();
+    assert!(
+        empty_html.contains("请先选择所属大区") && empty_html.contains("kxed-select-empty"),
+        "{empty_html}"
+    );
+
+    let populated_html = Select::make("city")
+        .empty_options_message("请先选择所属大区")
+        .options([SelectOption::new("bj", "北京")])
+        .render_to_string();
+    assert!(
+        !populated_html.contains("请先选择所属大区"),
+        "{populated_html}"
+    );
+}
+
+#[cfg(feature = "fly")]
+#[test]
+fn scoped_modal_async_options_are_resolved_for_direct_and_repeater_fields() {
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, loaded};
+    use crate::sdui::{RenderOperation, Viewer};
+    use std::collections::BTreeMap;
+
+    let scope = "$modal:$resource%2Eaction%2Eassign";
+    let state = json!({
+        (scope): {
+            (ASYNC_OPTIONS_KEY): {
+                "owner": [{ "value": "u1", "label": "Alice" }],
+                "items.*.tag": [{ "value": "vip", "label": "VIP" }]
+            }
+        }
+    });
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let root = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let scoped = root.for_page_scope(scope);
+
+    let owner: Vec<_> = loaded(&format!("{scope}.owner"), &scoped)
+        .into_iter()
+        .map(|opt| (opt.value.get(&scoped), opt.label.get(&scoped)))
+        .collect();
+    assert_eq!(owner, vec![("u1".to_owned(), "Alice".to_owned())]);
+
+    let tag: Vec<_> = loaded(&format!("{scope}.items.0.tag"), &scoped)
+        .into_iter()
+        .map(|opt| (opt.value.get(&scoped), opt.label.get(&scoped)))
+        .collect();
+    assert_eq!(tag, vec![("vip".to_owned(), "VIP".to_owned())]);
+}

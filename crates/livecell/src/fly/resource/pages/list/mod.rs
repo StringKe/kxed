@@ -240,7 +240,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         }
         let mut need_row_auth = true;
         let result = if self.dismiss_feedback_event(&event)
-            || (!self.trash && self.actions.apply(&event, ctx))
+            || (!self.trash && self.actions.apply(&event, ctx).await)
         {
             need_row_auth = false;
             Ok(())

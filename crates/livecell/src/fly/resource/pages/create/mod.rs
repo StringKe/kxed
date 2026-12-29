@@ -233,7 +233,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.handle_auth_error(error, ctx);
             return Ok(());
         }
-        if self.actions.apply(&event, ctx) {
+        if self.actions.apply(&event, ctx).await {
             return Ok(());
         }
         if form::apply_change(

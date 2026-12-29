@@ -2,7 +2,7 @@
 
 #[cfg(feature = "fly")]
 use super::async_options;
-use super::{Select, SelectOption};
+use super::{CLEAR_ACTION_SENTINEL, Select, SelectOption};
 use crate::sdui::schema::{Closure, ClosureCtx};
 
 /// 静态选项、`options_with` 与 `options_async` 三路来源合并后的选项，同值后出现的覆盖先出现的并保留位置。
@@ -11,13 +11,16 @@ use crate::sdui::schema::{Closure, ClosureCtx};
 pub(super) struct OptionSource {
     pub(super) options: Vec<SelectOption>,
     pub(super) resolver: Closure<Vec<SelectOption>>,
+    pub(super) clear_action_option: Option<Closure<String>>,
     #[cfg(feature = "fly")]
     pub(super) has_async: bool,
 }
 
 impl OptionSource {
     pub(super) fn collect(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-        let mut options: Vec<SelectOption> = Vec::with_capacity(self.options.len());
+        let mut options: Vec<SelectOption> = Vec::with_capacity(
+            self.options.len() + usize::from(self.clear_action_option.is_some()),
+        );
         let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut push_unique = |option: SelectOption| {
             let value = option.value.get(ctx);
@@ -28,6 +31,9 @@ impl OptionSource {
                 options.push(option);
             }
         };
+        if let Some(label) = &self.clear_action_option {
+            push_unique(SelectOption::new(CLEAR_ACTION_SENTINEL, label.clone()));
+        }
         for option in self.options.iter().cloned() {
             push_unique(option);
         }
@@ -61,6 +67,7 @@ impl Select {
         OptionSource {
             options: self.options.clone(),
             resolver: self.options_resolver.clone(),
+            clear_action_option: self.clear_action_option.clone(),
             #[cfg(feature = "fly")]
             has_async: self.field.async_options.is_some(),
         }

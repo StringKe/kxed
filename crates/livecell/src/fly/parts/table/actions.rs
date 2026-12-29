@@ -64,7 +64,7 @@ impl FlyTable {
         ctx: &mut EventCtx<'_>,
     ) -> Option<TableEvent> {
         let actions = self.actions.as_mut()?;
-        if actions.apply(event, ctx) {
+        if actions.apply(event, ctx).await {
             return Some(TableEvent::Unchanged);
         }
         let selection = self.table.selection(ctx.field_store());

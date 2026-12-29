@@ -100,6 +100,10 @@ pub(super) fn render_combobox(
     let local_empty = (has_options && state.searchable && !state.remote_search)
         .then(|| ctx.sdui("sdui-no-matching-options"));
     let no_options = !has_options && !state.has_more && !field.loading.get(ctx);
+    let empty_options_msg = no_options
+        .then(|| field.empty_options_message.as_ref().map(|msg| msg.get(ctx)))
+        .flatten()
+        .filter(|msg| !msg.is_empty());
     let loading_msg = field
         .loading
         .get(ctx)
@@ -132,9 +136,15 @@ pub(super) fn render_combobox(
                     </p>
                 })}
                 @if no_options {
-                    <div class="kxed-select-empty" role="status">
-                        {Lazy::new(|s| EmptyState::make().simple().render_schema(ctx, s))}
-                    </div>
+                    @if let Some(ref msg) = empty_options_msg {
+                        <p class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())} role="status">
+                            {msg}
+                        </p>
+                    } else {
+                        <div class="kxed-select-empty" role="status">
+                            {Lazy::new(|s| EmptyState::make().simple().render_schema(ctx, s))}
+                        </div>
+                    }
                 }
                 {loading_msg.as_deref().map(|msg| view! {
                     <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{msg}</p>
