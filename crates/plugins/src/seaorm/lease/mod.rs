@@ -1,13 +1,18 @@
 //! 基于数据库统一时钟的分布式 `WorkerLease` 原语：避免多节点本机时钟漂移双主，
 //! 释放仅将 `expires_at_ms` 置 `0` 而不删行，确保 `fencing_token` 跨轮次单调递增防 ABA。
 
+mod renewer;
 mod sql;
 #[cfg(test)]
 mod tests;
 
 use std::time::Duration;
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, TransactionTrait};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, TransactionTrait,
+};
+
+pub use renewer::LeaseRenewer;
 
 use crate::seaorm::{AsConnection, with_tx_retry};
 
@@ -58,6 +63,20 @@ impl WorkerLease {
     /// 在默认表 [`DEFAULT_WORKER_LEASE_TABLE`] 上核验当前租约是否仍归属本持有者且未按 DB 时钟过期。
     pub async fn verify_owned(&self, db: &impl AsConnection) -> Result<bool, DbErr> {
         WorkerLeaseStore::default().verify_owned(db, self).await
+    }
+
+    /// 在默认表 [`DEFAULT_WORKER_LEASE_TABLE`] 上于已有写事务内对租约行加 `FOR UPDATE` 行锁并核验归属与未过期。
+    /// PostgreSQL 与 MySQL/TiDB 执行 `SELECT ... FOR UPDATE`，SQLite 依赖写事务级串行化。
+    pub async fn verify_owned_for_update(&self, txn: &DatabaseTransaction) -> Result<bool, DbErr> {
+        WorkerLeaseStore::default()
+            .verify_owned_for_update(txn, self)
+            .await
+    }
+
+    /// 在默认表 [`DEFAULT_WORKER_LEASE_TABLE`] 上启动后台自动续租守卫。
+    #[must_use]
+    pub fn spawn_renewer(&self, db: DatabaseConnection, ttl: Duration) -> LeaseRenewer {
+        LeaseRenewer::spawn(db, self.clone(), ttl)
     }
 
     /// 在默认表 [`DEFAULT_WORKER_LEASE_TABLE`] 上条件释放租约（置 `expires_at_ms = 0`，保留 `fencing_token`）。
@@ -204,6 +223,34 @@ impl WorkerLeaseStore {
             lease.fencing_token,
         )?;
         Ok(conn.query_one_raw(stmt).await?.is_some())
+    }
+
+    /// 在已有写事务内对租约行加 `FOR UPDATE` 行锁（PostgreSQL / MySQL / TiDB）并核验 `(lease_key, owner_id, fencing_token)` 归属与 DB 时钟未过期，
+    /// 防止提交前被其他实例抢占导致脑裂覆写。
+    pub async fn verify_owned_for_update(
+        &self,
+        txn: &DatabaseTransaction,
+        lease: &WorkerLease,
+    ) -> Result<bool, DbErr> {
+        let stmt = sql::verify_owned_for_update_stmt(
+            txn.get_database_backend(),
+            &self.table,
+            &lease.lease_key,
+            &lease.owner_id,
+            lease.fencing_token,
+        )?;
+        Ok(txn.query_one_raw(stmt).await?.is_some())
+    }
+
+    /// 在当前租约存储上启动后台自动续租守卫。
+    #[must_use]
+    pub fn spawn_renewer(
+        &self,
+        db: DatabaseConnection,
+        lease: WorkerLease,
+        ttl: Duration,
+    ) -> LeaseRenewer {
+        LeaseRenewer::spawn_with_store(self.clone(), db, lease, ttl)
     }
 
     /// 仅当 `(lease_key, owner_id, fencing_token)` 匹配且尚未释放时置 `expires_at_ms = 0`；保留行与 `fencing_token` 以防 ABA。

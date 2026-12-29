@@ -422,10 +422,12 @@ TiDB 取消在途语句后不会报告 `Confirmed`。通常返回 `Isolated`，�
 | --- | --- |
 | `WorkerLease::acquire(db, key, owner, ttl)` | 抢到返回 `Some`，别人仍持有返回 `None` |
 | `WorkerLease::renew` | 返回 `None` 表示已经失去租约，立即停止工作 |
-| `WorkerLease::verify_owned` | 传业务写事务，提交前确认自己仍是持有者 |
+| `WorkerLease::verify_owned` | 核验当前租约是否仍归属本持有者且未按 DB 时钟过期 |
+| `WorkerLease::verify_owned_for_update` | 传业务写事务，MySQL/TiDB 与 PostgreSQL 加 `FOR UPDATE` 行锁后核验归属防提交前脑裂 |
+| `WorkerLease::spawn_renewer` | 启动后台 `LeaseRenewer` 守卫，按 `ttl / 3` 自动续租，失租或连续报错置 `is_owned() == false`，`stop`/`Drop` 中止 |
 | `WorkerLease::release` | 主动释放，下一个持有者的 `fencing_token` 加一 |
 
-租约不会自动续期。执行时间可能超过 `ttl` 时，应用按小于 `ttl` 的间隔调用 `renew`。写外部系统时带上 `fencing_token`，让对端拒绝旧持有者。
+执行时间可能超过 `ttl` 时，可用 `spawn_renewer` 托管后台续租并轮询 `is_owned()` / `is_lost()`，也可按小于 `ttl` 的间隔手动调用 `renew`。写外部系统时带上 `fencing_token`，让对端拒绝旧持有者。
 
 <!-- 不编译：摘自 crates/plugins/src/seaorm/lease/tests.rs，测试片段 -->
 ```rust,ignore

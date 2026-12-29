@@ -224,6 +224,43 @@ pub(super) fn verify_owned_stmt(
     ))
 }
 
+pub(super) fn verify_owned_for_update_stmt(
+    backend: DbBackend,
+    table: &str,
+    lease_key: &str,
+    owner_id: &str,
+    fencing_token: i64,
+) -> Result<Statement, DbErr> {
+    let now = db_now_ms_expr(backend)?;
+    let sql = match backend {
+        DbBackend::Postgres => format!(
+            "SELECT 1 AS held FROM {table} \
+             WHERE lease_key = $1 AND owner_id = $2 AND fencing_token = $3 AND expires_at_ms > {now} \
+             FOR UPDATE"
+        ),
+        DbBackend::MySql => format!(
+            "SELECT 1 AS held FROM {table} \
+             WHERE lease_key = ? AND owner_id = ? AND fencing_token = ? AND expires_at_ms > {now} \
+             FOR UPDATE"
+        ),
+        DbBackend::Sqlite => format!(
+            "SELECT 1 AS held FROM {table} \
+             WHERE lease_key = ? AND owner_id = ? AND fencing_token = ? AND expires_at_ms > {now}"
+        ),
+        other => {
+            return Err(DbErr::BackendNotSupported {
+                db: other.as_str(),
+                ctx: "kxed WorkerLease",
+            });
+        }
+    };
+    Ok(Statement::from_sql_and_values(
+        backend,
+        sql,
+        [lease_key.into(), owner_id.into(), fencing_token.into()],
+    ))
+}
+
 pub(super) fn release_stmt(
     backend: DbBackend,
     table: &str,

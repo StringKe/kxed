@@ -78,7 +78,7 @@ pub use kxed_core::audit::SqlDialect;
 pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
 pub use kxed_macros::tenant;
-pub use lease::{DEFAULT_WORKER_LEASE_TABLE, WorkerLease, WorkerLeaseStore};
+pub use lease::{DEFAULT_WORKER_LEASE_TABLE, LeaseRenewer, WorkerLease, WorkerLeaseStore};
 #[cfg(all(feature = "seaorm-migration", feature = "domain-events-sql"))]
 pub(crate) use migration::is_startup_auto_migrate;
 #[cfg(all(test, feature = "seaorm-migration", feature = "domain-events-sql"))]

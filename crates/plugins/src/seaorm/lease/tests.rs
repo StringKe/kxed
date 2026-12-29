@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use sea_orm::DbBackend;
 
+use super::renewer::renew_interval_for;
 use super::sql;
 use super::{DEFAULT_WORKER_LEASE_TABLE, WorkerLeaseStore};
 
@@ -42,6 +45,57 @@ fn validates_table_name_and_generates_backend_specific_db_clock_sql() {
     .unwrap();
     assert!(sqlite.sql.contains("ON CONFLICT (lease_key) DO NOTHING"));
     assert!(sqlite.sql.contains("julianday('now')"));
+
+    let pg_lock = sql::verify_owned_for_update_stmt(
+        DbBackend::Postgres,
+        DEFAULT_WORKER_LEASE_TABLE,
+        "job:1",
+        "node-a",
+        7,
+    )
+    .unwrap();
+    assert!(pg_lock.sql.contains("FOR UPDATE"));
+    assert!(pg_lock.sql.contains("clock_timestamp()"));
+    assert!(pg_lock.sql.contains("$3"));
+
+    let mysql_lock = sql::verify_owned_for_update_stmt(
+        DbBackend::MySql,
+        DEFAULT_WORKER_LEASE_TABLE,
+        "job:1",
+        "node-a",
+        7,
+    )
+    .unwrap();
+    assert!(mysql_lock.sql.contains("FOR UPDATE"));
+    assert!(
+        mysql_lock
+            .sql
+            .contains("UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))")
+    );
+
+    let sqlite_lock = sql::verify_owned_for_update_stmt(
+        DbBackend::Sqlite,
+        DEFAULT_WORKER_LEASE_TABLE,
+        "job:1",
+        "node-a",
+        7,
+    )
+    .unwrap();
+    assert!(!sqlite_lock.sql.contains("FOR UPDATE"));
+    assert!(sqlite_lock.sql.contains("julianday('now')"));
+
+    assert_eq!(
+        renew_interval_for(Duration::from_secs(30)),
+        Duration::from_secs(10)
+    );
+    assert_eq!(
+        renew_interval_for(Duration::from_millis(60)),
+        Duration::from_millis(20)
+    );
+    assert_eq!(
+        renew_interval_for(Duration::from_millis(10)),
+        Duration::from_millis(20)
+    );
 }
 
 #[cfg(feature = "seaorm-sqlite")]
@@ -202,5 +256,114 @@ mod sqlite_runtime {
             .unwrap();
         assert_eq!(lease.fencing_token, 1);
         assert!(store.verify_owned(&db, &lease).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn verify_owned_for_update_checks_owned_expired_and_stolen_in_tx() {
+        let db = mem_db().await;
+        let ttl = Duration::from_millis(90);
+
+        let lease_a = WorkerLease::acquire(&db, "tx:fence", "worker-a", ttl)
+            .await
+            .unwrap()
+            .expect("worker-a acquires lease");
+
+        let txn = db.begin().await.unwrap();
+        assert!(lease_a.verify_owned_for_update(&txn).await.unwrap());
+        txn.commit().await.unwrap();
+
+        tokio::time::sleep(Duration::from_millis(120)).await;
+
+        let txn = db.begin().await.unwrap();
+        assert!(!lease_a.verify_owned_for_update(&txn).await.unwrap());
+        txn.commit().await.unwrap();
+
+        let lease_b = WorkerLease::acquire(&db, "tx:fence", "worker-b", Duration::from_secs(5))
+            .await
+            .unwrap()
+            .expect("worker-b steals expired lease");
+        assert_eq!(lease_b.fencing_token, 2);
+
+        let txn = db.begin().await.unwrap();
+        assert!(!lease_a.verify_owned_for_update(&txn).await.unwrap());
+        assert!(lease_b.verify_owned_for_update(&txn).await.unwrap());
+        txn.commit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn lease_renewer_renews_while_active_and_stops_on_stop_and_drop() {
+        let db = mem_db().await;
+        let ttl = Duration::from_millis(120);
+
+        let lease = WorkerLease::acquire(&db, "bg:renew", "worker-a", ttl)
+            .await
+            .unwrap()
+            .expect("worker-a acquires lease");
+        let renewer = lease.spawn_renewer(db.clone(), ttl);
+
+        // 超过 2 倍 TTL 后仍由后台续租保活。
+        tokio::time::sleep(Duration::from_millis(260)).await;
+        assert!(renewer.is_owned());
+        assert!(!renewer.is_lost());
+        assert!(lease.verify_owned(&db).await.unwrap());
+
+        // 显式 stop 后不再续租，等待超过 TTL 后自然过期。
+        renewer.stop().await;
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        assert!(!lease.verify_owned(&db).await.unwrap());
+
+        // Drop 同样立即中止后台续租任务。
+        let lease2 = WorkerLease::acquire(&db, "bg:renew", "worker-a", ttl)
+            .await
+            .unwrap()
+            .expect("worker-a reacquires lease");
+        let renewer2 = lease2.spawn_renewer(db.clone(), ttl);
+        drop(renewer2);
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        assert!(!lease2.verify_owned(&db).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn lease_renewer_marks_lost_on_release_and_consecutive_errors() {
+        let db = mem_db().await;
+        let ttl = Duration::from_millis(90);
+
+        let lease = WorkerLease::acquire(&db, "bg:lost", "worker-a", ttl)
+            .await
+            .unwrap()
+            .expect("worker-a acquires lease");
+        let renewer = lease.spawn_renewer(db.clone(), ttl);
+
+        assert!(lease.release(&db).await.unwrap());
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(400);
+        while renewer.is_owned() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert!(renewer.is_lost());
+        renewer.stop().await;
+
+        // 连续数据库错误达上限时同样标记失租。
+        let err_store = WorkerLeaseStore::new("ephemeral_leases").unwrap();
+        err_store.ensure_table(&db).await.unwrap();
+        let lease_err = err_store
+            .acquire(&db, "bg:err", "worker-a", ttl)
+            .await
+            .unwrap()
+            .expect("acquire on ephemeral table");
+        let renewer_err = err_store.spawn_renewer(db.clone(), lease_err, ttl);
+
+        db.execute_raw(sea_orm::Statement::from_string(
+            sea_orm::DbBackend::Sqlite,
+            "DROP TABLE ephemeral_leases",
+        ))
+        .await
+        .unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(500);
+        while renewer_err.is_owned() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert!(renewer_err.is_lost());
+        renewer_err.stop().await;
     }
 }
