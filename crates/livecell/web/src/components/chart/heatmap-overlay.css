@@ -112,10 +112,10 @@
     inset-inline-start: 0;
     transform-origin: top left;
     background-color: var(--kxed-surface);
-  }
 
-  [dir="rtl"] .kxed-heatmap-stage {
-    transform-origin: top right;
+    &:dir(rtl) {
+      transform-origin: top right;
+    }
   }
 
   .kxed-heatmap-stage[data-kxed-backdrop="blank"] {
@@ -159,9 +159,5 @@
     pointer-events: none;
     white-space: nowrap;
     box-shadow: var(--kxed-shadow-sm);
-
-    &[hidden] {
-      display: none;
-    }
   }
 }

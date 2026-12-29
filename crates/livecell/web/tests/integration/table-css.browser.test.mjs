@@ -159,7 +159,7 @@ test('同一张表的表头全选框与行勾选框在亮暗两套主题的各�
         return [
           box.outlineStyle === 'none' ? 'none' : `${box.outlineStyle} ${box.outlineColor} ${box.outlineOffset}`,
           ...['width', 'height', 'borderRadius', 'borderWidth', 'borderColor', 'backgroundColor', 'cursor'].map((key) => box[key]),
-          ...['width', 'height', 'borderColor', 'borderWidth', 'transform'].map((key) => mark[key]),
+          ...['width', 'height', 'borderColor', 'borderWidth', 'rotate', 'scale'].map((key) => mark[key]),
         ]
       })
     for (const theme of ['light', 'dark']) {
@@ -203,7 +203,7 @@ test('树表父行在半选时显示表头同款横杠，切换后恢复勾号�
         head.style.setProperty('--kxed-check-size', getComputedStyle(row).getPropertyValue('--kxed-check-size'))
         const mark = (el) => {
           const style = getComputedStyle(el, '::before')
-          return [getComputedStyle(el).backgroundColor, style.width, style.height, style.borderBottomWidth, style.transform]
+          return [getComputedStyle(el).backgroundColor, style.width, style.height, style.borderBottomWidth, style.rotate, style.scale]
         }
         return [false, 'mixed', true, 'mixed', false]
           .map((state) => {
@@ -216,6 +216,7 @@ test('树表父行在半选时显示表头同款横杠，切换后恢复勾号�
       }, size)
       const [empty, mixed, checked, again, reset, header] = states
       assert.deepEqual(mixed, header)
+      assert.equal(mixed[4], 'none', '横杠是水平的')
       assert.deepEqual(mixed, again)
       assert.deepEqual(empty, reset)
       assert.notDeepEqual(empty, mixed)

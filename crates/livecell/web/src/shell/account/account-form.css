@@ -218,6 +218,8 @@
     }
 
     & .kxed-tooltip > .kxed-tooltip-panel {
+      /* 说明在这里不进浏览器顶层，要盖住后面同样定位的字段。 */
+      z-index: var(--kxed-z-tooltip);
       left: auto;
       inset-inline-start: 0;
       max-width: min(18rem, 100%);

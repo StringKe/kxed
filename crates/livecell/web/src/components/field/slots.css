@@ -30,7 +30,6 @@
     line-height: var(--kxed-line-height-xs);
   }
 
-  /* runtime 每帧用 hidden 属性收起指示器，因此 display 必须让位给 hidden。 */
   .kxed-loading-indicator {
     display: inline-flex;
     align-items: center;
@@ -38,10 +37,6 @@
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
-
-    &[hidden] {
-      display: none;
-    }
   }
 
   /* 任意元素写 data-kxed-copy 即可点击复制，成功与失败换整块颜色。这几条要排在 buttons.css 之后：同特异度时复制结果的颜色盖过禁用链接的颜色。 */

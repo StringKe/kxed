@@ -90,7 +90,6 @@
     position: absolute;
     top: calc(100% + var(--kxed-space-2));
     inset-inline-start: 0;
-    z-index: var(--kxed-z-dropdown);
     transform-origin: top;
     display: grid;
     gap: var(--kxed-space-3);

@@ -37,7 +37,7 @@ function syncAttributes(from: Element, to: Element) {
   const formProtected = isProtectedLiveControl(from)
   for (const name of from.getAttributeNames()) {
     if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
-    if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(name) || isClientOwnedAttr(name)) continue
+    if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(from, name) || isClientOwnedAttr(name)) continue
     if (!toNames.has(name) && !alpineManaged?.has(name)) from.removeAttribute(name)
   }
   for (const name of toNames) {

@@ -32,6 +32,7 @@
     vertical-align: middle;
     margin-inline-start: var(--kxed-space-1);
     color: var(--kxed-muted);
+    transform: scaleX(var(--kxed-dir));
     transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
 
     > svg {
@@ -42,10 +43,6 @@
 
   .kxed-stat:hover > .kxed-stat-label > .kxed-stat-link-icon {
     color: var(--kxed-primary-text);
-  }
-
-  [dir="rtl"] .kxed-stat-link-icon {
-    transform: scaleX(-1);
   }
 
   /* 并排的图形：组名靠起点，图形在列内居中，高矮不同的两张图落在同一条水平中线上。 */

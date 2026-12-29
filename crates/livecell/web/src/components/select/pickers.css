@@ -11,7 +11,6 @@
 
   .kxed-picker-popup {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     top: calc(100% + var(--kxed-space-2));
     inset-inline-start: 0;
     min-width: 100%;
@@ -31,11 +30,6 @@
 
     &[data-kxed-floating="true"] {
       min-width: auto;
-    }
-
-    /* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */
-    &[hidden] {
-      display: none;
     }
   }
 

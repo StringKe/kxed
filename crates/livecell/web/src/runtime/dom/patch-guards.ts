@@ -1,3 +1,5 @@
+import { restoreTopLayer } from './top-layer'
+
 export const ELEMENT_NODE = 1
 export const TEXT_NODE = 3
 export const COMMENT_NODE = 8
@@ -88,10 +90,11 @@ export function isClientOpenState(el: Element, attrName: string): boolean {
 }
 
 // 浮层定位属性只由 runtime floating 写入，与它写的内联坐标成对；morph 只删属性会让面板退回 CSS 绝对定位却留着坐标，跳离触发键。
-const CLIENT_FLOATING_ATTRS = new Set(['data-kxed-floating', 'data-kxed-staging', 'data-kxed-placement', 'data-kxed-align', 'data-kxed-width-locked'])
+// 没在浮动的元素上的 popover 是服务端写的，照常同步。
+const CLIENT_FLOATING_ATTRS = new Set(['data-kxed-floating', 'data-kxed-staging', 'data-kxed-placement', 'data-kxed-align', 'data-kxed-width-locked', 'popover'])
 
-export function isClientFloatingState(attrName: string): boolean {
-  return CLIENT_FLOATING_ATTRS.has(attrName)
+export function isClientFloatingState(el: Element, attrName: string): boolean {
+  return CLIENT_FLOATING_ATTRS.has(attrName) && el.hasAttribute('data-kxed-floating')
 }
 
 // 日期范围的选择阶段、当前显示月份、表格单元格焦点与表格滚动区的焦点来源只由浏览器改写；服务端 HTML 没有或只带初始值，morph 照抄会让选了一半的范围回到初始状态。
@@ -196,6 +199,8 @@ export function atomicMoveNode(parent: Node, node: Node, before: Node | null) {
   if (typeof alpine?.mutateDom === 'function') alpine.mutateDom(doMove)
   else doMove()
   if (hadFocus && active && document.activeElement !== active && typeof (active as HTMLElement).focus === 'function') {
+    // 普通插入会关掉节点里的浮层，日历这类面板随之隐藏，里面的控件要等浮层补开才接得住焦点。
+    restoreTopLayer()
     ;(active as HTMLElement).focus({ preventScroll: true })
     if (selStart !== null && selEnd !== null && typeof (active as HTMLInputElement).setSelectionRange === 'function') {
       try {

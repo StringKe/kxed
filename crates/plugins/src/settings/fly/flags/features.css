@@ -79,8 +79,8 @@
   border-radius: 50%;
   background: var(--kxed-white);
   box-shadow: var(--kxed-shadow-xs);
-  transform: translateY(-50%);
-  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  translate: 0 -50%;
+  transition: translate var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-features-switch[role="switch"][aria-checked="true"],
@@ -90,11 +90,7 @@
 }
 
 .kxed-features-switch[role="switch"][aria-checked="true"]::after {
-  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
-}
-
-.kxed-features-switch[role="switch"][aria-checked="true"]:dir(rtl)::after {
-  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
+  translate: calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * var(--kxed-dir)) -50%;
 }
 
 .kxed-features-switch[role="switch"]:focus-visible {

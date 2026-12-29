@@ -72,7 +72,6 @@
     --kxed-color-saturation-height: var(--kxed-color-saturation-height-sm);
     --kxed-color-thumb-size: var(--kxed-color-thumb-size-sm);
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     top: calc(100% + var(--kxed-space-2));
     inset-inline-start: 0;
     transform-origin: top;

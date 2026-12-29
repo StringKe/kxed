@@ -111,17 +111,15 @@
     &[data-placement="bottom"] > .kxed-drawer-panel {
       translate: 0 100%;
     }
-  }
 
-  /* 面板从所在边进出：start 与 end 跟随书写方向，RTL 下位移方向互换。 */
-  .kxed-drawer-hidden[data-placement="start"] > .kxed-drawer-panel,
-  [dir="rtl"] .kxed-drawer-hidden[data-placement="end"] > .kxed-drawer-panel {
-    translate: -100% 0;
-  }
+    /* 面板从所在边进出：start 与 end 跟随书写方向。 */
+    &[data-placement="start"] > .kxed-drawer-panel {
+      translate: calc(-100% * var(--kxed-dir)) 0;
+    }
 
-  .kxed-drawer-hidden[data-placement="end"] > .kxed-drawer-panel,
-  [dir="rtl"] .kxed-drawer-hidden[data-placement="start"] > .kxed-drawer-panel {
-    translate: 100% 0;
+    &[data-placement="end"] > .kxed-drawer-panel {
+      translate: calc(100% * var(--kxed-dir)) 0;
+    }
   }
 
   /* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。border-box 让标题栏外框等于 --kxed-drawer-header-height，扣掉上下 16px 正好放下 28px 的关闭键。 */

@@ -34,11 +34,10 @@
     font-weight: var(--kxed-font-weight-medium);
   }
 
-  /* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */
+  /* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠根上的 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */
   .kxed-item-body-enter,
   .kxed-item-body-leave {
     overflow: clip;
-    interpolate-size: allow-keywords;
     transition:
       height var(--kxed-duration-mid) var(--kxed-ease-in-out),
       opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);

@@ -45,10 +45,6 @@
       margin-block: auto;
     }
 
-    & > .kxed-select-clear[hidden] {
-      display: none;
-    }
-
     &:has(> .kxed-select-clear:not([hidden])) {
       padding-inline-end: calc((var(--kxed-input-height) + var(--kxed-combobox-chevron-size)) / 2 + var(--kxed-select-clear-size) + 1px);
     }
@@ -107,7 +103,6 @@
   /* 浮层宽度按最长选项展开，不窄于触发器，也不超视口。 */
   .kxed-select-dropdown {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     top: calc(100% + var(--kxed-space-2));
     inset-inline-start: 0;
     width: max-content;

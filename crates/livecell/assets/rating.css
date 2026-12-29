@@ -107,12 +107,14 @@
     & .kxed-rating-star:not(.kxed-rating-star-half) svg {
       margin-inline-start: calc(var(--kxed-rating-size) / -2);
     }
-  }
-  .kxed-rating[data-kxed-half]:dir(rtl) .kxed-rating-star-half {
-    transform-origin: left center;
-  }
-  .kxed-rating[data-kxed-half]:dir(rtl) .kxed-rating-star:not(.kxed-rating-star-half) {
-    transform-origin: right center;
+
+    &:dir(rtl) .kxed-rating-star-half {
+      transform-origin: left center;
+    }
+
+    &:dir(rtl) .kxed-rating-star:not(.kxed-rating-star-half) {
+      transform-origin: right center;
+    }
   }
 
   .kxed-rating-input:checked + .kxed-rating-star,
@@ -179,8 +181,9 @@
     position: absolute;
     inset: 0;
     clip-path: inset(0 50% 0 0);
-  }
-  .kxed-rating-star-half > .kxed-rating-display-star:dir(rtl) {
-    clip-path: inset(0 0 0 50%);
+
+    &:dir(rtl) {
+      clip-path: inset(0 0 0 50%);
+    }
   }
 }

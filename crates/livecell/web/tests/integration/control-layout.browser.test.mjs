@@ -131,11 +131,23 @@ test('两步验证二维码在浅色和深色父级中都保持白底黑码，�
   }
 })
 
-test('滑块填充方向服从最近一层文字方向', async () => {
-  const slider = '<div class="kxed-slider-root"></div>'
+test('滑块填充方向服从最近一层文字方向，拇指停在填充条的末端', async () => {
+  const slider = '<div class="kxed-slider-root" style="--kxed-slider-fill:30%"><div class="kxed-slider-track"><div class="kxed-slider-bar"></div><div class="kxed-slider-thumb"></div></div></div>'
   const body = `<div dir="rtl">${slider}<div dir="ltr">${slider}</div></div><div dir="ltr">${slider}<div dir="rtl">${slider}</div></div>`
-  const rows = await layout('slider', body, () => Array.from(document.querySelectorAll('.kxed-slider-root'), (item) => getComputedStyle(item).getPropertyValue('--kxed-slider-direction').trim()))
-  assert.deepEqual(rows, ['to left', 'to right', 'to right', 'to left'])
+  const rows = await layout('slider', body, () =>
+    Array.from(document.querySelectorAll('.kxed-slider-root'), (item) => {
+      const [root, bar, thumb] = [item, ...item.querySelectorAll('.kxed-slider-bar, .kxed-slider-thumb')].map((el) => el.getBoundingClientRect())
+      const side = Math.abs(bar.left - root.left) < 1 ? 'left' : Math.abs(bar.right - root.right) < 1 ? 'right' : 'none'
+      const end = side === 'left' ? bar.right : bar.left
+      return [side, Math.abs(thumb.left + thumb.width / 2 - end) < 1]
+    }),
+  )
+  assert.deepEqual(rows, [
+    ['right', true],
+    ['left', true],
+    ['left', true],
+    ['right', true],
+  ])
 })
 
 test('明暗两档中，空闲和已应用的范围筛选值颜色不同', async () => {

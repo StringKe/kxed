@@ -27,7 +27,6 @@
 
   .kxed-menu-panel {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     display: grid;
     gap: 0;
     min-width: 11rem;
@@ -60,19 +59,16 @@
       --kxed-menu-row: var(--kxed-row-height-dense);
       --kxed-menu-font-size: var(--kxed-font-size-sm);
       --kxed-menu-line-height: var(--kxed-line-height-sm);
-      --kxed-menu-line-box: var(--kxed-line-box-sm);
     }
     &[data-kxed-size="xs"] {
       --kxed-menu-row: var(--kxed-control-height-xs);
       --kxed-menu-font-size: var(--kxed-font-size-xs);
       --kxed-menu-line-height: var(--kxed-line-height-xs);
-      --kxed-menu-line-box: var(--kxed-line-box-xs);
     }
     &:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
       --kxed-menu-row: var(--kxed-row-height-default);
       --kxed-menu-font-size: var(--kxed-font-size-md);
       --kxed-menu-line-height: var(--kxed-line-height-md);
-      --kxed-menu-line-box: var(--kxed-line-box-md);
     }
 
     /* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
@@ -131,7 +127,7 @@
     min-height: var(--kxed-menu-row);
     border: 0;
     border-radius: var(--kxed-radius);
-    padding: calc((var(--kxed-menu-row) - var(--kxed-menu-line-box)) / 2) var(--kxed-space-3);
+    padding: calc((var(--kxed-menu-row) - 1lh) / 2) var(--kxed-space-3);
     background: transparent;
     color: var(--kxed-text);
     font: inherit;
@@ -197,7 +193,7 @@
     pointer-events: none;
   }
   .kxed-menu-heading {
-    padding: calc((var(--kxed-menu-row) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
+    padding: calc((var(--kxed-menu-row) - 1lh) / 2) var(--kxed-space-3);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
@@ -219,10 +215,7 @@
     height: calc(var(--kxed-icon-size-sm) / 2);
     border-top: var(--kxed-icon-stroke) solid currentColor;
     border-right: var(--kxed-icon-stroke) solid currentColor;
-    rotate: 45deg;
-  }
-  [dir="rtl"] .kxed-menu-chevron {
-    rotate: -135deg;
+    rotate: calc(-45deg + 90deg * var(--kxed-dir));
   }
 
   /* 顶栏语言与时区切换器沿用 menu 面板，触发器与主题切换同高、图标居中防挤压。 */
@@ -311,10 +304,6 @@
     font-weight: var(--kxed-font-weight-regular);
     line-height: 1.1;
     color: var(--kxed-muted);
-
-    &[hidden] {
-      display: none;
-    }
   }
   .kxed-timezone-switch-local-clock {
     font-variant-numeric: tabular-nums;

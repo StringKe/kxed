@@ -155,7 +155,6 @@
     position: absolute;
     top: calc(100% + var(--kxed-space-2));
     inset-inline-start: 0;
-    z-index: var(--kxed-z-dropdown);
     display: grid;
     gap: 0;
     min-width: 11rem;

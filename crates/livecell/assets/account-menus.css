@@ -43,7 +43,6 @@
   .kxed-user-menu-panel,
   .kxed-tenant-switcher-panel {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     top: calc(100% + var(--kxed-space-2));
     inset-inline-end: 0;
     min-width: 13rem;

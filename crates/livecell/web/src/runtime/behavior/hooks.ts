@@ -7,6 +7,7 @@ import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, K
 import { KxedFrameScheduler } from './frame-scheduler'
 import { holdLeaving } from '#runtime/ui/leaving'
 import { isStreamPair, mergeStreamChildren } from '#runtime/dom/stream'
+import { restoreTopLayer } from '#runtime/dom/top-layer'
 
 interface HookEntry {
   handler: KxedHookHandler
@@ -150,6 +151,7 @@ export class KxedHooks {
       applied = result.ok
     } finally {
       modalStack.resumePortals()
+      restoreTopLayer()
     }
     this.emit('morph.updated', { target, element })
     return applied
@@ -185,6 +187,7 @@ export class KxedHooks {
       if (applied) scope = patcher.takeMutatedScope()
     } finally {
       modalStack.resumePortals()
+      restoreTopLayer()
     }
     this.emit('morph.updated', { target, element, scope })
     return applied
@@ -221,6 +224,7 @@ export class KxedHooks {
       else this.hydrateRoot(updated)
     } finally {
       modalStack.resumePortals()
+      restoreTopLayer()
     }
     this.emit('morph.updated', { target, element: updated })
   }

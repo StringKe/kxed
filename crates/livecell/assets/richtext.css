@@ -73,7 +73,6 @@
   }
 
   .kxed-richtext[data-mode="html"] .kxed-richtext-button[data-width],
-  .kxed-richtext-button[hidden],
   .kxed-richtext-notice:empty,
   .kxed-richtext-images:empty {
     display: none;

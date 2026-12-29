@@ -228,7 +228,7 @@ test('kxedSubmenu flips to inline-start near right edge and clamps vertically ne
       <div class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger:'t', panel:'p'})">
         <button id="menu-trigger" type="button" class="kxed-menu-trigger" x-ref="t" x-on:click="toggle()">菜单</button>
         <div id="menu-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" tabindex="-1" x-ref="p" x-show="open" x-cloak>
-          <div class="kxed-menu-row kxed-menu-sub" role="none" x-data="kxedSubmenu()" x-on:mouseenter="sub = true" x-on:mouseleave="sub = false">
+          <div class="kxed-menu-row kxed-menu-sub" role="none" x-data="kxedSubmenu()" x-on:mouseenter="enter()" x-on:mouseleave="leave()">
             <button id="sub-trigger" type="button" class="kxed-menu-item kxed-menu-subtrigger" role="menuitem" aria-haspopup="menu" x-on:click="expand($event)">更多操作</button>
             <div id="sub-panel" class="kxed-menu-panel kxed-menu-submenu" role="menu" tabindex="-1" x-show="sub" x-cloak>${subItems}</div>
           </div>
@@ -399,13 +399,13 @@ test('sticky fixed-end row menu paints above subsequent sticky action cells in m
       const hit = await page.evaluate(() => {
         const panel = document.getElementById('menu-1')
         const rect = panel.getBoundingClientRect()
-        const centerX = rect.left + rect.width / 2
-        const hits = [rect.top + 12, rect.top + rect.height / 2, rect.bottom - 12].map((y) => document.elementFromPoint(centerX, y))
-        const cell1Z = Number(getComputedStyle(document.getElementById('more-1').closest('td')).zIndex)
-        const cell2Z = Number(getComputedStyle(document.getElementById('more-2').closest('td')).zIndex)
-        return { inPanel: hits.every((el) => panel.contains(el)), topTag: hits.map((el) => el?.tagName), cell1Z, cell2Z }
+        // 面板与触发键右缘对齐，只有靠右这一侧压在下面几行的固定格上。
+        const x = rect.right - 12
+        const hits = [rect.top + 12, rect.top + rect.height / 2, rect.bottom - 12].map((y) => document.elementFromPoint(x, y))
+        const cell = document.getElementById('more-2').closest('td').getBoundingClientRect()
+        return { overCell: x > cell.left && x < cell.right && rect.bottom > cell.bottom, inPanel: hits.every((el) => panel.contains(el)), topTag: hits.map((el) => el?.tagName) }
       })
-      assert.ok(hit.cell1Z > hit.cell2Z, `open sticky cell z-index (${hit.cell1Z}) must exceed next row (${hit.cell2Z})`)
+      assert.ok(hit.overCell, 'the menu reaches over the next row action cell')
       assert.ok(hit.inPanel, `menu covered by ${hit.topTag} instead of #menu-1`)
     },
     { viewport: { width: 800, height: 600 } },

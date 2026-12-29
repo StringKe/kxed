@@ -52,7 +52,6 @@
 
   .kxed-calendar {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     inset-inline-start: 0;
     transform-origin: top;
     inset-block-start: calc(100% + var(--kxed-space-2));

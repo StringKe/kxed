@@ -10,7 +10,7 @@
     &[data-sticky] {
       position: sticky;
       top: var(--kxed-anchor-offset, 0px);
-      max-height: calc(100vh - var(--kxed-anchor-offset, 0px));
+      max-height: calc(100dvh - var(--kxed-anchor-offset, 0px));
       overflow-y: auto;
     }
   }

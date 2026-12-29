@@ -14,7 +14,6 @@
       position: absolute;
       inset-inline-end: 0;
       top: calc(100% + var(--kxed-space-2));
-      z-index: var(--kxed-z-dropdown);
       min-width: 15rem;
       max-width: calc(100vw - 2 * var(--kxed-space-4));
       max-height: calc(var(--kxed-row-height-default) * 6);
@@ -40,10 +39,8 @@
     width: var(--kxed-button-height, var(--kxed-button-tier-height));
   }
 
-  /* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：opacity 小于 1 会让 ::details-content 成为层叠上下文，把面板的 z-index 困在里面，过渡期间被后面的 .kxed-table-scroll 盖住。 */
+  /* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加根上的 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：面板展开后在浏览器顶层，祖先的 opacity 对它不起作用。 */
   :is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) {
-    interpolate-size: allow-keywords;
-
     &::details-content {
       height: 0;
       overflow: clip;
@@ -128,6 +125,11 @@
     gap: var(--kxed-space-3);
     padding: var(--kxed-space-4);
     grid-template-columns: 1fr;
+  }
+
+  /* 即时排布的自定义筛选只借这一层接收冒泡的 change，不参与布局。 */
+  .kxed-filter-custom {
+    display: contents;
   }
 
   .kxed-table-filter-indicator {

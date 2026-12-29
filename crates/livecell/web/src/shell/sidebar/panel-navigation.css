@@ -67,12 +67,8 @@
     }
 
     &[aria-expanded="false"]::after {
-      rotate: -45deg;
+      rotate: calc(45deg - 90deg * var(--kxed-dir));
     }
-  }
-
-  [dir="rtl"] button.kxed-nav-group-header[aria-expanded="false"]::after {
-    rotate: 135deg;
   }
 
   .kxed-nav-group-body {

@@ -259,10 +259,9 @@
     border-radius: 0;
   }
 
-  /* 关闭时淡出并收拢高度：x-show 在根上，根自己的 transition 决定 Alpine 何时把它隐藏。height 从 auto 收到 0 靠 interpolate-size，不支持的浏览器只淡出，到点整块消失。 */
+  /* 关闭时淡出并收拢高度：x-show 在根上，根自己的 transition 决定 Alpine 何时把它隐藏。height 从 auto 收到 0 靠根上的 interpolate-size，不支持的浏览器只淡出，到点整块消失。 */
   .kxed-alert-leave {
     overflow: hidden;
-    interpolate-size: allow-keywords;
     transition:
       opacity var(--kxed-duration-mid) var(--kxed-ease-in),
       height var(--kxed-duration-mid) var(--kxed-ease-in),
@@ -280,7 +279,7 @@
     flex: none;
     width: var(--kxed-icon-size-lg);
     height: var(--kxed-icon-size-lg);
-    margin-top: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-icon-size-lg)) / 2);
+    margin-top: calc((1lh - var(--kxed-icon-size-lg)) / 2);
 
     & > svg {
       display: block;

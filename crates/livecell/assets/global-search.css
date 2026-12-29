@@ -124,7 +124,6 @@
 
   .kxed-global-search-panel {
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     top: calc(100% + var(--kxed-space-2));
     inset-inline: 0;
     max-height: var(--kxed-panel-max-height);

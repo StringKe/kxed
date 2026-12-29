@@ -48,7 +48,7 @@
     display: none;
   }
 
-  /* 浮动条自成叠放上下文，条上弹出的气泡与菜单随它定层：须高于表格从 z-sticky 起叠到 +5 的表头与刷新指示，又要低于固定格展开浮层时的 z-topbar - 1。 */
+  /* 浮动条须高于表格从 z-sticky 起叠到 +5 的表头与刷新指示，低于顶栏。 */
   .kxed-action-bar-bottom {
     position: fixed;
     z-index: calc(var(--kxed-z-sticky) + 6);
@@ -57,11 +57,6 @@
     inset-inline: var(--kxed-panel-main-start, 0px) 0;
     max-width: calc(100% - var(--kxed-panel-main-start, 0px) - 2 * var(--kxed-space-4));
     box-shadow: var(--kxed-shadow-md);
-
-    /* 堆叠时下面那条向上弹出的气泡与菜单会伸到上面那条的位置，抬高一层才不被它盖住。 */
-    &:has([data-kxed-floating="true"]) {
-      z-index: calc(var(--kxed-z-sticky) + 7);
-    }
 
     /* 条上动作的 Modal 显示期间把浮动条抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
     &:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {

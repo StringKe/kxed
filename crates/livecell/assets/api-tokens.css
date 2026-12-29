@@ -264,7 +264,6 @@
     min-width: 0;
     max-width: 100%;
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius);
   }

@@ -244,7 +244,6 @@
       height: var(--kxed-dot-size-lg);
       background-color: var(--kxed-placeholder);
       mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
-      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
       opacity: 0;
       transition:
         transform var(--kxed-duration-mid) var(--kxed-ease-in-out),
@@ -267,7 +266,6 @@
     .kxed-table-header-cell[aria-sort="descending"] &::after {
       background-color: var(--kxed-primary-text);
       mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
-      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
     .kxed-table-header-cell[aria-sort="descending"] &::after {
@@ -390,6 +388,16 @@
       inset: calc(-1 * var(--kxed-space-1)) 0;
     }
   }
+  /* 金额文本在表格之外（详情条目、独立组件）也要等宽数字，这两处不加载 table-column.css。 */
+  .kxed-money-value {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 空容器与包装层不产生盒子。 */
+  .kxed-table-action-bar-slot {
+    display: contents;
+  }
+
   /* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
   .kxed-table-row[data-livecell-added] {
     & > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {

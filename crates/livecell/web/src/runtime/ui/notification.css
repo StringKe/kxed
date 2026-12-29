@@ -45,12 +45,11 @@
    --kxed-notification-from 是进场的起点，也是离场的终点：靠边的从那一侧滑入，居中的从上下滑入；--kxed-notification-side 是行尾方向的正负号。 */
   .kxed-notifications {
     --kxed-notifications-inset: var(--kxed-space-4);
-    --kxed-notification-side: 1;
+    --kxed-notification-side: var(--kxed-dir);
     --kxed-notification-from: calc(var(--kxed-notification-side) * 100%) 0;
     /* Mantine 通知进出场的曲线。 */
     --kxed-notification-ease: cubic-bezier(0.51, 0.3, 0, 1.21);
     position: fixed;
-    z-index: var(--kxed-z-notification);
     top: calc(var(--kxed-notifications-offset, 0px) + var(--kxed-space-4));
     inset-inline-end: var(--kxed-notifications-inset);
     /* 用 flex 不用 grid：grid 的行高不能为负，离场通知的负外边距抵不掉 gap，移除时下一条会跳一下。 */
@@ -62,7 +61,7 @@
     transition: translate var(--kxed-duration-notification) var(--kxed-ease-out);
 
     &[data-position$="start"] {
-      --kxed-notification-side: -1;
+      --kxed-notification-side: calc(-1 * var(--kxed-dir));
       inset-inline: var(--kxed-notifications-inset) auto;
     }
 
@@ -103,14 +102,6 @@
     }
   }
 
-  .kxed-notifications:dir(rtl) {
-    --kxed-notification-side: -1;
-  }
-
-  .kxed-notifications[data-position$="start"]:dir(rtl) {
-    --kxed-notification-side: 1;
-  }
-
   .kxed-notification {
     position: relative;
     display: grid;
@@ -118,7 +109,6 @@
     align-items: center;
     gap: var(--kxed-spacing-xs);
     overflow: hidden;
-    interpolate-size: allow-keywords;
     border-radius: var(--kxed-radius);
     padding-block: var(--kxed-spacing-xs);
     padding-inline: var(--kxed-notification-pad-start) var(--kxed-spacing-xs);

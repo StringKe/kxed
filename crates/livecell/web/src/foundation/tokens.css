@@ -288,7 +288,7 @@
     /* 按下反馈：照 Mantine 的全局 active 类只下移 1px，不换底色。 */
     --kxed-press-shift: 1px;
 
-    /* 层级：锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，Drawer 整块面板滚动，里面的下拉不被正文区截断。会话过期提示压住一切。顶栏是 sticky 叠放上下文，里面的通知抽屉与用户菜单随它定层，所以它高于表格从 z-sticky 起叠的层级、低于窄屏侧栏；固定格里展开的浮层期间格子抬到 z-dropdown，压过顶栏。 */
+    /* 层级：锚点浮层与通知显示期间在浏览器顶层，不参与这里的比较；dropdown 与 tooltip 只给不进顶层的那几处用（窄屏的应用切换器与搜索框、热力图与独立账户页的说明），notification 给断线条与换页骨架。会话过期提示高于页面里的其他层。顶栏是 sticky 层叠上下文，里面的通知抽屉随它定层，所以它高于表格从 z-sticky 起叠的层级、低于窄屏侧栏。 */
     --kxed-z-sticky: 10;
     --kxed-z-topbar: 50;
     --kxed-z-sidebar: 100;
@@ -431,6 +431,15 @@
       --kxed-loop-loader: 2.4s;
       --kxed-loop-stripes: 0s;
     }
+  }
+
+  /* 书写方向的符号：位移与角度乘它就在 RTL 下镜像。dir="ltr" 单列一条，让 RTL 页面里的 LTR 子树取回 1。 */
+  :root,
+  [dir="ltr"] {
+    --kxed-dir: 1;
+  }
+  [dir="rtl"] {
+    --kxed-dir: -1;
   }
 
   /* 按页面语言切系统字体栈，不加载任何网页字体。 */

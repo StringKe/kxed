@@ -84,8 +84,7 @@
   }
 
   .kxed-tab-group[data-kxed-bare] > .kxed-tab-group-name,
-  .kxed-tab-item:has(> .kxed-tab[hidden]),
-  :is(.kxed-tab, .kxed-tab-group, .kxed-tab-group-name)[hidden] {
+  .kxed-tab-item:has(> .kxed-tab[hidden]) {
     display: none;
   }
 

@@ -1,8 +1,9 @@
 import { arrow, autoUpdate, computePosition, flip, offset, shift, size, type Placement } from '@floating-ui/dom'
 import { isRtl } from '#runtime/dom/direction'
 import { nextFrame } from '#runtime/dom/frame'
+import { enterTopLayer, leaveTopLayer } from '#runtime/dom/top-layer'
 
-// 定位计算交给 @floating-ui/dom：翻转、贴边、限高与 fixed 包含块换算都由它做；这里只负责 kxed 的方向词、首帧预置、清理与 data-kxed-* 属性。
+// 定位计算交给 @floating-ui/dom：翻转、贴边、限高与 fixed 包含块换算都由它做；这里只负责 kxed 的方向词、首帧预置、进出顶层、清理与 data-kxed-* 属性。
 export type FloatingPlacement = 'top' | 'bottom' | 'start' | 'end'
 export type FloatingAlign = 'start' | 'center' | 'end'
 
@@ -42,6 +43,7 @@ function stageFloating(panel: HTMLElement) {
   panel.style.bottom = 'auto'
   panel.style.margin = '0'
   panel.style.visibility = 'hidden'
+  enterTopLayer(panel)
 }
 
 function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placement: FloatingPlacement; align: FloatingAlign } {
@@ -122,6 +124,7 @@ function cancelPendingCleanup(panel: HTMLElement) {
 export function clearFloating(panel: HTMLElement | null | undefined) {
   if (!panel) return
   cancelPendingCleanup(panel)
+  leaveTopLayer(panel)
   panel.removeAttribute('data-kxed-floating')
   panel.removeAttribute('data-kxed-staging')
   panel.removeAttribute('data-kxed-placement')

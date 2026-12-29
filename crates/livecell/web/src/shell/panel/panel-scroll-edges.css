@@ -13,7 +13,7 @@
       inset-block: 0;
       width: var(--kxed-space-6);
       z-index: var(--kxed-z-sticky);
-      background: linear-gradient(to right, var(--kxed-body), transparent);
+      background: linear-gradient(calc(90deg * var(--kxed-dir)), var(--kxed-body), transparent);
       opacity: 0;
       pointer-events: none;
       transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -25,15 +25,7 @@
 
     &::after {
       inset-inline-end: 0;
-      background: linear-gradient(to left, var(--kxed-body), transparent);
-    }
-
-    &:dir(rtl)::before {
-      background: linear-gradient(to left, var(--kxed-body), transparent);
-    }
-
-    &:dir(rtl)::after {
-      background: linear-gradient(to right, var(--kxed-body), transparent);
+      background: linear-gradient(calc(-90deg * var(--kxed-dir)), var(--kxed-body), transparent);
     }
 
     &[data-kxed-edge-start="true"]::before,
@@ -90,13 +82,11 @@
     border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   }
 
-  .kxed-scroll-arrow[data-kxed-scroll="start"]::before,
-  .kxed-scroll-edges:dir(rtl) > .kxed-scroll-arrow[data-kxed-scroll="end"]::before {
-    rotate: 135deg;
+  .kxed-scroll-arrow[data-kxed-scroll="start"]::before {
+    rotate: calc(45deg + 90deg * var(--kxed-dir));
   }
 
-  .kxed-scroll-arrow[data-kxed-scroll="end"]::before,
-  .kxed-scroll-edges:dir(rtl) > .kxed-scroll-arrow[data-kxed-scroll="start"]::before {
-    rotate: -45deg;
+  .kxed-scroll-arrow[data-kxed-scroll="end"]::before {
+    rotate: calc(45deg - 90deg * var(--kxed-dir));
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, sentMessage, within } from './support.mjs'
 
-// / 页上的 Modal（Save profile）与 ActionGroup 渲染出的 Menu（Record actions）：开合走 x-transition 的阶段 class，层级只取 --kxed-z-* token；within 在每条用例末尾断言整页没有脚本错误与 CSP 违规。
+// / 页上的 Modal（Save profile）与 ActionGroup 渲染出的 Menu（Record actions）：开合走 x-transition 的阶段 class，Modal 的层级取 --kxed-z-overlay，锚点浮层在浏览器顶层；within 在每条用例末尾断言整页没有脚本错误与 CSP 违规。
 const [LIGHT] = MODES
 let browser
 
@@ -16,6 +16,7 @@ afterAll(async () => {
 
 const zToken = (page, name) => page.evaluate((token) => getComputedStyle(document.documentElement).getPropertyValue(token).trim(), name)
 const zIndex = (locator) => locator.evaluate((element) => getComputedStyle(element).zIndex)
+const inTopLayer = (locator) => locator.evaluate((element) => element.matches(':popover-open'))
 
 // 关闭与读数在同一个 evaluate 里：Escape 之后 x-show 在 microtask 里挂上离开 class，一个 task 之后过渡还没结束。
 function escapeMidway(page, selector, leaveClass) {
@@ -63,7 +64,7 @@ test('action group menu opens above the page, keeps a confirming modal on top an
     const menu = page.locator('[role=menu][aria-labelledby]', { has: page.getByRole('menuitem') }).first()
     await trigger.click()
     await menu.waitFor()
-    assert.equal(await zIndex(menu), await zToken(page, '--kxed-z-dropdown'))
+    assert.equal(await inTopLayer(menu), true)
     const rows = await page.getByRole('menuitem').evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0).map((item) => item.offsetHeight))
     assert.ok(rows.length > 0 && rows.every((height) => height === rows[0]), `menu rows share one height: ${rows}`)
     assert.deepEqual(await escapeMidway(page, '.kxed-menu-panel[role=menu]', 'kxed-motion-pop-leave'), { leaving: true, visible: true })
@@ -240,8 +241,8 @@ test('a row menu in a scrolling table reaches past the scroll area and shows who
   })
 })
 
-// 展开的树节点留在 sticky 层，确认浮层使用 dropdown 层，所在固定格须高于同列其他格且低于顶栏。
-test('an expanded tree node stays sticky, the delete confirmation lifts its cell below the topbar and uses the dropdown layer', async () => {
+// 固定格各自成层叠上下文，确认气泡从其中一格弹出，仍要整块盖在同列其他格之上。
+test('the delete confirmation opened from a fixed cell shows whole above the other fixed cells', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     const table = page.locator('table', { has: page.locator('caption', { hasText: 'Warehouses' }) })
     const cellOf = (locator) => locator.locator('xpath=ancestor::td[1]')
@@ -249,18 +250,14 @@ test('an expanded tree node stays sticky, the delete confirmation lifts its cell
     await table.getByText('Dock A').waitFor()
     const toggle = table.locator('button.kxed-table-tree-toggle[aria-expanded="true"]')
     assert.match(await cellOf(toggle).getAttribute('class'), /kxed-table-fixed-start/)
-    assert.equal(await zIndex(cellOf(toggle)), await zToken(page, '--kxed-z-sticky'))
 
     const trigger = table.getByRole('button', { name: 'Delete warehouse' }).first()
     await trigger.click()
     const confirmation = page.getByRole('alertdialog').filter({ visible: true })
     await confirmation.waitFor()
     assert.match(await cellOf(trigger).getAttribute('class'), /kxed-table-fixed-end/)
-    assert.equal(await zIndex(confirmation), await zToken(page, '--kxed-z-dropdown'))
-    const lifted = Number(await zIndex(cellOf(trigger)))
-    assert.equal(lifted, Number(await zToken(page, '--kxed-z-topbar')) - 1)
-    assert.ok(lifted > Number(await zToken(page, '--kxed-z-sticky')))
-    assert.equal(await zIndex(cellOf(toggle)), await zToken(page, '--kxed-z-sticky'))
+    assert.equal(await inTopLayer(confirmation), true)
+    assert.equal((await wholeOutside(confirmation, 'td', 'bottom')).inside, true)
   })
 })
 

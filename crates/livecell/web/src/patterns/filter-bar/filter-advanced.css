@@ -18,11 +18,6 @@
     min-width: 0;
   }
 
-  :is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
-  :is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] {
-    display: none;
-  }
-
   /* 字段和「重置 / 查询 / 高级搜索」同在筛选栏这一层换行，按钮紧跟最后一个字段，同一行有位置就不单独掉行。 */
   .kxed-bar-filter-fields {
     display: contents;
@@ -128,7 +123,7 @@
     outline: none;
 
     &:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
-      transform: translateX(100%);
+      transform: translateX(calc(100% * var(--kxed-dir)));
       opacity: 0;
     }
   }
@@ -182,9 +177,6 @@
   .kxed-bar-filter-backdrop:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end),
   .kxed-filter-modal-backdrop:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) {
     opacity: 0;
-  }
-  [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
-    transform: translateX(-100%);
   }
 
   .kxed-bar-filter-drawer-head,
@@ -539,8 +531,7 @@
       border-top: 1px solid var(--kxed-divider);
       border-radius: var(--kxed-radius-lg) var(--kxed-radius-lg) 0 0;
     }
-    .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end),
-    [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
+    .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
       transform: translateY(100%);
     }
     .kxed-bar-filter-drawer-head,

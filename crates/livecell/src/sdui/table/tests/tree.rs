@@ -163,7 +163,7 @@ async fn expanding_a_node_loads_its_children_lazily_and_renders_them_indented() 
     assert!(!html(&state, &render).contains("child 11"));
 }
 
-/// 固定格只在浮层触发器展开时抬到浮层层级：树节点展开按钮常驻展开态，却不是浮层触发器。
+/// 同一行里树节点展开按钮与确认气泡的触发键并存：前者常驻展开态，不是浮层触发器。
 #[tokio::test]
 async fn an_expanded_tree_toggle_in_a_fixed_cell_is_not_a_popup_trigger() {
     let mut state = tree(10, false).await;

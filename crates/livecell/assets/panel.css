@@ -10,7 +10,6 @@
     --kxed-panel-main-start: var(--kxed-sidebar-width, var(--kxed-sidebar-width-size));
     display: grid;
     grid-template-columns: var(--kxed-sidebar-width, var(--kxed-sidebar-width-size)) minmax(0, 1fr);
-    min-height: 100vh;
     min-height: 100dvh;
     background: var(--kxed-canvas);
     color: var(--kxed-text);
@@ -50,7 +49,6 @@
     position: sticky;
     top: 0;
     z-index: calc(var(--kxed-z-topbar) - 1);
-    max-height: 100vh;
     max-height: 100dvh;
   }
 
@@ -372,27 +370,24 @@
       box-shadow: var(--kxed-shadow-md);
     }
 
-    /* 抽屉开合写在 data-kxed-drawer 上，与桌面折叠偏好 data-kxed-sidebar 分开：视口跨过断点时桌面偏好不变；打开态过渡结束后清除 transform，避免给内部 fixed 浮层建包含块。 */
+    /* 抽屉开合写在 data-kxed-drawer 上，与桌面折叠偏好 data-kxed-sidebar 分开：视口跨过断点时桌面偏好不变；打开态的 translate 必须是 none，写成 0 也会给内部 fixed 浮层建包含块。 */
     .kxed-panel[data-kxed-drawer="open"] .kxed-panel-sidebar {
-      transform: none;
+      translate: none;
       visibility: visible;
     }
     .kxed-panel[data-kxed-sidebar-ready="true"] {
       & .kxed-panel-sidebar {
-        transition: transform var(--kxed-duration-mid) var(--kxed-ease-out-quint);
+        transition: translate var(--kxed-duration-mid) var(--kxed-ease-out-quint);
       }
       &:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
         transition:
-          transform var(--kxed-duration-fast) var(--kxed-ease-out),
+          translate var(--kxed-duration-fast) var(--kxed-ease-out),
           visibility var(--kxed-duration-fast);
       }
     }
     .kxed-panel[data-kxed-sidebar-collapsible="true"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
-      transform: translateX(-100%);
+      translate: calc(-100% * var(--kxed-dir));
       visibility: hidden;
-    }
-    [dir="rtl"] .kxed-panel[data-kxed-sidebar-collapsible="true"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar {
-      transform: translateX(100%);
     }
     .kxed-panel[data-kxed-sidebar-collapsible="true"]:not([data-kxed-sidebar-ready="true"], [data-kxed-drawer="open"]) .kxed-panel-sidebar {
       visibility: hidden;

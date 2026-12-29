@@ -139,20 +139,14 @@
   }
   .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
     --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
-    box-shadow: -6px 0 12px -8px var(--kxed-table-sticky-shadow);
-  }
-  [dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
-    box-shadow: 6px 0 12px -8px var(--kxed-table-sticky-shadow);
+    box-shadow: calc(-6px * var(--kxed-dir)) 0 12px -8px var(--kxed-table-sticky-shadow);
   }
   .kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) {
     z-index: calc(var(--kxed-z-sticky) + 3);
     background: var(--kxed-table-head-bg);
   }
 
-  /* 展开浮层或菜单时始终抬高当前固定格，防止被 DOM 靠后行的 position: sticky 固定格层叠上下文压住，层级仍低于顶栏。 */
-  .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has([aria-haspopup][aria-expanded="true"], [data-kxed-floating="true"]) {
-    z-index: calc(var(--kxed-z-topbar) - 1);
-  }
+  /* 固定格自成层叠上下文：格里动作的 Modal 显示期间把格子抬到 Modal 层，遮罩才盖得住顶栏与其他固定格。 */
   .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
     z-index: var(--kxed-z-overlay);
   }
@@ -176,16 +170,10 @@
     inset-inline-start: calc(-1 * var(--kxed-space-3));
   }
   .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
-    box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
+    box-shadow: inset calc(0.6rem * var(--kxed-dir)) 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
   }
   .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
-    box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-  }
-  [dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
-    box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
-  }
-  [dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
-    box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
+    box-shadow: inset calc(-0.6rem * var(--kxed-dir)) 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
   }
 
   /* 标题列的空值占位只有一个符号宽：点击区与焦点框由链接（或行动作按钮）的伪元素铺满整格，占位文字、列宽与行高不变。定位容器是单元格，:where 不加特异度，固定列仍是 sticky；按钮自身不能定位或位移，否则伪元素会缩回按钮大小，加载圈因此按弹性布局的静态位置居中。 */

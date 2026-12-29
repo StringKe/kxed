@@ -43,16 +43,12 @@
   .kxed-json-line {
     min-width: 0;
 
-    /* 展开收起与 Collapse 同一套高度过渡，渐进增强；只在收起时裁切。 */
-    > details {
-      interpolate-size: allow-keywords;
-    }
-
     > details > summary {
       cursor: pointer;
     }
   }
 
+  /* 展开收起与 Collapse 同一套高度过渡，渐进增强；只在收起时裁切。 */
   .kxed-json-line > details::details-content {
     height: 0;
     overflow: clip;

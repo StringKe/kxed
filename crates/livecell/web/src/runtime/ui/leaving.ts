@@ -1,8 +1,11 @@
+import { enterTopLayer, leaveTopLayer } from '#runtime/dom/top-layer'
+
 // 服务端删掉的带 key 通知先播放离场再移出 DOM。morph 会直接摘掉不在新 HTML 里的节点，所以在 morph 前写 data-state="leaving" 并记下位置，morph 后放回原处，离场动画的 animationend 后再移除。
 // 通知只经 engine 的 livecell-notifications 目标投递，其他 morph 目标不扫描。
 const NOTIFICATIONS = 'livecell-notifications'
 const LEAVING = '.kxed-notification[data-livecell-key]'
 const STACK = '.kxed-notifications'
+const NOTIFICATION = '.kxed-notification'
 // runtime 自建的通知不在服务端 HTML 里：morph 摘掉后原样放回通知栈。
 const RUNTIME = '.kxed-notification[data-livecell-runtime]'
 const KEY = /data-livecell-key="([^"]*)"/g
@@ -32,6 +35,28 @@ function anchor(node: Element, kept: ReadonlySet<string | null>, held: Set<Eleme
   return null
 }
 
+// 有通知的栈每次变动都重新进顶层，新通知才盖得住已打开的浮层。空栈留在普通流里：没打开的 popover 不显示，读屏听不到里面的播报区。
+function syncStack(stack: HTMLElement) {
+  if (stack.querySelector(NOTIFICATION)) enterTopLayer(stack)
+  else leaveTopLayer(stack)
+}
+
+function syncStacks() {
+  if (typeof document === 'undefined') return
+  for (const stack of document.querySelectorAll?.<HTMLElement>(STACK) ?? []) syncStack(stack)
+}
+
+// 等当前这段脚本跑完再看：取到栈的一方接着才放通知，换一条提示时先摘旧的再放新的，中间的空栈不算。
+function syncStackSoon(stack: HTMLElement | null | undefined) {
+  if (stack) queueMicrotask(() => syncStack(stack))
+}
+
+function removeItem(node: HTMLElement) {
+  const stack = node.closest?.<HTMLElement>(STACK)
+  node.remove()
+  syncStackSoon(stack)
+}
+
 // 行内写实测高度，给收拢高度的关键帧一个起点。动画时长为 0（减少动态效果时 token 归零）返回 false，由调用方直接移除。服务端重新给出同一节点时，morph 用新属性覆盖 data-state，animationend 因此不移除它；子元素冒泡上来的 animationend 不算。
 export function startLeaving(node: HTMLElement) {
   if (node.dataset.state === 'leaving') return true
@@ -41,7 +66,7 @@ export function startLeaving(node: HTMLElement) {
   node.addEventListener('animationend', function finish(event) {
     if (event.target !== node) return
     node.removeEventListener('animationend', finish)
-    if (node.dataset.state === 'leaving') node.remove()
+    if (node.dataset.state === 'leaving') removeItem(node)
   })
   return true
 }
@@ -62,7 +87,7 @@ export function holdLeaving(target: string, element: Element, html: string): () 
   if (target !== NOTIFICATIONS) return () => {}
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
   const owned = Array.from(element.querySelectorAll<HTMLElement>(RUNTIME), (node) => ({ node, elapsed: leavingProgress(node) }))
-  if (candidates.length === 0 && owned.length === 0) return () => {}
+  if (candidates.length === 0 && owned.length === 0) return syncStacks
   const kept: ReadonlySet<string | null> = keysIn(html)
   const held: Held[] = []
   const holding = new Set<Element>()
@@ -81,14 +106,16 @@ export function holdLeaving(target: string, element: Element, html: string): () 
       resumeLeaving(node, elapsed)
     }
     const detached = owned.filter(({ node }) => !node.isConnected)
-    if (!detached.length || !element.isConnected) return
-    stackIn(element).append(...detached.map(({ node }) => node))
-    for (const { node, elapsed } of detached) resumeLeaving(node, elapsed)
+    if (detached.length && element.isConnected) {
+      stackIn(element).append(...detached.map(({ node }) => node))
+      for (const { node, elapsed } of detached) resumeLeaving(node, elapsed)
+    }
+    syncStacks()
   }
 }
 
 function stackIn(area: Element, root?: Document) {
-  const stack = typeof area.querySelector === 'function' ? area.querySelector(STACK) : null
+  const stack = typeof area.querySelector === 'function' ? area.querySelector<HTMLElement>(STACK) : null
   if (stack) return stack
   const created = (root ?? document).createElement('section')
   created.className = 'kxed-notifications'
@@ -102,10 +129,12 @@ export function notificationStack(root?: Document): Element | null {
   const body = doc?.body
   if (!doc || !body) return null
   const area = typeof doc.getElementById === 'function' ? doc.getElementById('lc-' + NOTIFICATIONS) : null
-  return stackIn(area ?? body, doc)
+  const stack = stackIn(area ?? body, doc)
+  syncStackSoon(stack)
+  return stack
 }
 
 /** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */
 export function dismissNotification(node: HTMLElement) {
-  if (!startLeaving(node)) node.remove()
+  if (!startLeaving(node)) removeItem(node)
 }

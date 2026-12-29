@@ -373,7 +373,7 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
     assert!(open.contains("data-livecell-key=\"detail:2\""));
     assert!(open.contains(">2 / order of 2</td>"));
     assert!(!open.contains("order of 1"));
-    // 展开按钮落在固定的前导格里，常驻展开态但不是浮层触发器，不把格子抬到浮层层级。
+    // 展开按钮落在固定的前导格里，常驻展开态但不是浮层触发器。
     let toggle = open.find("aria-expanded=\"true\"").expect("open toggle");
     let cell = open[..toggle].rfind("<td").expect("lead cell");
     assert!(

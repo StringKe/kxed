@@ -87,9 +87,8 @@
   details.kxed-collapse-panel {
     /* <details> 保持默认的 block 盒。改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效。 */
     display: block;
-    /* 高度过渡：::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合。只在收起时裁切，展开后正文里的下拉与浮层不会被裁掉；reduced-motion 下时长 token 归零。 */
-    interpolate-size: allow-keywords;
 
+    /* 高度过渡：::details-content 加根上的 interpolate-size 是渐进增强，不支持的浏览器直接开合。只在收起时裁切，展开后正文里的下拉与浮层不会被裁掉；reduced-motion 下时长 token 归零。 */
     &::details-content {
       height: 0;
       overflow: clip;

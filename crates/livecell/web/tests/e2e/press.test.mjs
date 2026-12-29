@@ -173,15 +173,12 @@ test('the slider fill gradient mirrors under dir=rtl', async () => {
         // 底轨向两端各伸出一个轨道高（与轨道外边距同值），填充条从伸出后的端点起算。
         const inset = parseFloat(getComputedStyle(trackElement).marginLeft)
         return {
-          direction: getComputedStyle(element).getPropertyValue('--kxed-slider-direction').trim(),
           leftGap: Math.abs(bar.left - (track.left - inset)),
           rightGap: Math.abs(track.right + inset - bar.right),
         }
       }, value)
     const ltr = await measure('ltr')
     const rtl = await measure('rtl')
-    assert.equal(ltr.direction, 'to right')
-    assert.equal(rtl.direction, 'to left')
     assert.ok(ltr.leftGap < 2 && ltr.rightGap > 10, `expected LTR bar anchored on left: ${JSON.stringify(ltr)}`)
     assert.ok(rtl.rightGap < 2 && rtl.leftGap > 10, `expected RTL bar anchored on right: ${JSON.stringify(rtl)}`)
   })

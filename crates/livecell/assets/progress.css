@@ -140,7 +140,15 @@
 
   /* SemiCircleProgress 的主题入口；变量只在 var() 回退里给默认值，主题在祖先上声明即可覆盖。 */
   .kxed-semi-circle-progress {
+    display: inline-block;
+    max-width: 100%;
     color: var(--kxed-semi-circle-label, var(--kxed-text));
+
+    .kxed-semi-circle-progress-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
 
     .kxed-progress-rail {
       stroke: var(--kxed-semi-circle-rail, var(--kxed-progress-track));
@@ -226,12 +234,6 @@
 
   .kxed-spin-overlay {
     animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
-  }
-
-  .kxed-spin-host[hidden],
-  .kxed-spin-overlay[hidden],
-  .kxed-loading-overlay[hidden] {
-    display: none;
   }
 
   .kxed-loading-overlay-backdrop {

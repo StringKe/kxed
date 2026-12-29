@@ -12,6 +12,26 @@
     background-color: var(--kxed-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* 继承属性，根上写一次，height 到 auto 的过渡处处可用；不支持的浏览器直接开合。 */
+    interpolate-size: allow-keywords;
+  }
+
+  /* 组件写的 display 会盖过浏览器自带的 [hidden]。层内 !important 越靠前的层越强，放在 foundation 才压得过全部组件与应用样式，所以带 hidden 仍要显示的元素（账户页的提示框、窄屏抽屉里的查询字段）必须在这里排除。 */
+  [hidden]:not([hidden="until-found"], .kxed-tooltip-panel, .kxed-query-filter-fields > *) {
+    display: none !important;
+  }
+
+  /* 清掉浏览器给 [popover] 的默认外观与定位偏移。:where() 保持零优先级，组件自己写的定位与外观照旧生效；position 不复位，面板自己声明。 */
+  :where([popover]) {
+    inset: auto;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    overflow: visible;
+    color: inherit;
+    background: transparent;
   }
 
   /* 进度条与没有 kxed 类名的原生勾选框、单选框、滑块取主色。写在控件上而不是 :root：应用会在 .kxed-fly 上换 --kxed-primary，根元素按自己的变量算好颜色再继承下来，取不到那份主色。 */
@@ -60,7 +80,7 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
     white-space: nowrap;
   }
 
@@ -69,7 +89,7 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
     white-space: nowrap;
   }
 
@@ -82,7 +102,7 @@
     width: auto;
     height: auto;
     overflow: visible;
-    clip: auto;
+    clip-path: none;
     padding: var(--kxed-space-2) var(--kxed-space-4);
     border: 1px solid var(--kxed-border);
     border-radius: var(--kxed-radius);

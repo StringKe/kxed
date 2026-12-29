@@ -64,7 +64,7 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
       <span id="${id}-panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width: 200px">Explains the field<span class="kxed-tooltip-arrow" aria-hidden="true"></span></span>
     </div>`
   const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-  const head = `<style>${css('tokens')}${css('tokens-components')}${css('overlay')}</style>`
+  const head = `<style>${css('tokens')}${css('tokens-components')}${css('livecell')}${css('overlay')}</style>`
   const body = `
     <div id="host" style="--kxed-delay-tooltip-open: 0ms; --kxed-delay-tooltip-close: 0ms">
       ${tip('left', 'left: 12px; top: 300px')}

@@ -151,10 +151,6 @@
     color: var(--kxed-danger);
     transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
 
-    &[hidden] {
-      display: none;
-    }
-
     @starting-style {
       &:not([hidden]) {
         opacity: 0;

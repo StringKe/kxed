@@ -10,7 +10,7 @@
   .kxed-simple-page {
     display: grid;
     place-items: center;
-    min-height: 100vh;
+    min-height: 100dvh;
     padding: var(--kxed-space-6) var(--kxed-space-4);
     background: radial-gradient(60% 45% at 50% 0%, color-mix(in srgb, var(--kxed-primary) 6%, transparent), transparent);
   }

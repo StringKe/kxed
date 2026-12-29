@@ -132,3 +132,20 @@ test('没有 runtime 的账户文档里，问号说明在悬停与键盘聚焦�
     await opened.close()
   }
 })
+
+test('没有 runtime 的账户文档里，向下展开的问号说明盖住下一个字段', async () => {
+  const opened = await open(390, page.replace('data-placement="top"', 'data-placement="bottom"').replace('Hint', 'A longer hint that wraps. '.repeat(12)))
+  try {
+    await opened.page.focus('#mark')
+    const seen = await opened.page.$eval('#panel', (panel) => {
+      // 说明不接指针，取点时临时放开，判的仍是谁画在上面。
+      panel.style.pointerEvents = 'auto'
+      const box = panel.getBoundingClientRect()
+      const next = document.getElementById('two').getBoundingClientRect()
+      return { overlaps: box.bottom > next.bottom, top: panel.contains(document.elementFromPoint(next.left + 20, next.top + next.height / 2)) }
+    })
+    assert.deepEqual(seen, { overlaps: true, top: true })
+  } finally {
+    await opened.close()
+  }
+})

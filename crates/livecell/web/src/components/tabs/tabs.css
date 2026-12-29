@@ -10,11 +10,6 @@
 
   .kxed-tab-panel {
     animation: kxed-fade var(--kxed-duration-fast) var(--kxed-ease-out);
-
-    /* 类选择器的 display 会盖过 UA 的 [hidden]，URL 页签的未选面板因此要显式收起。 */
-    &[hidden] {
-      display: none;
-    }
   }
 
   /* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 取 12 号字，md 取 16 号字。 */
@@ -268,7 +263,7 @@
 
   .kxed-tabs-start {
     .kxed-tab-list {
-      box-shadow: inset -2px 0 0 var(--kxed-divider);
+      box-shadow: inset calc(-2px * var(--kxed-dir)) 0 0 var(--kxed-divider);
     }
 
     .kxed-tab {
@@ -287,7 +282,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
 
     .kxed-tab-list {
-      box-shadow: inset 2px 0 0 var(--kxed-divider);
+      box-shadow: inset calc(2px * var(--kxed-dir)) 0 0 var(--kxed-divider);
     }
 
     .kxed-tab {
@@ -304,13 +299,5 @@
     > .kxed-tab-panel {
       grid-column: 1;
     }
-  }
-
-  [dir="rtl"] .kxed-tabs-start .kxed-tab-list {
-    box-shadow: inset 2px 0 0 var(--kxed-divider);
-  }
-
-  [dir="rtl"] .kxed-tabs-end .kxed-tab-list {
-    box-shadow: inset -2px 0 0 var(--kxed-divider);
   }
 }

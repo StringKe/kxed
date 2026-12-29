@@ -11,7 +11,6 @@
   .kxed-overlay-panel {
     --kxed-anchor-gap: var(--kxed-space-2);
     position: absolute;
-    z-index: var(--kxed-z-dropdown);
     width: max-content;
     max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));
     border: 1px solid var(--kxed-popover-border);
@@ -32,7 +31,6 @@
   .kxed-tooltip-panel {
     --kxed-anchor-gap: var(--kxed-tooltip-offset);
     position: absolute;
-    z-index: var(--kxed-z-tooltip);
     width: max-content;
     max-width: 18rem;
     border-radius: var(--kxed-radius);
@@ -63,7 +61,7 @@
 
   .kxed-overlay-panel,
   .kxed-tooltip-panel {
-    /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
+    /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器；左右两向在从右到左时的原点由 runtime 定位后写进行内样式。 */
     &[data-placement="bottom"] {
       top: calc(100% + var(--kxed-anchor-gap));
       left: 50%;
@@ -113,23 +111,6 @@
     &[data-kxed-placement="end"] {
       transform-origin: center left;
     }
-  }
-
-  /* transform-origin 没有逻辑方向关键字，从右到左书写时左右两向的原点对调，仍指向触发器。 */
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
-    transform-origin: center left;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
-    transform-origin: center right;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="start"] {
-    transform-origin: center left;
-  }
-
-  [dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-kxed-placement="end"] {
-    transform-origin: center right;
   }
 
   /* Popover 与 HoverCard 正文沿用页面正文字号；确认气泡仍用小一号。 */

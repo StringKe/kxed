@@ -185,13 +185,9 @@
         border-top: var(--kxed-icon-stroke) solid var(--kxed-muted);
         border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
         background: none;
-        rotate: 45deg;
+        rotate: calc(-45deg + 90deg * var(--kxed-dir));
       }
     }
-  }
-
-  [dir="rtl"] .kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
-    rotate: -135deg;
   }
 
   .kxed-wizard-errors {

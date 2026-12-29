@@ -123,7 +123,7 @@
     display: block;
     width: 6rem;
     max-width: 100%;
-    height: calc(var(--kxed-font-size-xl) * var(--kxed-line-height-xl));
+    height: 1lh;
     border-radius: var(--kxed-radius);
     background: var(--kxed-divider);
     animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
@@ -169,12 +169,11 @@
     gap: var(--kxed-space-1);
   }
 
-  /* 展开与收起在 max-height 上过渡：max-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
+  /* 展开与收起在 max-height 上过渡：max-content 要靠根上的 interpolate-size 才能插值，不支持的浏览器直接开合；overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
   .kxed-spoiler-body {
     justify-self: stretch;
     min-width: 0;
     max-height: max-content;
-    interpolate-size: allow-keywords;
     transition:
       max-height var(--kxed-duration-mid) var(--kxed-ease-in-out),
       overflow var(--kxed-duration-mid) allow-discrete;

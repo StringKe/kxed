@@ -2,16 +2,12 @@
 
 @layer shell {
   /* 侧栏顶部多应用切换器：支持 Menu / Panel / Launcher 三形态、分类分组与二级折叠目录；
-   桌面端面板走 fixed 逃逸侧栏 overflow 裁切并抬升侧栏层叠上下文，移动端抽屉内全宽覆盖正文区。 */
+   桌面端面板展开后在浏览器顶层，不受侧栏裁切；窄屏不进顶层，在抽屉内全宽覆盖正文区，或固定在顶栏下方。 */
   .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand {
     display: none;
   }
   .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand {
     display: flex;
-  }
-  .kxed-panel-sidebar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]),
-  .kxed-panel-topbar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]) {
-    z-index: var(--kxed-z-dropdown);
   }
   .kxed-fly-app-switcher {
     position: relative;
@@ -19,9 +15,6 @@
     width: 100%;
     margin-top: 0;
 
-    & [hidden] {
-      display: none !important;
-    }
     .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar & {
       display: none;
     }
@@ -85,7 +78,6 @@
   }
   .kxed-fly-app-switcher-panel {
     position: fixed;
-    z-index: var(--kxed-z-dropdown);
     display: flex;
     flex-direction: column;
     width: 16.5rem;
@@ -444,6 +436,11 @@
   }
 
   @media (width < 48rem) {
+    /* 面板留在侧栏或顶栏的层叠上下文里，靠抬高它们盖住页面。 */
+    .kxed-panel-sidebar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]),
+    .kxed-panel-topbar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]) {
+      z-index: var(--kxed-z-dropdown);
+    }
     .kxed-panel-sidebar-header > .kxed-fly-app-switcher {
       flex: 1 1 auto;
       min-width: 0;
@@ -452,6 +449,7 @@
     .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel,
     .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-panel {
       position: static;
+      z-index: var(--kxed-z-dropdown);
       width: 100%;
       min-width: 0;
       max-width: 100%;

@@ -116,14 +116,10 @@
     white-space: nowrap;
     pointer-events: none;
     /* 角标圆心压在 start 或 end 角上，横向位移随书写方向取反。 */
-    --kxed-badge-x: 50%;
+    --kxed-badge-x: calc(50% * var(--kxed-dir));
 
     &:not(.kxed-indicator-dot) {
       padding-inline: calc(var(--kxed-spacing-xs) / 2);
-    }
-
-    &:dir(rtl) {
-      --kxed-badge-x: -50%;
     }
 
     &[data-placement="top-end"] {

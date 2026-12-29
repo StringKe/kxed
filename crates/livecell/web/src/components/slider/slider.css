@@ -4,7 +4,6 @@
   /* 自定义 Slider：照 Mantine 的几何，轨道高是 --kxed-slider-size，拇指与刻度点由它推出；轨道左右各缩进一个 size，灰底与填充条向两端伸回去，拇指停在端点时不出界。 */
 
   .kxed-slider-root {
-    --kxed-slider-direction: to right;
     --kxed-slider-rail: var(--kxed-track);
     /* sm 档不写 data-kxed-size；组件默认档是 md。 */
     --kxed-slider-size: var(--kxed-slider-size-sm);
@@ -33,10 +32,6 @@
     &[data-readonly="true"] {
       --kxed-slider-rail: var(--kxed-readonly);
     }
-  }
-
-  .kxed-slider-root:dir(rtl) {
-    --kxed-slider-direction: to left;
   }
 
   .kxed-slider-track {
@@ -81,16 +76,12 @@
     border: 2px solid light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
     border-radius: 50%;
     background: var(--kxed-white);
-    transform: translate(-50%, -50%);
+    transform: translate(calc(-50% * var(--kxed-dir)), -50%);
     pointer-events: none;
 
     &[data-kxed-filled="true"] {
       border-color: var(--kxed-primary);
     }
-  }
-
-  .kxed-slider-mark:dir(rtl) {
-    transform: translate(50%, -50%);
   }
 
   .kxed-slider-thumb {
@@ -104,18 +95,14 @@
     border-radius: 50%;
     background: light-dark(var(--kxed-white), var(--kxed-primary));
     box-shadow: var(--kxed-shadow-xs);
-    transform: translate(-50%, -50%);
+    translate: calc(-50% * var(--kxed-dir)) -50%;
     cursor: grab;
-    transition: transform var(--kxed-duration-fast) var(--kxed-ease-out);
+    transition: scale var(--kxed-duration-fast) var(--kxed-ease-out);
 
     &:focus-visible {
       outline: var(--kxed-focus-outline);
       outline-offset: var(--kxed-focus-offset);
     }
-  }
-
-  .kxed-slider-thumb:dir(rtl) {
-    transform: translate(50%, -50%);
   }
 
   .kxed-slider-tooltip {
@@ -144,11 +131,7 @@
 
   .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb {
     cursor: grabbing;
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-
-  .kxed-slider-root[data-kxed-dragging="true"] .kxed-slider-thumb:dir(rtl) {
-    transform: translate(50%, -50%) scale(1.05);
+    scale: 1.05;
   }
 
   .kxed-slider-root[data-disabled="true"] {

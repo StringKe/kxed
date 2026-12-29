@@ -24,7 +24,7 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
       <span id="panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width:200px;height:400px">tall</span>
     </div>`
   const measure = async (topbar, anchor) => {
-    const opened = await openPage(browser, body(topbar, anchor), { viewport: { width: 800, height: 400 } })
+    const opened = await openPage(browser, body(topbar, anchor), { head: `<style>${asset('livecell.css')}</style>`, viewport: { width: 800, height: 400 } })
     try {
       await opened.page.focus('#trigger')
       await opened.page.waitForFunction(() => document.getElementById('panel').hasAttribute('data-kxed-placement'))
