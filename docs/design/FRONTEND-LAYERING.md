@@ -296,13 +296,13 @@ Alpine 组件单独对待，因为 Alpine 用代理包住组件对象。使用 A
 下面是菜单组件的骨架，完整实现见 `crates/livecell/web/src/components/menu/menu.ts`：
 
 ```ts
-export function menu(options: MenuOptions = {}): Component<MenuState> {
+export function menu(options: MenuOptions = {}) {
   const trigger = options.trigger ?? 'trigger'
   const panel = options.panel ?? 'panel'
-  let self: MenuState & AlpineMagics
+  let self: ReturnType<typeof menu> & AlpineMagics
   let floating: FloatingHandle | null = null
 
-  return {
+  return component({
     open: false,
     init() {
       self = this
@@ -318,12 +318,16 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
     toggle() {
       self.open = !self.open
     },
-  }
+  })
 }
 ```
 
 `self` 必须在 `init` 里取自 `this`，那时它才是 Alpine 的响应式对象。
 
+组件的状态类型由 `component()`（`#runtime/behavior/alpine`）从返回对象推断，不另写接口。
+
+- 方法的参数类型写在方法上，返回类型不写。getter 必须写返回类型，不写时读 `this` 的 getter 会变成 `any`，写错字段名也不报错。
+- 初值推得太窄时，`null` 和 `[]` 用断言写宽，例如 `null as Element | null`、`[] as OpenedTab[]`；`{}` 先在函数体里声明成带类型的 `const`，再放进对象。
 - 逻辑多到能单独命名、不需要读 Alpine 状态时才拆成 class。
 - `init` 建立的监听和定时器由 `destroy` 全部撤销。监听统一用 `AbortController` 的 `signal`，不成对写移除。只在一段操作期间挂上、随后摘下的才写 `removeEventListener`，例如列宽拖拽、面板打开时的窗口尺寸监听、有未保存输入时的 `beforeunload`。
 - class 用组合，不用继承搭组件层级。错误类型继承 `Error` 除外。
@@ -359,15 +363,26 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 | 不等待的 Promise 写 `void` | Oxlint，`no-floating-promises` |
 | 文件名用 kebab-case | Oxlint，`filename-case` |
 | 没有未使用的变量与参数，分支都有返回 | 编译选项 `noUnusedLocals`、`noUnusedParameters`、`noImplicitReturns` |
+| 纯类型的导入与导出带 `type` | 编译选项 `verbatimModuleSyntax` |
+| 对象类型写 `interface` | Oxlint，`consistent-type-definitions` |
+| 不写多余的类型断言、泛型实参和原始类型标注 | Oxlint，`no-unnecessary-type-assertion`、`no-unnecessary-type-arguments`、`no-inferrable-types` |
+| 构造后不再赋值的私有字段写 `readonly` | Oxlint，`prefer-readonly` |
+| 重载签名相邻，getter 与 setter 成对，不重复导出，不用 `Function` 类型 | Oxlint，`adjacent-overload-signatures`、`grouped-accessor-pairs`、`import/export`、`no-unsafe-function-type` |
+| 判断是否包含用 `includes`；能用逻辑赋值、`??`、`\|\|`、`**`、剩余参数和展开语法的地方不写长写法，不用 `Array` 构造函数 | Oxlint，`prefer-includes`、`logical-assignment-operators`、`no-unneeded-ternary`、`prefer-logical-operator-over-ternary`、`prefer-exponentiation-operator`、`prefer-rest-params`、`prefer-spread`、`no-array-constructor` |
+
+传给 `String()` 的 `unknown` 值要先断言成 `string | number | boolean` 这类原始类型，否则 `no-base-to-string` 报错；这两种断言写法登记在 `no-unnecessary-type-assertion` 的 `typesToIgnore`。
 
 `??` 只在左边是 `null` 或 `undefined` 时取后备值。左边可能是空串、0 或 `false`，而且也要取后备值时保留 `||`，例如空的 `data-*` 属性按没写处理。这些文件登记在 `vite.config.ts` 的 `FALSY_FALLBACK`，按原因分组，登记后整份文件不查这一条。
 
 工具查不出来、靠评审的约定：
 
-- **函数**：模块顶层的多语句函数用 `function` 声明；单个表达式和函数体内的局部函数用箭头函数。不写 `const f = function () {}`。
+- **函数**：模块顶层的多语句函数用 `function` 声明；单个表达式和函数体内的局部函数用箭头函数，定义在第一次调用之前。需要自己的 `this`、重载、生成器或 `asserts` 返回类型时在任何位置都用 `function`。不写 `const f = function () {}`。
 - **类里的函数**：默认写原型方法；只有要当值传出去的，如监听器和交给 Alpine 的方法，才写箭头字段。不读实例状态的计算写成 `static` 或模块函数。
 - **导出**：在声明处导出，不在文件末尾汇总。
-- **类型**：推断结果与手写一致时不写返回类型；可选参数写 `x?: T`，不写 `x: T | undefined`。
+- **返回类型**：推断结果与手写一致时不写，导出与否都一样。类型谓词、`asserts`、递归函数、`never`，以及去掉后类型会变宽的（字面量联合、元组）要写。导出函数与公开方法的具名类型去掉后会展开成匿名类型的也写，例如 `Unsubscribe`、`KxedDispose`、`KxedThemeMode`，这样悬停和报错里仍显示类型名。
+- **其他类型标注**：有初始值的变量、字段、默认参数和能从上下文推出的回调参数不标类型；DOM 查询的泛型实参照写，例如 `querySelector<HTMLElement>`。可选参数写 `x?: T`，不写 `x: T | undefined`。
+- **判空**：同时判断 `null` 与 `undefined` 写 `x == null`、`x != null`。
+- **Node 脚本**：`build/` 下的脚本写 `import path from 'node:path'`，目录取 `import.meta.dirname`，读写文件放进 `main()`，末尾写 `if (import.meta.main) main()`。
 - **豁免**：不在源码里写关闭检查的注释。必须豁免时登记到 `vite.config.ts`，按文件列出规则和原因。
 
 `noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` 没有打开。前者要改的地方多，是否开启单独决定。
