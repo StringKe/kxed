@@ -96,7 +96,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn row_links() -> Vec<Link> {
         Vec::new()
     }
-    /// 列表行尾是否放「查看」；缺省 `false`，整行点击已进入详情。
+    /// 列表行尾是否放「查看」；缺省 `false`，整行点击已进入详情。列全是可编辑列或动作列的表没有一列能承载整行链接，要返回 `true`，否则调试构建渲染时 panic。
     fn should_show_view_row_action() -> bool {
         false
     }

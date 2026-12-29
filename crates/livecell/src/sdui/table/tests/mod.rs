@@ -28,6 +28,7 @@ mod precompute;
 mod query;
 mod records;
 mod render;
+mod row_entry;
 mod rows;
 mod search_replay;
 mod sort;

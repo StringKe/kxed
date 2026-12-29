@@ -155,6 +155,15 @@ fn a_table_widget_with_a_record_url_marks_the_first_cell_as_the_row_header() {
 
     let plain = render(table());
     assert!(!plain.contains("scope=\"row\""), "{plain}");
+
+    let titled = render(
+        table()
+            .column_with(TableWidgetColumn::make("id", "ID").record_title())
+            .record_url("/s/7"),
+    );
+    assert_eq!(titled.matches("scope=\"row\"").count(), 1, "{titled}");
+    assert!(titled.contains("href=\"/s/7\">7</a></th>"), "{titled}");
+    assert!(titled.contains(">A</td>"), "{titled}");
 }
 
 #[tokio::test]
@@ -275,4 +284,7 @@ async fn dashboard_default_refresh_label_and_closure_widget_builders() {
     assert!(html.contains(">99.9%<"), "{html}");
     assert!(html.contains("失败卡片"), "{html}");
     assert!(html.contains("data-state=\"error\""), "{html}");
+    // 两张 `stat_fn` 单指标卡各占一列，手写的 `StatWidget` 缺省占整行。
+    assert_eq!(html.matches("--kxed-widget-span:").count(), 1, "{html}");
+    assert!(html.contains("--kxed-widget-span:12"), "{html}");
 }

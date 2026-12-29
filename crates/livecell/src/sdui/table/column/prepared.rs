@@ -244,7 +244,7 @@ impl<'a> PreparedColumn<'a> {
     }
 
     /// 列自己的 `url` 在这一行的链接，地址为空或被拒时没有。
-    fn column_link(&self) -> Option<RecordLink> {
+    pub(crate) fn column_link(&self) -> Option<RecordLink> {
         let url = self.column.url.as_ref()?.get(&self.ctx);
         let link = RecordLink::url(&url, self.column.open_in_new_tab);
         (!url.is_empty() && !link.is_empty())

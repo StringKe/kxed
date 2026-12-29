@@ -80,13 +80,7 @@ impl ResourceContract for Orders {
             .search_label("关键词")
             .search_placeholder("订单号、客户或收件人")
             .filter_bar(filters::order_filter_bar())
-            .column(
-                TextColumn::make("number")
-                    .label("订单号")
-                    .nowrap()
-                    .url(field("detail_url"))
-                    .skeleton(RouteSkeleton::Detail),
-            )
+            .column(TextColumn::make("number").label("订单号").nowrap())
             .column(TextColumn::make("customer").label("客户"))
             .column(STATUSES.iter().fold(
                 BadgeColumn::make("status_label").label("状态"),
@@ -118,7 +112,7 @@ impl ResourceContract for Orders {
         Schema::new()
     }
 
-    /// 「查看」与顶栏搜索命中的订单落在这一页：一屏读完收货与付款信息，物流、商品明细和操作记录在完整订单详情里。
+    /// 点列表里的一行与顶栏搜索命中的订单落在这一页：一屏读完收货与付款信息，物流、商品明细和操作记录在完整订单详情里。
     fn detail(record: &Value) -> Schema {
         let summary = Infolist::make(record.clone())
             .columns(1u8)
@@ -178,11 +172,7 @@ impl ResourceContract for Orders {
         _viewer: &Viewer,
         query: &TableQuery,
     ) -> Result<RecordPage, ResourceError> {
-        let mut rows = self.ctx.shop.order_rows().await?;
-        for row in &mut rows {
-            let id = row["id"].as_i64().unwrap_or_default();
-            row["detail_url"] = Value::String(self.ctx.url(&detail_path(id)));
-        }
+        let rows = self.ctx.shop.order_rows().await?;
         memory_list(rows, query, &["number", "customer", "receiver"]).await
     }
 

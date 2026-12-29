@@ -142,7 +142,7 @@ async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
     assert!(html.contains("data-livecell-params=\"[0,1,&quot;1&quot;]\""));
     assert!(html.contains("class=\"kxed-table-reorder-handle\""));
     assert!(
-        html.contains("type=\"button\" disabled>Move up</button>"),
+        html.contains("type=\"button\" aria-label=\"Move up: Ada\" disabled>Move up</button>"),
         "{html}"
     );
 }

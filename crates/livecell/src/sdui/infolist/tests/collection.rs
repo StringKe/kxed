@@ -177,6 +177,33 @@ fn a_table_repeatable_with_a_record_url_links_the_first_cell_of_each_addressed_r
 }
 
 #[test]
+fn record_title_moves_the_row_link_of_a_repeatable_table_off_the_first_column() {
+    let entry = || RepeatableEntry::make("lines").record_url("/lines/7");
+    let tables = [
+        entry()
+            .table()
+            .entry(TextEntry::make("status"))
+            .entry(TextEntry::make("sku").record_title()),
+        entry().compact_table([
+            RepeatableColumn::from_entry(TextEntry::make("status")),
+            RepeatableColumn::new("SKU", TextEntry::make("sku").record_title()),
+        ]),
+    ];
+    for table in tables {
+        let html = render(
+            json!({"lines": [{"status": "open", "sku": "A"}]}),
+            |infolist| infolist.entry(table),
+        );
+        assert!(html.contains("href=\"/lines/7\">A</a></th>"), "{html}");
+        assert!(html.contains(">open</td>"), "{html}");
+        assert_eq!(html.matches("scope=\"row\"").count(), 1, "{html}");
+        let title = &html[html.find("data-stack-title").expect("stack title")..];
+        assert!(title.contains("href=\"/lines/7\""), "{html}");
+        assert_eq!(html.matches("data-stack-title").count(), 1, "{html}");
+    }
+}
+
+#[test]
 fn compact_table_repeatable_renders_readonly_grid_with_column_headers_and_alignment() {
     let html = render(
         json!({

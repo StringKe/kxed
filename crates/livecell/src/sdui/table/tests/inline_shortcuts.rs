@@ -295,6 +295,7 @@ async fn display_columns_support_quick_filter_and_cell_actions() {
                     .url("/fixed")
                     .quick_filter(),
             )
+            .column(TextColumn::make("name"))
     };
 
     let render = Render::empty();

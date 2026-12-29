@@ -148,18 +148,10 @@ pub(in crate::sdui::table) struct RowTemplates {
     pub select_unchecked: String,
     pub select_checked: String,
     pub select_mixed: String,
-    pub tree_toggle_open: String,
-    pub tree_toggle_closed: String,
 }
 
 impl RowTemplates {
-    pub(super) fn build(
-        selectable: bool,
-        tree: bool,
-        row_labels: &fixed::RowLabels,
-        selected_target: &str,
-        expanded_target: &str,
-    ) -> Self {
+    pub(super) fn build(selectable: bool, tree: bool, selected_target: &str) -> Self {
         let mut select_unchecked = String::new();
         let mut select_checked = String::new();
         let mut select_mixed = String::new();
@@ -196,31 +188,10 @@ impl RowTemplates {
                 select_mixed = make_select(false, true);
             }
         }
-        let mut tree_toggle_open = String::new();
-        let mut tree_toggle_closed = String::new();
-        if tree {
-            let make_toggle = |open: bool, label: &str| {
-                let mut b = HtmlBuffer::with_capacity(200);
-                b.push_static("<button class=\"");
-                b.push_raw(ElementKind::TABLE_TREE_TOGGLE.default_classes());
-                b.push_static("\" type=\"button\" aria-expanded=\"");
-                b.push_static(if open { "true" } else { "false" });
-                b.push_static("\" aria-label=\"");
-                b.push_attr_escaped(label);
-                b.push_static("\" data-livecell-update=\"");
-                b.push_attr_escaped(expanded_target);
-                b.push_static("\"");
-                b.into_string()
-            };
-            tree_toggle_open = make_toggle(true, &row_labels.collapse);
-            tree_toggle_closed = make_toggle(false, &row_labels.expand);
-        }
         Self {
             select_unchecked,
             select_checked,
             select_mixed,
-            tree_toggle_open,
-            tree_toggle_closed,
         }
     }
 }

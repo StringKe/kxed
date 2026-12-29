@@ -87,6 +87,10 @@ impl ResourceContract for ActionColumnContract {
         ]
     }
 
+    fn should_show_view_row_action() -> bool {
+        true
+    }
+
     fn table(state: &TableState) -> Table {
         Table::make(state)
             .column(
@@ -250,6 +254,9 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
         .unwrap();
 
     let mut page = runtime.test("/svc", Viewer::anonymous()).await.unwrap();
+    // 没有只读列承载整行链接，进详情走行尾的「查看」。
+    page.assert_see("href=\"/svc/1")
+        .assert_dont_see("data-kxed-row-link=\"\"");
     // 多开关同行唯一键互不冲突，is_default=true 行自动禁用，已启用方向带确认框。
     page.assert_see("action-toggle:enabled:$resource.action.toggle_enabled:1")
         .assert_see("action-toggle:allow_funds:$resource.action.toggle_funds:1")

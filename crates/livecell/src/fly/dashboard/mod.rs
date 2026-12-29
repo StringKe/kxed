@@ -46,7 +46,7 @@ pub trait DashboardContract: Send + Sync + 'static {
         None
     }
 
-    /// 宽屏（75rem 起）卡片栅格固定的列数；平板 2 列、手机 1 列。缺省 `None` 按卡片最小宽度自动排布，一卡一指标的统计页常设 3。
+    /// 宽屏（75rem 起）卡片栅格固定的列数；平板 2 列、手机 1 列。缺省 `None` 按卡片最小宽度自动排布，一卡一指标的统计页常设 3，每张 `StatWidget` 写 `column_span(1u8)`（缺省占整行）。
     fn columns() -> Option<u16> {
         None
     }
@@ -224,7 +224,7 @@ impl DashboardWidgets {
         })
     }
 
-    /// KPI 指标卡快捷构造器：5 行内写出带加载态、错误重试与空态壳层的统计数字卡片。
+    /// KPI 指标卡快捷构造器：5 行内写出带加载态、错误重试与空态壳层的统计数字卡片。每张只有一个指标，占一列，几张并排。
     pub fn stat_fn<V, L, Fut>(self, label: impl Into<String>, loader: L) -> Self
     where
         V: Display + Send + Sync + 'static,
@@ -233,7 +233,7 @@ impl DashboardWidgets {
     {
         let label = label.into();
         self.widget_fn(loader, move |value: Option<&V>| {
-            let card = StatWidget::make().heading(label.clone());
+            let card = StatWidget::make().heading(label.clone()).column_span(1u8);
             match value {
                 Some(value) => card.stat(Stat::make(label.clone(), value.to_string())),
                 None => card,

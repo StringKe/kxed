@@ -12,12 +12,13 @@ mod pagination;
 mod precompute;
 mod summary;
 mod tabs;
+mod title;
 mod toolbar;
 
 pub(super) use frame::{Frame, toggled_on, visible_columns};
 pub(super) use precompute::{ColumnRenderMeta, RowTemplates};
 
-use super::column::{Column, TableColumn, css_length};
+use super::column::css_length;
 use super::component::Table;
 use crate::hooks::TableHook;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -46,7 +47,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     let leading = u32::from(table.rows.selectable) + u32::from(reorderable) + u32::from(expandable);
     let fixed = fixed::FixedLayout::compute(table, &table.state, &columns, leading);
     let row_entry = table.rows.record_url.is_some() || table.rows.record_action.is_some();
-    let stack_title = title_position(table, &columns, row_entry);
+    let stack_title = title::title_position(table, &columns, row_entry);
     let col_meta = columns
         .iter()
         .enumerate()
@@ -87,13 +88,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     } else {
         String::new()
     };
-    let row_templates = RowTemplates::build(
-        table.rows.selectable,
-        tree,
-        &row_labels,
-        &selected_target,
-        &expanded_target,
-    );
+    let row_templates = RowTemplates::build(table.rows.selectable, tree, &selected_target);
     let tree_indent = css_length(&table.view.tree_indent).unwrap_or("1.25rem");
     let frame = Frame {
         table,
@@ -113,6 +108,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
             .map_or_else(HashSet::new, |keys| keys.get(ctx).into_iter().collect()),
         field_root: table.state.field_root(),
         selected_target,
+        expanded_target,
         details_target,
         tree_indent,
         tree,
@@ -181,29 +177,6 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     }
 
     hooks::render(&frame, TableHook::WrapAfter, sink);
-}
-
-/// 标题列在可见列里的位置，整行链接与窄屏卡片标题都落在它上面；窄屏收起的列不算。
-fn title_position(table: &Table, columns: &[&dyn TableColumn], row_entry: bool) -> Option<usize> {
-    let shown = |found: &dyn Fn(&Column) -> bool| {
-        columns.iter().position(|column| {
-            let chrome = column.column();
-            !chrome.narrow_hidden && found(chrome)
-        })
-    };
-    // 整行入口认声明的主列。它被列设置或标签页收起后改落到能承载链接的列，否则整行失去唯一入口。
-    let declared = row_entry.then(|| {
-        let all = || table.columns.iter().map(|column| column.column());
-        all()
-            .find(|column| column.record_title && !column.narrow_hidden)
-            .or_else(|| all().find(|column| !column.narrow_hidden))
-    });
-    declared
-        .flatten()
-        .and_then(|title| shown(&|column| column.name == title.name))
-        .or_else(|| shown(&|column| column.record_title))
-        .or_else(|| shown(&|column| !row_entry || (column.record_link && column.url.is_none())))
-        .or_else(|| shown(&|_| true))
 }
 
 /// 收集态只遍历可能包含表单字段或弹窗的筛选区与动作槽位，跳过数据行、表头、汇总与分页 HTML 渲染。

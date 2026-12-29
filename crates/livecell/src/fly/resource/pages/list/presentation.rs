@@ -151,7 +151,11 @@ impl<R: ResourceContract> ListPage<R> {
             }
             return self.trash_table(table);
         }
-        if !matches!(self.record_target, RecordTarget::None) {
+        // 列全是可编辑列的表没有一列能承载整行链接，进详情走行尾的「查看」。
+        let by_view_action = self.record_target == RecordTarget::View
+            && R::should_show_view_row_action()
+            && table.main_column().is_none();
+        if self.record_target != RecordTarget::None && !by_view_action {
             let (routes, list, field, target, access, embedded) = (
                 self.routes.clone(),
                 self.list_url(),

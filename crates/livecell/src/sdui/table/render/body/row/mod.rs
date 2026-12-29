@@ -7,6 +7,7 @@ use super::Frame;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault};
 use crate::sdui::table::column::{PreparedColumn, RecordLink, TableColumn, css_length};
 use crate::sdui::table::records::Record;
+use crate::sdui::table::render::title::assert_row_entry;
 use crate::sdui::table::state::RowCheckState;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink};
 use controls::{
@@ -37,6 +38,24 @@ pub(super) fn render(
         record_link(frame, &row_ctx, record)
     } else {
         RecordLink::default()
+    };
+    if cfg!(debug_assertions) && !link.is_empty() {
+        assert_row_entry(frame, &row_ctx, record);
+    }
+    let title = frame.stack_title();
+    let titled = title.map(|position| {
+        PreparedColumn::new(
+            frame.columns[position].column(),
+            row_ctx,
+            record,
+            &frame.field_root,
+        )
+    });
+    let row_title = titled.as_ref().map(PreparedColumn::text);
+    // 主列没有取值时它的文字是占位符，各行都一样，读屏改念行主键。
+    let row_name = match (&titled, row_title.as_deref()) {
+        (Some(titled), Some(text)) if !titled.state().trim().is_empty() => text.trim(),
+        _ => key,
     };
 
     let buf = &mut sink.buf;
@@ -71,7 +90,7 @@ pub(super) fn render(
     let mut lead = 0;
     if frame.reorderable {
         match index {
-            Some(index) => reorder_cell(frame, lead, index, key, sink),
+            Some(index) => reorder_cell(frame, lead, index, key, row_name, sink),
             None => {
                 write_lead_td_open(frame, lead, ElementKind::TABLE_REORDER_HANDLE, sink.buf);
                 sink.buf.push_static("</td>");
@@ -80,23 +99,13 @@ pub(super) fn render(
         lead += 1;
     }
     if frame.is_expandable() {
-        expand_cell(frame, lead, record, sink);
+        expand_cell(frame, lead, record, row_name, sink);
         lead += 1;
     }
     // 整行可点，但链接只写在标题列上：键盘与读屏每行只有一个入口，其余列是正文色的纯文本；点其余格子由浏览器转给这个链接。
-    let title = frame.stack_title();
     let plain = RecordLink::default();
-    let row_title = title.map(|position| {
-        PreparedColumn::new(
-            frame.columns[position].column(),
-            row_ctx,
-            record,
-            &frame.field_root,
-        )
-        .text()
-    });
     if frame.table.rows.selectable {
-        select_cell(frame, lead, record, check, row_title.as_deref(), sink);
+        select_cell(frame, lead, record, check, row_name, sink);
     }
     for (position, column) in frame.columns.iter().enumerate() {
         let tree = (frame.tree && position == 0).then_some(depth);
@@ -107,7 +116,8 @@ pub(super) fn render(
         };
         let row_title = row_title.as_deref().filter(|_| Some(position) != title);
         cell(
-            frame, position, *column, &row_ctx, record, link, tree, expanded, row_title, sink,
+            frame, position, *column, &row_ctx, record, link, tree, expanded, row_title, row_name,
+            sink,
         );
     }
     if let Some(source) = &frame.table.rows.actions {
@@ -148,6 +158,7 @@ fn cell(
     tree: Option<usize>,
     expanded: bool,
     row_title: Option<&str>,
+    row_name: &str,
     sink: &mut RenderSink<'_>,
 ) {
     let chrome = column.column();
@@ -197,7 +208,7 @@ fn cell(
         }
         buf.push_static(">");
         if tree.is_some() {
-            tree_toggle(frame, record, expanded, sink);
+            tree_toggle(frame, record, row_name, expanded, sink);
         }
         if let Some(text) = &chrome.description_above {
             write_description(&text.get(ctx), chrome.description_monospace, sink);
@@ -256,7 +267,7 @@ fn cell(
     };
     let cell_body = Lazy::new(|s: &mut RenderSink<'_>| {
         if tree.is_some() {
-            tree_toggle(frame, record, expanded, s);
+            tree_toggle(frame, record, row_name, expanded, s);
         }
         if let Some(text) = &chrome.description_above {
             write_description(&text.get(ctx), chrome.description_monospace, s);

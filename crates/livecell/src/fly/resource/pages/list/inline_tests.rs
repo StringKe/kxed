@@ -140,6 +140,9 @@ impl ResourceContract for ProcedureItems {
     fn form() -> Schema {
         Schema::new().component(TextInput::make("title"))
     }
+    fn should_show_view_row_action() -> bool {
+        true
+    }
     fn table(state: &TableState) -> Table {
         Table::make(state)
             .reorderable()
@@ -318,6 +321,9 @@ impl ResourceContract for ManualContractResource {
     }
     fn form() -> Schema {
         Schema::new().component(TextInput::make("name"))
+    }
+    fn should_show_view_row_action() -> bool {
+        true
     }
     fn table_for(&self, state: &TableState) -> Table {
         let table = Table::make(state)

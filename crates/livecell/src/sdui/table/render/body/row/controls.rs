@@ -1,5 +1,6 @@
 //! 行的前置控制列与交互辅助：树形展开按钮、行详情展开、拖拽重排、选择框与行点击链接。
 
+use crate::sdui::i18n::MessageArg;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::table::column::RecordLink;
 use crate::sdui::table::inline::inline_button_attrs;
@@ -12,26 +13,39 @@ use serde_json::{Value, json};
 /// 展开格整格不算整行点击区，浏览器靠第二个类认它。
 const EXPAND_CELL: ElementKind = ElementKind::new("kxed-table-cell kxed-table-expand-cell");
 
+/// 行内按钮的可访问名：动作名接上这一行的叫法，读屏里各行的同一个按钮不重名。
+fn control_name(frame: &Frame<'_>, action: &str, row_name: &str) -> String {
+    frame.ctx.sdui_with(
+        "sdui-table-row-control",
+        &[
+            ("action", MessageArg::Text(action.to_owned())),
+            ("item", MessageArg::Text(row_name.to_owned())),
+        ],
+    )
+}
+
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
 fn toggle_button(
     frame: &Frame<'_>,
     target: &str,
     key: &str,
+    row_name: &str,
     open: bool,
     sink: &mut RenderSink<'_>,
 ) {
-    let label = if open {
+    let action = if open {
         &frame.row_labels.collapse
     } else {
         &frame.row_labels.expand
     };
+    let label = control_name(frame, action, row_name);
     let buf = &mut sink.buf;
     buf.push_static("<button class=\"");
     buf.push_raw(ElementKind::TABLE_TREE_TOGGLE.default_classes());
     buf.push_static("\" type=\"button\" aria-expanded=\"");
     buf.push_static(if open { "true" } else { "false" });
     buf.push_static("\" aria-label=\"");
-    buf.push_attr_escaped(label);
+    buf.push_attr_escaped(&label);
     buf.push_static("\" data-livecell-update=\"");
     buf.push_attr_escaped(target);
     buf.push_static("\"");
@@ -42,32 +56,42 @@ fn toggle_button(
 pub(super) fn tree_toggle(
     frame: &Frame<'_>,
     record: &Record,
+    row_name: &str,
     open: bool,
     sink: &mut RenderSink<'_>,
 ) {
-    let buf = &mut sink.buf;
     if !record.has_children() {
-        buf.push_static("<span class=\"kxed-table-tree-toggle\" aria-hidden=\"true\"></span>");
+        sink.buf
+            .push_static("<span class=\"kxed-table-tree-toggle\" aria-hidden=\"true\"></span>");
         return;
     }
-    buf.push_raw(if open {
-        &frame.row_templates.tree_toggle_open
-    } else {
-        &frame.row_templates.tree_toggle_closed
-    });
-    write_toggle_json_attr(buf, record.key());
-    buf.push_static(" data-livecell-optimistic=\"false\"></button>");
+    toggle_button(
+        frame,
+        &frame.expanded_target,
+        record.key(),
+        row_name,
+        open,
+        sink,
+    );
 }
 
 pub(super) fn expand_cell(
     frame: &Frame<'_>,
     lead: u32,
     record: &Record,
+    row_name: &str,
     sink: &mut RenderSink<'_>,
 ) {
     let open = frame.state.is_detail_open(record.key());
     write_lead_td_open(frame, lead, EXPAND_CELL, sink.buf);
-    toggle_button(frame, &frame.details_target, record.key(), open, sink);
+    toggle_button(
+        frame,
+        &frame.details_target,
+        record.key(),
+        row_name,
+        open,
+        sink,
+    );
     sink.buf.push_static("</td>");
 }
 
@@ -139,6 +163,7 @@ pub(super) fn reorder_cell(
     lead: u32,
     index: usize,
     key: &str,
+    row_name: &str,
     sink: &mut RenderSink<'_>,
 ) {
     let last = frame.state.records().len().saturating_sub(1);
@@ -147,21 +172,30 @@ pub(super) fn reorder_cell(
     let moves = |to: usize| json!([index, to, key]);
     let attrs = frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE);
     let body = Lazy::new(|s: &mut RenderSink<'_>| {
-        step(frame, up, moves(index.saturating_sub(1)), index > 0, s);
-        step(frame, down, moves(index.saturating_add(1)), index < last, s);
+        let (previous, next) = (index.saturating_sub(1), index.saturating_add(1));
+        step(frame, up, row_name, moves(previous), index > 0, s);
+        step(frame, down, row_name, moves(next), index < last, s);
     });
     sink.render(crate::view! {
         <td ..&attrs>{&body}</td>
     });
 }
 
-fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool, sink: &mut RenderSink<'_>) {
+fn step(
+    frame: &Frame<'_>,
+    label: &str,
+    row_name: &str,
+    params: Value,
+    enabled: bool,
+    sink: &mut RenderSink<'_>,
+) {
+    let attrs = inline_button_attrs().aria("label", control_name(frame, label, row_name));
     let attrs = if enabled {
-        inline_button_attrs()
+        attrs
             .data("livecell-click", frame.state.reorder_action())
             .data("livecell-params", params.to_string())
     } else {
-        inline_button_attrs().boolean("disabled", true)
+        attrs.boolean("disabled", true)
     };
     sink.render(crate::view! {
         <button ..&attrs>{label}</button>
@@ -174,7 +208,7 @@ pub(super) fn select_cell(
     lead: u32,
     record: &Record,
     check: RowCheckState,
-    row_title: Option<&str>,
+    row_name: &str,
     sink: &mut RenderSink<'_>,
 ) {
     let key = record.key();
@@ -188,13 +222,9 @@ pub(super) fn select_cell(
     buf.push_raw(prefix);
     buf.push_static(" aria-label=\"");
     buf.push_attr_escaped(&frame.row_labels.select_row);
-    let identifier = row_title
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .or_else(|| (!key.is_empty()).then_some(key));
-    if let Some(id) = identifier {
+    if !row_name.is_empty() {
         buf.push_static(" ");
-        buf.push_attr_escaped(id);
+        buf.push_attr_escaped(row_name);
     }
     buf.push_static("\"");
     if frame.tree {

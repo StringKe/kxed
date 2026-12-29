@@ -12,6 +12,7 @@ pub struct StatWidget {
 }
 
 impl StatWidget {
+    /// 缺省占满整行，组内的卡片在里面均分；只有一张卡、要与别的部件并排时写 `column_span(1u8)`。
     pub fn make() -> Self {
         Self {
             chrome: WidgetChrome::new().column_span_full(),

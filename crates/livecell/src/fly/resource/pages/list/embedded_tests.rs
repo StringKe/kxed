@@ -53,6 +53,10 @@ impl ResourceContract for ChildItems {
         Schema::new().component(TextInput::make("name"))
     }
 
+    fn should_show_view_row_action() -> bool {
+        true
+    }
+
     fn table_for(&self, state: &TableState) -> Table {
         Table::make(state)
             .reorderable()

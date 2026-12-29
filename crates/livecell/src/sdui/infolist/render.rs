@@ -35,7 +35,7 @@ pub(super) fn render_entry(
     push_assets(sink, &chrome.assets);
 }
 
-/// 只有取值（含图标、badge 与链接装饰），不带 label 与 `<dd>` 外壳，供表格单元格使用；`title` 是首格的整行链接与行号。
+/// 只有取值（含图标、badge 与链接装饰），不带 label 与 `<dd>` 外壳，供表格单元格使用；`title` 是主列那一格的整行链接与行号。
 pub(super) fn entry_content(
     entry: &dyn InfolistEntry,
     ctx: &ClosureCtx<'_>,

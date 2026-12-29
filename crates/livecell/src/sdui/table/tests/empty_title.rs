@@ -161,39 +161,35 @@ async fn only_the_title_column_carries_the_link() {
     assert_eq!(html.matches("<a ").count(), 1, "{html}");
 }
 
-/// 列自己的地址优先于行链接，与有取值时一致；没有行链接的表同样保留。
+/// 没有整行入口的表，标题列取值为空时保留列自己的地址。
 #[tokio::test]
 async fn an_empty_title_keeps_the_link_of_its_own_column() {
     // 列自己的地址不是整行的入口。
     let own = LINK
         .replace("/orders/7", "/players/9")
         .replace(" data-kxed-row-link=\"\"", "");
-    for with_row_link in [false, true] {
-        let build = |t: Table| if with_row_link { linked(t) } else { t };
-        let columns: Vec<(&str, Box<dyn TableColumn>)> = vec![
-            ("text", Box::new(TextColumn::make("v").url("/players/9"))),
-            (
-                "text html_with",
-                Box::new(TextColumn::make("v").html_with(|_, _| {}).url("/players/9")),
-            ),
-            ("badge", Box::new(BadgeColumn::make("v").url("/players/9"))),
-            (
-                "number",
-                Box::new(NumberColumn::make("v").url("/players/9")),
-            ),
-        ];
-        for (name, column) in columns {
-            let html = table(json!({"id": 7}), |t| build(t).column(column)).await;
-            assert_eq!(html.matches(own.as_str()).count(), 1, "{name}: {html}");
-            assert!(!html.contains("href=\"/orders/7\""), "{name}: {html}");
-        }
-        let filled = table(json!({"id": 7, "v": "Ada"}), |t| {
-            build(t).column(TextColumn::make("v").url("/players/9"))
-        })
-        .await;
-        assert!(filled.contains("href=\"/players/9\">Ada</a>"), "{filled}");
-        assert!(!filled.contains("Open row"), "{filled}");
+    let columns: Vec<(&str, Box<dyn TableColumn>)> = vec![
+        ("text", Box::new(TextColumn::make("v").url("/players/9"))),
+        (
+            "text html_with",
+            Box::new(TextColumn::make("v").html_with(|_, _| {}).url("/players/9")),
+        ),
+        ("badge", Box::new(BadgeColumn::make("v").url("/players/9"))),
+        (
+            "number",
+            Box::new(NumberColumn::make("v").url("/players/9")),
+        ),
+    ];
+    for (name, column) in columns {
+        let html = table(json!({"id": 7}), |t| t.column(column)).await;
+        assert_eq!(html.matches(own.as_str()).count(), 1, "{name}: {html}");
     }
+    let filled = table(json!({"id": 7, "v": "Ada"}), |t| {
+        t.column(TextColumn::make("v").url("/players/9"))
+    })
+    .await;
+    assert!(filled.contains("href=\"/players/9\">Ada</a>"), "{filled}");
+    assert!(!filled.contains("Open row"), "{filled}");
 }
 
 #[tokio::test]

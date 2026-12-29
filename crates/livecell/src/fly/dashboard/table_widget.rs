@@ -82,7 +82,7 @@ impl TableWidget {
             record_url: None,
         }
     }
-    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是整行记录，链接写在首列。
+    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是整行记录，链接写在主列（`TableWidgetColumn::record_title`，没有就取首列）。
     pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
         self.record_url = Some(url.into_closure());
         self
@@ -271,6 +271,7 @@ impl TableBody<'_> {
         let striped_attr = striped.then_some("true");
         // 整行点击的脚本与样式认主表格的类名，只有声明了链接才带上。
         let linked = record_url.is_some();
+        let title = columns.iter().position(|col| col.record_title).unwrap_or(0);
         let body_class = linked.then_some(ElementKind::TABLE_BODY.default_classes());
         let row_class = linked.then_some(ElementKind::TABLE_ROW.default_classes());
         let cell_class = if linked {
@@ -304,12 +305,12 @@ impl TableBody<'_> {
                                             .class(cell_class)
                                             .data("align", col.align.as_str())
                                             .data("label", col.label.as_str());
-                                        let row_header = linked && col_idx == 0;
+                                        let row_header = linked && col_idx == title;
                                         let content = Lazy::new(|inner: &mut RenderSink<'_>| {
                                             let link = row_header
                                                 .then(|| row_link(record_url, &ctx.for_record(row)));
-                                            let title = link.as_ref().map(|link| (link, row_idx + 1));
-                                            col.render_cell(row, ctx, title, inner);
+                                            let entry = link.as_ref().map(|link| (link, row_idx + 1));
+                                            col.render_cell(row, ctx, entry, inner);
                                         });
                                         write_cell(row_header, attrs, content, s);
                                     })}

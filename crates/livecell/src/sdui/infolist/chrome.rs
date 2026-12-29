@@ -156,6 +156,8 @@ pub struct Entry {
     /// 值的外发地址，过 `is_safe_href` 白名单后把整块内容包成链接。
     pub url: Option<Closure<String>>,
     pub open_in_new_tab: bool,
+    /// 在 `RepeatableEntry` 的明细表里做主列，别处不起作用。
+    pub record_title: bool,
     pub align: EntryAlign,
     pub column_span: ColumnSpan,
     pub text_size: Size,
@@ -194,6 +196,7 @@ impl Entry {
             tooltip: None,
             url: None,
             open_in_new_tab: false,
+            record_title: false,
             align: EntryAlign::Start,
             column_span: ColumnSpan::default(),
             text_size: Size::Sm,

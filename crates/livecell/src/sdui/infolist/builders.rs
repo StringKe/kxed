@@ -57,6 +57,11 @@ macro_rules! entry_common_builders {
                 self.entry.open_in_new_tab = true;
                 self
             }
+            /// 在 `RepeatableEntry` 的明细表里做主列：整行链接落在这里，窄屏卡片也拿它做标题；没有列标它时取第一列。与表格列的 `record_title` 同义，别处不起作用。
+            pub fn record_title(mut self) -> Self {
+                self.entry.record_title = true;
+                self
+            }
             pub fn visible(mut self, visible: impl $crate::sdui::IntoClosure<bool>) -> Self {
                 self.entry.visible = visible.into_closure();
                 self

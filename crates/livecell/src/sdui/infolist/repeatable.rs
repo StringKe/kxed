@@ -88,7 +88,7 @@ impl RepeatableEntry {
         }
     }
 
-    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是数组里的这一项，链接写在首列。只对 `table()` 与 `compact_table()` 生效。
+    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是数组里的这一项，链接写在主列（标了 `record_title` 的子 entry，没有就取首列）。只对 `table()` 与 `compact_table()` 生效。
     pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
         self.record_url = Some(url.into_closure());
         self
@@ -104,15 +104,15 @@ impl RepeatableEntry {
     fn cell(
         &self,
         entry: &dyn InfolistEntry,
-        (row, column): (usize, usize),
+        (row, title): (usize, bool),
         mut attrs: AttrBag,
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        if column == 0 {
+        if title {
             attrs = attrs.data("stack-title", "");
         }
-        let linked = column == 0 && self.record_url.is_some();
+        let linked = title && self.record_url.is_some();
         let content = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             if linked {
                 let link = row_link(self.record_url.as_ref(), ctx);
@@ -125,7 +125,7 @@ impl RepeatableEntry {
         write_cell(linked, attrs, content, sink);
     }
 
-    /// 每一项渲染成表格的一行，子 entry 的 label 是表头，适合字段少、条目多的明细（规格、流水、订单行）；表格占满整行，窄屏下每行堆叠成一张卡片，第一列是卡片标题，其余列带列名并排，不用横向滚动才能看到数量与结存。
+    /// 每一项渲染成表格的一行，子 entry 的 label 是表头，适合字段少、条目多的明细（规格、流水、订单行）；表格占满整行，窄屏下每行堆叠成一张卡片，主列（缺省第一列）是卡片标题，其余列带列名并排，不用横向滚动才能看到数量与结存。
     pub fn table(mut self) -> Self {
         self.table = true;
         self
@@ -152,6 +152,11 @@ impl RepeatableEntry {
         let row_class = ElementKind::TABLE_ROW.default_classes();
         let th_class = ElementKind::TABLE_HEADER_CELL.default_classes();
         let td_class = ElementKind::TABLE_CELL.default_classes();
+        let title = self
+            .compact_columns
+            .iter()
+            .position(|column| column.entry.entry().record_title)
+            .unwrap_or(0);
         sink.render(crate::view! {
             <div class="kxed-table-scroll">
                 <table
@@ -181,7 +186,7 @@ impl RepeatableEntry {
                                             attrs = attrs.attr("style", style);
                                         }
                                         let item_ctx = ctx.for_record(item);
-                                        self.cell(column.entry.as_ref(), (row_idx, index), attrs, &item_ctx, s);
+                                        self.cell(column.entry.as_ref(), (row_idx, index == title), attrs, &item_ctx, s);
                                     })}
                                 }
                             </tr>
@@ -203,6 +208,11 @@ impl RepeatableEntry {
         let row_class = ElementKind::TABLE_ROW.default_classes();
         let th_class = ElementKind::TABLE_HEADER_CELL.default_classes();
         let td_class = ElementKind::TABLE_CELL.default_classes();
+        let title = self
+            .entries
+            .iter()
+            .position(|entry| entry.entry().record_title)
+            .unwrap_or(0);
         sink.render(crate::view! {
             <div class="kxed-table-scroll">
                 <table class={table_class} data-density="compact" data-stack="narrow">
@@ -222,7 +232,7 @@ impl RepeatableEntry {
                                             .class(td_class)
                                             .data("label", entry.entry().label_text(ctx));
                                         let item_ctx = ctx.for_record(item);
-                                        self.cell(entry.as_ref(), (row_idx, index), attrs, &item_ctx, s);
+                                        self.cell(entry.as_ref(), (row_idx, index == title), attrs, &item_ctx, s);
                                     })}
                                 }
                             </tr>

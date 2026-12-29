@@ -329,6 +329,7 @@ fn states() -> Widgets {
     let card = |title: &'static str, value: &'static str| {
         StatWidget::make()
             .heading(title)
+            .column_span(1u8)
             .stat(Stat::make("Total", value))
     };
     Widgets::make()

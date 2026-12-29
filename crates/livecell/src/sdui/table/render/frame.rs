@@ -28,6 +28,7 @@ pub(in crate::sdui::table) struct Frame<'a> {
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
     pub selected_target: String,
+    pub expanded_target: String,
     pub details_target: String,
     pub tree_indent: &'a str,
     pub tree: bool,
@@ -56,7 +57,7 @@ impl Frame<'_> {
             + u32::from(self.is_expandable())
     }
 
-    /// 堆叠成卡片时做标题的列：第一个窄屏仍显示的数据列。
+    /// 标题列的位置：整行链接落在它上面，堆叠成卡片时它做标题。
     pub fn stack_title(&self) -> Option<usize> {
         self.stack_title
     }

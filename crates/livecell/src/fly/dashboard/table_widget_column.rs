@@ -41,6 +41,7 @@ pub struct TableWidgetColumn {
     pub(super) key: String,
     pub(super) label: String,
     pub(super) align: TableWidgetAlign,
+    pub(super) record_title: bool,
     renderer: Option<CellRenderer>,
     copyable: bool,
 }
@@ -51,9 +52,16 @@ impl TableWidgetColumn {
             key: key.into(),
             label: label.into(),
             align: TableWidgetAlign::Left,
+            record_title: false,
             renderer: None,
             copyable: false,
         }
+    }
+
+    /// 本列做主列：整行链接落在这里；没有列标它时取第一列。与表格列的 `record_title` 同义。
+    pub fn record_title(mut self) -> Self {
+        self.record_title = true;
+        self
     }
 
     pub fn align(mut self, align: TableWidgetAlign) -> Self {
@@ -98,7 +106,7 @@ impl TableWidgetColumn {
         self
     }
 
-    /// `title` 是首格的整行链接与行号。复制键写在链接外，交互元素不能嵌套。
+    /// `title` 是主列那一格的整行链接与行号。复制键写在链接外，交互元素不能嵌套。
     pub(super) fn render_cell(
         &self,
         row: &Value,

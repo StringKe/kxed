@@ -3,11 +3,12 @@
 use super::Table;
 use crate::sdui::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::table::column::{Column, TableColumn};
 use serde_json::Value;
 
 impl Table {
     /// 整行点击跳转到这个地址。求值根是整条记录，地址走与列 `url` 相同的 scheme 白名单。
-    /// 自带 `url` 的列与可编辑列不受影响。
+    /// 自带 `url` 的列与可编辑列不受影响。链接写在主列上；没有一列能承载它，或主列自带 `url` 时，调试构建渲染有地址的行会 panic。
     pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
         self.rows.record_url = Some(url.into_closure());
         self
@@ -40,6 +41,19 @@ impl Table {
                 _ => own,
             }
         })
+    }
+
+    /// 承载整行链接的主列：先取标了 `record_title` 的列，没有就取第一列。窄屏收起的列与关了 `record_link` 的列（可编辑列、动作列、快捷筛选列）承载不了，跳过。
+    pub(crate) fn main_column(&self) -> Option<&Column> {
+        let usable = || {
+            self.columns
+                .iter()
+                .map(|column| column.column())
+                .filter(|column| !column.narrow_hidden && column.record_link)
+        };
+        usable()
+            .find(|column| column.record_title)
+            .or_else(|| usable().next())
     }
 
     /// 点整行进入目标页时内容区的加载占位形状，不声明用通用页面形状。
