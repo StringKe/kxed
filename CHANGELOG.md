@@ -26,7 +26,11 @@
 | 应用样式、脚本或测试用了 `kxed-field-invalid`，或页面里有不带 kxed 类名的勾选框、单选框、滑块与进度条 | 这个类不再输出。原生控件从浏览器默认色变成主题主色 | [字段错误态与原生控件颜色](docs/how-to/UPGRADING.md#字段错误态与原生控件颜色) |
 | 样式、脚本或测试读 `data-kxed-scroll-lock`，自己拼弹窗或抽屉结构，或按 `role="alertdialog"` 查找离开确认框 | 弹窗打开时背景不能操作也不能滚动，锁定改看弹窗上的 `data-kxed-open`。离开确认框换成原生 `<dialog>` | [弹窗打开时锁定背景](docs/how-to/UPGRADING.md#弹窗打开时锁定背景) |
 | 应用改过 `Rating`、`CodeEditor` 或 `max_height` 表格表头的样式，或手写了同样的结构 | `Rating` 选项改为从低到高输出，`CodeEditor` 改由外壳滚动，表头整体吸顶 | [Rating、CodeEditor 与吸顶表头的结构](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构) |
-| 发版时有用户开着页面 | 已打开的页面上，下拉、日期、级联这类选择器与表单的保存前确认框可能点击没有反应，刷新后恢复 | [选择器控件的页面脚本](docs/how-to/UPGRADING.md#选择器控件的页面脚本) |
+| 用了 `visible_when`、`hidden_when` 或 `body_visible_when` | 浏览器的判断改为与服务端相同，数组、`null`、空对象与大小写不同的 `true` 等取值的显隐会变。期望值写成数字时按数值比较，服务端的校验与提交面同样改变 | [本地显隐条件的取值规则](docs/how-to/UPGRADING.md#本地显隐条件的取值规则) |
+| 应用用 `z-index` 盖住浮层或通知，或直接套用 `kxed-menu-panel` 这类面板类名，或自己用了 `popover` 属性 | 浮层与通知显示期间在浏览器顶层，`z-index` 盖不住它们 | [浮层与通知进入浏览器顶层](docs/how-to/UPGRADING.md#浮层与通知进入浏览器顶层) |
+| 应用样式给带 `hidden` 的元素写了 `display`，用 `transform` 改过勾选框、开关或滑块，或只用 CSS `direction` 切换书写方向 | 带 `hidden` 的元素一律不显示。控件改用 `translate`、`rotate`、`scale` 定位。镜像取自 `dir` 属性 | [hidden 属性、书写方向与控件位移](docs/how-to/UPGRADING.md#hidden-属性书写方向与控件位移) |
+| 样式或测试按 `style="..."` 匹配启动页、多选分组、详情行内条目或金额，或自己拼启动页文档 | 固定外观改成类和样式文件，启动页要多登记 `APP_LAUNCHER_STYLE` | [固定内联样式改成类](docs/how-to/UPGRADING.md#固定内联样式改成类) |
+| 发版时有用户开着页面，或自己写的按钮调用 `kxedMarkdown` 的 `insert` | 已打开的页面上，选择器、页签、折叠、密码显示键、保存前确认框与条件显隐可能没有反应，刷新后恢复。`insert` 改收事件对象 | [组件交互与页面脚本配套](docs/how-to/UPGRADING.md#组件交互与页面脚本配套) |
 | 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
@@ -907,7 +911,27 @@
 
 - **`--kxed-text` 与 `--kxed-border` 登记为颜色（`kxed-livecell`：`web`）**。脚本读取它们时直接得到当前配色下的颜色。页面里某个子树单独设置 `color-scheme` 时，这两个变量沿用根元素的配色，需要局部换档时在该子树上重新声明这两个变量。
 
-- **选择器控件的开合与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui::fields`、`sdui::table`、`web`）**。下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的 HTML 里不再拼接赋值表达式和选项文字。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING.md#选择器控件的页面脚本)。
+- **组件的开合、切换与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui`、`web`）**。页面属性里只剩方法调用与只读状态，文案、选项文字和检索串写在 `data-*`。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING.md#组件交互与页面脚本配套)。
+  - 覆盖下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉，以及页签、提示关闭、条目与分节折叠、密码显隐、配色切换、勾选列表搜索、`Spoiler`、全局搜索框、子菜单悬停、侧栏收起键与 Markdown 工具栏。
+  - 新增组件 `kxedAlert`、`kxedCollectionItem`、`kxedReveal`、`kxedTabs`、`kxedThemeSwitch`、`kxedOptionFilter`、`kxedFold`。直接使用这些组件、没有面板外壳的页面会多加载 `kxed-sdui-components.js`。
+  - `kxedMarkdown` 的 `insert` 改收事件对象，标记写在按钮的 `data-kxed-md-*` 上。
+
+- **`visible_when` 在浏览器与服务端的判断统一（`kxed-livecell`：`sdui::schema`、`web`），破坏性变更**。条件以 JSON 写在 `data-kxed-when` 上，由新的 `$when` 求值，不再拼成 Alpine 表达式。每种取值的新旧结果见[升级指南](docs/how-to/UPGRADING.md#本地显隐条件的取值规则)。
+  - 只改变浏览器显隐的取值：不分大小写与首尾空白的 `true`、`on`、`yes` 算真；数组不算真，也不参与数值比较；`"0x10"` 不算数字；`filled()` 对 `[""]` 成立、对 `{}` 不成立；`eq(false)` 对 `null` 成立；数组与字符串按 `a, b` 比较。
+  - 期望值是数字时按数值比较，`eq(1)` 对 `1.0` 与 `"1.0"` 成立，服务端的校验与提交面同样改变。
+
+- **锚点浮层与通知显示期间进入浏览器顶层（`kxed-livecell`：`web`），破坏性变更**。下拉、菜单、日期面板、气泡、问号说明与通知用 `popover="manual"` 显示，不再被带 `transform` 或 `overflow` 的祖先裁切，也不受祖先层级限制，按打开先后叠放。通知在弹窗、抽屉和已打开的浮层之上，可以点击。它们不再写 `z-index`。迁移见[升级指南](docs/how-to/UPGRADING.md#浮层与通知进入浏览器顶层)。
+
+- **`hidden` 属性、书写方向与控件位移（`kxed-livecell`：`web`；`kxed-plugins`：`settings-fly`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#hidden-属性书写方向与控件位移)。
+  - 带 `hidden` 的元素一律不显示，应用样式里的 `display` 压不过它。
+  - 从右到左的镜像读新变量 `--kxed-dir`，它取自最近一层的 `dir` 属性。从右到左的页面里嵌一块 `dir="ltr"` 的内容时，里面的折角、阴影、抽屉与开关按从左到右显示。
+  - 勾选框、单选框、开关、滑块拇指与窄屏侧栏改用 `translate`、`rotate`、`scale` 定位。
+  - 删除 `--kxed-menu-line-box` 与 `--kxed-slider-direction`。
+  - 根元素写了 `interpolate-size: allow-keywords`，应用里高度到 `auto` 的过渡在支持的浏览器里会播放。
+
+- **固定的内联样式改成类（`kxed-livecell`：`sdui`、`fly`、`web`；`kxed-plugins`：`livecell-fly`）**。应用启动页、多选分组、半圆进度条、详情的行内条目、批量操作条与金额文本的固定外观写在样式文件里，应用样式可以直接覆盖。新增 `kxed_livecell::fly::APP_LAUNCHER_STYLE`。时区 cookie 脚本的地址改为 `assets/timezone-cookie.js`。迁移见[升级指南](docs/how-to/UPGRADING.md#固定内联样式改成类)。
+
+- **统计卡片加载骨架的高度与数值的行高一致（`kxed-livecell`：`web`）**。数值到达时卡片高度不变。
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
@@ -1570,6 +1594,10 @@
 
 - **时间线与横排详情的对齐（`kxed-livecell`：`web`）**。时间线的标签长短不一，或末尾有「进行中」项时，圆点与轴线保持在一条竖线上。横排详情的 `Card`、`Filled` 外观里，同一排条目高度不同时，标签格的底色与分隔线撑满整格。
 
+- **热力图的 `showControls: false`（`kxed-livecell`：`web`）**。设置为不显示控件时，控件条现在会隐藏，图表随之变矮。
+
+- **从右到左页面与手机视口（`kxed-livecell`：`web`、`sdui::fields`）**。窄屏堆叠成卡片的表格不再残留固定列阴影，多选分组说明的间距换到行首侧。登录、验证等简单页在手机地址栏展开时不再高出可视区，吸顶的页内目录也不再超出。
+
 - **`vite plugin` 导出的 `kxed-vite.ts` 与插件源码一致（`kxed-plugins`：`vite`）**。内嵌的文件此前没有包含最新源码。现在 `server/build-id` 清单会写入 `entry`。启用 SSR 或要求 SSR 检查时，找不到入口产物会让构建报错，此前是静默跳过。已经导出过 `kxed-vite.ts` 的工程要重新运行 `vite plugin` 命令。
 
 - **Solid 应用模板和 Capacitor 示例可以用 npm 安装（`clients/solid`、`clients/capacitor`）**。两者此前用 `workspace:*` 声明依赖，npm 装不上。
@@ -1598,12 +1626,12 @@
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
 - **弹窗打开时不再自动弹出字段的问号说明（`kxed-livecell`：`browser`）**。弹窗、抽屉与侧栏的初始焦点跳过问号按钮，落到第一个控件。问号按钮仍能用 Tab 到达，聚焦时照常显示说明。
 - **高级搜索打开与关闭时有过渡（`kxed-livecell`：`sdui::table`）**。居中弹窗淡入淡出并缩放，抽屉形态滑入滑出。此前两种形态都直接出现和消失。
-- **按 Tab 能进出富文本正文，弹窗里还能停在折叠标题与嵌入页面上（`kxed-livecell`：`browser`、`sdui`）**。此前普通页面和弹窗、抽屉、浮层都跳过富文本正文，后三者还跳过折叠标题和嵌入页面，键盘到不了。
+- **按 Tab 能进出富文本正文，弹窗里还能停在折叠标题与嵌入页面上（`kxed-livecell`：`web`、`sdui`）**。此前普通页面和弹窗、抽屉、浮层都跳过富文本正文，后三者还跳过折叠标题和嵌入页面，键盘到不了。
   - 富文本正文在两种预设下都占一站，按 Tab 到下一个控件，按 Shift+Tab 退回前面的控件。列表缩进与表格换格仍由编辑器处理。只读的正文可以进入，便于选中复制；禁用的正文不占站。
   - 弹窗里同名单选组只占一站，组内用方向键移动。
   - 弹窗里 `tabindex="-1"` 的元素、禁用的 `fieldset` 与 `inert` 区域里的控件、收起的分节里的控件都不占站。富文本工具栏按钮因此不再逐个停靠，与普通页面一致；日历这类用方向键移动的组件只停在当前一格。
   - 弹窗的初始焦点有两处变化：第一个控件是单选组时落在选中项，是可编辑区时落在可编辑区里。折叠标题和嵌入页面不作初始焦点，弹窗以收起的分节开头时，焦点落到第一个看得见的控件。
-- **弹窗与抽屉打开期间更新页面不再打断输入（`kxed-livecell`：`browser`）**。在支持 `moveBefore()` 的浏览器（Chrome 与 Edge 133、Firefox 144 起）上，服务端更新经过打开的弹窗时，输入框的焦点与选区一直保留，不再多触发 `focusout` 与 `focus`。其他浏览器行为不变，仍在更新后补回焦点。
+- **弹窗与抽屉打开期间更新页面不再打断输入（`kxed-livecell`：`web`）**。在支持 `moveBefore()` 的浏览器（Chrome 与 Edge 133、Firefox 144 起）上，服务端更新经过打开的弹窗时，输入框的焦点与选区一直保留，不再多触发 `focusout` 与 `focus`。其他浏览器行为不变，仍在更新后补回焦点。
   - 正在编辑的富文本不再被重建，文字、焦点与滚动位置保留。
   - 弹窗里正聚焦但没改过的字段，在更新送来新值时保留原值，与普通页面上的字段一致。其他浏览器仍换成服务端的值。
 - **数值列可以不计入选中合计（`kxed-livecell`：`sdui::table`、`browser`）**。列写 `.extra_attribute("data-numeric", "false")` 后，勾选行时不再对它求和，用于排序号、权重这类列。

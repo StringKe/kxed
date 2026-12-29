@@ -323,9 +323,11 @@ let app = kxed::App::new().http_router(routes);
 内置样式里带 `!important` 的只有这些：
 
 - 查询筛选区 `.kxed-query-filter` 在宽屏的 `display`，以及 `.kxed-bar-filter-*` 按宽窄屏切换的 `display`。
-- 应用切换里 `[hidden]` 的元素和空的全局搜索面板的 `display`。
+- 带 `hidden` 属性的元素和空的全局搜索面板的 `display`，见[hidden 属性、书写方向与控件位移](#hidden-属性书写方向与控件位移)。
+- 详情的行内条目 `.kxed-infolist-entry-inline` 的 `align-items` 与 `column-gap`。
 - 窄屏堆叠表格 `[data-stack="narrow"]` 的 `min-width`，其单元格的 `width`、`min-width`、`text-align` 和多选格的 `inset-inline`。
 - 空表格链接 `.kxed-table-empty-link` 的 `transform`，以及它所在固定列单元格的 `inset`。
+- 切换配色的瞬间，整页元素的 `transition`（`:root[data-kxed-theme-switching]`）。
 
 `[x-cloak]` 与富文本编辑器的覆盖规则不在层里，它们的 `!important` 仍按选择器权重和先后比较。
 
@@ -478,6 +480,83 @@ rg -n 'data-kxed-scroll-lock|alertdialog|kxed-modal|kxed-drawer'
 | `CodeEditor::rows()` | 输出为外壳的 `--kxed-editor-rows`，textarea 不再带 `rows` | 手写同样结构的页面在外壳写 `style="--kxed-editor-rows:12"`，并去掉 `x-on:scroll="follow()"` |
 | `max_height` 表格的表头 | 吸顶写在 `.kxed-table-head` 上，`--kxed-head-row-1-height` 已删除 | 改表头格 `top` 或 `z-index` 的样式改写到 `.kxed-table-head` |
 
+## 本地显隐条件的取值规则
+
+`visible_when`、`hidden_when` 与 `body_visible_when` 在浏览器里的判断现在和服务端用同一套规则。条件以 JSON 写在元素的 `data-kxed-when` 上，由 `x-show="$when"` 求值。写法不用改，下面这些取值的显隐会变：
+
+| 条件 | 取值 | 服务端原来 | 浏览器原来 | 现在两侧 |
+| --- | --- | --- | --- | --- |
+| `checked()`、`eq(true)` | `"TRUE"`、`" yes "` 这类大小写或首尾空白不同的真值 | 成立 | 不成立 | 成立，`eq(false)` 相反 |
+| `eq(false)` | `null` | 成立 | 不成立 | 成立 |
+| `checked()`、`eq(true)` | 数组，如 `[1]` | 不成立 | 成立 | 不成立，`eq(false)` 相反 |
+| `gt`、`ge`、`lt`、`le` | 数组，如 `[200]` | 不成立 | 可能成立 | 不成立 |
+| 数值比较、`checked()` | `"0x10"`、`"0b1"`、`"Infinity"` | 不成立 | 可能成立 | 不成立 |
+| `eq("a, b")` | `["a", "b"]` | 成立 | 不成立 | 成立。`eq("a,b")` 不成立 |
+| `eq(1)` | JSON 数字 `1.0` | 不成立 | 成立 | 成立 |
+| `eq(1)`、`eq(100)` | `"1.0"`、`" 1 "`、`"01"`；`"1e2"` | 不成立 | 不成立 | 成立 |
+| `filled()` | `[""]`、`[null]` | 成立 | 不成立 | 成立 |
+| `filled()` | `{}` | 不成立 | 成立 | 不成立 |
+| `filled()` | 只有 U+0085 的字符串 | 不成立 | 成立 | 不成立 |
+| `filled()` | 只有 U+FEFF 的字符串 | 成立 | 不成立 | 成立 |
+| `eq('{"a":1}')` | 对象 `{"a": 1}` | 成立 | 不成立 | 成立 |
+
+期望值写成数字的两行会同时改变服务端的校验与提交面，`ne` 与 `is_in` 也一样。其余各行只改变浏览器里的显隐。
+
+| 现在的写法 | 要做的事 |
+| --- | --- |
+| `Condition::field("n").eq(1)`、`ne(1)`、`is_in([1, 2])`，并要区分 `1` 与 `1.0` | 期望值写成字符串，字符串只比文本。字段的值也要用字符串存：JSON 数字 `1.0` 到浏览器里就是 `1`，与服务端的文本不同。超过 2 的 53 次方的编号同样用字符串存 |
+| 多选字段用 `eq("a,b")` 判断 | 改成 `eq("a, b")` |
+| 数组字段用 `checked()` 或 `gt(..)` 判断有没有选中项 | 改成 `filled()` |
+| 测试断言渲染出来的 `$get(..)` 表达式 | 改成断言 `data-kxed-when` 与 `x-show="$when"` |
+
+`Rule::required_if` 仍按文本比较，`1.0` 不等于 `1`。它与 `eq(1)` 配合使用时，把期望值写成字符串。
+
+## 浮层与通知进入浏览器顶层
+
+下拉、菜单、日期面板、气泡、问号说明与通知显示期间带 `popover="manual"`，由浏览器放在页面最上面的一层，收起后移除这个属性。它们不再被祖先的 `overflow` 或 `transform` 裁切。后打开的在上面，新到的通知排到最上。
+
+```bash
+rg -n -e '--kxed-z-(dropdown|tooltip|notification)' -e 'popover' -e 'kxed-(menu|overlay|tooltip)-panel'
+```
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 用很大的 `z-index` 盖住浮层或通知 | 不再有效。要盖住浮层的元素改用 `popover` 或 `<dialog>` |
+| 用 `--kxed-z-dropdown`、`--kxed-z-tooltip`、`--kxed-z-notification` 调整浮层与通知的叠放 | 不再有效，删掉 |
+| 直接套用 `kxed-menu-panel`、`kxed-overlay-panel`、`kxed-tooltip-panel` 等类名，自己控制开合 | 面板自己写 `z-index`，或加 `popover` 属性 |
+| 给内置浮层的面板写 `popover` 属性 | 去掉，运行时会改写它 |
+| 应用自己的 `[popover]` 元素依赖浏览器默认的居中、边框与内边距 | 内置样式清掉了这些默认外观，要在应用样式里写上 |
+| 不加载 `livecell.css`，或 `livecell.assets.local_dir` 里有它的覆盖文件 | 从新版重新复制，缺了 `:where([popover])` 那段时浮层会带浏览器默认的边框与内边距 |
+
+会话过期提示与断线条不在顶层，和打开着的浮层重叠时被浮层盖住。「离开前确认」对话框打开期间，通知显示在它上面但不能点击。
+
+## hidden 属性、书写方向与控件位移
+
+带 `hidden` 属性的元素一律不显示，应用样式里的 `display` 压不过它，写 `!important` 也不行。要控制显隐就增删 `hidden` 属性。`hidden="until-found"` 不受影响。
+
+从右到左的镜像读变量 `--kxed-dir`：从左到右是 `1`，从右到左是 `-1`，取自最近一层带 `dir="ltr"` 或 `dir="rtl"` 的元素。应用样式也可以用它，例如 `translate: calc(8px * var(--kxed-dir))`。
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 只用 CSS `direction` 或 `dir="auto"` 改方向 | 补上明确的 `dir="rtl"` 或 `dir="ltr"`，否则抽屉、开关、通知与滚动箭头不镜像 |
+| `livecell.assets.local_dir` 里有 `tokens.css` 的覆盖文件 | 从新版重新复制。缺少 `--kxed-dir` 时开关、滑块与抽屉的位置会错 |
+| 用 `transform` 覆盖勾选框、单选框、开关、滑块拇指、行内开关或窄屏侧栏 | 改写 `translate`、`rotate`、`scale`。继续写 `transform` 会和内置的位移叠加 |
+| 读取 `--kxed-menu-line-box` 或 `--kxed-slider-direction` | 两个变量已删除。菜单项的内边距按自身行高计算，改 `line-height` 即可 |
+| 元素有 `transition`，高度在固定值与 `auto` 之间切换 | 支持 `interpolate-size` 的浏览器现在会播放高度过渡。不需要时给该元素写 `interpolate-size: numeric-only` |
+
+勾选框与单选框的标记是 `::before`，开关与行内开关的圆点是 `::after`，滑块拇指是 `.kxed-slider-thumb`，窄屏侧栏是 `.kxed-panel-sidebar`。
+
+## 固定内联样式改成类
+
+应用启动页、多选分组、半圆进度条、详情的行内条目、批量操作条的外层、即时筛选的外层与金额文本不再输出固定的 `style`，外观写在样式文件里，应用样式可以直接覆盖。
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 样式或测试按 `style="..."` 的文本匹配这些元素 | 改成按类名匹配，如 `kxed-checkbox-group-header`、`kxed-infolist-entry-inline`、`kxed-money-value`、`kxed-fly-launcher-card` |
+| 自己拼启动页文档，只登记 `ADMIN_STYLE` | 同时登记 `kxed_livecell::fly::APP_LAUNCHER_STYLE` |
+| 传入不含 `Layout` 核心样式的 `head` | 启动页与导入导出页的 `<body>` 不再内联 `margin:0`，需要时自己写 |
+| 按资源地址引用 `timezone-cookie.js` | 文件名不变，所在目录由 `fly/` 改为 `assets/` |
+
 ## 默认配色与首屏主题脚本
 
 用 `Layout::theme` 传入的 `PanelTheme::default_mode` 对没有选过配色的用户一直有效，页面加载后不再变回跟随系统。用户选过以后以用户的选择为准，选「跟随系统」也算选过。只写在 `Panel::theme` 上的 `default_mode` 不会输出到页面，要同时传给 `Layout`。
@@ -503,11 +582,24 @@ rg -n 'data-kxed-scroll-lock|alertdialog|kxed-modal|kxed-drawer'
 }
 ```
 
-## 选择器控件的页面脚本
+## 组件交互与页面脚本配套
 
-下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的开合，以及表单的保存前确认框，改由浏览器组件的方法完成，页面和脚本要配套。发版时已经打开的页面仍用旧脚本，局部更新换进新的控件后，点击它们没有反应，控制台会报错，刷新页面后恢复。
+下面这些交互由浏览器组件的方法完成，页面和脚本要配套：
 
-应用自己写在 `kxedPicker` 作用域里的 `open = true` 这类表达式仍然可用。
+- 下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的开合，表单的保存前确认框。
+- 页签、可关闭的 `Alert`、可折叠的条目与分节、`Collapse`、密码显示键、勾选列表搜索、`Spoiler` 与配色切换。
+- 全局搜索框的展开、收起与快捷键，菜单的子菜单悬停，侧栏收起键的名称，Markdown 工具栏。
+- `visible_when` 等条件的显隐。
+
+发版时已经打开的页面仍用旧脚本。局部更新换进新的控件后，点击它们没有反应；已经在页面上的元素停在更新前的显隐状态，可能和服务端相反。控制台会报错，刷新页面后恢复。
+
+直接使用这些组件、没有面板外壳的页面会多加载 `kxed-sdui-components.js`。它首次下载失败时，页签、折叠分节与折叠面板里的整段内容要等重试成功才能交互，点击其中任意位置会触发重试。
+
+| 应用里的写法 | 变化 | 处理 |
+| --- | --- | --- |
+| 自己写的按钮调用 `kxedMarkdown` 的 `insert($refs.mdEditor, '**', '**', 'wrap')` | 改为 `insert($event)` | 标记写到按钮的 `data-kxed-md-before`、`data-kxed-md-after`，方式写到 `data-kxed-md-mode`（`wrap`、`line`、`block`） |
+| 测试断言渲染出来的 `{active:0}`、`open=!open`、`reveal=!reveal`、`$set('$section...')` 等文本 | 换成组件方法 | 改断言，折叠路径读 `data-kxed-fold` |
+| 自己写的 `x-data="{open:true}"` 等内联状态，或 `kxedPicker` 作用域里的 `open = true` | 不受影响 | 无 |
 
 ## 最低浏览器版本
 

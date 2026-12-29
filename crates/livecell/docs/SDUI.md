@@ -322,9 +322,10 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 层级
 
-叠放层级统一使用 `--kxed-z-*` token，自下而上依次为：`sticky`（吸顶）、`topbar`（Panel 顶栏）、`sidebar`（窄屏侧栏）、`overlay`（Modal 与 Drawer）、`dropdown`（锚点下拉浮层）、`tooltip`（悬停说明）、`notification`（通知栈）、`expired`（会话过期弹窗）。
+叠放层级统一使用 `--kxed-z-*` token，自下而上依次为：`sticky`（吸顶）、`topbar`（Panel 顶栏）、`sidebar`（窄屏侧栏）、`overlay`（Modal 与 Drawer）、`dropdown`（窄屏的应用切换器与搜索框）、`tooltip`（热力图与独立账户页的说明）、`notification`（断线条与换页骨架）、`expired`（会话过期提示）。锚点浮层与通知显示期间在浏览器顶层，盖住以上全部，不用这些 token。
 
-- **防裁切** 承载子 Schema 的容器（Modal、Drawer、Card、Collapse、RichText、直角 `Surface::Card` Infolist）不设 `overflow: hidden`。滚动表格里的浮层由 runtime 用 Floating UI 定位成 `position: fixed`，越出滚动区。
+- **防裁切** 承载子 Schema 的容器（Modal、Drawer、Card、Collapse、RichText、直角 `Surface::Card` Infolist）不设 `overflow: hidden`。锚点浮层显示期间在浏览器顶层，不受祖先裁切。
+- **不显示** 带 `hidden` 属性的元素一律不显示，组件与应用样式写的 `display` 都压不过它。浏览器端切换显隐时增删这个属性，或用 `x-show`。
 - **叠放上下文** 局部上下文内可用 `0..=9` 加 `isolation: isolate` 排先后。吸顶容器内的 Modal 打开期间自动抬升至 `overlay` 层以盖住顶栏与表头。
 
 ### 动效
@@ -338,7 +339,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Drawer | 200ms ease 从所在边滑入，遮罩淡入 | 200ms ease 向同侧滑出 | `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden` |
 | Popover、Popconfirm、HoverCard、菜单、日期面板 | 150ms 淡入 | 150ms 淡出 | `kxed-motion-pop-*` |
 | 下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions） | 无过渡，打开即出现 | 无过渡 | `x-show`（Mentions 用 `hidden`） |
-| 窄屏侧栏 | 侧栏 mid 滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏用 `panel.css` `transform` 过渡。遮罩用 `kxed-motion-fade-enter/leave` |
+| 窄屏侧栏 | 侧栏 mid 滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏用 `panel.css` `translate` 过渡。遮罩用 `kxed-motion-fade-enter/leave` |
 | Tooltip | fast 淡入，延时 `--kxed-delay-tooltip-open/close`（默认 0） | fast 淡出 | `kxed-motion-pop-*`，进出均为 fast |
 | 通知 | 250ms 从右侧滑入（36rem 以下自上而下） | 250ms 整条滑回并淡出，同时收拢高度，下面的通知跟着补位 | 进入用 `@starting-style`，离开用 `kxed-notification-out` 与 `kxed-collapse`。morph 移除前写 `data-state="leaving"` 等 `animationend` |
 | Alert 关闭 | - | mid ease-in 淡出并收拢高度 | `x-transition` 的 leave |
@@ -403,12 +404,24 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 - 在 `calc`/`min`/`max`/`clamp` 中将无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）与长度值直接加减（长度运算须改读 `--kxed-line-box-*`）。
 - `@media` 与 `@container` 里的 `min-width`、`max-width`、`<=`、`>`，以及 `36rem`、`48rem`、`62rem`、`75rem`、`88rem` 之外的宽度取值（只写 `(width < 36rem)` 与 `(width >= 36rem)` 这两种形式，实现见 `css_media.rs`）。
 
-`crates/livecell/web/src/` 下的样式文件还要满足层叠分层的要求（实现见 `css_layers.rs`）。
+`crates/livecell/web/src/` 与 `crates/plugins/src/settings/fly/` 下的样式文件还要满足层叠分层的要求（实现见 `css_layers.rs`）。
 
 - 第一行是 `@layer foundation, components, patterns, shell;`。
 - 规则都写在 `foundation`、`components`、`patterns`、`shell` 四层之一里。必须留在层外的规则登记在 `css_layers.rs` 的 `UNLAYERED`，登记了却没用到也报错。
 
 菜单另有一份名单（`crates/livecell/src/sdui/menu/contract.rs`），由它生成前端的 `contract.ts`。`menu.css` 里的菜单类名与 `data-kxed-size` 取值要在名单里，名单里的类名也都要有样式（实现见 `css_contract.rs`）。改名单后用 `contract.ts` 第一行的命令重新生成。
+
+### Rust 里的前端代码检查
+
+`cargo xtask code-shape` 还会检查 `crates/livecell/src/`、`crates/plugins/src/livecell/` 与 `crates/plugins/src/settings/fly/` 里的 Rust 源码，测试代码除外（实现见 `frontend_inline.rs`）。下面的写法会报错：
+
+| 写法 | 改成 |
+| --- | --- |
+| 指令值里有赋值，或由 `format!`、变量、常量算出来 | 状态改写放进浏览器组件的方法。算出来的只读值与方法调用经 `Directive::directive` 写入，它在 debug 构建里拒绝赋值 |
+| `style` 里有普通属性 | 固定外观写成类。随数据变化的值用 `--kxed-*` 自定义属性传给样式 |
+| 内联 `<script>` 或 `on*=` 事件属性 | 脚本放进 `web/src/`，用 `script!(file:)` 引用。JSON 数据的 `<script>` 不受限 |
+
+检查建立时已有的写法逐处列在 `frontend_inline.baseline`，条目只减不增。改掉一处就删掉对应的行，并调低 `frontend_inline_tests.rs` 里的 `CEILING`。应用自己调用的 `alpine(..)` 不受影响。
 
 ## 样式与资产
 

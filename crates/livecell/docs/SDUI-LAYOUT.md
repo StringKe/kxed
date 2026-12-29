@@ -219,7 +219,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 ## 浮层
 
-服务端预先渲染浮层，`Action` 的 Modal 例外：面板在打开后才取回（见[确认弹窗](SDUI-FORMS.md#确认弹窗)）。浏览器负责开合、焦点和键盘退出。
+服务端预先渲染浮层，`Action` 的 Modal 例外：面板在打开后才取回（见[确认弹窗](SDUI-FORMS.md#确认弹窗)）。浏览器负责开合、焦点和键盘退出。锚点浮层与通知显示期间在浏览器顶层，不会被祖先裁切，按打开先后叠放。
 
 - Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:select-keys` 与 `kxed:calendar-keys` 处理键盘交互。
 - 模态打开时背景停用，不能聚焦也不能点击，点遮罩仍能关闭。根元素同时变成 `overflow: hidden`，由弹窗上的 `data-kxed-open` 触发。
@@ -317,8 +317,8 @@ fn order_overlays(id: u64) {
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::raw_html(text, html)`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
 | `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd`（默认），固定模式在 `overlay` 层 |
 
-- **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。自定义外壳不要额外裁切浮层。
-- **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
+- **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。
+- **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 放进浏览器顶层，用 Floating UI 定位成 `position: fixed`，空间不够时翻转或沿视口边平移。
 - `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键与问号说明除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。
 - 通知栈默认在视口右上角、顶栏下方，没有顶栏的页面贴视口顶。它会短暂盖住页头右侧的操作键，通知之间的空隙可以点穿。改位置见[反馈](#反馈)的「通知位置」。

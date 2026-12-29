@@ -99,7 +99,7 @@ cargo xtask package
 
 ## 3. 功能开关的浏览器布局
 
-按[贡献指南](../../CONTRIBUTING.md)在 `crates/livecell` 运行 `npm ci` 并准备好 Chrome，再从仓库根目录运行以下命令。
+按[贡献指南](../../CONTRIBUTING.md)在 `crates/livecell/web` 运行 `npm ci` 并准备好 Chrome，再从仓库根目录运行以下命令。
 
 ```shell
 cargo test --locked -p kxed-plugins --features settings-fly,seaorm-sqlite,testing --lib settings::fly::flags::tests::integration::layout:: -- --include-ignored --test-threads=1

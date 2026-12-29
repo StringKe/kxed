@@ -87,7 +87,7 @@ fn browser() -> impl View {
 | 链接协议过滤 | `href`/`src`/`action` 默认只做属性转义。外部输入须先用 `kxed_livecell::url::is_safe_href` 检查，它只放行相对路径与 `http`/`https`。SDUI `Link` 已内置这项检查 |
 | 静态资产宏 | `style!` 与 `script!` 接受编译期 `file:` 和 `remote:`。Alpine 启动后允许加载 `Application` 脚本，以及与页面资源清单匹配的内置 SDUI 组件和表单脚本。同名远程脚本不能替代内置脚本 |
 | 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
-| 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
+| 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$when`/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise。字段 `Err` 保留 store 并写校验信息 |
 | 忙碌态（Busy） | 命令在途时，触发元素带 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另加 `aria-disabled="true"` 以保留焦点。超过 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
 | 跨页导航反馈 | 超过 `--kxed-delay-progress` 显示进度条与骨架屏 `.kxed-route-skeleton`，完成后播 `kxed-fade`。骨架屏有 `list`/`form`/`detail`/`dashboard` 四种预设，Resource 与表格按自己的声明推出形状 |
@@ -169,6 +169,8 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `kxedFormConfirm` | 保存前确认框：出现即打开，取消、Escape 与点遮罩都等于点取消按钮 |
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择。`kxedSearch` 提供 `first()`、`last()`、`activeId()`，供 `aria-activedescendant` 绑定 |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` / `kxedTabGroups` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头、页签按组筛选 |
+| `kxedTabs` / `kxedCollectionItem` / `kxedFold` / `kxedAlert` | 不分组的页签切换、Repeater 与 Builder 条目折叠、折叠分节与面板把开合写进字段、页内提示关闭 |
+| `kxedReveal` / `kxedOptionFilter` / `kxedThemeSwitch` | 密码显隐、勾选列表本地搜索、配色切换器 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
 | `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传的选中列表、进度、失败重试与本地预览，标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
 
@@ -208,7 +210,8 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | 中性色与焦点 | `--kxed-{body,surface,subtle,text,bright,muted,placeholder,overlay,border,border-hover,divider,skeleton,readonly}`、`--kxed-focus-*` | `readonly`（gray-1/dark-5）只给只读的选择类控件画未选中项，输入框只读不换底色。`border-hover` 提供双主题控件悬停边框。焦点为 2px 主色 outline（输入框只改边框色） |
 | 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,xl,pill}`（2/4/8/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-38px） | 正文 `14px/22px`，行高为字号加 8px，字重分 regular/medium/bold（400/600/700） |
 | 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）。`--kxed-control-height-compact..lg`（22-42px） | 8px 网格。按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI.md#尺寸体系)） |
-| 容器上限与叠放层级 | `--kxed-{dropdown,panel,editor}-max-height`（16/24/32rem）。`--kxed-z-sticky..expired`（10..2147483000） | 桌面侧栏低于顶栏 1 级。吸顶内 Modal 与固定格内展开菜单动态抬升层级，避免被顶栏遮挡 |
+| 容器上限与叠放层级 | `--kxed-{dropdown,panel,editor}-max-height`（16/24/32rem）。`--kxed-z-sticky..expired`（10..2147483000） | 桌面侧栏低于顶栏 1 级。吸顶元素与固定格里的 Modal 打开期间，所在容器抬到 `overlay` 层，遮罩才盖得住顶栏。锚点浮层与通知在浏览器顶层，不用这组变量 |
+| 书写方向 | `--kxed-dir`（从左到右 `1`，从右到左 `-1`） | 取自最近一层的 `dir` 属性，位移、角度与阴影乘它就会镜像。只写 CSS `direction` 或 `dir="auto"` 时不变 |
 | 动效时长与曲线 | `--kxed-duration-{fast,mid,slow}`（0.1/0.2/0.3s）、`--kxed-duration-{popover,drawer,notification}`（0.15/0.2/0.25s）、`--kxed-delay-{busy,progress}`（0.1/0.15s）、`--kxed-ease-*`、`--kxed-loop-*` | `prefers-reduced-motion: reduce` 下缩放、位移与闪烁循环归零，`loop-spin` 放慢至 `2.4s` |
 
 浮层复用 `motion.css` 的过渡类。

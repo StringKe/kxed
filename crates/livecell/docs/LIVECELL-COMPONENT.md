@@ -810,12 +810,13 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 
 ### 10.4 Alpine magics
 
-模板可以用下列四个方法在本地联动字段。
+模板可以用下列五个方法在本地联动字段。
 
 | magic | 语义 |
 | --- | --- |
 | `$get(path)` | 按「已渲染控件 -> `$set` 暂存 -> store 快照」顺序读取裸字段路径（不带 `field:` 前缀），建立 Alpine 响应式依赖；已渲染控件包括打开后移入 body 末端 Portal 的 Modal 与 Drawer 里的控件 |
 | `$set(path, value)` | 本地写入 field store 与绑定控件，不立即发请求，随下次动作批次或重挂一并提交 |
+| `$when` | 元素自己的 `data-kxed-when` 条件此刻是否成立，由 [`visible_when`](SDUI-FORMS.md#本地联动-visible_when) 输出，应用不用手写 |
 | `$theme` | 明暗模式开关：`mode`（档位）、`resolved`（生效值）、`set(mode)`、`toggle()` |
 | `$kxed` | 等同 `window.$kxed` |
 
@@ -1015,7 +1016,7 @@ async fn store_value_wins_over_the_authored_default() {
 
 ### 13.3 浏览器侧
 
-分别测试直达、站内切入和刷新。框架浏览器测试在 `crates/livecell` 下运行 `npm test`，由本包调用 `vp test`。自定义字段可以先对照[评分字段测试](../../../examples/livecell-custom-field/src/tests.rs)，再走完整交互。
+分别测试直达、站内切入和刷新。框架浏览器测试在 `crates/livecell/web` 下运行 `npm test`，由本包调用 `vp test`。自定义字段可以先对照[评分字段测试](../../../examples/livecell-custom-field/src/tests.rs)，再走完整交互。
 
 | 操作 | 应看到的结果 |
 | --- | --- |
