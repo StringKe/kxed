@@ -24,7 +24,7 @@ pub(crate) use empty::EMPTY_TEXT;
 pub use empty::EmptyValue;
 pub(crate) use empty::{empty_text, render_empty};
 pub use indicator::{Indicator, IndicatorPosition};
-pub(crate) use money::MoneyDisplay;
+pub(crate) use money::{MoneyDisplay, MultiMoneyDisplay};
 pub use money_value::MoneyValue;
 pub(crate) use number::{
     CURRENCY_PRECISION, NumberFormat, currency_text, number_format_builders, viewer_locale_text,

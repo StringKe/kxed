@@ -107,6 +107,11 @@ impl WidgetChrome {
         self
     }
 
+    /// 让卡片占据整行（上限为 `MAX_COLUMN_SPAN`，实际跨度由 CSS 按容器当前列数封顶）。
+    pub fn column_span_full(self) -> Self {
+        self.column_span(MAX_COLUMN_SPAN)
+    }
+
     pub fn visible(mut self, visible: impl IntoClosure<bool>) -> Self {
         self.visible = visible.into_closure();
         self
@@ -207,6 +212,10 @@ macro_rules! widget_chrome_builders {
             }
             pub fn column_span(mut self, span: impl $crate::sdui::IntoClosure<u8>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).column_span(span);
+                self
+            }
+            pub fn column_span_full(mut self) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).column_span_full();
                 self
             }
             pub fn visible(mut self, visible: impl $crate::sdui::IntoClosure<bool>) -> Self {

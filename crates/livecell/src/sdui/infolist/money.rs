@@ -70,6 +70,12 @@ impl MoneyEntry {
         self
     }
 
+    /// 金额严格为 0 时显示的占位文案（如 `"-"` 或 `"—"`），替代 `$0.00`。
+    pub fn zero_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.display.zero_placeholder = Some(placeholder.into_closure());
+        self
+    }
+
     pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
         self.prefix = Some(prefix.into_closure());
         self

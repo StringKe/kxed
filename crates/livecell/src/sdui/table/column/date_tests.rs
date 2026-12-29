@@ -224,3 +224,24 @@ fn calendar_date_never_emits_browser_timezone_rewrite_attributes() {
     assert!(!html.contains("data-livecell-local-time"), "{html}");
     assert!(!html.contains("data-livecell-tz"), "{html}");
 }
+
+#[test]
+fn date_column_unix_ms_sets_millisecond_temporal_kind_and_parses_string_millis() {
+    use crate::sdui::table::column::TableColumn;
+    use crate::sdui::{TemporalColumnKind, TimestampUnit};
+
+    let col = DateColumn::make("event_at").unix_ms();
+    assert_eq!(
+        col.temporal_kind(),
+        Some(TemporalColumnKind::Instant {
+            date_only: false,
+            unit: TimestampUnit::Milliseconds,
+        })
+    );
+
+    let html = cell(&col, json!({"event_at": "1500"}));
+    assert!(
+        html.contains("datetime=\"1970-01-01T00:00:01.500Z\""),
+        "{html}"
+    );
+}

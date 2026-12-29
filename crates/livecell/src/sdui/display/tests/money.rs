@@ -1,8 +1,10 @@
 //! `MoneyColumn`、`MoneyEntry` 零 `f64` 渲染、防 XSS 降级、跨币种汇总保护与 WCAG AA 对比度验证。
 
-use crate::sdui::infolist::{Infolist, MoneyEntry};
+use crate::sdui::infolist::{Infolist, MoneyEntry, MultiMoneyEntry};
 use crate::sdui::table::Record;
-use crate::sdui::table::column::{ColumnAlign, MoneyColumn, PreparedColumn, TableColumn};
+use crate::sdui::table::column::{
+    ColumnAlign, MoneyColumn, MultiMoneyColumn, PreparedColumn, TableColumn,
+};
 use crate::sdui::{ClosureCtx, render_to_string};
 use kxed_utils::money::Currency;
 use serde_json::json;
@@ -228,4 +230,169 @@ fn money_entry_matches_money_column_formatting_and_colors() {
     assert!(html.contains("kxed-money-negative"), "{html}");
     assert!(!html.contains("<img"), "{html}");
     assert!(html.contains("kxed-money-value"), "{html}");
+}
+
+#[test]
+fn money_column_and_entry_support_zero_placeholder() {
+    let col = MoneyColumn::make("amount")
+        .currency(Currency::from_static("USD"))
+        .pnl()
+        .zero_placeholder("—")
+        .summarize();
+    let zero_html = crate::sdui::strip_kx_anchors(&render_column_cell(&col, json!({"amount": 0})));
+    assert!(zero_html.contains(">—</span>"), "{zero_html}");
+    assert!(
+        zero_html.contains("data-kxed-money-zero-placeholder=\"true\""),
+        "{zero_html}"
+    );
+    assert!(zero_html.contains("kxed-money-zero"), "{zero_html}");
+    assert!(!zero_html.contains("$0.00"), "{zero_html}");
+
+    let non_zero_html = render_column_cell(&col, json!({"amount": 500}));
+    assert!(non_zero_html.contains("+$5.00"), "{non_zero_html}");
+    assert!(
+        !non_zero_html.contains("data-kxed-money-zero-placeholder"),
+        "{non_zero_html}"
+    );
+
+    let base = ClosureCtx::empty();
+    let zero_summary = json!({"amount": 0});
+    assert_eq!(
+        col.column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&base.for_record(&zero_summary)),
+        "—"
+    );
+
+    let entry_html = crate::sdui::strip_kx_anchors(
+        &Infolist::make(json!({"zero_amt": "0.00", "pos_amt": "12.50"}))
+            .entry(
+                MoneyEntry::make("zero_amt")
+                    .currency(Currency::from_static("USD"))
+                    .major_units()
+                    .zero_placeholder("-"),
+            )
+            .entry(
+                MoneyEntry::make("pos_amt")
+                    .currency(Currency::from_static("USD"))
+                    .major_units()
+                    .zero_placeholder("-"),
+            )
+            .render_to_string(),
+    );
+    assert!(
+        entry_html.contains("data-kxed-money-zero-placeholder=\"true\"")
+            && entry_html.contains(">-</span>"),
+        "{entry_html}"
+    );
+    assert!(entry_html.contains("$12.50"), "{entry_html}");
+}
+
+#[test]
+fn multi_money_column_and_entry_format_each_currency_independently_without_mixing() {
+    let col = MultiMoneyColumn::make("balances").summarize();
+    assert_eq!(col.column().align, ColumnAlign::End);
+
+    let record = Record::new(
+        "r1",
+        json!({
+            "balances": {
+                "INR": 12000,
+                "USD": 500,
+            }
+        }),
+    );
+    let base = ClosureCtx::empty();
+    let ctx = base.for_record(record.value());
+    let prepared = PreparedColumn::new(col.column(), ctx, &record, "$table.wallets");
+    let html = render_to_string(|sink| col.cell(&prepared, sink));
+
+    assert!(html.contains("class=\"kxed-multi-money\""), "{html}");
+    assert!(
+        html.contains("data-kxed-currency=\"INR\"") && html.contains("₹120.00"),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-kxed-currency=\"USD\"") && html.contains("$5.00"),
+        "{html}"
+    );
+    // 绝不跨币种相加（12000 + 500 = 12500 -> 125.00 绝不能出现）
+    assert!(!html.contains("125.00"), "{html}");
+
+    // 汇总行同样按币种分别格式化并用 " / " 连接
+    let summary_record = json!({"balances": {"INR": 36000, "USD": 1500}});
+    assert_eq!(
+        col.column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&base.for_record(&summary_record)),
+        "₹360.00 / $15.00"
+    );
+
+    // 盈亏语义、hide_zero、stacked 与 XSS 恶意币种键安全降级
+    let pnl_col = MultiMoneyColumn::make("pnl").pnl().hide_zero().stacked();
+    let pnl_record = Record::new(
+        "r2",
+        json!({
+            "pnl": {
+                "USD": 2500,
+                "BRL": -1000,
+                "INR": 0,
+                "<script>": 900,
+            }
+        }),
+    );
+    let pnl_ctx = base.for_record(pnl_record.value());
+    let pnl_prepared = PreparedColumn::new(pnl_col.column(), pnl_ctx, &pnl_record, "$table.pnl");
+    let pnl_html = render_to_string(|sink| pnl_col.cell(&pnl_prepared, sink));
+
+    assert!(pnl_html.contains("data-stacked=\"true\""), "{pnl_html}");
+    assert!(pnl_html.contains("+$25.00"), "{pnl_html}");
+    assert!(pnl_html.contains("-R$10.00"), "{pnl_html}");
+    assert!(
+        !pnl_html.contains("data-kxed-currency=\"INR\""),
+        "{pnl_html}"
+    );
+    assert!(!pnl_html.contains("<script>"), "{pnl_html}");
+    assert!(
+        pnl_html.contains("data-kxed-money-unknown-currency=\"true\""),
+        "{pnl_html}"
+    );
+
+    // 空映射走 placeholder
+    let empty_record = Record::new("r3", json!({"balances": {}}));
+    let empty_ctx = base.for_record(empty_record.value());
+    let empty_prepared = PreparedColumn::new(col.column(), empty_ctx, &empty_record, "$table.w");
+    let empty_html = render_to_string(|sink| col.cell(&empty_prepared, sink));
+    assert!(!empty_html.contains("kxed-multi-money"), "{empty_html}");
+
+    // MultiMoneyEntry 详情条目对齐
+    let entry_html = crate::sdui::strip_kx_anchors(
+        &Infolist::make(json!({
+            "wallets": {"INR": 12000, "USD": 500, "EUR": 0},
+            "empty_wallets": {},
+        }))
+        .entry(
+            MultiMoneyEntry::make("wallets")
+                .with_code()
+                .zero_placeholder("—"),
+        )
+        .entry(MultiMoneyEntry::make("empty_wallets").placeholder("暂无余额"))
+        .render_to_string(),
+    );
+
+    assert!(
+        entry_html.contains("data-infolist=\"true\""),
+        "{entry_html}"
+    );
+    assert!(entry_html.contains("INR 120.00"), "{entry_html}");
+    assert!(entry_html.contains("USD 5.00"), "{entry_html}");
+    assert!(
+        entry_html.contains("data-kxed-currency=\"EUR\"") && entry_html.contains(">—</span>"),
+        "{entry_html}"
+    );
+    assert!(entry_html.contains("暂无余额"), "{entry_html}");
 }

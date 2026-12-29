@@ -19,9 +19,11 @@ mod group;
 mod length;
 mod measure;
 mod money;
+mod multi_money;
 mod number;
 mod prepared;
 mod record_link;
+mod tag_list;
 #[cfg(test)]
 mod tests;
 
@@ -53,9 +55,11 @@ pub(crate) use group::ColumnGroupMeta;
 pub(crate) use length::css_length;
 pub use measure::{ProgressColumn, RatingColumn};
 pub use money::MoneyColumn;
+pub use multi_money::MultiMoneyColumn;
 pub use number::NumberColumn;
 pub use prepared::PreparedColumn;
 pub use record_link::RecordLink;
+pub use tag_list::TagListColumn;
 
 use crate::sdui::RenderSink;
 use serde_json::Value;

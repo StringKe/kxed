@@ -80,6 +80,15 @@ impl TextColumn {
         self.raw_bool = true;
         self
     }
+
+    /// 零闭包声明式主副列合并：在主值下方展示同条记录中 `field` 字段的取值（支持点分路径），空值自动省略。
+    pub fn subtitle_field(mut self, field: impl Into<String>) -> Self {
+        let field = field.into();
+        self.column.description_below = Some(Closure::new(move |ctx| {
+            crate::sdui::value::cell_text(ctx.get(&field))
+        }));
+        self
+    }
 }
 
 impl TableColumn for TextColumn {

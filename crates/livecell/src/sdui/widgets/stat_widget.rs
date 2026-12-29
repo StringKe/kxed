@@ -14,7 +14,7 @@ pub struct StatWidget {
 impl StatWidget {
     pub fn make() -> Self {
         Self {
-            chrome: WidgetChrome::new(),
+            chrome: WidgetChrome::new().column_span_full(),
             stats: Vec::new(),
         }
     }

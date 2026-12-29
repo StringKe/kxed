@@ -58,7 +58,7 @@ fn a_drill_down_url_links_the_label_and_unsafe_urls_stay_plain_text() {
 fn a_stat_without_a_color_leaves_the_card_style_alone() {
     let rendered = markup(Stat::make("Signups", "0"));
 
-    assert!(!rendered.contains("style="));
+    assert!(rendered.contains("<div class=\"kxed-stat\">"), "{rendered}");
     assert!(!rendered.contains("kxed-stat-chart"));
 }
 

@@ -6,7 +6,7 @@ use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use crate::sdui::display::MoneyDisplay;
-use crate::sdui::schema::{Closure, ElementKind};
+use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{Assets, RenderSink};
 use kxed_utils::money::Currency;
 use std::sync::{Arc, RwLock};
@@ -75,6 +75,15 @@ impl MoneyColumn {
             .write()
             .expect("money display lock")
             .minor_units = false;
+        self
+    }
+
+    /// 金额严格为 0 时显示的占位文案（如 `"-"` 或 `"—"`），替代 `$0.00`。
+    pub fn zero_placeholder(self, placeholder: impl IntoClosure<String>) -> Self {
+        self.display
+            .write()
+            .expect("money display lock")
+            .zero_placeholder = Some(placeholder.into_closure());
         self
     }
 

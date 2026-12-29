@@ -324,4 +324,36 @@
   .kxed-action-select-badge {
     cursor: default;
   }
+
+  /* 多标签胶囊列：按可用宽度横向折行，保持胶囊间距一致。 */
+  .kxed-table-tag-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kxed-space-1);
+    vertical-align: middle;
+  }
+
+  /* 多币种金额列与详情条目：逐币种独立展示，宽表默认右对齐折行，详情页与堆叠态按需排布。 */
+  .kxed-multi-money {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--kxed-space-1) var(--kxed-space-2);
+
+    &[data-infolist="true"] {
+      justify-content: flex-start;
+    }
+
+    &[data-stacked="true"] {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: var(--kxed-space-half);
+
+      &[data-infolist="true"] {
+        align-items: flex-start;
+      }
+    }
+  }
 }

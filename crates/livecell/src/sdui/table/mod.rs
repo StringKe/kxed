@@ -18,10 +18,10 @@ pub mod wire;
 pub use column::{
     ActionSelectColumn, ActionToggleColumn, BadgeColumn, BooleanColumn, BoundRowAction,
     CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup,
-    ColumnOption, DateColumn, EDIT_SEGMENT, IconColumn, ImageColumn, MoneyColumn, NumberColumn,
-    NumberInputColumn, PreparedColumn, ProgressColumn, RatingColumn, RecordLink, RowActionBindings,
-    SelectColumn, TableColumn, TextColumn, TextInputColumn, ToggleColumn, cell_text, column_style,
-    escape_segment, unescape_segment,
+    ColumnOption, DateColumn, EDIT_SEGMENT, IconColumn, ImageColumn, MoneyColumn, MultiMoneyColumn,
+    NumberColumn, NumberInputColumn, PreparedColumn, ProgressColumn, RatingColumn, RecordLink,
+    RowActionBindings, SelectColumn, TableColumn, TagListColumn, TextColumn, TextInputColumn,
+    ToggleColumn, cell_text, column_style, escape_segment, unescape_segment,
 };
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{

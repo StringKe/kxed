@@ -78,6 +78,32 @@ fn date_entry_calendar_date_never_emits_browser_timezone_rewrite() {
     assert!(!html.contains("data-livecell-tz"), "{html}");
 }
 
+#[test]
+fn date_entry_unix_ms_and_unix_secs_shortcuts_parse_explicit_units() {
+    let html = render(
+        json!({
+            "early_ms": 1_500_i64,
+            "str_ms": "2500",
+            "secs": 1_788_607_353_i64,
+        }),
+        |infolist| {
+            infolist
+                .entry(DateEntry::make("early_ms").unix_ms().utc())
+                .entry(DateEntry::make("str_ms").unix_ms().utc())
+                .entry(DateEntry::make("secs").unix_secs().utc())
+        },
+    );
+    assert!(
+        html.contains("datetime=\"1970-01-01T00:00:01.500Z\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("datetime=\"1970-01-01T00:00:02.500Z\""),
+        "{html}"
+    );
+    assert!(html.contains("datetime=\"2026-09-05T11:22:33Z\""), "{html}");
+}
+
 #[cfg(feature = "fly")]
 #[tokio::test]
 async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
