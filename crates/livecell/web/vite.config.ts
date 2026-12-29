@@ -64,6 +64,7 @@ const FALSY_FALLBACK: Record<string, string[]> = {
   '浏览器把 platform 报成空串时改看 userAgent': ['src/shell/global-search/global-search.ts'],
   '不是 drop 事件时左边是 false': ['src/components/tree/tree.ts'],
   '重连间隔为 0 时用 100ms，html 为假值时当空串': ['src/runtime/dom/view-patcher.ts'],
+  '属性、事件字段与服务端参数为空串时按没给处理': ['src/components/chart/echarts-colors.ts', 'src/components/chart/echarts-driver.ts', 'src/components/chart/heatmap-overlay.ts'],
 }
 
 export default defineConfig({
@@ -71,7 +72,7 @@ export default defineConfig({
     printWidth: 320,
     semi: false,
     singleQuote: true,
-    // 手写脚本逐字节复制到 ../assets，格式化会改变下发内容和资源地址里的哈希。
+    // src/scripts 里的脚本逐字节复制到 ../assets，格式化会改变下发内容和资源地址里的哈希。
     // Markdown 由 docs-check 管：它要求「不编译」注释紧贴代码围栏，格式化器会在两者之间插空行。
     ignorePatterns: ['src/scripts/**', 'node_modules/**', '**/*.md'],
     // 样式里的属性选择器写双引号，与 Rust 输出的 HTML 属性一致。
@@ -81,8 +82,8 @@ export default defineConfig({
     ignorePatterns: ['node_modules/**'],
     // 写了 plugins 会覆盖默认集合，前三个就是默认集合。
     plugins: ['typescript', 'unicorn', 'oxc', 'import'],
-    jsPlugins: ['./lint/layers.js', './lint/classes.js'],
-    // typeCheck 按 tsconfig.json（strict）检查 src 与 build 下的 .ts，需与 typeAware 同时开启。
+    jsPlugins: ['./lint/layers.ts', './lint/classes.ts'],
+    // typeCheck 按各目录最近的 tsconfig.json（strict）检查 src、build 与 lint 下的 .ts，需与 typeAware 同时开启。
     options: { typeAware: true, typeCheck: true, denyWarnings: true },
     rules: {
       // 默认忽略类型导入，只由类型构成的循环会漏掉。
@@ -149,7 +150,7 @@ export default defineConfig({
   run: {
     tasks: {
       // 产物在本包之外，任务缓存不能声明它，每次都重新打包和复制。
-      bundle: { command: 'vp pack && node build/copy-static.mjs', cache: false },
+      bundle: { command: 'vp pack && node build/copy-static.ts', cache: false },
     },
   },
 })

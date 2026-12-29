@@ -10,7 +10,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "newLine": "lf"
   },
-  "include": ["src/**/*.ts", "build/**/*.ts"]
+  "include": ["src/**/*.ts"]
 }

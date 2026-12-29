@@ -1,4 +1,4 @@
-import { copyFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BUNDLES } from './bundles.ts'
@@ -6,15 +6,17 @@ import { BUNDLES } from './bundles.ts'
 // 把手写的样式、脚本与图标逐字节复制到 ../assets，Rust 从那里读取全部前端文件。
 const web = join(dirname(fileURLToPath(import.meta.url)), '..')
 const assets = join(web, '../assets')
-const visible = (directory) => readdirSync(directory).filter((name) => !name.startsWith('.'))
+const visible = (directory: string) => readdirSync(directory).filter((name) => !name.startsWith('.'))
 
-const owners = new Map(BUNDLES.flatMap(([entry, name]) => [name, `${name}.map`].map((output) => [output, entry])))
-const copies = []
+const owners = new Map<string, string>(BUNDLES.flatMap(([entry, name]) => [name, `${name}.map`].map((output): [string, string] => [output, entry])))
+const copies: [source: string, name: string][] = []
 // 样式按所属模块分散在 src 各目录，assets 里按文件名摊平。
 const styles = readdirSync(join(web, 'src'), { recursive: true })
+  .map(String)
   .filter((path) => path.endsWith('.css') && !path.split(/[\\/]/).some((part) => part === '__tests__' || part === 'node_modules' || part.startsWith('.')))
   .map((path) => `src/${path}`)
-const others = ['src/scripts', 'src/static'].flatMap((directory) => visible(join(web, directory)).map((name) => `${directory}/${name}`))
+// src/scripts 放需要原样下发的手写脚本，没有这类脚本时目录不存在。
+const others = ['src/scripts', 'src/static'].filter((directory) => existsSync(join(web, directory))).flatMap((directory) => visible(join(web, directory)).map((name) => `${directory}/${name}`))
 for (const source of [...styles, ...others]) {
   const name = basename(source)
   if (owners.has(name)) throw new Error(`assets/${name} 有两个来源：${owners.get(name)} 与 ${source}`)

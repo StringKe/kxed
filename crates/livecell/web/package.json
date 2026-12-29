@@ -18,12 +18,13 @@
   "scripts": {
     "build": "vp run bundle",
     "check": "vp check",
-    "vendor": "node build/copy-vendor.mjs",
+    "vendor": "node build/copy-vendor.ts",
     "test": "vp test"
   },
   "devDependencies": {
     "@alpinejs/csp": "3.17.5",
     "@floating-ui/dom": "1.8.0",
+    "@types/node": "24.19.5",
     "ace-builds": "1.43.3",
     "axe-core": "4.14.0",
     "echarts": "6.1.0",

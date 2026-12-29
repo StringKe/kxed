@@ -1,0 +1,5 @@
+{
+  // lint 规则在 Node 里运行，和 build 用同一套编译选项。
+  "extends": "../build/tsconfig.json",
+  "include": ["**/*.ts"]
+}

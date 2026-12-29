@@ -217,7 +217,7 @@ test('heatmap opacity slider keeps the user value across updates and flips keys 
       await page.keyboard.press('ArrowRight')
       assert.equal(await value(), '45', 'RTL 下右键减小')
       // 主题属性变化会触发一次重绘，服务端初始值不能把滑条拉回去。
-      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+      await page.evaluate(() => document.documentElement.setAttribute('data-kxed-theme', 'dark'))
       await nextFrame(page)
       assert.equal(await value(), '45')
     },

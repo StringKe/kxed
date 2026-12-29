@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { ASSETS, WEB } from '#tests/paths'
+import { ASSETS } from '#tests/paths'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -183,7 +183,7 @@ test('the ECharts driver reports an error when the chart library never loads', a
       window.setTimeout = (handler, delay, ...rest) => real(handler, delay === 50 ? 0 : delay, ...rest)
     },
     application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script>',
-    files: { '/echarts-driver.js': { type: 'text/javascript', body: readFileSync(WEB + 'src/scripts/echarts-driver.js', 'utf8') } },
+    files: { '/echarts-driver.js': { type: 'text/javascript', body: readFileSync(ASSETS + 'echarts-driver.js', 'utf8') } },
   })
   try {
     assert.equal(await errorOf(opened.page, 'chart'), '加载不了 chart')

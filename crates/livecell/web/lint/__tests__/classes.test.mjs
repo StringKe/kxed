@@ -1,6 +1,6 @@
 import { RuleTester } from 'vite-plus/lint/plugins-dev'
 import { describe, it } from 'vite-plus/test'
-import classes from '../classes.js'
+import classes from '../classes.ts'
 
 RuleTester.describe = describe
 RuleTester.it = it
