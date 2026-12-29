@@ -127,6 +127,10 @@ fn rules_the_browser_cannot_decide_identically_stay_on_the_server() {
         Rule::different("other"),
         Rule::accepted(),
         Rule::declined(),
+        Rule::http_url(),
+        Rule::domain(),
+        Rule::json_object(),
+        Rule::minor_money_range(0, 1000),
         Rule::custom(|_, _| Ok(())),
     ] {
         let key = rule.key();

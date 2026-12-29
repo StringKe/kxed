@@ -38,6 +38,21 @@ fn every_constraint_rule_publishes_the_control_attribute_it_promises() {
         vec![("inputmode", "url".to_string())]
     );
     assert_eq!(
+        attributes(Rule::http_url()),
+        vec![("inputmode", "url".to_string())]
+    );
+    assert_eq!(
+        attributes(Rule::minor_money_range(100, 50_000)),
+        vec![
+            ("inputmode", "numeric".to_string()),
+            ("step", "1".to_string()),
+            ("min", "100".to_string()),
+            ("max", "50000".to_string()),
+        ]
+    );
+    assert!(attributes(Rule::domain()).is_empty());
+    assert!(attributes(Rule::json_object()).is_empty());
+    assert_eq!(
         attributes(Rule::numeric()),
         vec![("inputmode", "decimal".to_string())]
     );

@@ -62,6 +62,26 @@ impl Rule {
         Self::of(RuleKind::Url)
     }
 
+    /// 必须是有效的 `http://` 或 `https://` 网址（拒绝空白、缺失主机名与非 HTTP(S) 协议）。
+    pub fn http_url() -> Self {
+        Self::of(RuleKind::HttpUrl)
+    }
+
+    /// 必须是有效的多段域名（如 `example.com`、`api.example.co.uk`，不含协议、端口、路径或纯 IPv4）。
+    pub fn domain() -> Self {
+        Self::of(RuleKind::Domain)
+    }
+
+    /// 必须是合法的 JSON 对象（接受 JSON `Object` 或可解析为 JSON 对象的文本，如 `{}`、`{"k":"v"}`）。
+    pub fn json_object() -> Self {
+        Self::of(RuleKind::JsonObject)
+    }
+
+    /// 以最小货币单位（如分、厘）表示的整数金额区间 `[min, max]`（闭区间，拒绝小数与非整数）。
+    pub fn minor_money_range(min: i64, max: i64) -> Self {
+        Self::of(RuleKind::MinorMoneyRange(min, max))
+    }
+
     /// `pattern` 直接写进 HTML `pattern` 属性并按同一份语义在服务端整串匹配；`description` 是给人看的格式说明，进默认失败文案。
     pub fn regex(pattern: impl Into<String>, description: impl Into<String>) -> Self {
         Self::of(RuleKind::Pattern {

@@ -26,7 +26,10 @@ pub use account::{
     LoginFieldConfig, PasswordHasher, PasswordParams, RecoveryCodeEntry, SecurityStamp,
     SharedApiTokenService, Tenancy, TotpEngine, TotpSealer,
 };
-pub use audit::{AuditActorId, AuditStamp, RecordAudit};
+pub use audit::{
+    AuditActorId, AuditStamp, REDACTED_PLACEHOLDER, RecordAudit, redact_sensitive_payload,
+    redact_sensitive_payload_with,
+};
 pub use dashboard::{
     ACTION_REFRESH, ACTION_RETRY, DashboardContract, DashboardLoadCtx, DashboardPage,
     DashboardWidget, DashboardWidgets, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
@@ -63,18 +66,19 @@ pub use refresh::{
 pub use relation::RelationPages;
 pub use resource::{
     ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE,
-    ACTION_SELECT_VIEW_TAB, AUTHORIZE_CONCURRENCY, ActionScope, ActionTarget, AfterCreate,
-    AfterUpdate, BulkItemFailure, BulkReport, CreatePage, DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL,
-    DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, EditPage, ExportAction,
-    FormData, FormScope, ImportAction, ListPage, MAX_PENDING_FEEDBACKS, OneTimeSecret,
-    OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview,
-    OperationRequest, OperationTargetCtx, PageSlotCtx, PageSlots, RecordHeading, RecordTarget,
-    RecordTrail, ResourceAccess, ResourceAction, ResourceActionMap, ResourceContract,
-    ResourceError, ResourceErrorKind, ResourceFeedbackStore, ResourceOperation, ResourcePageKind,
-    ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal, SecretRevealStore,
-    SidebarPlacement, SlotOverride, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent,
-    ViewContentValidation, ViewPage, ViewTab, authorize_bounded, diagnose_detail_projection,
-    diagnose_detail_value, field_errors_to_resource_error, plan_list_filter,
+    ACTION_SELECT_VIEW_TAB, AUTHORIZE_CONCURRENCY, ActionDiagnostic, ActionScope, ActionTarget,
+    AfterCreate, AfterUpdate, BulkItemFailure, BulkReport, CreatePage, DEFAULT_FEEDBACK_TTL,
+    DEFAULT_SECRET_TTL, DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport,
+    DiagnosticHealth, EditPage, ExportAction, FormData, FormScope, ImportAction, ListPage,
+    MAX_PENDING_FEEDBACKS, OneTimeSecret, OperationAction, OperationAuditEvent, OperationCtx,
+    OperationOutcome, OperationPreview, OperationRequest, OperationTargetCtx, PageSlotCtx,
+    PageSlots, RecordHeading, RecordTarget, RecordTrail, ResourceAccess, ResourceAction,
+    ResourceActionMap, ResourceContract, ResourceError, ResourceErrorKind, ResourceFeedbackStore,
+    ResourceOperation, ResourcePageKind, ResourceProcedures, ResourceReply, ResourceRoutes,
+    SecretReveal, SecretRevealStore, SidebarPlacement, SlotOverride, VIEW_TAB_QUERY_KEY, ViewBlock,
+    ViewContent, ViewContentValidation, ViewPage, ViewTab, authorize_bounded,
+    diagnose_detail_projection, diagnose_detail_value, field_errors_to_resource_error,
+    plan_list_filter,
 };
 pub use versioning::{
     ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_COMPARE_CURRENT,

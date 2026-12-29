@@ -6,6 +6,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+pub use crate::sdui::actions::{ActionDiagnostic, DiagnosticHealth};
 pub(crate) use render::PageFeedback;
 
 use crate::live::ViewerSession;
@@ -127,6 +128,11 @@ impl ResourceFeedbackStore {
     /// 当 `viewer` 既无登录会话又无命令/挂载结果作用域时返回 `false`，避免跨会话串扰。
     pub fn set(&self, viewer: &Viewer, alert: Alert) -> bool {
         self.set_at(viewer, alert, Instant::now())
+    }
+
+    /// 为当前操作者与本次命令写入结构化探活/诊断反馈，统一转换为常驻 `Alert` 展示。
+    pub fn set_diagnostic(&self, viewer: &Viewer, diagnostic: &ActionDiagnostic) -> bool {
+        self.set(viewer, diagnostic.to_alert())
     }
 
     /// 原子取出并销毁当前操作者对应的待展示 `Alert`。已过期、已读取或身份/会话/操作不匹配时返回 `None`。

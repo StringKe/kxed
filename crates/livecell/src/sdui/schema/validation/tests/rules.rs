@@ -279,3 +279,231 @@ fn missing_is_an_error(value: Option<&Value>, _: &ClosureCtx<'_>) -> Result<(), 
         Some(_) => Ok(()),
     }
 }
+
+#[test]
+fn business_rules_validate_http_url_domain_json_object_and_minor_money_range() {
+    assert_eq!(Rule::http_url().key(), "http_url");
+    assert!(accepts(
+        "endpoint",
+        json!({"endpoint": "https://api.example.com/v1/hook?token=1"}),
+        Rule::http_url()
+    ));
+    assert!(accepts(
+        "endpoint",
+        json!({"endpoint": "http://127.0.0.1:8080/health"}),
+        Rule::http_url()
+    ));
+    assert!(accepts(
+        "endpoint",
+        json!({"endpoint": "http://[::1]:8080/health"}),
+        Rule::http_url()
+    ));
+    assert!(accepts(
+        "endpoint",
+        json!({"endpoint": ""}),
+        Rule::http_url()
+    ));
+    assert!(rejects(
+        "endpoint",
+        json!({"endpoint": "ftp://example.com/file"}),
+        Rule::http_url()
+    ));
+    assert!(rejects(
+        "endpoint",
+        json!({"endpoint": "javascript:alert(1)"}),
+        Rule::http_url()
+    ));
+    assert!(rejects(
+        "endpoint",
+        json!({"endpoint": "https://"}),
+        Rule::http_url()
+    ));
+    assert!(rejects(
+        "endpoint",
+        json!({"endpoint": "https://example.com:0/path"}),
+        Rule::http_url()
+    ));
+    assert!(rejects(
+        "endpoint",
+        json!({"endpoint": "https://example.com/a b"}),
+        Rule::http_url()
+    ));
+
+    assert_eq!(Rule::domain().key(), "domain");
+    assert!(accepts(
+        "host",
+        json!({"host": "example.com"}),
+        Rule::domain()
+    ));
+    assert!(accepts(
+        "host",
+        json!({"host": "api-1.sub.example.co.uk"}),
+        Rule::domain()
+    ));
+    assert!(accepts("host", json!({"host": ""}), Rule::domain()));
+    assert!(rejects(
+        "host",
+        json!({"host": "localhost"}),
+        Rule::domain()
+    ));
+    assert!(rejects("host", json!({"host": "1.2.3.4"}), Rule::domain()));
+    assert!(rejects(
+        "host",
+        json!({"host": "https://example.com"}),
+        Rule::domain()
+    ));
+    assert!(rejects(
+        "host",
+        json!({"host": "-bad.example.com"}),
+        Rule::domain()
+    ));
+    assert!(rejects(
+        "host",
+        json!({"host": "example.com."}),
+        Rule::domain()
+    ));
+    assert!(rejects(
+        "host",
+        json!({"host": "example.c"}),
+        Rule::domain()
+    ));
+
+    assert_eq!(Rule::json_object().key(), "json_object");
+    assert!(accepts(
+        "payload",
+        json!({"payload": "{}"}),
+        Rule::json_object()
+    ));
+    assert!(accepts(
+        "payload",
+        json!({"payload": " {\"a\": 1, \"b\": [true]} "}),
+        Rule::json_object()
+    ));
+    assert!(accepts(
+        "payload",
+        json!({"payload": {"a": 1}}),
+        Rule::json_object()
+    ));
+    assert!(accepts(
+        "payload",
+        json!({"payload": ""}),
+        Rule::json_object()
+    ));
+    assert!(rejects(
+        "payload",
+        json!({"payload": "[1, 2, 3]"}),
+        Rule::json_object()
+    ));
+    assert!(rejects(
+        "payload",
+        json!({"payload": "123"}),
+        Rule::json_object()
+    ));
+    assert!(rejects(
+        "payload",
+        json!({"payload": "{bad json"}),
+        Rule::json_object()
+    ));
+    assert!(rejects(
+        "payload",
+        json!({"payload": [1, 2]}),
+        Rule::json_object()
+    ));
+
+    assert_eq!(
+        Rule::minor_money_range(100, 10_000).key(),
+        "minor_money_range"
+    );
+    assert!(accepts(
+        "amount_cents",
+        json!({"amount_cents": 100}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(accepts(
+        "amount_cents",
+        json!({"amount_cents": "10000"}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(accepts(
+        "amount_cents",
+        json!({"amount_cents": ""}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(rejects(
+        "amount_cents",
+        json!({"amount_cents": 99}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(rejects(
+        "amount_cents",
+        json!({"amount_cents": "10001"}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(rejects(
+        "amount_cents",
+        json!({"amount_cents": "100.5"}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(rejects(
+        "amount_cents",
+        json!({"amount_cents": 100.5}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+    assert!(rejects(
+        "amount_cents",
+        json!({"amount_cents": "abc"}),
+        Rule::minor_money_range(100, 10_000)
+    ));
+}
+
+#[test]
+fn business_rules_localize_default_messages_without_trailing_punctuation() {
+    use crate::sdui::{Locale, RenderCtx};
+
+    for (tag, expected_http, expected_domain, expected_json, expected_money) in [
+        (
+            "zh-CN",
+            "HTTP 或 HTTPS 网址",
+            "有效的域名",
+            "JSON 对象",
+            "100 到 500 之间的整数金额",
+        ),
+        (
+            "en",
+            "HTTP or HTTPS URL",
+            "valid domain name",
+            "valid JSON object",
+            "between 100 and 500",
+        ),
+    ] {
+        let locale = Locale::parse(tag).unwrap();
+        let page = RenderCtx::new("p", 0).with_locale(&locale, None);
+        let errors = BTreeMap::new();
+        let viewer = Viewer::anonymous();
+        let run = |rule: Rule, val: Value| {
+            let state = json!({"v": val});
+            let ctx =
+                ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false)
+                    .with_page_language(page);
+            let mut field = Field::new("v".to_string(), ElementKind::TEXT_INPUT);
+            field.rules.push(rule);
+            field.validate(&ctx)
+        };
+
+        let http_msg = run(Rule::http_url(), json!("ftp://bad"))[0].clone();
+        assert!(http_msg.contains(expected_http), "{tag}: {http_msg}");
+        assert!(!http_msg.ends_with('.') && !http_msg.ends_with('。'));
+
+        let domain_msg = run(Rule::domain(), json!("bad"))[0].clone();
+        assert!(domain_msg.contains(expected_domain), "{tag}: {domain_msg}");
+        assert!(!domain_msg.ends_with('.') && !domain_msg.ends_with('。'));
+
+        let json_msg = run(Rule::json_object(), json!("[1]"))[0].clone();
+        assert!(json_msg.contains(expected_json), "{tag}: {json_msg}");
+        assert!(!json_msg.ends_with('.') && !json_msg.ends_with('。'));
+
+        let money_msg = run(Rule::minor_money_range(100, 500), json!("999"))[0].clone();
+        assert!(money_msg.contains(expected_money), "{tag}: {money_msg}");
+        assert!(!money_msg.ends_with('.') && !money_msg.ends_with('。'));
+    }
+}

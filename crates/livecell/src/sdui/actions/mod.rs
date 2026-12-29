@@ -5,6 +5,7 @@ mod builders;
 mod button;
 pub mod chrome;
 mod copy_button;
+mod diagnostic;
 mod group;
 mod keybinding;
 mod link;
@@ -27,6 +28,7 @@ pub use builders::{
 pub use button::{ActionIcon, Button};
 pub use chrome::ActionChrome;
 pub use copy_button::CopyButton;
+pub use diagnostic::{ActionDiagnostic, DiagnosticHealth};
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
 #[cfg(test)]

@@ -66,7 +66,8 @@ pub(crate) use procedures::unsortable;
 pub use record_heading::RecordHeading;
 pub(crate) use result_feedback::PageFeedback;
 pub use result_feedback::{
-    ACTION_DISMISS_FEEDBACK, DEFAULT_FEEDBACK_TTL, MAX_PENDING_FEEDBACKS, ResourceFeedbackStore,
+    ACTION_DISMISS_FEEDBACK, ActionDiagnostic, DEFAULT_FEEDBACK_TTL, DiagnosticHealth,
+    MAX_PENDING_FEEDBACKS, ResourceFeedbackStore,
 };
 pub use routes::ResourceRoutes;
 pub(crate) use routes::return_to_list;

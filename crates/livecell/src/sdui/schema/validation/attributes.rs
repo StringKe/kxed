@@ -19,11 +19,17 @@ impl Rule {
             RuleKind::AlphaNum => vec![("pattern", super::ALPHA_NUM_PATTERN.to_string())],
             RuleKind::AlphaDash => vec![("pattern", super::ALPHA_DASH_PATTERN.to_string())],
             RuleKind::Email => vec![("inputmode", "email".to_string())],
-            RuleKind::Url => vec![("inputmode", "url".to_string())],
+            RuleKind::Url | RuleKind::HttpUrl => vec![("inputmode", "url".to_string())],
             RuleKind::Numeric => vec![("inputmode", "decimal".to_string())],
             RuleKind::Integer => vec![
                 ("inputmode", "numeric".to_string()),
                 ("step", "1".to_string()),
+            ],
+            RuleKind::MinorMoneyRange(min, max) => vec![
+                ("inputmode", "numeric".to_string()),
+                ("step", "1".to_string()),
+                ("min", min.to_string()),
+                ("max", max.to_string()),
             ],
             _ => Vec::new(),
         }
