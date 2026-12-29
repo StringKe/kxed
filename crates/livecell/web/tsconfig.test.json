@@ -1,0 +1,10 @@
+{
+  // 严格选项全部继承源码那一份，不另放宽。
+  "extends": "./tsconfig.src.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src/**/*.d.ts", "src/**/__tests__/**/*.ts", "tests/**/*.ts", "lint/__tests__/**/*.ts"],
+  "exclude": []
+}

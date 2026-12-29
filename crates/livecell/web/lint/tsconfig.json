@@ -1,5 +1,6 @@
 {
-  // lint 规则在 Node 里运行，和 build 用同一套编译选项。
+  // lint 规则在 Node 里运行，和 build 用同一套编译选项；它们的测试归 ../tsconfig.test.json。
   "extends": "../build/tsconfig.json",
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  "exclude": ["__tests__/**"]
 }

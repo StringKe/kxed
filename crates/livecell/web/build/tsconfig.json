@@ -1,6 +1,6 @@
 {
   // 在 Node 里直接运行的脚本单独一份配置：Node 的全局类型不进浏览器源码。
-  "extends": "../tsconfig.json",
+  "extends": "../tsconfig.src.json",
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"]

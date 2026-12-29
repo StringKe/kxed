@@ -58,6 +58,9 @@ const FALSY_FALLBACK: Record<string, string[]> = {
     'src/shell/passkey/passkey-codec.ts',
     'src/shell/sidebar/sidebar.ts',
     'src/shell/tabs-bar/tabs-bar.ts',
+    'tests/e2e/fly-ops.test.ts',
+    'tests/e2e/fly-settings.test.ts',
+    'tests/e2e/interactions.test.ts',
   ],
   '空的 JSON 属性按空数组或空对象解析，JSON.parse 遇空串会抛错': ['src/components/reorder/reorder.ts', 'src/components/select/picker.ts', 'src/runtime/behavior/affordances.ts', 'src/runtime/dom/event-action.ts'],
   空文案换成下一份文案: ['src/components/rich-text/rich-text.ts', 'src/components/upload/upload-status.ts', 'src/runtime/transport/sse-push.ts', 'src/runtime/ui/form-draft-toast.ts', 'src/runtime/ui/notice-text.ts', 'src/shell/passkey/passkey.ts'],
@@ -67,6 +70,26 @@ const FALSY_FALLBACK: Record<string, string[]> = {
   '重连间隔为 0 时用 100ms，html 为假值时当空串': ['src/runtime/dom/view-patcher.ts'],
   '属性、事件字段与服务端参数为空串时按没给处理': ['src/components/chart/echarts-colors.ts', 'src/components/chart/echarts-driver.ts', 'src/components/chart/heatmap-overlay.ts'],
 }
+
+const TESTS = ['**/__tests__/**', 'tests/**']
+
+// 先把 `expect(promise).rejects` 存成变量，触发失败后再 await：断言必须在失败发生前挂上。valid-expect 只认写在一起的 await，这些文件不查它；漏掉的 await 由 vitest 运行时判失败。
+const STORED_REJECTS = [
+  'src/components/upload/__tests__/upload-retry.test.ts',
+  'src/runtime/session/__tests__/command-deadline.test.ts',
+  'src/runtime/session/__tests__/navigation-fallback.test.ts',
+  'src/runtime/session/__tests__/page-lifecycle.test.ts',
+  'src/runtime/session/__tests__/page-recovery.test.ts',
+  'src/runtime/session/__tests__/patch-seq-sync.test.ts',
+  'src/runtime/session/__tests__/post-recovery.test.ts',
+  'src/runtime/session/__tests__/pump-recovery.test.ts',
+  'src/runtime/session/__tests__/queued-dirty-snapshots.test.ts',
+  'src/runtime/session/__tests__/remount-recovery.test.ts',
+  'src/runtime/session/__tests__/remount.test.ts',
+  'src/runtime/session/__tests__/sse-inflight-post.test.ts',
+  'src/runtime/session/__tests__/ws-busy.test.ts',
+  'src/runtime/transport/__tests__/assets.test.ts',
+]
 
 export default defineConfig({
   fmt: {
@@ -82,9 +105,9 @@ export default defineConfig({
   lint: {
     ignorePatterns: ['node_modules/**'],
     // 写了 plugins 会覆盖默认集合，前三个就是默认集合。
-    plugins: ['typescript', 'unicorn', 'oxc', 'import'],
+    plugins: ['typescript', 'unicorn', 'oxc', 'import', 'vitest'],
     jsPlugins: ['./lint/layers.ts', './lint/classes.ts'],
-    // typeCheck 按各目录最近的 tsconfig.json（strict）检查 src、build 与 lint 下的 .ts，需与 typeAware 同时开启。
+    // typeCheck 按各目录最近的 tsconfig.json（strict）检查源码、测试、build 与 lint 下的 .ts，需与 typeAware 同时开启。
     options: { typeAware: true, typeCheck: true, denyWarnings: true },
     rules: {
       // 默认忽略类型导入，只由类型构成的循环会漏掉。
@@ -126,7 +149,7 @@ export default defineConfig({
         },
       },
       {
-        files: ['src/**/*.ts', 'build/**/*.ts'],
+        files: ['src/**/*.ts', 'build/**/*.ts', 'tests/**/*.ts', 'lint/__tests__/**/*.ts'],
         rules: {
           'classes/member-order': 'error',
           'classes/no-private-keyword': 'error',
@@ -136,6 +159,29 @@ export default defineConfig({
         },
       },
       { files: Object.values(FALSY_FALLBACK).flat(), rules: { 'typescript/prefer-nullish-coalescing': 'off' } },
+      // vitest 插件的 correctness 规则默认全开，这里只写要配置、补开或关闭的。
+      {
+        files: TESTS,
+        rules: {
+          'vitest/consistent-test-it': ['error', { fn: 'it' }],
+          'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'expect*', 'expect*.*'] }],
+          // 第二个参数是失败说明。
+          'vitest/valid-expect': ['error', { maxArgs: 2 }],
+          'typescript/no-explicit-any': 'error',
+          'typescript/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true, 'ts-nocheck': true }],
+          // 取必有的值用 #tests/defined 与 window.element，取不到时报出缺的是什么。
+          'typescript/no-non-null-assertion': 'error',
+          // 替身的方法与回调里也有断言，由用例触发。
+          'vitest/no-standalone-expect': 'off',
+          // 同一条用例按参数表逐格核对，有的格子没有对应的断言。
+          'vitest/no-conditional-expect': 'off',
+          // 有的用例只关心失败与否，错误文案由替身决定。
+          'vitest/require-to-throw-message': 'off',
+          // 替身的 closest 从自己开始逐级往上找。
+          'typescript/no-this-alias': 'off',
+        },
+      },
+      { files: STORED_REJECTS, rules: { 'vitest/valid-expect': 'off' } },
       layer('src/foundation/**/*.ts', ALIAS, ABOVE.foundation),
       layer('src/runtime/**/*.ts', ALIAS, ABOVE.runtime),
       layer('src/components/**/*.ts', ALIAS, ABOVE.components, sibling()),
@@ -170,7 +216,7 @@ export default defineConfig({
     }),
   })),
   test: {
-    include: ['lint/__tests__/**/*.test.mjs', 'src/**/__tests__/**/*.test.mjs', 'tests/integration/**/*.test.mjs'],
+    include: ['lint/__tests__/**/*.test.ts', 'src/**/__tests__/**/*.test.ts', 'tests/integration/**/*.test.ts'],
     hookTimeout: 60_000,
     maxWorkers: 6,
   },

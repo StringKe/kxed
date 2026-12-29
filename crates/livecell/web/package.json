@@ -13,7 +13,7 @@
     "#patterns/*": "./src/patterns/*/index.ts",
     "#shell/*": "./src/shell/*/index.ts",
     "#sdk": "./src/sdk/index.ts",
-    "#tests/*": "./tests/support/*.mjs"
+    "#tests/*": "./tests/support/*.ts"
   },
   "scripts": {
     "build": "vp run bundle",
