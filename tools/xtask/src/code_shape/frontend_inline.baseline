@@ -1,0 +1,136 @@
+crates/livecell/src/fly/pages/grid.rs	style=grid_style
+crates/livecell/src/fly/pages/grid.rs	style={item.span.style(self.columns)}
+crates/livecell/src/fly/parts/form/shell.rs	style=columns.as_deref()
+crates/livecell/src/sdui/account/dropdown.rs	.attr("x-data", STATE)
+crates/livecell/src/sdui/account/menu.rs	panel = panel.attr("style", style);
+crates/livecell/src/sdui/account/search/component.rs	.attr("x-data", self.scope(has_content))
+crates/livecell/src/sdui/account/search/panel.rs	.attr("x-bind:data-kxed-active", format!("active==={index}"))
+crates/livecell/src/sdui/account/search/panel.rs	.attr("x-bind:aria-selected", format!("active==={index}"));
+crates/livecell/src/sdui/account/tenant/mod.rs	panel = panel.attr("style", style);
+crates/livecell/src/sdui/actions/action.rs	.alpine("x-on:click", OPEN_EXPRESSION);
+crates/livecell/src/sdui/actions/modal/render.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {action_json})"),
+crates/livecell/src/sdui/actions/modal/render.rs	backdrop_attrs = backdrop_attrs.attr("x-on:click", CLOSE_EXPRESSION);
+crates/livecell/src/sdui/actions/modal/render.rs	.attr("x-on:click", CLOSE_EXPRESSION),
+crates/livecell/src/sdui/actions/modal/render.rs	<div class="kxed-modal-body" style=columns>{content}</div>
+crates/livecell/src/sdui/actions/modal/render.rs	.alpine("x-on:click", CLOSE_EXPRESSION);
+crates/livecell/src/sdui/actions/modal/slide_over.rs	<div class="kxed-modal-body" style=columns.as_deref()>
+crates/livecell/src/sdui/actions/scope.rs	x-data=self.state
+crates/livecell/src/sdui/anchor/link.rs	<li class="kxed-anchor-item" data-depth={depth_str.as_str()} style={style.as_str()}>
+crates/livecell/src/sdui/anchor/mod.rs	style={style.as_str()}
+crates/livecell/src/sdui/display/burger.rs	Some(expression) => lines.attr("x-bind:data-opened", expression),
+crates/livecell/src/sdui/feedback/alert.rs	.attr("x-show", show)
+crates/livecell/src/sdui/feedback/alert.rs	attrs = attrs.attr("style", "display:none");
+crates/livecell/src/sdui/feedback/progress/mod.rs	<span class={class.as_str()} style={style.as_str()}></span>
+crates/livecell/src/sdui/feedback/progress/semi_circle.rs	<path class={rail_class.as_str()} d={rail_d.as_str()} fill="none" style=rail_style></path>
+crates/livecell/src/sdui/feedback/progress/semi_circle.rs	style={style.as_str()}
+crates/livecell/src/sdui/feedback/skeleton.rs	<span class={full_class.as_str()} style=style></span>
+crates/livecell/src/sdui/fields/autocomplete/mod.rs	.attr("x-on:click", CLOSE_ON_PICK);
+crates/livecell/src/sdui/fields/cascader/render.rs	.attr("x-on:click", CLOSE_ON_PICK);
+crates/livecell/src/sdui/fields/checkbox_list/render/controls.rs	x-data=x_data.as_str()
+crates/livecell/src/sdui/fields/checkbox_list/render/mod.rs	group_attrs = group_attrs.attr("x-data", FILTER_SCOPE);
+crates/livecell/src/sdui/fields/checkbox_list/render/mod.rs	root_attrs = root_attrs.attr("x-data", FILTER_SCOPE);
+crates/livecell/src/sdui/fields/choice/mod.rs	.attr("style", declarations);
+crates/livecell/src/sdui/fields/code_editor/render.rs	.attr("x-data", format!("kxedCodeEditor({options})"));
+crates/livecell/src/sdui/fields/collection_button.rs	button.alpine("x-on:click", click.to_string()),
+crates/livecell/src/sdui/fields/collection_button.rs	"x-data", format!("kxedCollectionItem({{open: {}}})", !collapsed),
+crates/livecell/src/sdui/fields/file_upload/status.rs	.attr("x-data", format!("kxedUploadStatus({options})"))
+crates/livecell/src/sdui/fields/file_upload/wall.rs	<div class="kxed-image-wall" style=style.as_str() data-fit=fit>
+crates/livecell/src/sdui/fields/key_value/render/mod.rs	.base_style(MONEY_VALUE_STYLE);
+crates/livecell/src/sdui/fields/money/mod.rs	.base_style(MONEY_STYLE)
+crates/livecell/src/sdui/fields/native/color.rs	swatch = swatch.attr("style", format!("background-color:{hex}"));
+crates/livecell/src/sdui/fields/native/color.rs	.attr("style", format!("background-color:{hex}"));
+crates/livecell/src/sdui/fields/repeater/table.rs	cell = cell.attr("style", style);
+crates/livecell/src/sdui/fields/repeater/table.rs	cell = cell.attr("style", style);
+crates/livecell/src/sdui/fields/select_panel/mod.rs	.attr("x-data", picker_data);
+crates/livecell/src/sdui/fields/tags_input/mod.rs	.attr("x-data", format!("kxedTagsInput({options})"))
+crates/livecell/src/sdui/fields/textarea/mod.rs	textarea = textarea.base_style(limits.join("; "));
+crates/livecell/src/sdui/fields/toggle.rs	input = input.base_style(track);
+crates/livecell/src/sdui/infolist/descriptions.rs	list = list.attr("style", declarations.join(";"));
+crates/livecell/src/sdui/infolist/media.rs	<span class={class} style={style.as_deref()}>
+crates/livecell/src/sdui/infolist/media.rs	<span class={class} role="img" aria-label={color} style={&style}></span>
+crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", style);
+crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", declarations.join(";"));
+crates/livecell/src/sdui/infolist/repeatable.rs	<th class={th_class} scope="col" style={column.header_style()}>
+crates/livecell/src/sdui/infolist/repeatable.rs	style={column.align.style()}
+crates/livecell/src/sdui/infolist/split.rs	<div class={class} style={&style}>
+crates/livecell/src/sdui/infolist/split.rs	<div style={self.column_style(column.weight)}>
+crates/livecell/src/sdui/layouts/collapse/mod.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/containers.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/containers.rs	.attr("style", style);
+crates/livecell/src/sdui/layouts/containers.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/fused.rs	style=style
+crates/livecell/src/sdui/layouts/group.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", "display:none");
+crates/livecell/src/sdui/layouts/tabs/filter_row.rs	"x-data", format!("kxedTabGroups({{tabs:'{name}',group:{active}}})"),
+crates/livecell/src/sdui/layouts/tabs/filter_row.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-bind:aria-selected", format!("group === {group}"))
+crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-bind:tabindex", format!("group === {group} ? 0 : -1"))
+crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-on:click", format!("pick({group})"));
+crates/livecell/src/sdui/layouts/tabs/group.rs	.attr("x-bind:hidden", format!("!shows({own})"))
+crates/livecell/src/sdui/layouts/tabs/render.rs	attrs = attrs.attr("x-data", strip.state());
+crates/livecell/src/sdui/layouts/tabs/render.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-bind:aria-selected", format!("active === {index}"))
+crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-bind:tabindex", format!("active === {index} ? 0 : -1"))
+crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-on:click", strip.select(index));
+crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-show", format!("active === {index}"));
+crates/livecell/src/sdui/layouts/wizard/mod.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/list/render.rs	style={style.as_deref()}
+crates/livecell/src/sdui/media/image.rs	<span class={image_class} style={&frame_style} data-kxed-sized={sized} role="img" aria-label={&alt}>
+crates/livecell/src/sdui/media/image.rs	style={img_style_ref}
+crates/livecell/src/sdui/menu/item.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {action})"),
+crates/livecell/src/sdui/menu/mod.rs	x-data={STATE}
+crates/livecell/src/sdui/notification/render.rs	"x-data", format!("kxedNotification({{ms: {milliseconds}}})"),
+crates/livecell/src/sdui/overlay/affix.rs	<div class="kxed-affix-container" data-affix={mode} style={style.as_str()}>{body}</div>
+crates/livecell/src/sdui/overlay/drawer/render.rs	.attr("x-data", format!("kxedDrawer({options})"))
+crates/livecell/src/sdui/overlay/drawer/render.rs	"x-on:kxed:message-completed.dot.window", format!("kxedCompleted($event, {action})"),
+crates/livecell/src/sdui/overlay/drawer/render.rs	x-on:click=backdrop_click
+crates/livecell/src/sdui/overlay/drawer/render.rs	<div class="kxed-drawer-body" style=columns>{body_content}</div>
+crates/livecell/src/sdui/overlay/hover_card.rs	.attr("x-data", hover_data(self.open_delay, self.close_delay))
+crates/livecell/src/sdui/overlay/popconfirm.rs	panel_attrs = panel_attrs.attr("style", format!("width:{width};min-width:0"));
+crates/livecell/src/sdui/overlay/popconfirm.rs	.alpine("x-on:click", format!("toggle('{CANCEL_REF}')"))
+crates/livecell/src/sdui/overlay/popconfirm.rs	.attr("x-data", STATE)
+crates/livecell/src/sdui/overlay/popconfirm.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {action_json})"),
+crates/livecell/src/sdui/overlay/popover.rs	"x-data", format!("kxedDisclosure({{trigger: '{TRIGGER_REF}', panel: '{PANEL_REF}'}})"),
+crates/livecell/src/sdui/panel/app_layout/render.rs	.attr("style", self.page.width.style());
+crates/livecell/src/sdui/panel/layout/render/mod.rs	.attr("style", self.app.page.width.style());
+crates/livecell/src/sdui/panel/locale_switch.rs	.attr("x-on:click", click);
+crates/livecell/src/sdui/panel/page_layout/render.rs	.attr("style", self.width.style());
+crates/livecell/src/sdui/panel/theme_switch.rs	<span class={icon_class} aria-hidden="true" x-show={&show} x-cloak="">
+crates/livecell/src/sdui/panel/theme_switch.rs	.attr("x-bind:aria-checked", format!("mode === '{value}'"))
+crates/livecell/src/sdui/panel/theme_switch.rs	.attr("x-on:click", format!("setMode('{value}')"));
+crates/livecell/src/sdui/render.rs	self.attr("style", style)
+crates/livecell/src/sdui/resource/dashboard.rs	<div class={&class} style={style.as_deref()} data-kxed-columns={fixed}>
+crates/livecell/src/sdui/resource/form/render.rs	<div class={form_class} style=columns.as_deref() data-livecell-validate-scope="true">
+crates/livecell/src/sdui/schema/prepared/mod.rs	.attr("x-data", self.field.wrapper_data.get(&ctx));
+crates/livecell/src/sdui/schema/prepared/mod.rs	attributes = attributes.attr("style", declarations.join(";"));
+crates/livecell/src/sdui/table/column/action_toggle/render.rs	.attr("x-on:click.prevent", format!("toggle('{CANCEL_REF}')"))
+crates/livecell/src/sdui/table/column/action_toggle/render.rs	.attr("x-data", DISCLOSURE_STATE)
+crates/livecell/src/sdui/table/column/action_toggle/render.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {action_json})"),
+crates/livecell/src/sdui/table/column/action_toggle/render.rs	.attr("x-data", modal.scope_state(ctx, modal_key));
+crates/livecell/src/sdui/table/column/boolean.rs	.attr("style", format!("color:{}", color.text_var()))
+crates/livecell/src/sdui/table/column/chrome.rs	attributes = attributes.attr("style", declarations.join(";"));
+crates/livecell/src/sdui/table/column/display/media.rs	.attr("style", format!("background:{color}"))
+crates/livecell/src/sdui/table/column/editable/toggle.rs	.attr("x-on:click.prevent", format!("toggle('{CANCEL_REF}')"))
+crates/livecell/src/sdui/table/column/editable/toggle.rs	.attr("x-data", DISCLOSURE_STATE)
+crates/livecell/src/sdui/table/column/editable/toggle.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {target_json})"),
+crates/livecell/src/sdui/table/filter/advanced_search/render.rs	<div class="kxed-advanced-search-grid" style={&style}>{&items}</div>
+crates/livecell/src/sdui/table/filter/layout/light.rs	"x-data", format!("kxedDisclosure({{trigger: '{TRIGGER_REF}', panel: '{PANEL_REF}'}})"),
+crates/livecell/src/sdui/table/filter/layout/modal.rs	.attr("x-data", format!("kxedDrawer({options})"))
+crates/livecell/src/sdui/table/filter/layout/query_drawer.rs	.attr("x-data", format!("kxedDrawer({options})"))
+crates/livecell/src/sdui/table/filter/layout/query_drawer.rs	"x-on:kxed:message-completed.dot.window", format!("kxedCompleted($event, {action})"),
+crates/livecell/src/sdui/table/filter/layout/query_drawer.rs	.attr("x-bind:aria-expanded", OPEN_ATTRIBUTE);
+crates/livecell/src/sdui/table/render/body/row/controls.rs	buf.push_static(" kxed-table-lead kxed-table-fixed-start\" data-pin=\"start\" style=\"inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * ");
+crates/livecell/src/sdui/table/render/body/row/mod.rs	buf.push_static(" style=\"");
+crates/livecell/src/sdui/table/render/fixed.rs	attributes.attr("style", self.style.join(";"))
+crates/livecell/src/sdui/table/render/fixed.rs	"style", format!(
+crates/livecell/src/sdui/table/render/mod.rs	.attr("style", format!("max-height:{height}"))
+crates/livecell/src/sdui/table/render/mod.rs	attrs = attrs.attr("style", style.join(";"));
+crates/livecell/src/sdui/tree/render/item.rs	x-on:click={close_click}
+crates/livecell/src/sdui/widgets/chrome/render.rs	style={span_style.as_deref()}
+crates/livecell/src/sdui/widgets/island/mod.rs	style={style.as_deref()}
+crates/livecell/src/sdui/widgets/sparkline.rs	<span style={&style}></span>
+crates/livecell/src/sdui/widgets/spoiler.rs	<div class="kxed-spoiler" style={&style} x-data={&x_data}>
+crates/livecell/src/sdui/widgets/spoiler.rs	<div class="kxed-spoiler" style={&style} x-data={&x_data}>
+crates/livecell/src/sdui/widgets/stat/mod.rs	<div class={stat_class} style={style.as_deref()} aria-busy={aria_busy}>

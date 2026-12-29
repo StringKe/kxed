@@ -8,6 +8,7 @@ mod css_logical;
 mod css_media;
 mod css_source;
 mod css_tokens;
+mod frontend_inline;
 mod icons;
 mod layout;
 mod limits;
@@ -51,7 +52,7 @@ const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "
 /// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
 const THIRD_PARTY: &str = "third_party/";
 const VENDORED_ASSETS: &str = "/assets/vendor/";
-/// 全部由 `crates/livecell/web/` 打包或原样复制生成，规则检查源码；没有来源的文件由 `web/build/copy-static.mjs` 拒绝。
+/// 全部由 `crates/livecell/web/` 打包或原样复制生成，规则检查源码；没有来源的文件由 `web/build/copy-static.ts` 拒绝。
 const LIVECELL_OUTPUTS: &str = "crates/livecell/assets/";
 /// 客户端生成器与 `vite plugin` 的 golden 及示例生成产物逐字节等于命令输出，由 `--check` 与测试比对，形状跟随产物本身。
 const GENERATED_CLIENTS: &str = "/tests/generated/";
@@ -90,7 +91,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(css_contract::failures(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, keeps its rules inside the four cascade layers, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, menu.css matches the generated menu contract, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, keeps its rules inside the four cascade layers, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, menu.css matches the generated menu contract, UI icons go through sdui::icons, Livecell adds no inline front-end code outside the frontend_inline baseline, and SolidJS packages/configs enforce v2",
             files.iter().filter(|path| !is_stylesheet(path)).count()
         );
         let near = near_limit(sizes);
@@ -220,6 +221,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(css_media::failures(&shown, &lines));
     failures.extend(css_layers::failures(&shown, &lines));
     failures.extend(icons::failures(&shown, &lines));
+    failures.extend(frontend_inline::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
     failures.extend(request_context::failures(&shown, &lines));
@@ -268,6 +270,8 @@ mod css_logical_tests;
 mod css_media_tests;
 #[cfg(test)]
 mod css_tokens_tests;
+#[cfg(test)]
+mod frontend_inline_tests;
 #[cfg(test)]
 mod icons_tests;
 #[cfg(test)]
