@@ -140,12 +140,9 @@
     align-items: center;
     gap: var(--kxed-space-1);
     min-height: var(--kxed-hit-min);
-    border: 0;
     border-radius: var(--kxed-radius-sm);
     padding: 0 var(--kxed-space-3);
-    background: transparent;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-xs);
     font-weight: var(--kxed-font-weight-medium);
     line-height: 1;

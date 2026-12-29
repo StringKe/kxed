@@ -50,14 +50,11 @@
     justify-content: center;
     gap: var(--kxed-spacing-xs);
     height: var(--kxed-tab-height);
-    border: 0;
     border-block-end: 2px solid transparent;
     border-start-start-radius: var(--kxed-radius);
     border-start-end-radius: var(--kxed-radius);
     padding: 0 var(--kxed-tab-px);
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-tab-font-size);
     font-weight: var(--kxed-font-weight-regular);
     line-height: 1;
@@ -334,12 +331,9 @@
     justify-content: center;
     width: var(--kxed-icon-button-md);
     height: var(--kxed-icon-button-md);
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-md);
     line-height: 1;
     cursor: pointer;

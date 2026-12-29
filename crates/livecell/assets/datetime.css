@@ -109,12 +109,9 @@
   .kxed-range-preset {
     display: block;
     width: 100%;
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: var(--kxed-range-preset-py) var(--kxed-range-preset-px);
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-input-font-size);
     text-align: start;
     white-space: nowrap;
@@ -154,11 +151,8 @@
   button.kxed-calendar-title,
   .kxed-calendar-nav {
     height: var(--kxed-day-size);
-    border: 0;
     border-radius: var(--kxed-radius);
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
   }
@@ -199,7 +193,6 @@
   .kxed-calendar-grid {
     width: calc(7 * (var(--kxed-day-size) + 2 * var(--kxed-calendar-cell-pad)));
     min-width: 100%;
-    border-collapse: collapse;
     table-layout: fixed;
   }
 
@@ -219,12 +212,9 @@
     display: block;
     width: 100%;
     height: var(--kxed-day-size);
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     font-size: calc(var(--kxed-day-size) / var(--kxed-day-font-ratio));
     font-variant-numeric: tabular-nums;
     cursor: pointer;

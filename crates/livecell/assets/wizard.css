@@ -53,21 +53,13 @@
     align-items: center;
     gap: var(--kxed-space-3);
     min-width: 0;
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     text-align: start;
 
     &:last-child {
       flex: 0 1 auto;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
 
     /* 连线接在标题之后、伸到下一步之前；前一步完成时整段变主色，进度一眼可读。 */

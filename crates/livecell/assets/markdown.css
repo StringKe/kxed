@@ -45,7 +45,6 @@
       border-radius: var(--kxed-radius);
       background: transparent;
       color: var(--kxed-text);
-      font: inherit;
       font-size: var(--kxed-font-size-xs);
       font-weight: var(--kxed-font-weight-medium);
       line-height: 1;
@@ -65,11 +64,6 @@
         border-color: var(--kxed-disabled-border);
         color: var(--kxed-disabled-color);
         cursor: not-allowed;
-      }
-
-      &:focus-visible {
-        outline: var(--kxed-focus-outline);
-        outline-offset: var(--kxed-focus-offset);
       }
     }
 
@@ -239,7 +233,6 @@
     & table {
       width: 100%;
       margin: 0 0 var(--kxed-space-3);
-      border-collapse: collapse;
       font-size: var(--kxed-font-size-sm);
     }
 

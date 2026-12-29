@@ -35,7 +35,6 @@
   /* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
   .kxed-section-header > h2,
   .kxed-section-title > h2 {
-    margin: 0;
     font: inherit;
   }
   /* 说明收进问号时，问号跟在标题文字后面。 */
@@ -58,7 +57,6 @@
   }
 
   .kxed-section-description {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-regular);
@@ -69,6 +67,8 @@
   .kxed-fieldset-body {
     display: grid;
     gap: var(--kxed-form-row-gap) var(--kxed-form-col-gap);
+    /* 作为网格或弹性子项时缺省最小宽度取内容最小宽度，里面放宽表格会把整页撑宽；向导、Group 与 Stack 同理。 */
+    min-width: 0;
   }
 
   /* 栅格的基础形态，断点与跨列在 layout.css。写在这里是因为详情列表同时带 .kxed-infolist 与 .kxed-grid，间距归后加载的 infolist.css。 */
@@ -83,6 +83,7 @@
   .kxed-wizard-list {
     display: grid;
     gap: var(--kxed-space-3);
+    min-width: 0;
   }
 
   .kxed-wizard-list {
@@ -93,6 +94,7 @@
   .kxed-wizard-panel {
     display: grid;
     gap: var(--kxed-space-3);
+    min-width: 0;
   }
 
   /* Group 与 Stack 照 Mantine 的 Group.module.css 与 Stack.module.css；偏离默认的取值由服务端写成 inline 变量。 */
@@ -103,6 +105,7 @@
     justify-content: var(--kxed-group-justify, flex-start);
     align-items: var(--kxed-group-align, center);
     gap: var(--kxed-group-gap, var(--kxed-spacing-md));
+    min-width: 0;
 
     /* Mantine 用 flex-grow 加按子项数算出的 max-width 防溢出，结果是等分；这里用零基准等分得到同样的宽度，不必在服务端数子项。 */
     &[data-grow] > * {
@@ -117,6 +120,7 @@
     align-items: var(--kxed-stack-align, stretch);
     justify-content: var(--kxed-stack-justify, flex-start);
     gap: var(--kxed-stack-gap, var(--kxed-spacing-md));
+    min-width: 0;
   }
 
   .kxed-section.kxed-section-compact,
@@ -217,8 +221,6 @@
     }
 
     &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
       border-radius: var(--kxed-radius);
     }
   }

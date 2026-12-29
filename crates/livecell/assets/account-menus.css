@@ -19,9 +19,7 @@
     border: 1px solid transparent;
     border-radius: var(--kxed-radius);
     padding: 0 var(--kxed-space-2);
-    background: none;
     color: inherit;
-    font: inherit;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
@@ -32,11 +30,6 @@
     &:disabled {
       color: var(--kxed-disabled-color);
       cursor: not-allowed;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
 
@@ -196,7 +189,6 @@
   }
 
   .kxed-tenant-switcher-heading {
-    margin: 0;
     padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-1);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
@@ -247,7 +239,6 @@
   }
 
   .kxed-tenant-switcher-empty {
-    margin: 0;
     padding: var(--kxed-space-3);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);

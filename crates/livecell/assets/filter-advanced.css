@@ -298,13 +298,11 @@
     border-bottom: 1px solid var(--kxed-divider);
   }
   .kxed-advanced-search-section-title {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-medium);
   }
   .kxed-advanced-search-section-desc {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
   }
@@ -336,7 +334,6 @@
     gap: var(--kxed-space-3);
   }
   .kxed-advanced-search-card-title {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
@@ -453,11 +450,6 @@
     &:hover {
       background: var(--kxed-primary-outline-hover);
       text-decoration: underline;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
 

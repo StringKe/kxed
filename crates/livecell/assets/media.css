@@ -140,7 +140,6 @@
   }
 
   .kxed-image-figure {
-    margin: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-2);

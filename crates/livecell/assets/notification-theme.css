@@ -53,13 +53,11 @@
     gap: var(--kxed-space-half);
   }
   .kxed-notification-title {
-    margin: 0;
     color: light-dark(var(--kxed-gray-9), var(--kxed-white));
     font-weight: var(--kxed-font-weight-medium);
     overflow-wrap: anywhere;
   }
   .kxed-notification-body {
-    margin: 0;
     color: var(--kxed-text);
     overflow-wrap: anywhere;
 

@@ -106,7 +106,6 @@
   }
 
   .kxed-account-title {
-    margin: 0;
     font-size: var(--kxed-font-size-xl);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-xl);
@@ -138,11 +137,6 @@
 
     &:hover {
       background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
 
     &[aria-current="page"] {

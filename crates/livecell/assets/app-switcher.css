@@ -31,7 +31,6 @@
     padding: var(--kxed-app-switcher-trigger-pad, var(--kxed-space-1) var(--kxed-space-2));
     background: var(--kxed-app-switcher-trigger-bg, var(--kxed-surface));
     color: var(--kxed-bright);
-    font: inherit;
     font-weight: var(--kxed-font-weight-medium);
     text-align: start;
     cursor: pointer;
@@ -42,10 +41,6 @@
     &:hover {
       background: var(--kxed-default-hover);
       border-color: var(--kxed-border);
-    }
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
   .kxed-fly-app-switcher-label {
@@ -135,14 +130,10 @@
     border-radius: var(--kxed-radius);
     background: var(--kxed-surface);
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-font-size-sm);
 
     &:focus {
       border-color: var(--kxed-ring);
-    }
-    &::placeholder {
-      color: var(--kxed-placeholder);
     }
     &:focus-visible {
       outline: none;
@@ -166,7 +157,6 @@
     gap: var(--kxed-space-3);
   }
   .kxed-fly-app-switcher-heading {
-    margin: 0;
     padding: var(--kxed-space-1) var(--kxed-space-2);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
@@ -315,7 +305,6 @@
     padding: var(--kxed-space-2) var(--kxed-space-3);
     background: var(--kxed-surface);
     color: var(--kxed-text);
-    font: inherit;
     font-weight: var(--kxed-font-weight-medium);
     text-align: start;
     cursor: pointer;
@@ -389,7 +378,6 @@
     }
   }
   .kxed-fly-app-switcher-empty {
-    margin: 0;
     padding: var(--kxed-space-4) var(--kxed-space-3);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);

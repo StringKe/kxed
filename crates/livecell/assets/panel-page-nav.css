@@ -7,9 +7,6 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    list-style: none;
-    margin: 0;
-    padding: 0;
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
     min-width: 0;
@@ -230,7 +227,6 @@
   }
 
   .kxed-page-help-description {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-md);
@@ -258,7 +254,6 @@
   }
 
   .kxed-help-callout-title {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-medium);
@@ -266,7 +261,6 @@
   }
 
   .kxed-help-callout-body {
-    margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-md);
@@ -283,7 +277,6 @@
   .kxed-help-video {
     display: grid;
     gap: var(--kxed-space-2);
-    margin: 0;
   }
 
   .kxed-help-video-player,

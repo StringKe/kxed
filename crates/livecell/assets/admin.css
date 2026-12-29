@@ -286,8 +286,13 @@
 
   .kxed-fly-transfer {
     & .kxed-account-note {
-      margin: 0;
       color: var(--kxed-muted);
+    }
+
+    /* 导入说明是列表，项目符号与缩进要保留；导入导出页不加载 account-form.css，写在这里。 */
+    & .kxed-account-note:has(> li) {
+      padding-inline-start: revert;
+      list-style: revert;
     }
   }
 
@@ -307,10 +312,6 @@
       display: grid;
       justify-items: start;
       gap: var(--kxed-space-2);
-
-      & > p {
-        margin: 0;
-      }
     }
 
     & .kxed-fly-inbox-actions {

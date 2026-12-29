@@ -48,9 +48,7 @@
     padding: 0 var(--kxed-space-3);
     border: 1px solid var(--kxed-border);
     border-radius: var(--kxed-radius);
-    background: transparent;
     color: inherit;
-    font: inherit;
     font-size: var(--kxed-font-size-sm);
     cursor: pointer;
 
@@ -174,10 +172,8 @@
     /* 隐式列会按不换行的文件名撑宽。 */
     grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-2);
-    margin: 0;
     padding: var(--kxed-space-2) var(--kxed-space-3);
     border-top: 1px solid var(--kxed-border);
-    list-style: none;
   }
 
   .kxed-richtext-thumbnail {
@@ -211,5 +207,17 @@
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     text-align: end;
+  }
+
+  .kxed-richtext-keys {
+    padding: var(--kxed-space-1) var(--kxed-space-3);
+    border-bottom: 1px solid var(--kxed-border);
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+
+    /* 纯文本代码框不写提示，空的一行不占位。 */
+    &:empty {
+      display: none;
+    }
   }
 }

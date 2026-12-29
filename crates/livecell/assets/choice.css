@@ -94,7 +94,6 @@
   .kxed-select-group-label {
     display: flex;
     align-items: center;
-    margin: 0;
     padding: var(--kxed-option-py) var(--kxed-option-px);
     color: var(--kxed-muted);
     font-size: calc(var(--kxed-option-font-size) * var(--kxed-option-group-font-scale));

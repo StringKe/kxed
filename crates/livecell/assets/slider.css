@@ -102,11 +102,6 @@
     translate: calc(-50% * var(--kxed-dir)) -50%;
     cursor: grab;
     transition: scale var(--kxed-duration-fast) var(--kxed-ease-out);
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
   }
 
   .kxed-slider-tooltip {

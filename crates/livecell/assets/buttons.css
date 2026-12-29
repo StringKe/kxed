@@ -18,7 +18,6 @@
     border: 1px solid var(--kxed-button-bd, transparent);
     border-radius: var(--kxed-radius);
     padding: 0 var(--kxed-button-px);
-    font: inherit;
     font-size: var(--kxed-button-font-size, var(--kxed-font-size-sm));
     font-weight: var(--kxed-font-weight-medium);
     line-height: 1;
@@ -107,11 +106,6 @@
       transform: translateY(var(--kxed-press-shift));
     }
 
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
-
     /* 禁用态与 Mantine Button、ActionIcon 相同：底色与文字取 disabled 色，所有变体一致。暗色下 disabled 底色与卡片同色，边框改用 disabled 描边，否则在卡片上只剩文字。 */
     &:is(:disabled, [data-kxed-disabled]),
     .kxed-table-row-actions[inert] & {
@@ -153,7 +147,6 @@
     border: 1px solid var(--kxed-button-bd, transparent);
     border-radius: var(--kxed-radius);
     padding: 0;
-    font: inherit;
     line-height: 1;
     text-decoration: none;
     cursor: pointer;
@@ -270,12 +263,9 @@
     height: var(--kxed-close-size);
     min-width: var(--kxed-close-size);
     min-height: var(--kxed-close-size);
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-close-color);
-    font: inherit;
     line-height: 1;
     text-decoration: none;
     cursor: pointer;
@@ -301,11 +291,6 @@
     &:is(:disabled, [data-disabled]) {
       opacity: 0.6;
       cursor: not-allowed;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
 
     /* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；

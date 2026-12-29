@@ -16,15 +16,9 @@
     border: 1px solid transparent;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-muted);
     vertical-align: middle;
     cursor: pointer;
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
-    }
   }
   span.kxed-table-tree-toggle {
     cursor: default;

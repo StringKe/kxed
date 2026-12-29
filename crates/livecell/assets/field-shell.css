@@ -149,9 +149,7 @@
     padding: 0;
     border: 1px solid currentColor;
     border-radius: var(--kxed-radius-pill);
-    background: none;
     color: var(--kxed-muted);
-    font: inherit;
     font-size: var(--kxed-font-size-xs);
     line-height: 1;
     cursor: help;
@@ -182,7 +180,6 @@
   /* description 与 error 比档位字号小 2px，行高 1.2。 */
   .kxed-helper,
   .kxed-error {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-input-description-size);
     line-height: var(--kxed-line-height-tight);

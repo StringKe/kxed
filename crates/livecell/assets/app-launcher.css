@@ -27,7 +27,6 @@
     flex-direction: column;
     justify-content: space-between;
     height: 100%;
-    box-sizing: border-box;
     padding: 18px;
     border-radius: 12px;
     border: 1px solid var(--kxed-border);

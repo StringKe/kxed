@@ -37,7 +37,6 @@
       padding: 0;
       background: transparent;
       color: var(--kxed-field-text, inherit);
-      font: inherit;
       font-size: var(--kxed-input-font-size);
       outline: none;
     }
@@ -45,10 +44,6 @@
     & input[readonly] {
       caret-color: transparent;
       cursor: default;
-    }
-
-    & input::placeholder {
-      color: var(--kxed-field-placeholder, var(--kxed-placeholder));
     }
   }
 

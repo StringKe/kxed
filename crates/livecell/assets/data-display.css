@@ -233,9 +233,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* TextBlock：字号、行高、字重全部读 token，p 的外边距归零交给容器的 gap。 */
+  /* TextBlock：字号、行高、字重全部读 token。 */
   .kxed-text {
-    margin: 0;
     font-size: var(--kxed-font-size-md);
     line-height: var(--kxed-line-height-md);
 

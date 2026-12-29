@@ -199,7 +199,6 @@
   }
 
   .kxed-table-widget-empty {
-    margin: 0;
     padding: var(--kxed-space-5) var(--kxed-space-4);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);

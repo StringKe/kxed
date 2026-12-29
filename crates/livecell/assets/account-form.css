@@ -3,10 +3,6 @@
 @layer shell {
   /* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
 
-  body.kxed-account-body {
-    margin: 0;
-  }
-
   .kxed-account-form {
     display: grid;
     gap: var(--kxed-space-4);
@@ -31,8 +27,12 @@
   }
 
   .kxed-account-note {
-    margin: 0;
     color: var(--kxed-muted);
+  }
+
+  /* 通行密钥注册的提示没有组件样式，与输入框的间距靠段落默认外边距。 */
+  .kxed-field > .kxed-field-hint {
+    margin-block: revert;
   }
 
   /* 只读分组（登录标识、恢复码）与表单分组同样排：标题与内容之间留同一档间距。 */
@@ -43,7 +43,6 @@
 
   .kxed-account-form > h2,
   .kxed-account-group-title {
-    margin: 0;
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-md);
@@ -94,7 +93,6 @@
 
   .kxed-account-error,
   .kxed-account-notice {
-    margin: 0;
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-3) var(--kxed-space-4);
     background: var(--kxed-primary-light);
@@ -132,7 +130,6 @@
     display: flex;
     align-items: center;
     gap: var(--kxed-space-2);
-    margin: 0;
     color: var(--kxed-muted);
   }
 
@@ -171,7 +168,6 @@
     background: var(--kxed-surface);
 
     & h2 {
-      margin: 0;
       font-size: var(--kxed-font-size-md);
       font-weight: var(--kxed-font-weight-medium);
       line-height: var(--kxed-line-height-md);
@@ -254,7 +250,6 @@
     }
 
     & > dd {
-      margin: 0;
       color: var(--kxed-text);
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
@@ -313,7 +308,6 @@
     min-width: 0;
   }
   .kxed-account-redirect-heading {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-xl);
     font-weight: var(--kxed-font-weight-medium);
@@ -321,7 +315,6 @@
     text-wrap: balance;
   }
   .kxed-account-redirect-detail {
-    margin: 0;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);

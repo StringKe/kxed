@@ -102,7 +102,6 @@
 
   .kxed-card-title {
     min-width: 0;
-    margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -125,11 +124,7 @@
     gap: var(--kxed-space-3);
     padding: var(--kxed-card-inset);
 
-    /* 正文由 gap 分隔：段落不叠浏览器默认外边距，按自身宽度排版的组件靠起点，不被 grid 拉成通栏。 */
-    > p {
-      margin: 0;
-    }
-
+    /* 正文由 gap 分隔，按自身宽度排版的组件靠起点，不被 grid 拉成通栏。 */
     > :is(a, button, .kxed-button, .kxed-overlay-anchor, .kxed-avatar-group, .kxed-indicator) {
       justify-self: start;
     }

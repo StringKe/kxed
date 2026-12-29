@@ -61,17 +61,36 @@
     font-family: var(--kxed-font-mono);
   }
 
-  /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。窄屏横置时阻止浏览器自行放大字号。 */
+  /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
   body {
     margin: 0;
     font-size: var(--kxed-font-size-body);
     line-height: var(--kxed-line-height-body);
   }
-  @media (width <= 31.25em) {
-    body {
-      -webkit-text-size-adjust: 100%;
-      text-size-adjust: 100%;
-    }
+  :where(:root) {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6, p, dl, dd, figure) {
+    margin: 0;
+  }
+  :where(:is(ul, ol)[class*="kxed-"]) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  :where(button[class*="kxed-"]) {
+    border: 0;
+    background: transparent;
+  }
+  :where(table) {
+    border-collapse: collapse;
+  }
+  /* opacity 不能删：Firefox 默认给占位文字加半透明。 */
+  :where(input, textarea)::placeholder {
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
+    opacity: 1;
   }
 
   /* 时间默认用等宽数字，纵向扫读对齐。 */

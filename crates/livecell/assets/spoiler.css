@@ -24,23 +24,15 @@
   }
 
   .kxed-spoiler-toggle {
-    border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;
-    background: transparent;
     color: var(--kxed-primary-text);
-    font: inherit;
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-regular);
     cursor: pointer;
 
     &:hover {
       text-decoration: underline;
-    }
-
-    &:focus-visible {
-      outline: var(--kxed-focus-outline);
-      outline-offset: var(--kxed-focus-offset);
     }
   }
 

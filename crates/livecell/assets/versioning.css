@@ -6,9 +6,6 @@
   .kxed-version-timeline {
     display: grid;
     gap: var(--kxed-space-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
   }
@@ -82,6 +79,11 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--kxed-space-2);
+
+    /* 独立版本页的标题不带类名，上下间距靠浏览器默认外边距。 */
+    & > h1 {
+      margin-block: revert;
+    }
   }
 
   .kxed-version-identity {
@@ -102,7 +104,6 @@
   }
 
   .kxed-version-summary {
-    margin: 0;
     color: var(--kxed-text);
     font-weight: var(--kxed-font-weight-medium);
     overflow-wrap: anywhere;
@@ -168,7 +169,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--kxed-space-2);
-    margin: 0;
     font-weight: var(--kxed-font-weight-bold);
   }
 

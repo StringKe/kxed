@@ -42,7 +42,6 @@
 
   .kxed-diff-fields {
     width: 100%;
-    border-collapse: collapse;
     text-align: start;
 
     & th,
@@ -125,7 +124,6 @@
 
   .kxed-diff-lines {
     width: 100%;
-    border-collapse: collapse;
     font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);

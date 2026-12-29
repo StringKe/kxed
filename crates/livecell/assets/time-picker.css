@@ -35,11 +35,8 @@
   .kxed-time-preset,
   .kxed-time-cell {
     height: var(--kxed-time-control-height);
-    border: 0;
     border-radius: var(--kxed-radius);
-    background: transparent;
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-input-font-size);
     font-variant-numeric: tabular-nums;
     cursor: pointer;

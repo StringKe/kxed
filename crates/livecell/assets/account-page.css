@@ -3,10 +3,6 @@
 @layer shell {
   /* 简单页面壳与其中的 TOTP 启用流程：居中的单卡片，标题 24px，正文区与页脚按 16px 节奏排列。 */
 
-  body.kxed-account-body {
-    margin: 0;
-  }
-
   .kxed-simple-page {
     display: grid;
     place-items: center;
@@ -37,6 +33,11 @@
       white-space: normal;
       text-align: center;
     }
+
+    /* 错误结果页的标题与说明是不带类名的元素，间距靠浏览器默认外边距。 */
+    & > :where(h1, p):not([class]) {
+      margin-block: revert;
+    }
   }
 
   /* 应用交来的品牌位：logo 与店名垂直居中、留出间距，登录页、账户页顶栏与不带表单的简单页共用同一份。 */
@@ -56,7 +57,6 @@
   }
 
   .kxed-simple-page-heading {
-    margin: 0;
     color: var(--kxed-bright);
     font-size: var(--kxed-font-size-xl);
     font-weight: var(--kxed-font-weight-medium);
@@ -66,7 +66,6 @@
   }
 
   .kxed-simple-page-subheading {
-    margin: 0;
     color: var(--kxed-muted);
     text-align: center;
     text-wrap: balance;
@@ -115,12 +114,10 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: var(--kxed-space-1) var(--kxed-space-3);
-    margin: 0;
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-3);
     background: var(--kxed-subtle);
-    list-style: none;
   }
 
   .kxed-recovery-code {
