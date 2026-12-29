@@ -49,7 +49,7 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色与内边距，无阴影 |
 | `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
 | `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
-| `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled` 或 `auto` 容器里按 `Plain` 渲染 |
+| `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled`、`separated`、`auto` 容器，或可编辑列表的条目、弹窗与抽屉正文、分步表单里按 `Plain` 渲染 |
 | `Separated` | 分块 | 只用于 `Collapse`，每个面板单独成块；其他容器上没有描边与底色 |
 
 `Collapse` 的缺省是 `Plain`，另有 `Card`、`Filled` 与 `Separated`，外观见[折叠面板](SDUI-DISPLAY.md#折叠页签与步骤)。
