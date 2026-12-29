@@ -130,7 +130,7 @@ impl HelpAction {
                     <div class="kxed-modal-backdrop" x-on:click="dismiss()"></div>
                     <div ..&panel_attrs>
                         <div class="kxed-modal-header">
-                            <h2 id={title_id} class="kxed-modal-heading">{title}</h2>
+                            <h2 id={&title_id} class="kxed-modal-heading">{title}</h2>
                             {crate::sdui::close_button(
                                 close_label.as_str(),
                                 crate::sdui::Size::Md,

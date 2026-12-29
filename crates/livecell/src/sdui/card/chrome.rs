@@ -166,9 +166,7 @@ impl Card {
         }
         let mut declarations: Vec<String> = self.span.style(&child_ctx).into_iter().collect();
         if let Some(condition) = &self.visible_when {
-            attrs = attrs
-                .attr("x-data", "{}")
-                .attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }

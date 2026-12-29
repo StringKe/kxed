@@ -1,6 +1,7 @@
 //! 页签分组：相邻同组的页签共用一个带底色的外框，外框颜色按组轮换。按组筛选只在浏览器里收起页签，面板始终在 DOM 里照常提交。
 
 use super::{Tab, Tabs};
+use crate::sdui::directive::Directive;
 use crate::sdui::schema::{Closure, ClosureCtx};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
 use std::ops::Range;
@@ -86,7 +87,7 @@ impl TabFilter {
         let shown = self.group.is_none() || group_number(self.group) == own;
         attrs
             .boolean("hidden", !shown)
-            .attr("x-bind:hidden", format!("!shows({own})"))
+            .directive("x-bind:hidden", format!("!shows({own})"))
     }
 }
 

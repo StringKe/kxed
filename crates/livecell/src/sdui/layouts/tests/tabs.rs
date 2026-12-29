@@ -235,7 +235,7 @@ fn hidden_tabs_filter_triggers_fall_back_active_and_keep_dehydration() {
     ]);
     let html = tabs.render_to_string();
     assert!(!html.contains("Secret"), "{html}");
-    assert!(html.contains("x-data=\"{active:1}\""), "{html}");
+    assert!(html.contains("x-data=\"kxedTabs({active: 1})\""), "{html}");
     assert!(html.contains("id=\"vis-tab-1\""), "{html}");
 
     let persisted = Tabs::make("vis")
@@ -307,6 +307,34 @@ fn tabs_field_chrome_renders_in_header_tablist_panels_helper_order() {
         html.find("id=\"account_tabs-helper\"").unwrap(),
     ];
     assert!(pos.windows(2).all(|w| w[0] < w[1]), "{pos:?}: {html}");
+}
+
+/// 有字段头尾时条件与跨列写在外壳上，收起时标题与说明一起消失；否则写在页签容器自己身上。
+#[test]
+fn the_condition_and_the_span_sit_on_the_outermost_element() {
+    let build = || {
+        account_tabs()
+            .column_span(2)
+            .visible_when(Condition::field("mode").eq("custom"))
+    };
+    for (tabs, root, scope) in [
+        (build(), "kxed-tabs", "kxedTabs({active: 0})"),
+        (build().persist_tab(), "kxed-tabs", "{}"),
+        (build().label("Account"), "kxed-field", "{}"),
+    ] {
+        let html = tabs.render_to_string();
+        let start = &html[..html.find('>').unwrap()];
+        for expected in [
+            format!("class=\"{root}\""),
+            format!("x-data=\"{scope}\""),
+            "data-kxed-when=".to_owned(),
+            "x-show=\"$when\"".to_owned(),
+            "display:none".to_owned(),
+        ] {
+            assert!(start.contains(&expected), "missing {expected}: {start}");
+        }
+        assert_eq!(html.matches("data-kxed-when=").count(), 1, "{html}");
+    }
 }
 
 #[test]

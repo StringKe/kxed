@@ -48,9 +48,7 @@ impl Wizard {
                     btn_attrs = btn_attrs.aria("current", "step");
                 }
                 if let Some(condition) = &step.visible_when {
-                    btn_attrs = btn_attrs
-                        .attr("x-data", "{}")
-                        .attr("x-show", condition.expression(ctx));
+                    btn_attrs = condition.toggle(btn_attrs.attr("x-data", "{}"), ctx);
                     if !condition.matches_for_x_show(ctx) {
                         btn_attrs = btn_attrs.attr("style", "display:none");
                     }
@@ -176,9 +174,7 @@ impl Wizard {
                 attrs = attrs.class(ElementKind::GRID.default_classes());
             }
             if let Some(condition) = &step.visible_when {
-                attrs = attrs
-                    .attr("x-data", "{}")
-                    .attr("x-show", condition.expression(ctx));
+                attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
                 if !condition.matches_for_x_show(ctx) {
                     declarations.push("display:none".to_string());
                 }

@@ -3,6 +3,7 @@
 use super::chrome::FieldChrome;
 use super::group::{Ids, TabStrip};
 use super::{Tab, Tabs, TabsType};
+use crate::sdui::directive::Directive;
 use crate::sdui::layouts::query;
 use crate::sdui::layouts::span::{
     GridColumns, effective_condition, span_declarations, style_attribute, token,
@@ -42,8 +43,9 @@ impl Tabs {
             return;
         }
         crate::sdui::bundles::push_ui_extras(sink);
-        let name = token(&self.name.get(ctx), "tabs");
-        let strip = TabStrip::resolve(self, &name, self.resolve_active(ctx), ctx);
+        let name = token(&self.name.get(&child_ctx), "tabs");
+        let active = self.resolve_active(&visible, &child_ctx);
+        let strip = TabStrip::resolve(self, &visible, &name, active, &child_ctx);
         let active = strip.active;
         let surface = self.surface.get(&child_ctx);
         let compact = self.compact.get(&child_ctx);
@@ -75,7 +77,7 @@ impl Tabs {
         }
         if !self.persist {
             crate::sdui::bundles::push_sdui_components(sink);
-            attrs = attrs.attr("x-data", strip.state());
+            attrs = attrs.directive("x-data", strip.state());
         }
         let render_tabs = |tabs_attrs: AttrBag, s: &mut RenderSink<'_>| {
             let body = Lazy::new(|inner: &mut RenderSink<'_>| {
@@ -93,40 +95,34 @@ impl Tabs {
             });
             crate::view! { <div ..tabs_attrs>{body}</div> }.render_to(s);
         };
-        if chrome.is_active() {
-            let mut field_attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
-            let mut declarations = span_declarations(&self.span, &child_ctx);
-            if let Some(condition) = &self.visible_when {
-                field_attrs = field_attrs
-                    .attr("x-data", "{}")
-                    .attr("x-show", condition.expression(ctx));
-                if !condition.matches_for_x_show(ctx) {
-                    declarations.push("display:none".to_string());
-                }
+        // 跨列与显隐写在最外层元素上：有字段头尾时是字段外壳，否则是页签容器自己。
+        let (mut attrs, framed) = if chrome.is_active() {
+            let field = AttrBag::new().class(ElementKind::FIELD.default_classes());
+            (field, Some(attrs))
+        } else {
+            (attrs, None)
+        };
+        let mut declarations = span_declarations(&self.span, &child_ctx);
+        if let Some(condition) = &self.visible_when {
+            if framed.is_some() || self.persist {
+                attrs = attrs.attr("x-data", "{}");
             }
-            if let Some(style) = style_attribute(declarations) {
-                field_attrs = field_attrs.attr("style", style);
+            attrs = condition.toggle(attrs, ctx);
+            if !condition.matches_for_x_show(ctx) {
+                declarations.push("display:none".to_string());
             }
+        }
+        if let Some(style) = style_attribute(declarations) {
+            attrs = attrs.attr("style", style);
+        }
+        if let Some(tabs_attrs) = framed {
             let body = Lazy::new(|s: &mut RenderSink<'_>| {
                 chrome.render_header(&name, &child_ctx, s);
-                render_tabs(attrs.clone(), s);
+                render_tabs(tabs_attrs.clone(), s);
                 chrome.render_helper(&name, s);
             });
-            crate::view! { <div ..field_attrs>{body}</div> }.render_to(sink);
+            crate::view! { <div ..attrs>{body}</div> }.render_to(sink);
         } else {
-            let mut declarations = span_declarations(&self.span, &child_ctx);
-            if let Some(condition) = &self.visible_when {
-                if self.persist {
-                    attrs = attrs.attr("x-data", "{}");
-                }
-                attrs = attrs.attr("x-show", condition.expression(ctx));
-                if !condition.matches_for_x_show(ctx) {
-                    declarations.push("display:none".to_string());
-                }
-            }
-            if let Some(style) = style_attribute(declarations) {
-                attrs = attrs.attr("style", style);
-            }
             render_tabs(attrs, sink);
         }
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
@@ -290,7 +286,7 @@ impl Tabs {
         if !self.persist {
             attrs = attrs
                 .attr("x-cloak", "")
-                .attr("x-show", format!("active === {index}"));
+                .directive("x-show", format!("active === {index}"));
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             let _language = tab

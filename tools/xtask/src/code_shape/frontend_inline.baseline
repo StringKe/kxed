@@ -13,10 +13,12 @@ crates/livecell/src/sdui/actions/modal/render.rs	backdrop_attrs = backdrop_attrs
 crates/livecell/src/sdui/actions/modal/render.rs	.attr("x-on:click", CLOSE_EXPRESSION),
 crates/livecell/src/sdui/actions/modal/render.rs	<div class="kxed-modal-body" style=columns>{content}</div>
 crates/livecell/src/sdui/actions/modal/render.rs	.alpine("x-on:click", CLOSE_EXPRESSION);
-crates/livecell/src/sdui/actions/modal/slide_over.rs	<div class="kxed-modal-body" style=columns.as_deref()>
 crates/livecell/src/sdui/actions/scope.rs	x-data=self.state
 crates/livecell/src/sdui/anchor/link.rs	<li class="kxed-anchor-item" data-depth={depth_str.as_str()} style={style.as_str()}>
 crates/livecell/src/sdui/anchor/mod.rs	style={style.as_str()}
+crates/livecell/src/sdui/card/chrome.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/card/chrome.rs	.attr("style", style);
+crates/livecell/src/sdui/card/section.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/display/burger.rs	Some(expression) => lines.attr("x-bind:data-opened", expression),
 crates/livecell/src/sdui/feedback/alert.rs	.attr("x-show", show)
 crates/livecell/src/sdui/feedback/alert.rs	attrs = attrs.attr("style", "display:none");
@@ -47,37 +49,30 @@ crates/livecell/src/sdui/fields/textarea/mod.rs	textarea = textarea.base_style(l
 crates/livecell/src/sdui/fields/toggle.rs	input = input.base_style(track);
 crates/livecell/src/sdui/infolist/descriptions.rs	list = list.attr("style", declarations.join(";"));
 crates/livecell/src/sdui/infolist/media.rs	<span class={class} style={style.as_deref()}>
-crates/livecell/src/sdui/infolist/media.rs	<span class={class} role="img" aria-label={color} style={&style}></span>
+crates/livecell/src/sdui/infolist/media.rs	<span class={class} aria-hidden="true" style={&style}></span>
 crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", style);
 crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", declarations.join(";"));
 crates/livecell/src/sdui/infolist/repeatable.rs	<th class={th_class} scope="col" style={column.header_style()}>
 crates/livecell/src/sdui/infolist/repeatable.rs	style={column.align.style()}
 crates/livecell/src/sdui/infolist/split.rs	<div class={class} style={&style}>
 crates/livecell/src/sdui/infolist/split.rs	<div style={self.column_style(column.weight)}>
-crates/livecell/src/sdui/layouts/collapse/mod.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/collapse/render.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/collapse/render.rs	item_attrs = item_attrs.attr("style", "display:none");
 crates/livecell/src/sdui/layouts/containers.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/layouts/containers.rs	.attr("style", style);
 crates/livecell/src/sdui/layouts/containers.rs	attrs = attrs.attr("style", style);
-crates/livecell/src/sdui/layouts/fused.rs	style=style
+crates/livecell/src/sdui/layouts/fused.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/layouts/group.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/layouts/section/render.rs	attrs = attrs.attr("style", "display:none");
-crates/livecell/src/sdui/layouts/tabs/filter_row.rs	"x-data", format!("kxedTabGroups({{tabs:'{name}',group:{active}}})"),
 crates/livecell/src/sdui/layouts/tabs/filter_row.rs	attrs = attrs.attr("style", style);
-crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-bind:aria-selected", format!("group === {group}"))
-crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-bind:tabindex", format!("group === {group} ? 0 : -1"))
-crates/livecell/src/sdui/layouts/tabs/filter_row.rs	.attr("x-on:click", format!("pick({group})"));
-crates/livecell/src/sdui/layouts/tabs/group.rs	.attr("x-bind:hidden", format!("!shows({own})"))
-crates/livecell/src/sdui/layouts/tabs/render.rs	attrs = attrs.attr("x-data", strip.state());
 crates/livecell/src/sdui/layouts/tabs/render.rs	attrs = attrs.attr("style", style);
-crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-bind:aria-selected", format!("active === {index}"))
-crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-bind:tabindex", format!("active === {index} ? 0 : -1"))
-crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-on:click", strip.select(index));
-crates/livecell/src/sdui/layouts/tabs/render.rs	.attr("x-show", format!("active === {index}"));
 crates/livecell/src/sdui/layouts/wizard/mod.rs	attrs = attrs.attr("style", style);
+crates/livecell/src/sdui/layouts/wizard/render.rs	btn_attrs = btn_attrs.attr("style", "display:none");
+crates/livecell/src/sdui/layouts/wizard/render.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/list/render.rs	style={style.as_deref()}
-crates/livecell/src/sdui/media/image.rs	<span class={image_class} style={&frame_style} data-kxed-sized={sized} role="img" aria-label={&alt}>
+crates/livecell/src/sdui/media/image.rs	style={&frame_style}
 crates/livecell/src/sdui/media/image.rs	style={img_style_ref}
 crates/livecell/src/sdui/menu/item.rs	"x-on:kxed:message-completed.dot.window", format!("completed($event, {action})"),
 crates/livecell/src/sdui/menu/mod.rs	x-data={STATE}

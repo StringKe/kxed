@@ -1,17 +1,18 @@
 //! FusedGroup：把若干控件熔接成一个视觉整体，效果全部由 CSS 完成，服务端只给外壳一个 class。
 //! 熔接把多个控件呈现为一个控件，屏幕阅读器需要一个 group 名字才说得清它们是一组，`label` 因此写成 `aria-label`，没有 label 时不写空属性。
 
-use super::builders::{layout_children_builders, layout_visibility_builders};
-use super::span::{GridColumns, render_children, span_declarations, style_attribute};
+use super::builders::{
+    layout_children_builders, layout_condition_builders, layout_visibility_builders,
+};
+use super::span::{
+    GridColumns, effective_condition, render_children, span_declarations, style_attribute,
+};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
     SchemaNode, SchemaSource, field_api::component_asset_builders, shape,
 };
-use crate::sdui::{
-    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
-};
-use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, push_assets};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
 
 pub struct FusedGroup {
     label: Option<Closure<String>>,
@@ -80,9 +81,7 @@ impl FusedGroup {
         }
         let mut declarations = span_declarations(&self.span, inner_ctx);
         if let Some(condition) = &self.visible_when {
-            attrs = attrs
-                .attr("x-data", "{}")
-                .attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }

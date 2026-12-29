@@ -5,7 +5,7 @@ use std::path::Path;
 /// 基线里没有任何条目的虚构文件。
 const NEW: &str = "crates/livecell/src/sdui/sample.rs";
 /// 基线当前的条目数。清掉旧写法时一起调低，不能调高。
-const CEILING: usize = 136;
+const CEILING: usize = 131;
 
 fn flagged(lines: &[&str]) -> Vec<String> {
     frontend_inline::failures(Path::new(NEW), lines)

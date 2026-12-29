@@ -2,6 +2,7 @@
 
 use super::group::{Ids, TabStrip};
 use super::{Tab, Tabs, TabsType};
+use crate::sdui::directive::Directive;
 use crate::sdui::layouts::query;
 use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size};
@@ -222,9 +223,9 @@ impl Tabs {
         }
         if !self.persist {
             attrs = attrs
-                .attr("x-bind:aria-selected", format!("active === {index}"))
-                .attr("x-bind:tabindex", format!("active === {index} ? 0 : -1"))
-                .attr("x-on:click", strip.select(index));
+                .directive("x-bind:aria-selected", format!("active === {index}"))
+                .directive("x-bind:tabindex", format!("active === {index} ? 0 : -1"))
+                .directive("x-on:click", strip.select(index));
         }
         if closable {
             attrs = attrs.aria("keyshortcuts", "Delete");

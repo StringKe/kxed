@@ -284,7 +284,7 @@ fn render_labels(marks: &[(String, String)], min: &str, max: &str, sink: &mut Re
     sink.render(view! {
         <div class={ElementKind::SLIDER_PIPS.default_classes()} aria-hidden="true">
             @for (value, label) in marks key=value.as_str() {
-                <span class={ElementKind::SLIDER_PIP.default_classes()} data-kxed-pip-value={value} style={format!("--kxed-mark-pos:{}%", fill(value, min, max))}>{label}</span>
+                <span class={ElementKind::SLIDER_PIP.default_classes()} data-kxed-pip-value={value} style=format!("--kxed-mark-pos:{}%", fill(value, min, max))>{label}</span>
             }
         </div>
     });

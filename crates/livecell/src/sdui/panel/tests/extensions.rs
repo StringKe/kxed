@@ -42,7 +42,9 @@ fn page_header_help_action_renders_callout_and_safe_video_modal() {
     assert!(html.contains("role=\"dialog\""), "{html}");
     // 面板套在弹窗根里，运行时才能把它搬进 Portal 并停用背景。
     let root = html.find("class=\"kxed-modal\"").expect("modal root");
-    let panel = html.find("kxed-page-help-modal").expect("help panel");
+    let panel = html
+        .find("kxed-modal-panel kxed-page-help-modal")
+        .expect("help panel");
     assert!(root < panel, "{html}");
     assert!(html.contains("x-bind:data-kxed-open=\"open\""), "{html}");
     assert!(

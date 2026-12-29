@@ -1,6 +1,7 @@
 //! 按组筛选的那一排页签。它可以和目标页签条隔着别的分节摆放，浏览器里两边共用 `kxedTabGroups`，靠页签组的名字互相通知。
 
 use super::group::{NO_GROUP, TabGroups, group_number, panel_id};
+use crate::sdui::directive::Directive;
 use crate::sdui::layouts::span::{effective_condition, span_declarations, style_attribute, token};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, SchemaComponent,
@@ -44,13 +45,13 @@ impl SchemaComponent for FilterRow {
             .class("kxed-tab-group-filter")
             .role("tablist")
             .data("livecell-tabs", "")
-            .attr(
+            .directive(
                 "x-data",
                 format!("kxedTabGroups({{tabs:'{name}',group:{active}}})"),
             );
         let mut declarations = span_declarations(&self.span, &child_ctx);
         if let Some(condition) = &self.visible_when {
-            attrs = attrs.attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs, ctx);
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }
@@ -93,9 +94,9 @@ fn render_tab(
         .role("tab")
         .aria("selected", selected.to_string())
         .tabindex(if selected { 0 } else { -1 })
-        .attr("x-bind:aria-selected", format!("group === {group}"))
-        .attr("x-bind:tabindex", format!("group === {group} ? 0 : -1"))
-        .attr("x-on:click", format!("pick({group})"));
+        .directive("x-bind:aria-selected", format!("group === {group}"))
+        .directive("x-bind:tabindex", format!("group === {group} ? 0 : -1"))
+        .directive("x-on:click", format!("pick({group})"));
     if let Some(panels) = panels {
         attrs = attrs.aria("controls", panels);
     }
