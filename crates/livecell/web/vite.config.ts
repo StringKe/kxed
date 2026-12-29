@@ -100,6 +100,31 @@ export default defineConfig({
     overrides: [
       // Alpine 调方法时把 this 绑到求值元素的合并作用域，嵌套组件的同名状态会遮住本组件；组件在 init 里记下自己根元素上的 this，后续方法都经它读写。
       { files: ['src/components/**', 'src/patterns/**', 'src/shell/**'], rules: { 'typescript/no-this-alias': 'off' } },
+      // 配置文件、构建脚本、lint 插件与源码里的 TypeScript 写法一致。
+      {
+        files: ['**/*.ts'],
+        rules: {
+          // String() 接收任意值，这条会把它参数上的断言当成多余；去掉后 no-base-to-string 又报对象会拼成 [object Object]。
+          'typescript/no-unnecessary-type-assertion': ['error', { typesToIgnore: ['string | number | boolean', 'number | boolean'] }],
+          'typescript/no-unnecessary-type-arguments': 'error',
+          'typescript/no-inferrable-types': 'error',
+          'typescript/consistent-type-definitions': 'error',
+          'typescript/prefer-readonly': 'error',
+          'typescript/adjacent-overload-signatures': 'error',
+          'typescript/no-unsafe-function-type': 'error',
+          'unicorn/prefer-includes': 'error',
+          'unicorn/prefer-logical-operator-over-ternary': 'error',
+          // nursery 分类的规则只有写在这里才会启用。
+          'import/export': 'error',
+          'logical-assignment-operators': 'error',
+          'no-unneeded-ternary': 'error',
+          'prefer-exponentiation-operator': 'error',
+          'no-array-constructor': 'error',
+          'prefer-rest-params': 'error',
+          'prefer-spread': 'error',
+          'grouped-accessor-pairs': 'error',
+        },
+      },
       {
         files: ['src/**/*.ts', 'build/**/*.ts'],
         rules: {

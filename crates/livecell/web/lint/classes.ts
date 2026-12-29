@@ -3,12 +3,16 @@ import { definePlugin, defineRule, type Comment, type Context, type Fixer, type 
 // 规则按访问器键遍历任意节点，这里只声明位置与类型，不按 ESTree 的联合类型逐个收窄。
 type Node = Span & { type: string; [field: string]: any }
 type VisitorKeys = Readonly<Record<string, readonly string[]>>
-type Rank = { group: number; isPrivate: boolean; order: number }
+interface Rank {
+  group: number
+  isPrivate: boolean
+  order: number
+}
 
 const GROUPS = ['字段', '构造函数', '方法']
-const isFunction = (node: Node | undefined) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression'
+const isFunction = (node?: Node) => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression'
 const isMethod = (member: Node) => member.type.endsWith('MethodDefinition')
-const nameOf = (key: Node | undefined): string => (key?.type === 'PrivateIdentifier' ? `#${key.name}` : (key?.name ?? String(key?.value)))
+const nameOf = (key?: Node): string => (key?.type === 'PrivateIdentifier' ? `#${key.name}` : (key?.name ?? String(key?.value)))
 
 // 函数字段按方法排；标了类型的是等着被替换的回调，属于状态，按字段排。private 与 # 同等对待，改成 # 之后不用重排。
 function rankOf(member: Node): Rank {
@@ -21,7 +25,7 @@ const describe = ({ static: isStatic }: Node, { group, isPrivate }: Rank) => (gr
 
 // 求值时既不读外部状态也没有副作用，放在哪里结果都一样。
 const PURE_CLASSES = new Set(['AbortController', 'Map', 'Set', 'WeakMap', 'WeakSet'])
-function isPure(node: Node | undefined): boolean {
+function isPure(node?: Node): boolean {
   if (!node || isFunction(node)) return true
   switch (node.type) {
     case 'Literal':
@@ -160,7 +164,7 @@ const noPrivateKeyword = defineRule({
     const check = (node: Node) => {
       if (node.accessibility !== 'private') return
       const target: Node = node.parameter?.left ?? node.parameter ?? node.key
-      context.report({ node: target, messageId: 'keyword', data: { name: target.name ?? context.sourceCode.getText(target as never) } })
+      context.report({ node: target, messageId: 'keyword', data: { name: target.name ?? context.sourceCode.getText(target) } })
     }
     return {
       PropertyDefinition: check,
