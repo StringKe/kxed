@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
 // 行内动作弹窗关着时不挂载面板：打开时把开合写进 store，服务端整页重绘只给这一行渲染面板，关闭后面板随下一次重绘卸下。
@@ -43,68 +42,66 @@ function underBackdrop(locator) {
 // 离场过渡结束、根被 x-show 藏起后，页面上不再有可见的弹窗根。
 const closedAll = (page) => page.waitForFunction(() => [...document.querySelectorAll('.kxed-modal')].every((root) => root.getClientRects().length === 0))
 
-test('a row modal mounts only the clicked row panel, traps focus, blocks the page and closes locally when untouched', async () => {
+it('行内弹窗只挂载被点那一行的面板，圈住焦点、挡住页面，没改过时本地关闭', async () => {
   await within(await open(browser, '/notes', LIGHT), async (page, opened) => {
-    assert.ok((await page.locator('.kxed-table .kxed-modal').count()) >= 2, 'every row keeps an empty modal shell')
-    assert.equal(await panels(page).count(), 0, 'closed row modals mount no panel')
+    expect((await page.locator('.kxed-table .kxed-modal').count()) >= 2, '每一行都保留空的弹窗外壳').toBeTruthy()
+    expect(await panels(page).count(), '关着的行内弹窗不挂载面板').toBe(0)
     const heading = page.locator('.kxed-table th').first()
     const { id, trigger, dialog, title } = await openRename(page, 1)
-    assert.equal(await panels(page).count(), 1)
-    assert.equal(await dialog.locator('.kxed-modal-heading').textContent(), 'Rename note')
-    assert.match(await title.getAttribute('name'), new RegExp(`^\\$modal:.*rename%3A${id}\\.title$`), 'the panel belongs to the clicked row')
-    assert.equal(await dialog.evaluate((panel) => Boolean(panel.closest('body > [data-kxed-portal]'))), true, 'the fetched panel is mounted in the portal')
+    expect(await panels(page).count()).toBe(1)
+    expect(await dialog.locator('.kxed-modal-heading').textContent()).toBe('Rename note')
+    expect(await title.getAttribute('name'), '面板属于被点的那一行').toMatch(new RegExp(`^\\$modal:.*rename%3A${id}\\.title$`))
+    expect(await dialog.evaluate((panel) => Boolean(panel.closest('body > [data-kxed-portal]'))), '取回的面板挂在 Portal 里').toBe(true)
     await page.waitForFunction(() => document.activeElement?.closest('.kxed-modal-panel') !== null)
-    assert.equal(await underBackdrop(heading), true, 'the open modal intercepts clicks on the page')
+    expect(await underBackdrop(heading), '打开的弹窗拦住页面上的点击').toBe(true)
     const beforeClose = opened.sent.length
     await page.keyboard.press('Escape')
     await closedAll(page)
-    assert.equal(await trigger.evaluate((element) => element === document.activeElement), true, 'focus returns to the row button that opened the modal')
-    assert.equal(await underBackdrop(heading), false, 'after closing nothing covers the page')
+    expect(await trigger.evaluate((element) => element === document.activeElement), '焦点回到打开弹窗的行按钮').toBe(true)
+    expect(await underBackdrop(heading), '关闭后没有东西盖着页面').toBe(false)
     // 没改过就关：只在本地收起，不回传；开合随下一次动作批次或重挂送达。
-    assert.deepEqual(
+    expect(
       opened.sent.slice(beforeClose).filter((message) => message.includes('$modal')),
-      [],
-      'closing an untouched modal sends nothing',
-    )
+      '关闭没改过的弹窗不发报文',
+    ).toStrictEqual([])
     // 打开另一行会整页重绘：服务端此时仍记着前一行打开，前一行的面板随重绘回到 DOM，但浏览器侧已收起，不会再弹出来。
     const other = await openRename(page, 0)
-    assert.notEqual(other.id, id)
-    assert.match(await other.title.getAttribute('name'), new RegExp(`rename%3A${other.id}\\.title$`), 'the visible panel belongs to the newly opened row')
+    expect(other.id).not.toBe(id)
+    expect(await other.title.getAttribute('name'), '可见的面板属于新打开的行').toMatch(new RegExp(`rename%3A${other.id}\\.title$`))
     const visible = await page.evaluate(() => [...document.querySelectorAll('.kxed-modal-panel')].filter((panel) => panel.getClientRects().length > 0).length)
-    assert.equal(visible, 1, 'the closed row stays closed through the morph')
+    expect(visible, '关掉的那一行经过 morph 仍保持关闭').toBe(1)
     await page.keyboard.press('Escape')
     await closedAll(page)
   })
 })
 
-test('a row modal form keeps live input, shows server validation in place and closes after a valid submit', async () => {
+it('行内弹窗表单保留 live 输入、原地显示服务端校验，提交通过后关闭', async () => {
   await within(await open(browser, '/notes', LIGHT), async (page) => {
     const original = (await page.locator('.kxed-table a[href^="/notes/"]').first().textContent()).trim()
     const { id, dialog, title } = await openRename(page, 0)
-    assert.equal(
+    expect(
       (
         await page
           .locator('.kxed-table a[href="/notes/' + id + '"]')
           .first()
           .textContent()
       ).trim(),
-      original,
-    )
+    ).toBe(original)
     const submit = dialog.locator('.kxed-modal-footer button').last()
     await title.fill('ab')
     await page.waitForFunction(([path]) => window.$kxed.fields.get(path) === 'ab', [await title.getAttribute('name')])
     await submit.click()
     const error = dialog.locator('[data-livecell-error-for$=".title"]:not([hidden]), .kxed-modal-error')
     await error.first().waitFor()
-    assert.equal(await dialog.isVisible(), true, 'a rejected submit keeps the modal open')
-    assert.equal(await title.inputValue(), 'ab', 'the rejected input is kept')
+    expect(await dialog.isVisible(), '提交被拒时弹窗保持打开').toBe(true)
+    expect(await title.inputValue(), '被拒的输入保留').toBe('ab')
     const renamed = `Lazy ${id} ${Date.now()}`
     await title.fill(renamed)
     await submit.click()
     await page.waitForFunction(() => document.querySelectorAll('.kxed-modal-panel').length === 0)
     await page.locator('.kxed-table a[href="/notes/' + id + '"]', { hasText: renamed }).waitFor()
     await closedAll(page)
-    assert.equal(await underBackdrop(page.locator('.kxed-table th').first()), false, 'the server write-back leaves no backdrop behind')
+    expect(await underBackdrop(page.locator('.kxed-table th').first()), '服务端回写后不残留遮罩').toBe(false)
     // 示例数据全文件共享：改回原标题，别的用例仍按种子标题断言。
     const again = await openRename(page, 0)
     await again.title.fill(original)
@@ -114,9 +111,9 @@ test('a row modal form keeps live input, shows server validation in place and cl
   })
 })
 
-test('a page modal receives server field writes while it stays open', async () => {
+it('页面级弹窗打开期间能收到服务端的字段写入', async () => {
   await within(await open(browser, '/a', LIGHT), async (page) => {
-    assert.equal(await page.locator('[data-livecell-key="action:relocate"] .kxed-modal-panel').count(), 0)
+    expect(await page.locator('[data-livecell-key="action:relocate"] .kxed-modal-panel').count()).toBe(0)
     await page.locator('[data-livecell-key="action:relocate"] > button').click()
     const dialog = page.locator('.kxed-modal-panel[aria-labelledby="kxed-modal-relocate-heading"]')
     await dialog.waitFor()
@@ -125,7 +122,7 @@ test('a page modal receives server field writes while it stays open', async () =
     await country.locator('.kxed-select-trigger').click()
     await page.locator('[role="option"][data-kxed-value="us"]').click()
     await page.waitForFunction(() => window.$kxed.fields.get('$modal:relocate.city') === 'sf')
-    assert.equal(await dialog.isVisible(), true, 'the write-back morph keeps the modal open')
+    expect(await dialog.isVisible(), '回写触发的 morph 之后弹窗保持打开').toBe(true)
     // 改过 live 字段再取消：关闭立即回传，服务端丢掉这次草稿并卸下面板。
     await dialog.locator('.kxed-modal-footer button').first().click()
     await page.waitForFunction(() => document.querySelectorAll('.kxed-modal-panel').length === 0)
@@ -134,7 +131,7 @@ test('a page modal receives server field writes while it stays open', async () =
 })
 
 // 409 让 runtime 按 revision 分叉重挂：新 page 由服务端按回传的 store 重绘，面板要再次出现在新 page 里，未提交的输入由重挂回传保留。
-test('a remount keeps the open row modal and its unsubmitted input', async () => {
+it('remount 后打开着的行内弹窗和未提交的输入都保留', async () => {
   const opened = await open(browser, '/notes', LIGHT)
   const { page } = opened
   try {
@@ -152,16 +149,16 @@ test('a remount keeps the open row modal and its unsubmitted input', async () =>
     await title.fill('kept draft')
     await page.evaluate(() => window.$kxed.request.call('e2eConflict', [], { transport: 'post' }).catch(() => null))
     await page.waitForFunction(() => window.__kxedE2e.remounted === true)
-    assert.notEqual(await root.getAttribute('data-livecell-page'), before, 'the page was remounted')
+    expect(await root.getAttribute('data-livecell-page'), '页面经过了 remount').not.toBe(before)
     const dialog = page.locator('.kxed-modal-panel[role="dialog"]')
     await dialog.waitFor()
-    assert.equal(await panels(page).count(), 1)
+    expect(await panels(page).count()).toBe(1)
     const input = dialog.locator('input[name$=".title"]')
-    assert.match(await input.getAttribute('name'), new RegExp(`rename%3A${id}\\.title$`))
-    assert.equal(await input.inputValue(), 'kept draft')
-    assert.equal(await dialog.isVisible(), true)
+    expect(await input.getAttribute('name')).toMatch(new RegExp(`rename%3A${id}\\.title$`))
+    expect(await input.inputValue()).toBe('kept draft')
+    expect(await dialog.isVisible()).toBe(true)
     const unexpected = (await opened.failures()).filter((failure) => !/^(http 409: .*\/_livecell|console: .*409.*|livecell:error: .*409.*)$/.test(failure))
-    assert.deepEqual(unexpected, [])
+    expect(unexpected).toStrictEqual([])
   } finally {
     await opened.close()
   }

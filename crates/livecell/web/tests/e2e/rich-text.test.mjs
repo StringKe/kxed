@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, axe, launch, open, within } from './support.mjs'
 
 // /editors 的正文：真实渲染的字段、真实上传端点与服务端保存。编辑器自身的行为细节在 src/components/rich-text/__tests__/。
@@ -17,7 +16,7 @@ afterAll(async () => {
 
 const CARD = '<h2>Title</h2>\n<div style="display:flex"><div id="cell">left</div><i class="icon"></i></div>'
 
-test('html written in one mode is edited in the other, takes a pasted image and is shown after saving', async () => {
+it('一种模式写的 html 能在另一种模式编辑，可粘贴图片，保存后显示出来', async () => {
   const opened = await open(browser, '/editors', LIGHT)
   await within(opened, async (page) => {
     const field = page.locator('[data-livecell-field="body"]')
@@ -35,17 +34,17 @@ test('html written in one mode is edited in the other, takes a pasted image and 
     const height = () => field.locator('.kxed-richtext-body').evaluate((node) => node.offsetHeight)
     await frame.waitFor()
     const rich = await height()
-    assert.deepEqual(await axe(page, '[data-livecell-field="body"]'), [])
+    expect(await axe(page, '[data-livecell-field="body"]')).toStrictEqual([])
 
     await mode('html').click()
     await code.waitFor()
-    assert.equal(await frame.isVisible(), false)
-    assert.equal(await height(), rich)
+    expect(await frame.isVisible()).toBe(false)
+    expect(await height()).toBe(rich)
     await code.evaluate((node, html) => node.env.editor.setValue(html, 1), CARD)
     await mode('rich').click()
     await frame.waitFor()
-    assert.equal(await code.isVisible(), false)
-    assert.equal(await stored(), CARD)
+    expect(await code.isVisible()).toBe(false)
+    expect(await stored()).toBe(CARD)
 
     await caretAtEnd('#cell')
     await page.keyboard.type(' cell')
@@ -59,10 +58,10 @@ test('html written in one mode is edited in the other, takes a pasted image and 
     await page.locator('[data-livecell-field="release_notes"] textarea').fill('Release notes')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.locator('[data-editor-saves="1"]').waitFor()
-    assert.match(await stored(), /^<h2>Title<\/h2>\n<div style="display:flex"><div id="cell">left cell<img src="media:editor\/\d+" alt=""><\/div><i class="icon"><\/i><\/div>$/)
+    expect(await stored()).toMatch(/^<h2>Title<\/h2>\n<div style="display:flex"><div id="cell">left cell<img src="media:editor\/\d+" alt=""><\/div><i class="icon"><\/i><\/div>$/)
 
     const shown = page.locator('kxed-rich-html')
-    assert.equal(await shown.locator('#cell').innerText(), 'left cell')
+    expect(await shown.locator('#cell').innerText()).toBe('left cell')
     await page.waitForFunction(() => document.querySelector('kxed-rich-html').shadowRoot.querySelector('img').naturalWidth === 1)
 
     // 保存后的渲染没有重建编辑器：接着打字，撤销只退这一次。

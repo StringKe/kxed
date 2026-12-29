@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { horizontalOverflow, launch } from './support.mjs'
 
 // 根路径的运维 Panel 挂在 examples/fly-tenant 上，变量由 `cargo xtask browser-regression` 注入；缺变量时失败，不跳过。
@@ -21,7 +20,7 @@ async function operator(viewport) {
   return { page, close: () => context.close() }
 }
 
-describe('fly-tenant operations panel', () => {
+describe('fly-tenant 运维面板', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -31,7 +30,7 @@ describe('fly-tenant operations panel', () => {
     await browser?.close()
   })
 
-  test('pausing a queue confirms in a popconfirm, its toast sits right below the topbar, and the switch resumes it directly', async () => {
+  it('暂停队列经确认气泡确认，通知紧贴顶栏下方，恢复时开关直接生效', async () => {
     for (const viewport of VIEWPORTS) {
       const { page, close } = await operator(viewport)
       try {
@@ -51,7 +50,7 @@ describe('fly-tenant operations panel', () => {
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
           return { clear: box.top >= topbar.bottom && box.bottom < innerHeight / 2, onTop: element.contains(hit) }
         })
-        assert.ok(placement.clear && placement.onTop, JSON.stringify({ viewport, placement }))
+        expect(placement.clear && placement.onTop, JSON.stringify({ viewport, placement })).toBeTruthy()
         await toggle.and(page.locator('[aria-checked="false"]')).waitFor()
         await toggle.click()
         await toggle.and(page.locator('[aria-checked="true"]')).waitFor()
@@ -61,21 +60,21 @@ describe('fly-tenant operations panel', () => {
     }
   })
 
-  test('a request detail with long SQL scrolls inside its code block, not the page', async () => {
+  it('带长 SQL 的请求详情在代码块内滚动，页面本身不横向滚动', async () => {
     for (const viewport of VIEWPORTS) {
       const { page, close } = await operator(viewport)
       try {
         await page.goto(`${BASE}/requests`)
-        assert.equal(await page.locator('.kxed-table-fixed-end').count(), 0, 'a read-only list has no actions column')
+        expect(await page.locator('.kxed-table-fixed-end').count(), '只读列表没有操作列').toBe(0)
         const row = page.locator('.kxed-table-body tr').first()
         const detail = await row.evaluate((tr) => tr.getAttribute('data-livecell-href') || tr.querySelector('a[href*="/requests/"]')?.getAttribute('href'))
-        assert.match(detail ?? '', /\/requests\/\d+/)
+        expect(detail ?? '').toMatch(/\/requests\/\d+/)
         await page.goto(new URL(detail, BASE).href)
         const code = page.locator('.kxed-infolist-code').first()
         await code.waitFor()
         const scrolls = await code.evaluate((element) => element.scrollWidth > element.clientWidth)
-        assert.ok(viewport.width > 400 || scrolls, 'the narrow detail exercises a code line wider than its block')
-        assert.equal(await horizontalOverflow(page), 0, JSON.stringify(viewport))
+        expect(viewport.width > 400 || scrolls, '窄屏详情里有一行代码宽于代码块').toBeTruthy()
+        expect(await horizontalOverflow(page), JSON.stringify(viewport)).toBe(0)
       } finally {
         await close()
       }

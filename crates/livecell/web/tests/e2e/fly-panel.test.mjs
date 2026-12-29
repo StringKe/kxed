@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { horizontalOverflow, launch } from './support.mjs'
 
 // Panel 顶栏挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
@@ -60,7 +59,7 @@ async function topbarControls(page) {
   return { topbar: await topbar.boundingBox(), boxes }
 }
 
-describe('fly-tenant panel topbar', () => {
+describe('fly-tenant 面板顶栏', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -70,7 +69,7 @@ describe('fly-tenant panel topbar', () => {
     await browser?.close()
   })
 
-  test('global search finds an order by reference and opens it from the keyboard', async () => {
+  it('全局搜索按引用号找到订单，并用键盘打开', async () => {
     const { page, close } = await signIn('alice')
     try {
       const reference = `FIND-${Date.now()}`
@@ -85,7 +84,7 @@ describe('fly-tenant panel topbar', () => {
       await results.getByText('Orders', { exact: true }).waitFor()
       const hit = results.getByRole('option', { name: reference })
       await hit.waitFor()
-      assert.equal(await results.getByRole('option').count(), 1)
+      expect(await results.getByRole('option').count()).toBe(1)
       await box.press('ArrowDown')
       await Promise.all([page.waitForURL(/\/t\/acme\/orders\/\d+$/), box.press('Enter')])
       await page.getByRole('heading', { name: reference }).waitFor()
@@ -94,7 +93,7 @@ describe('fly-tenant panel topbar', () => {
     }
   })
 
-  test('another tenant finds nothing and is told so', async () => {
+  it('别的租户搜不到结果并看到说明', async () => {
     const admin = await signIn('alice')
     const reference = `HIDDEN-${Date.now()}`
     try {
@@ -107,14 +106,14 @@ describe('fly-tenant panel topbar', () => {
       await searchBox(page).fill(reference)
       const results = page.getByRole('listbox')
       await results.getByText(NOTHING_FOUND).waitFor()
-      assert.equal(await results.getByRole('option').count(), 0)
-      assert.equal(await results.getByText('Orders', { exact: true }).count(), 0)
+      expect(await results.getByRole('option').count()).toBe(0)
+      expect(await results.getByText('Orders', { exact: true }).count()).toBe(0)
     } finally {
       await close()
     }
   })
 
-  test('the bell opens the seeded welcome notification and mark all as read clears the count', async () => {
+  it('铃铛打开种子里的欢迎通知，全部标为已读后计数清掉', async () => {
     // 种子给每个账户写一条欢迎站内信；只有这个用例动 carol 的站内信。
     const { page, close } = await signIn('carol', 'globex')
     try {
@@ -128,13 +127,13 @@ describe('fly-tenant panel topbar', () => {
       await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
       // 按钮留在原处变为不可用，焦点不会因为它被移除而落到 body；它的 aria-disabled 由 runtime 忙碌态在命令结束时复原，所以看 data-kxed-disabled。
       const readAll = drawer.getByRole('button', { name: 'Mark all as read' })
-      assert.equal(await readAll.getAttribute('data-kxed-disabled'), '')
-      assert.equal(await readAll.getAttribute('data-livecell-click'), null)
-      assert.equal(await drawer.getByText('Unread', { exact: true }).count(), 0)
-      assert.ok(await readAll.evaluate((button) => document.activeElement === button))
+      expect(await readAll.getAttribute('data-kxed-disabled')).toBe('')
+      expect(await readAll.getAttribute('data-livecell-click')).toBe(null)
+      expect(await drawer.getByText('Unread', { exact: true }).count()).toBe(0)
+      expect(await readAll.evaluate((button) => document.activeElement === button)).toBeTruthy()
       await page.keyboard.press('Escape')
       await drawer.waitFor({ state: 'hidden' })
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Notifications')
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Notifications')
       await page.reload()
       await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
     } finally {
@@ -142,7 +141,7 @@ describe('fly-tenant panel topbar', () => {
     }
   })
 
-  test('topbar controls share one height, and at phone width the topbar takes at most two rows', async () => {
+  it('顶栏控件等高，手机宽度下顶栏最多占两行', async () => {
     for (const viewport of [DESKTOP, PHONE]) {
       const { page, close } = await signIn('alice', 'acme', viewport)
       try {
@@ -151,19 +150,19 @@ describe('fly-tenant panel topbar', () => {
         const control = await tokenPx(page, '--kxed-control-height-sm')
         const space = await tokenPx(page, '--kxed-space-2')
         const summary = JSON.stringify({ viewport, topbar, boxes, control, space })
-        assert.ok(control > 0 && space > 0, summary)
+        expect(control > 0 && space > 0, summary).toBeTruthy()
         const { toggle, ...others } = boxes
-        for (const box of Object.values(others)) assert.equal(Math.round(box.height), Math.round(control), summary)
+        for (const box of Object.values(others)) expect(Math.round(box.height), summary).toBe(Math.round(control))
         // 两行控件、上下内边距、行距与 1px 底线。
-        assert.ok(topbar.height <= 2 * control + 3 * space + 1, summary)
+        expect(topbar.height <= 2 * control + 3 * space + 1, summary).toBeTruthy()
         // 单个租户不显示切换器，手机宽度仍能排在同一行。
         const middle = (box) => Math.round(box.y + box.height / 2)
         // 三线键只在手机宽度出现。它是 Burger sm：线条宽 18px 加 spacing-xs 的 10px，比其余控件矮，垂直居中对齐。
-        if (viewport === PHONE) assert.deepEqual([Math.round(toggle.height), middle(toggle)], [28, middle(boxes.bell)], summary)
-        else assert.equal(toggle, null, summary)
-        assert.equal(middle(boxes.bell), middle(boxes.user), summary)
-        assert.equal(middle(boxes.search), middle(boxes.theme), summary)
-        assert.equal(await horizontalOverflow(page), 0, summary)
+        if (viewport === PHONE) expect([Math.round(toggle.height), middle(toggle)], summary).toStrictEqual([28, middle(boxes.bell)])
+        else expect(toggle, summary).toBe(null)
+        expect(middle(boxes.bell), summary).toBe(middle(boxes.user))
+        expect(middle(boxes.search), summary).toBe(middle(boxes.theme))
+        expect(await horizontalOverflow(page), summary).toBe(0)
         // 详情页的面包屑带一段长引用号：宽屏留在顶栏里省略，不压到铃铛上；手机宽度只留直接上级与当前项，当前项限宽省略。
         const reference = `TOPBAR-${viewport.width}-${Date.now()}-LONG`
         await createOrder(page, reference)
@@ -172,33 +171,32 @@ describe('fly-tenant panel topbar', () => {
         const items = await page.locator('.kxed-panel-topbar :is(.kxed-breadcrumb-link, .kxed-breadcrumb-separator, .kxed-breadcrumb-current)').evaluateAll((nodes) => nodes.map((node) => ({ name: node.className, text: node.textContent, ...node.getBoundingClientRect().toJSON() })))
         const detail = await topbarControls(page)
         const crumbSummary = JSON.stringify({ viewport, crumbs, items, detail })
-        assert.ok(items.length >= 3, crumbSummary)
+        expect(items.length >= 3, crumbSummary).toBeTruthy()
         if (viewport === PHONE) {
           const shown = items.filter((item) => item.width > 0)
-          assert.deepEqual(
+          expect(
             shown.map((item) => [item.name, item.text]),
-            [
-              ['kxed-breadcrumb-link', 'Orders'],
-              ['kxed-breadcrumb-separator', '/'],
-              ['kxed-breadcrumb-current', reference],
-            ],
             crumbSummary,
-          )
+          ).toStrictEqual([
+            ['kxed-breadcrumb-link', 'Orders'],
+            ['kxed-breadcrumb-separator', '/'],
+            ['kxed-breadcrumb-current', reference],
+          ])
         } else {
           // 宽屏面包屑可以换行，各段依次排开。
-          for (let index = 1; index < items.length; index += 1) assert.ok(items[index - 1].width > 0, crumbSummary)
+          for (let index = 1; index < items.length; index += 1) expect(items[index - 1].width > 0, crumbSummary).toBeTruthy()
         }
         // 手机宽度控件折到第二行，面包屑只要在铃铛上方即可。
-        assert.ok(crumbs.x + crumbs.width <= detail.boxes.bell.x || crumbs.y + crumbs.height <= detail.boxes.bell.y, crumbSummary)
-        assert.ok(detail.topbar.height <= 2 * control + 3 * space + 1, crumbSummary)
-        assert.equal(await horizontalOverflow(page), 0, crumbSummary)
+        expect(crumbs.x + crumbs.width <= detail.boxes.bell.x || crumbs.y + crumbs.height <= detail.boxes.bell.y, crumbSummary).toBeTruthy()
+        expect(detail.topbar.height <= 2 * control + 3 * space + 1, crumbSummary).toBeTruthy()
+        expect(await horizontalOverflow(page), crumbSummary).toBe(0)
       } finally {
         await close()
       }
     }
   })
 
-  test('a tenant switcher leaves room for the logo, navigation and search on narrow screens', async () => {
+  it('窄屏上有租户切换器时 logo、导航键与搜索框仍放得下', async () => {
     // 单租户的种子用户没有切换器，单独创建一个有两个租户的用户，不改变其他用例的登录落点。
     const username = `topbar-${Date.now()}`
     const operator = await signIn('olivia', 'ops')
@@ -234,29 +232,29 @@ describe('fly-tenant panel topbar', () => {
         boxes.tenant = await switcher.boundingBox()
         const padding = await tokenPx(page, '--kxed-space-3')
         const summary = JSON.stringify({ width, topbar, padding, boxes })
-        assert.equal(boxes.bell.width, boxes.bell.height, summary)
+        expect(boxes.bell.width, summary).toBe(boxes.bell.height)
         for (const a of Object.values(boxes)) {
-          assert.ok(a.width > 0 && a.height > 0 && a.x >= padding && a.x + a.width <= width - padding, summary)
+          expect(a.width > 0 && a.height > 0 && a.x >= padding && a.x + a.width <= width - padding, summary).toBeTruthy()
           for (const b of Object.values(boxes)) {
-            if (a !== b) assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, summary)
+            if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, summary).toBeTruthy()
           }
         }
         const search = searchBox(page)
         await search.click()
         const expanded = await search.boundingBox()
-        assert.ok(expanded.width > width * 0.8 && expanded.y === boxes.search.y, summary)
+        expect(expanded.width > width * 0.8 && expanded.y === boxes.search.y, summary).toBeTruthy()
         await page.getByRole('heading', { name: 'Orders', exact: true }).click()
         await switcher.click()
         await page.locator('.kxed-tenant-switcher-panel').getByText('Orchid Labs').waitFor()
         await page.keyboard.press('Escape')
-        assert.equal(await horizontalOverflow(page), 0, summary)
+        expect(await horizontalOverflow(page), summary).toBe(0)
       }
     } finally {
       await close()
     }
   })
 
-  test('the notification drawer puts the time above the entry and keeps view and mark as read on one row', async () => {
+  it('通知抽屉里时间排在条目上方，查看与标为已读同一行', async () => {
     // 只有 carol 的站内信会被标为已读，bob 的欢迎站内信一直未读。
     for (const viewport of [DESKTOP, PHONE]) {
       const { page, close } = await signIn('bob', 'acme', viewport)
@@ -277,19 +275,19 @@ describe('fly-tenant panel topbar', () => {
         const view = await entry.getByRole('link', { name: 'View', exact: true }).boundingBox()
         const read = await entry.getByRole('button', { name: 'Mark as read', exact: true }).boundingBox()
         const summary = JSON.stringify({ viewport, timeline, label, content, view, read })
-        assert.ok(label.y + label.height <= content.y + 1, summary)
-        assert.ok(content.width >= 0.8 * timeline.width, summary)
-        assert.equal(Math.round(view.y), Math.round(read.y), summary)
-        assert.equal(Math.round(view.height), Math.round(read.height), summary)
-        assert.ok(read.x > view.x + view.width, summary)
-        assert.ok(timeline.x + timeline.width <= viewport.width, summary)
+        expect(label.y + label.height <= content.y + 1, summary).toBeTruthy()
+        expect(content.width >= 0.8 * timeline.width, summary).toBeTruthy()
+        expect(Math.round(view.y), summary).toBe(Math.round(read.y))
+        expect(Math.round(view.height), summary).toBe(Math.round(read.height))
+        expect(read.x > view.x + view.width, summary).toBeTruthy()
+        expect(timeline.x + timeline.width <= viewport.width, summary).toBeTruthy()
       } finally {
         await close()
       }
     }
   })
 
-  test('the notification drawer and the user menu sit above the fixed columns of the orders table', async () => {
+  it('通知抽屉与用户菜单盖在订单表格的固定列之上', async () => {
     // 只有 carol 的站内信会被标为已读；alice 是管理员，订单行带删除，操作列才固定在行尾（bob 没有行操作，列表不生成操作列）。
     const covered = (locator) =>
       locator.evaluate((target) => {
@@ -310,7 +308,7 @@ describe('fly-tenant panel topbar', () => {
         // 手机宽度的表格改成卡片堆叠，操作列不再固定；宽屏的操作列才是粘在行尾的固定列。
         const actionCell = page.locator('tbody .kxed-table-fixed-end').first()
         await actionCell.waitFor()
-        assert.equal(await actionCell.evaluate((cell) => getComputedStyle(cell).position), viewport === PHONE ? 'static' : 'sticky')
+        expect(await actionCell.evaluate((cell) => getComputedStyle(cell).position)).toBe(viewport === PHONE ? 'static' : 'sticky')
         await page.getByRole('button', { name: /^Notifications/ }).click()
         await page.getByRole('dialog', { name: 'Notifications' }).getByText('Welcome to the order back office').waitFor()
         await page.waitForFunction(() => {
@@ -320,25 +318,25 @@ describe('fly-tenant panel topbar', () => {
         const drawer = page.getByRole('dialog', { name: 'Notifications' })
         await drawer.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
         const hits = await covered(drawer)
-        assert.ok(hits.length > 0 && hits.every((hit) => hit.inside), JSON.stringify({ viewport, hits }))
-        assert.ok(await drawer.evaluate((panel) => panel.contains(document.activeElement)))
+        expect(hits.length > 0 && hits.every((hit) => hit.inside), JSON.stringify({ viewport, hits })).toBeTruthy()
+        expect(await drawer.evaluate((panel) => panel.contains(document.activeElement))).toBeTruthy()
         await page.keyboard.press('Escape')
         await drawer.waitFor({ state: 'hidden' })
-        assert.ok(await page.getByRole('button', { name: /^Notifications/ }).evaluate((bell) => document.activeElement === bell))
+        expect(await page.getByRole('button', { name: /^Notifications/ }).evaluate((bell) => document.activeElement === bell)).toBeTruthy()
         await page.locator('.kxed-user-menu-trigger').click()
         await page.getByRole('menuitem', { name: 'Sign out', exact: true }).waitFor()
         const menuPanel = page.locator('.kxed-user-menu [role="menu"]')
-        assert.match(await menuPanel.innerText(), /Administrator/)
+        expect(await menuPanel.innerText()).toMatch(/Administrator/)
         await menuPanel.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
         const menu = await covered(menuPanel)
-        assert.ok(menu.length > 0 && menu.every((hit) => hit.inside), JSON.stringify({ viewport, menu }))
+        expect(menu.length > 0 && menu.every((hit) => hit.inside), JSON.stringify({ viewport, menu })).toBeTruthy()
       } finally {
         await close()
       }
     }
   })
 
-  test('escape closes the result panel and keeps the term', async () => {
+  it('按 Escape 关闭结果浮层并保留搜索词', async () => {
     const { page, close } = await signIn('bob')
     try {
       const box = searchBox(page)
@@ -347,7 +345,7 @@ describe('fly-tenant panel topbar', () => {
       await results.getByText(NOTHING_FOUND).waitFor()
       await box.press('Escape')
       await results.waitFor({ state: 'hidden' })
-      assert.equal(await box.inputValue(), 'no-such-order-anywhere')
+      expect(await box.inputValue()).toBe('no-such-order-anywhere')
     } finally {
       await close()
     }

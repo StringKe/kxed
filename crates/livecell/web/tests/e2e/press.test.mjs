@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
 // 按下反馈读真实指针：悬停、按下鼠标键，再读计算样式。照 Mantine 的全局 active 类，按钮、关闭键与分页控件下移 --kxed-press-shift（1px），其余可点项不位移；按下都不换底色。Alert 离开阶段的收拢曲线是 --kxed-ease-in。
@@ -36,52 +35,52 @@ async function press(page, locator) {
   return { rest, hovered, pressed }
 }
 
-function assertPressed(name, { rest, hovered, pressed }, shifts) {
-  assert.equal(pressed.shift - rest.shift, shifts ? 1 : 0, `${name}: pressed shift`)
-  if (shifts) assert.ok(rest.transition.includes('transform'), `${name}: resting transition ${rest.transition} has no transform`)
-  assert.deepEqual([pressed.color, pressed.image], [hovered.color, hovered.image], `${name}: pressed look differs from hovered look`)
+function expectPressed(name, { rest, hovered, pressed }, shifts) {
+  expect(pressed.shift - rest.shift, `${name}：按下时的位移`).toBe(shifts ? 1 : 0)
+  if (shifts) expect(rest.transition.includes('transform'), `${name}：静止时的 transition ${rest.transition} 不含 transform`).toBeTruthy()
+  expect([pressed.color, pressed.image], `${name}：按下时的底色与悬停时不同`).toStrictEqual([hovered.color, hovered.image])
 }
 
-async function assertPressedAll(page, selectors, shifts) {
+async function expectPressedAll(page, selectors, shifts) {
   for (const selector of selectors) {
     const locator = page.locator(selector).filter({ visible: true }).first()
-    assert.equal(await locator.count(), 1, `${selector} is on the page`)
-    assertPressed(selector, await press(page, locator), shifts)
+    expect(await locator.count(), `页面上应有 ${selector}`).toBe(1)
+    expectPressed(selector, await press(page, locator), shifts)
   }
 }
 
-test('the press token is one pixel', async () => {
+it('--kxed-press-shift 为 1px', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
     const shift = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kxed-press-shift').trim())
-    assert.equal(shift, '1px')
+    expect(shift).toBe('1px')
   })
 })
 
-test('toolbar summaries and every pagination item, the current page included, move down one pixel when pressed', async () => {
+it('按下工具栏按钮与任一分页项（包括当前页）时下移 1px', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
-    await assertPressedAll(page, ['details.kxed-table-column-toggle > summary', '.kxed-bar-filter-actions > .kxed-button', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)', '.kxed-pagination-item[aria-current="page"]'], true)
+    await expectPressedAll(page, ['details.kxed-table-column-toggle > summary', '.kxed-bar-filter-actions > .kxed-button', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)', '.kxed-pagination-item[aria-current="page"]'], true)
   })
 })
 
-test('the alert close button moves down one pixel when pressed while tabs stay put', async () => {
+it('按下提示条的关闭按钮时下移 1px，按下页签时不位移', async () => {
   await within(await open(browser, '/widgets', LIGHT), async (page) => {
-    await assertPressedAll(page, ['.kxed-alert-close'], true)
-    await assertPressedAll(page, ['.kxed-tab:not([aria-selected="true"]):not(:disabled)'], false)
+    await expectPressedAll(page, ['.kxed-alert-close'], true)
+    await expectPressedAll(page, ['.kxed-tab:not([aria-selected="true"]):not(:disabled)'], false)
   })
 })
 
-test('the drawer close button moves down one pixel when pressed while the light filter trigger stays put', async () => {
+it('按下抽屉的关闭按钮时下移 1px，按下轻量筛选触发键时不位移', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
     await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
     await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
-    await assertPressedAll(page, ['.kxed-drawer .kxed-close-button'], true)
-    await assertPressedAll(page, ['.kxed-drawer .kxed-light-filter-trigger'], false)
+    await expectPressedAll(page, ['.kxed-drawer .kxed-close-button'], true)
+    await expectPressedAll(page, ['.kxed-drawer .kxed-light-filter-trigger'], false)
   })
 })
 
 // 触发键是「标签：取值」的筛选条目，按设计用常规字重，不跟按钮的 600；行高仍为 1。
-test('the light filter trigger uses the regular weight and line height 1', async () => {
+it('轻量筛选触发键用常规字重，行高为 1', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
     await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
@@ -92,15 +91,15 @@ test('the light filter trigger uses the regular weight and line height 1', async
         const style = getComputedStyle(element)
         return { weight: style.fontWeight, lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize) }
       })
-    assert.equal(trigger.weight, '400')
-    assert.equal(trigger.lineHeight, trigger.fontSize)
+    expect(trigger.weight).toBe('400')
+    expect(trigger.lineHeight).toBe(trigger.fontSize)
   })
 })
 
 // ToggleButtons、Chip、分段选项与 Transfer 行在 Mantine 里没有按下反馈：可点、禁用与只读的都不位移、不换底。
-test('choice items give no press feedback whether enabled, disabled or readonly', async () => {
+it('选项类控件按下时没有反馈，可用、禁用与只读都一样', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
-    await assertPressedAll(
+    await expectPressedAll(
       page,
       [
         'input#frozen_view-1 + .kxed-segmented-item',
@@ -121,16 +120,16 @@ test('choice items give no press feedback whether enabled, disabled or readonly'
   })
 })
 
-test('menu items keep their hover look when pressed', async () => {
+it('按下菜单项时保持悬停时的样子', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     await page.locator('.kxed-menu-trigger').first().click()
     await page.locator('.kxed-menu-panel .kxed-menu-item').first().waitFor()
-    await assertPressedAll(page, ['.kxed-menu-panel .kxed-menu-item'], false)
+    await expectPressedAll(page, ['.kxed-menu-panel .kxed-menu-item'], false)
   })
 })
 
 // 离开阶段的 class 只挂到过渡结束，用 MutationObserver 在挂上的那一刻读计算样式。
-test('closing an alert collapses it on the ease-in curve', async () => {
+it('关闭提示条时按 ease-in 曲线收拢', async () => {
   await within(await open(browser, '/widgets', LIGHT), async (page) => {
     const alert = page.locator('.kxed-alert', { hasText: 'Closable alert' })
     await alert.locator('.kxed-alert-close').waitFor()
@@ -153,14 +152,11 @@ test('closing an alert collapses it on the ease-in curve', async () => {
       probe.remove()
       return curve
     })
-    assert.deepEqual(
-      timing.split('), ').map((curve) => curve.replace(/\)?$/, ')')),
-      [expected, expected, expected],
-    )
+    expect(timing.split('), ').map((curve) => curve.replace(/\)?$/, ')'))).toStrictEqual([expected, expected, expected])
   })
 })
 
-test('the slider fill gradient mirrors under dir=rtl', async () => {
+it('dir=rtl 时滑块的填充条左右镜像', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
     const slider = page.locator('[data-livecell-field="draft_volume"] .kxed-slider-root.kxed-slider-filled')
     await slider.waitFor({ state: 'attached' })
@@ -179,7 +175,7 @@ test('the slider fill gradient mirrors under dir=rtl', async () => {
       }, value)
     const ltr = await measure('ltr')
     const rtl = await measure('rtl')
-    assert.ok(ltr.leftGap < 2 && ltr.rightGap > 10, `expected LTR bar anchored on left: ${JSON.stringify(ltr)}`)
-    assert.ok(rtl.rightGap < 2 && rtl.leftGap > 10, `expected RTL bar anchored on right: ${JSON.stringify(rtl)}`)
+    expect(ltr.leftGap < 2 && ltr.rightGap > 10, `LTR 的填充条应从左端起算：${JSON.stringify(ltr)}`).toBeTruthy()
+    expect(rtl.rightGap < 2 && rtl.leftGap > 10, `RTL 的填充条应从右端起算：${JSON.stringify(rtl)}`).toBeTruthy()
   })
 })

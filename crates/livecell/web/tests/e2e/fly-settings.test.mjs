@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { horizontalOverflow, launch } from './support.mjs'
 
 // 订单设置页挂在 examples/fly-tenant 的运维 Panel 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
@@ -59,7 +58,7 @@ function overlapping(boxes) {
   return pairs
 }
 
-describe('fly-tenant order settings page', () => {
+describe('fly-tenant 订单设置页', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -69,7 +68,7 @@ describe('fly-tenant order settings page', () => {
     await browser?.close()
   })
 
-  test('the operator saves the settings and reads the new values back after a reload', async () => {
+  it('operator 保存设置后刷新页面读回新值', async () => {
     const { page, close } = await signIn('olivia')
     try {
       await openSettings(page)
@@ -84,16 +83,16 @@ describe('fly-tenant order settings page', () => {
 
       await page.reload()
       await page.getByRole('heading', { name: 'Order settings', exact: true }).waitFor()
-      assert.equal(await prefix(page).inputValue(), value)
-      assert.equal(await terms(page).inputValue(), '45')
-      assert.equal(await lateFee(page).inputValue(), '1.5')
-      assert.equal(await tax(page).isChecked(), on)
+      expect(await prefix(page).inputValue()).toBe(value)
+      expect(await terms(page).inputValue()).toBe('45')
+      expect(await lateFee(page).inputValue()).toBe('1.5')
+      expect(await tax(page).isChecked()).toBe(on)
     } finally {
       await close()
     }
   })
 
-  test('out-of-range payment terms or late fee are not saved', async () => {
+  it('付款期限或滞纳金超出范围时不保存', async () => {
     const { page, close } = await signIn('olivia')
     try {
       await openSettings(page)
@@ -109,13 +108,13 @@ describe('fly-tenant order settings page', () => {
       }
       await page.reload()
       await page.getByRole('heading', { name: 'Order settings', exact: true }).waitFor()
-      assert.equal(await terms(page).inputValue(), kept)
+      expect(await terms(page).inputValue()).toBe(kept)
     } finally {
       await close()
     }
   })
 
-  test('a save after another page saved shows the version conflict and reload brings their values', async () => {
+  it('别的页面先保存后再保存时提示版本冲突，重新加载后读到对方的值', async () => {
     const { context, page, close } = await signIn('olivia')
     try {
       await openSettings(page)
@@ -133,43 +132,43 @@ describe('fly-tenant order settings page', () => {
       await Promise.all([page.waitForLoadState('load'), reload.click()])
       await page.getByRole('heading', { name: 'Order settings', exact: true }).waitFor()
       await page.waitForFunction((expected) => document.querySelector('input[name="invoice_prefix"]')?.value === expected, theirs)
-      assert.equal(await page.getByText('Someone else saved these settings').count(), 0)
+      expect(await page.getByText('Someone else saved these settings').count()).toBe(0)
     } finally {
       await close()
     }
   })
 
   for (const viewport of VIEWPORTS) {
-    test(`a tenant administrator opening the settings page gets access denied at ${viewport.width}px`, async () => {
+    it(`${viewport.width}px 宽下租户管理员打开设置页时被拒绝访问`, async () => {
       const { page, close } = await signIn('alice', viewport)
       try {
         await page.goto(`${BASE}${SETTINGS}`)
         await page.locator('.kxed-result').waitFor()
-        assert.equal(await page.locator('[data-status="403"]').count(), 1)
-        assert.equal(await prefix(page).count(), 0, 'the form is not rendered for a non-operator')
-        assert.ok((await horizontalOverflow(page)) <= 0, `${page.url()} scrolls horizontally`)
+        expect(await page.locator('[data-status="403"]').count()).toBe(1)
+        expect(await prefix(page).count(), '非 operator 不渲染表单').toBe(0)
+        expect((await horizontalOverflow(page)) <= 0, `${page.url()} 横向滚动`).toBeTruthy()
       } finally {
         await close()
       }
     })
 
-    test(`the settings form does not scroll sideways and its controls do not overlap at ${viewport.width}px`, async () => {
+    it(`${viewport.width}px 宽下设置表单不横向滚动，控件互不重叠`, async () => {
       const { page, close } = await signIn('olivia', viewport)
       try {
         await openSettings(page)
         const boxes = await controlBoxes(page)
         const summary = JSON.stringify({ viewport, boxes })
         // 四个字段各有标签、控件与说明，另有保存键。
-        assert.equal(boxes.length, 13, summary)
-        assert.deepEqual(overlapping(boxes), [], summary)
-        for (const box of boxes) assert.ok(box.left >= 0 && box.right <= viewport.width, summary)
-        assert.equal(await horizontalOverflow(page), 0, summary)
+        expect(boxes.length, summary).toBe(13)
+        expect(overlapping(boxes), summary).toStrictEqual([])
+        for (const box of boxes) expect(box.left >= 0 && box.right <= viewport.width, summary).toBeTruthy()
+        expect(await horizontalOverflow(page), summary).toBe(0)
         // 表单与列表、详情同宽，铺满页面主体。
         const widths = await page.evaluate(() => ({
           form: document.querySelector('.kxed-resource-form').getBoundingClientRect().width,
           body: document.querySelector('.kxed-resource-page-body').getBoundingClientRect().width,
         }))
-        assert.ok(Math.abs(widths.form - widths.body) <= 0.5, JSON.stringify(widths))
+        expect(Math.abs(widths.form - widths.body) <= 0.5, JSON.stringify(widths)).toBeTruthy()
       } finally {
         await close()
       }

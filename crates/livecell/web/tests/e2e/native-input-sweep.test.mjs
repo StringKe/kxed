@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open } from './support.mjs'
 
 // 全局 CSS 去掉了浏览器给 search、number、password 自带的清除键、加减键与显示密码键。这些是伪元素，读不到计算样式，只能按像素比：同一个框换成 type=text 后行尾必须一模一样。
@@ -60,7 +59,7 @@ async function tails(page, index, type) {
   return { native, plain }
 }
 
-test('every rendered kxed input hides the browser-supplied clear, step and reveal controls', async () => {
+it('页面上每个 kxed input 都隐藏浏览器自带的清除键、加减键与显示密码键', async () => {
   const types = new Set()
   const compared = new Set()
   const unknownBare = []
@@ -75,18 +74,17 @@ test('every rendered kxed input hides the browser-supplied clear, step and revea
         if (!input.kxed || !input.visible || !WITH_ACCESSORIES.has(input.type)) continue
         const { native, plain } = await tails(opened.page, input.index, input.type)
         compared.add(input.type)
-        assert.ok(native.equals(plain), `${path} ${input.html} 行尾出现了浏览器自带的按键`)
+        expect(native.equals(plain), `${path} ${input.html} 行尾出现了浏览器自带的按键`).toBeTruthy()
       }
     } finally {
       await opened.close()
     }
   }
   // foundation 没有 type=number 的实例（NumberInput 用 type=text），number 由 src/components/input/__tests__/ 的孤立样例覆盖。
-  assert.deepEqual(compared, new Set(['password', 'search']), '扫描没有比对到 search 与 password，用例失去意义')
-  assert.deepEqual(
+  expect(compared, '扫描没有比对到 search 与 password，用例失去意义').toStrictEqual(new Set(['password', 'search']))
+  expect(
     [...types].filter((type) => REPLACED_TYPES.has(type)),
-    [],
     '出现了应由 kxed 控件取代的原生 input type',
-  )
-  assert.deepEqual(unknownBare, [], '裸 input 不受全局清理规则覆盖：加上 kxed- class，或确认它没有原生附件后登记为已知类别')
+  ).toStrictEqual([])
+  expect(unknownBare, '裸 input 不受全局清理规则覆盖：加上 kxed- class，或确认它没有原生附件后登记为已知类别').toStrictEqual([])
 })

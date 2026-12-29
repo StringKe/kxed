@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
 // /sizes 上每个接受 Size 的组件按 xs 到 xl 各渲染一遍：量出实际尺寸，xs、sm、md 逐档变大；按钮与输入类另有 lg、xl，与 SDUI.md 尺寸表逐档相等。
@@ -54,7 +53,7 @@ const MEASURES = [
   ['timeline', '.kxed-timeline-dot', 'width'],
 ]
 
-test('every sized component grows tier by tier and buttons and inputs go up to xl', async () => {
+it('带尺寸的组件逐档变大，按钮与输入类一直到 xl', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     for (const [component, selector, dimension, expected] of MEASURES) {
       const tiers = {}
@@ -75,25 +74,25 @@ test('every sized component grows tier by tier and buttons and inputs go up to x
       }
       const summary = `${component} ${dimension}: ${JSON.stringify(tiers)}`
       const values = names.map((tier) => tiers[tier])
-      assert.ok(values[0] > 0, summary)
-      values.slice(1).forEach((value, index) => assert.ok(values[index] < value, summary))
-      if (expected) assert.deepEqual(values.map(Math.round), expected, summary)
-      assert.ok(tiers.lg >= tiers.md && tiers.xl >= tiers.lg, summary)
+      expect(values[0] > 0, summary).toBeTruthy()
+      values.slice(1).forEach((value, index) => expect(values[index] < value, summary).toBeTruthy())
+      if (expected) expect(values.map(Math.round), summary).toStrictEqual(expected)
+      expect(tiers.lg >= tiers.md && tiers.xl >= tiers.lg, summary).toBeTruthy()
     }
   })
 })
 
-test('a button and an input of the same tier are equally tall in one row', async () => {
+it('同一行里同档的按钮与输入框等高', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     for (const tier of ALL_TIERS) {
       const heights = await page.locator(`[data-size-sample="pair-${tier}"]`).evaluate((row) => ['.kxed-button', '.kxed-input-wrap'].map((selector) => row.querySelector(selector).getBoundingClientRect().height))
-      assert.equal(heights[0], heights[1], `${tier}: ${heights}`)
+      expect(heights[0], `${tier}: ${heights}`).toBe(heights[1])
     }
   })
 })
 
 // Card 与 Timeline 的档位只管自身：直接子元素里的控件变量回到 :root 的默认档。
-test('card and timeline sizes do not reach the controls inside them', async () => {
+it('Card 与 Timeline 的档位不传给里面的控件', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const heights = await page.evaluate(() => {
       const read = (element) => getComputedStyle(element).getPropertyValue('--kxed-input-height').trim()
@@ -107,14 +106,14 @@ test('card and timeline sizes do not reach the controls inside them', async () =
       return { root, inner }
     })
     const summary = JSON.stringify(heights)
-    assert.ok(heights.root, summary)
-    assert.equal(heights.inner.card, heights.root, summary)
-    assert.equal(heights.inner.timeline, heights.root, summary)
+    expect(heights.root, summary).toBeTruthy()
+    expect(heights.inner.card, summary).toBe(heights.root)
+    expect(heights.inner.timeline, summary).toBe(heights.root)
   })
 })
 
 // 头部外框等于所在档的 --kxed-card-header-height-*，extra 里的默认档按钮不撑高头部：同一档带不带 extra 按钮一样高。
-test('a default button in the card extra keeps the header at the height of its tier', async () => {
+it('Card extra 里放默认档按钮时头部保持所在档的高度', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const heights = await page.evaluate(() => {
       const token = (name) => {
@@ -136,16 +135,16 @@ test('a default button in the card extra keeps the header at the height of its t
     })
     const summary = JSON.stringify(heights)
     for (const { plain, extra, button, token } of Object.values(heights)) {
-      assert.ok(button > 0, summary)
-      assert.ok(token > 0, summary)
-      assert.equal(Math.round(plain), Math.round(token), summary)
-      assert.equal(Math.round(extra), Math.round(plain), summary)
+      expect(button > 0, summary).toBeTruthy()
+      expect(token > 0, summary).toBeTruthy()
+      expect(Math.round(plain), summary).toBe(Math.round(token))
+      expect(Math.round(extra), summary).toBe(Math.round(plain))
     }
   })
 })
 
 // 没有标题时 extra 是头部唯一的子元素，仍贴头部行尾的内边距；卡片改成从右到左书写时贴左端。正文比按钮宽，卡片宽度不等于 extra 宽度。
-test('an extra without a title sits at the end of the card header in both writing directions', async () => {
+it('没有标题时两种书写方向下 extra 都贴在卡片头部行尾', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const edges = await page.evaluate(() =>
       ['xs', 'sm', 'md'].flatMap((tier) => {
@@ -167,27 +166,27 @@ test('an extra without a title sits at the end of the card header in both writin
     )
     const summary = JSON.stringify(edges)
     for (const { gap, spare } of edges) {
-      assert.equal(gap, 0, summary)
-      assert.ok(spare > 0, summary)
+      expect(gap, summary).toBe(0)
+      expect(spare > 0, summary).toBeTruthy()
     }
   })
 })
 
 // Panel 顶栏同一行的控件取同一档：租户切换、用户菜单与主题切换的外框等高。
-test('every control in the panel topbar row has the same height', async () => {
+it('面板顶栏同一行的控件等高', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     const boxes = await page.evaluate(() => Object.fromEntries(['.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().toJSON()])))
     const heights = Object.values(boxes).map((box) => box.height)
-    assert.ok(
+    expect(
       heights.every((height) => height > 0),
       JSON.stringify(boxes),
-    )
-    assert.equal(new Set(heights.map(Math.round)).size, 1, JSON.stringify(boxes))
+    ).toBeTruthy()
+    expect(new Set(heights.map(Math.round)).size, JSON.stringify(boxes)).toBe(1)
   })
 })
 
 // 侧栏收起键贴在侧栏底部，图标与菜单图标同列；收起后仍在原列，窄屏的抽屉里没有它，顶栏三线键接手。
-test('the sidebar collapse button sits at the bottom in the icon column and gives way to the burger on narrow screens', async () => {
+it('侧栏收起键在底部图标列，窄屏时让位给三线键', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     const button = page.locator('.kxed-panel-sidebar-collapse button')
     const burger = page.locator('.kxed-panel-toggle')
@@ -197,24 +196,24 @@ test('the sidebar collapse button sits at the bottom in the icon column and give
         const icon = box('-collapse .kxed-nav-item-icon')
         return { sidebar: box('').width, middle: icon.left + icon.width / 2, bottom: box('').bottom - box('-collapse').bottom, viewport: innerHeight - box('').bottom }
       })
-    assert.equal(await burger.isVisible(), false)
+    expect(await burger.isVisible()).toBe(false)
     const expanded = await layout()
-    assert.ok(expanded.bottom >= 0 && expanded.bottom <= 16 && expanded.viewport === 0, JSON.stringify(expanded))
+    expect(expanded.bottom >= 0 && expanded.bottom <= 16 && expanded.viewport === 0, JSON.stringify(expanded)).toBeTruthy()
     await button.click()
     await page.waitForFunction(() => document.querySelector('.kxed-panel-sidebar').getBoundingClientRect().width < 65)
     const folded = await layout()
-    assert.equal(folded.middle, expanded.middle, JSON.stringify({ expanded, folded }))
-    assert.ok(Math.abs(folded.middle - folded.sidebar / 2) <= 1, JSON.stringify(folded))
-    assert.deepEqual([await button.getAttribute('aria-label'), await button.getAttribute('aria-expanded')], ['Expand sidebar', 'false'])
+    expect(folded.middle, JSON.stringify({ expanded, folded })).toBe(expanded.middle)
+    expect(Math.abs(folded.middle - folded.sidebar / 2) <= 1, JSON.stringify(folded)).toBeTruthy()
+    expect([await button.getAttribute('aria-label'), await button.getAttribute('aria-expanded')]).toStrictEqual(['Expand sidebar', 'false'])
     await page.setViewportSize({ width: 390, height: 844 })
     await burger.click()
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedDrawer === 'open')
-    assert.equal(await button.isVisible(), false)
+    expect(await button.isVisible()).toBe(false)
   })
 })
 
 // 带块方向内边距与底边的头部按 border-box 计算：顶栏与侧栏分组标题的外框等于各自的几何 token。
-test('the panel topbar and the sidebar group headers are as tall as their tokens', async () => {
+it('面板顶栏与侧栏分组标题的高度等于各自的 token', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     const boxes = await page.evaluate(() => {
       const token = (name) => {
@@ -234,14 +233,14 @@ test('the panel topbar and the sidebar group headers are as tall as their tokens
       }
     })
     const summary = JSON.stringify(boxes)
-    assert.ok(boxes.topbarToken > 0 && boxes.groupToken > 0, summary)
-    assert.equal(Math.round(boxes.topbar), Math.round(boxes.topbarToken), summary)
-    assert.equal(Math.round(boxes.group.height), Math.round(boxes.groupToken), summary)
-    assert.ok(boxes.group.right <= boxes.sidebar.right, summary)
+    expect(boxes.topbarToken > 0 && boxes.groupToken > 0, summary).toBeTruthy()
+    expect(Math.round(boxes.topbar), summary).toBe(Math.round(boxes.topbarToken))
+    expect(Math.round(boxes.group.height), summary).toBe(Math.round(boxes.groupToken))
+    expect(boxes.group.right <= boxes.sidebar.right, summary).toBeTruthy()
   })
 })
 
-test('the drawer header is as tall as its token', async () => {
+it('抽屉头部高度等于它的 token', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Edit shipment' }).click()
     const dialog = page.getByRole('dialog', { name: 'Edit shipment' })
@@ -255,13 +254,13 @@ test('the drawer header is as tall as its token', async () => {
       return { header: panel.querySelector('.kxed-drawer-header')?.getBoundingClientRect().height, close: panel.querySelector('.kxed-drawer-close')?.getBoundingClientRect().height, token }
     })
     const summary = JSON.stringify(boxes)
-    assert.ok(boxes.token > 0 && boxes.close > 0, summary)
-    assert.equal(Math.round(boxes.header), Math.round(boxes.token), summary)
+    expect(boxes.token > 0 && boxes.close > 0, summary).toBeTruthy()
+    expect(Math.round(boxes.header), summary).toBe(Math.round(boxes.token))
   })
 })
 
 // Card 头部没有块方向内边距，标题只占一行：375 宽下超长标题截断成省略号，头部仍等于所在档的 token，全文留在 title 属性里。
-test('a long card title is cut to one line and keeps the header at the height of its tier', async () => {
+it('超长卡片标题截断成一行，头部保持所在档的高度', async () => {
   await within(await open(browser, '/sizes', MOBILE), async (page) => {
     const samples = await page.evaluate(() => {
       const token = (name) => {
@@ -290,16 +289,16 @@ test('a long card title is cut to one line and keeps the header at the height of
     })
     const summary = JSON.stringify(samples)
     for (const { tooltip, cut, header, token } of samples) {
-      assert.ok(token > 0, summary)
-      assert.ok(tooltip, summary)
-      assert.ok(cut, summary)
-      assert.equal(Math.round(header), Math.round(token), summary)
+      expect(token > 0, summary).toBeTruthy()
+      expect(tooltip, summary).toBeTruthy()
+      expect(cut, summary).toBeTruthy()
+      expect(Math.round(header), summary).toBe(Math.round(token))
     }
   })
 })
 
 // 忙碌加载圈的边长跟着按钮高度走，紧凑档按自己的高度算。
-test('the busy button loader is sized from the button height', async () => {
+it('忙碌按钮的加载圈尺寸按按钮高度计算', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const spinners = await page.evaluate(() =>
       Object.fromEntries(
@@ -322,7 +321,7 @@ test('the busy button loader is sized from the button height', async () => {
       ['md', 42],
       ['compact-xs', 22],
     ]) {
-      assert.ok(Math.abs(spinners[tier] - height / 1.8) < 0.5, `${tier}: ${summary}`)
+      expect(Math.abs(spinners[tier] - height / 1.8) < 0.5, `${tier}: ${summary}`).toBeTruthy()
     }
   })
 })

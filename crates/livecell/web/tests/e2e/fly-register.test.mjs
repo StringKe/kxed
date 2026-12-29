@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
 // 自助注册页挂在 examples/fly-tenant 上（`with_registration()`）：`cargo xtask browser-regression` 迁移、写种子并启动它后注入 KXED_TEST_FLY_BASE_URL；
@@ -22,7 +21,7 @@ async function fill(page, username, password, confirmation = password) {
   await input(page, 'password_confirmation').fill(confirmation)
 }
 
-describe('fly-tenant self-registration', () => {
+describe('fly-tenant 自助注册', () => {
   beforeAll(async () => {
     if (!BASE) throw new Error('KXED_TEST_FLY_BASE_URL is not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -32,7 +31,7 @@ describe('fly-tenant self-registration', () => {
     await browser?.close()
   })
 
-  test('a visitor goes from the sign-in page through registration to their account page, signed in', async () => {
+  it('访客从登录页进入注册，完成后以登录状态落到账户页', async () => {
     const { page, close } = await openContext()
     try {
       const username = `e2e-register-${Date.now()}`
@@ -42,7 +41,7 @@ describe('fly-tenant self-registration', () => {
       await fill(page, username, PASSWORD)
       // 新账户不属于任何租户，home 带 `{tenant}` 时落到账户页，在那里等租户管理员邀请。
       await Promise.all([page.waitForURL('**/account/profile'), page.getByRole('button', { name: 'Create account' }).click()])
-      assert.equal(await input(page, 'display_name').inputValue(), username)
+      expect(await input(page, 'display_name').inputValue()).toBe(username)
       await page.goto(`${BASE}/account/login`)
       await page.waitForURL('**/account/profile')
     } finally {
@@ -50,21 +49,21 @@ describe('fly-tenant self-registration', () => {
     }
   })
 
-  test('mismatched passwords and a taken username keep the form and the username', async () => {
+  it('两次密码不一致或用户名被占用时停在表单并保留用户名', async () => {
     const { page, close } = await openContext()
     try {
       await page.goto(`${BASE}/account/register`)
       await fill(page, 'mismatch-check', PASSWORD, 'a different password')
       await page.getByRole('button', { name: 'Create account' }).click()
       await page.getByText('The passwords do not match').waitFor()
-      assert.equal(await input(page, 'username').inputValue(), 'mismatch-check')
-      assert.equal(await input(page, 'password').inputValue(), '', 'passwords are typed again')
+      expect(await input(page, 'username').inputValue()).toBe('mismatch-check')
+      expect(await input(page, 'password').inputValue(), '密码要重新输入').toBe('')
 
       await fill(page, 'alice', PASSWORD)
       await page.getByRole('button', { name: 'Create account' }).click()
       await page.getByText('Username is already taken').waitFor()
-      assert.equal(await input(page, 'username').inputValue(), 'alice')
-      assert.equal(new URL(page.url()).pathname, '/account/register')
+      expect(await input(page, 'username').inputValue()).toBe('alice')
+      expect(new URL(page.url()).pathname).toBe('/account/register')
     } finally {
       await close()
     }

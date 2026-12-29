@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, axe, baseUrl, launch, open, sentMessage, within } from './support.mjs'
 
 // /widgets 与 /plan 上由 runtime 的 Alpine CSP 组件与 data-livecell-* 委托属性驱动的交互；
@@ -31,7 +30,7 @@ async function untilState(page, id, check, timeout = 5_000) {
   }
 }
 
-test('notification pauses while hovered and dismisses itself through $notifications.close', async () => {
+it('悬停时通知暂停计时，移开后经 $notifications.close 自行消失', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     await page.locator('button[data-livecell-click="notify"]').click()
@@ -40,17 +39,17 @@ test('notification pauses while hovered and dismisses itself through $notificati
     const id = await item.getAttribute('data-notification-id')
     await item.hover()
     await page.waitForTimeout(2_000)
-    assert.equal(await item.count(), 1, 'a hovered notification keeps its timer stopped')
+    expect(await item.count(), '悬停中的通知计时器保持停止').toBe(1)
     await page.mouse.move(0, 400)
     await item.waitFor({ state: 'detached', timeout: 4_000 })
     await sentMessage(opened, (message) => message.includes('$notifications.close') && message.includes(id))
-    assert.equal((await serverState(page, 'widget-state')).notified, 1)
+    expect((await serverState(page, 'widget-state')).notified).toBe(1)
   })
 })
 
 // 已读通知靠次要文字色降级而不是透明度：标记已读后不透明度仍是 1。
 for (const mode of [LIGHT, DARK]) {
-  test(`a read notification dims its text instead of its opacity in ${mode.name}`, async () => {
+  it(`${mode.name} 模式下已读通知靠文字变淡区分，不降不透明度`, async () => {
     await within(await open(browser, '/widgets', mode), async (page) => {
       await page.locator('button[data-livecell-click="notify"]').click()
       const item = page.locator('.kxed-notification', { hasText: 'Draft saved' })
@@ -61,13 +60,13 @@ for (const mode of [LIGHT, DARK]) {
         await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
         return getComputedStyle(element).opacity
       })
-      assert.equal(opacity, '1')
-      assert.deepEqual(await axe(page, '.kxed-notification[data-read="true"]'), [])
+      expect(opacity).toBe('1')
+      expect(await axe(page, '.kxed-notification[data-read="true"]')).toStrictEqual([])
     })
   })
 }
 
-test('keyboard shortcut clicks the action with Control and Meta', async () => {
+it('Control 与 Meta 组合快捷键都能点中动作', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     await page.keyboard.press('Control+e')
@@ -76,29 +75,29 @@ test('keyboard shortcut clicks the action with Control and Meta', async () => {
     await untilState(page, 'widget-state', (state) => state.shortcut === 2)
     await page.keyboard.press('e')
     await page.waitForTimeout(300)
-    assert.equal((await serverState(page, 'widget-state')).shortcut, 2, 'a bare key does not match mod+e')
+    expect((await serverState(page, 'widget-state')).shortcut, '单独按键不匹配 mod+e').toBe(2)
     await sentMessage(opened, (message) => message.includes('"export"'))
   })
 })
 
-test('tabs move focus with arrows, switch on Enter into the URL and close on Delete', async () => {
+it('页签用方向键移动焦点，按 Enter 切换并写入 URL，按 Delete 关闭', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     const tab = (index) => page.locator(`#workspace-tab-${index}`)
     const focused = () => page.evaluate(() => document.activeElement?.id)
     await tab(0).focus()
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(), 'workspace-tab-1')
-    assert.equal(await tab(1).getAttribute('aria-selected'), 'false', 'arrow keys only move focus')
+    expect(await focused()).toBe('workspace-tab-1')
+    expect(await tab(1).getAttribute('aria-selected'), '方向键只移动焦点').toBe('false')
     await page.keyboard.press('End')
-    assert.equal(await focused(), 'workspace-tab-2')
+    expect(await focused()).toBe('workspace-tab-2')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(), 'workspace-tab-0', 'focus wraps around')
+    expect(await focused(), '焦点首尾循环').toBe('workspace-tab-0')
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Enter')
     await page.waitForURL((url) => url.searchParams.get('workspace_tab') === 'activity')
     await page.waitForFunction(() => document.getElementById('workspace-tab-1')?.getAttribute('aria-selected') === 'true')
-    assert.equal(await page.locator('#workspace-panel-1').isVisible(), true)
+    expect(await page.locator('#workspace-panel-1').isVisible()).toBe(true)
     await tab(1).focus()
     await page.keyboard.press('Delete')
     await untilState(page, 'widget-state', (state) => state.closed.join() === 'activity')
@@ -107,42 +106,42 @@ test('tabs move focus with arrows, switch on Enter into the URL and close on Del
   })
 })
 
-test('spoiler expands and collapses the clipped body', async () => {
+it('Spoiler 能展开和收起被裁切的正文', async () => {
   // 文案断言英文，locale 不跟随本机语言。
   const opened = await open(browser, '/widgets', { ...LIGHT, locale: 'en' })
   await within(opened, async (page) => {
     const toggle = page.locator('.kxed-spoiler-toggle')
     const clipped = () => page.locator('.kxed-spoiler-body').evaluate((body) => body.classList.contains('kxed-spoiler-clipped'))
     await toggle.waitFor()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    assert.equal(await toggle.textContent(), 'Show more')
-    assert.equal(await clipped(), true)
+    expect(await toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(await toggle.textContent()).toBe('Show more')
+    expect(await clipped()).toBe(true)
     await toggle.click()
     await page.waitForFunction(() => document.querySelector('.kxed-spoiler-toggle')?.getAttribute('aria-expanded') === 'true')
-    assert.equal(await toggle.textContent(), 'Show less')
-    assert.equal(await clipped(), false)
+    expect(await toggle.textContent()).toBe('Show less')
+    expect(await clipped()).toBe(false)
     await toggle.click()
     await page.waitForFunction(() => document.querySelector('.kxed-spoiler-toggle')?.textContent === 'Show more')
-    assert.equal(await clipped(), true)
+    expect(await clipped()).toBe(true)
   })
 })
 
-test('countdown ticks down and sends its finish action exactly once', async () => {
+it('倒计时递减，归零时结束动作只发送一次', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     const timer = page.locator('[role=timer]')
     const first = await timer.textContent()
-    assert.notEqual(first, '00:00:00')
+    expect(first).not.toBe('00:00:00')
     await page.waitForFunction((start) => document.querySelector('[role=timer]')?.textContent !== start, first)
     await page.waitForFunction(() => document.querySelector('[role=timer]')?.textContent === '00:00:00', null, { timeout: 6_000 })
     await untilState(page, 'widget-state', (state) => state.countdown === 1)
     await page.waitForTimeout(1_500)
-    assert.equal((await serverState(page, 'widget-state')).countdown, 1)
+    expect((await serverState(page, 'widget-state')).countdown).toBe(1)
     await sentMessage(opened, (message) => message.includes('countdown_done'))
   })
 })
 
-test('global search lists server results and opens the highlighted one with the keyboard', async () => {
+it('全局搜索列出服务端结果，用键盘打开高亮项', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     const input = page.getByRole('combobox', { name: 'Search pages' })
@@ -150,10 +149,10 @@ test('global search lists server results and opens the highlighted one with the 
     await page.locator('[role=option]', { hasText: 'Users' }).waitFor()
     await sentMessage(opened, (message) => message.includes('field:$search.global.term'))
     await input.press('ArrowDown')
-    assert.equal(await page.locator('[role=option]').first().getAttribute('data-kxed-active'), 'true')
+    expect(await page.locator('[role=option]').first().getAttribute('data-kxed-active')).toBe('true')
     await input.press('Escape')
     await page.locator('[role=listbox]').waitFor({ state: 'hidden' })
-    assert.equal(await input.inputValue(), 'us', 'Escape closes the open panel without clearing the term')
+    expect(await input.inputValue(), 'Escape 关闭浮层但不清空搜索词').toBe('us')
     await input.blur()
     await input.focus()
     await page.locator('[role=listbox]').waitFor()
@@ -163,55 +162,55 @@ test('global search lists server results and opens the highlighted one with the 
   })
 })
 
-test('live collapse sends every open and close to the server', async () => {
+it('live Collapse 把每次展开和收起发给服务端', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     const summary = page.locator('summary', { hasText: 'How is usage billed?' })
     await summary.click()
     await untilState(page, 'widget-state', (state) => state.collapse.length === 1 && state.collapse[0].panel === 'billing' && state.collapse[0].open === true)
-    assert.equal(await page.locator('details', { has: summary }).evaluate((details) => details.open), true)
+    expect(await page.locator('details', { has: summary }).evaluate((details) => details.open)).toBe(true)
     await summary.click()
     await untilState(page, 'widget-state', (state) => state.collapse.length === 2 && state.collapse[1].open === false)
     await sentMessage(opened, (message) => message.includes('field:$collapse.faq.billing'))
   })
 })
 
-test('copy button writes the code block to the clipboard', async () => {
+it('复制键把代码块写进剪贴板', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl() })
     await page.bringToFront()
     await page.locator('.kxed-code-block [data-livecell-copy]').click()
-    await page.waitForFunction((text) => navigator.clipboard.readText().then((value) => value === text), INSTALL)
+    await expect(page.waitForFunction((text) => navigator.clipboard.readText().then((value) => value === text), INSTALL)).resolves.not.toThrow()
   })
 })
 
-test('broken image and avatar hide the img and keep their fallback', async () => {
+it('图片与头像加载失败时隐藏 img 并保留 fallback', async () => {
   const opened = await open(browser, '/widgets', LIGHT)
   await within(opened, async (page) => {
     await page.waitForFunction(() => {
       const images = [...document.querySelectorAll('img[data-livecell-hide-broken]')]
       return images.length === 2 && images.every((image) => image.style.display === 'none')
     })
-    assert.equal(await page.locator('[role=img][aria-label="Product photo"] [aria-hidden=true]').first().isVisible(), true)
+    expect(await page.locator('[role=img][aria-label="Product photo"] [aria-hidden=true]').first().isVisible()).toBe(true)
     const avatar = page.locator('[role=img][aria-label="Ada Lovelace"]')
-    assert.equal((await avatar.textContent()).trim(), 'AL')
-    assert.equal(await avatar.locator('[aria-hidden=true]').isVisible(), true)
+    expect((await avatar.textContent()).trim()).toBe('AL')
+    expect(await avatar.locator('[aria-hidden=true]').isVisible()).toBe(true)
   })
 })
 
-test('tree table expands children and marks a partly selected parent indeterminate', async () => {
+it('树形表格能展开子行，部分选中的父行标为不确定态', async () => {
   const opened = await open(browser, '/plan', LIGHT)
   await within(opened, async (page) => {
     const box = (key) => page.locator(`input.kxed-checkbox[value="${key}"]`)
     const toggle = page.locator('tr[data-livecell-key="row:api"] .kxed-table-tree-toggle')
     await toggle.click()
     await page.locator('tr[data-livecell-key="row:api-docs"]').waitFor()
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
+    expect(await toggle.getAttribute('aria-expanded')).toBe('true')
     await box('api-docs').click()
     await untilState(page, 'plan-state', (state) => state.selected.join() === 'api-docs')
     await page.waitForFunction(() => document.querySelector('input.kxed-checkbox[value="api"]')?.indeterminate === true)
-    assert.equal(await box('api').isChecked(), false)
+    expect(await box('api').isChecked()).toBe(false)
     await box('api-tests').click()
     await page.waitForFunction(() => {
       const parent = document.querySelector('input.kxed-checkbox[value="api"]')
@@ -223,12 +222,12 @@ test('tree table expands children and marks a partly selected parent indetermina
   })
 })
 
-test('dragging a checklist row reorders it on the server', async () => {
+it('拖动清单行后服务端顺序随之调整', async () => {
   const opened = await open(browser, '/plan', LIGHT)
   await within(opened, async (page) => {
     const before = (await serverState(page, 'plan-state')).order
     const rows = () => page.evaluate(() => [...document.querySelectorAll('tr[data-livecell-reorder-key]')].map((row) => row.dataset.livecellReorderKey))
-    assert.deepEqual(await rows(), before)
+    expect(await rows()).toStrictEqual(before)
     const [first, , third] = before
     await page.dragAndDrop(`tr[data-livecell-reorder-key="${first}"]`, `tr[data-livecell-reorder-key="${third}"]`)
     const expected = [before[1], before[2], first, ...before.slice(3)]
@@ -238,7 +237,7 @@ test('dragging a checklist row reorders it on the server', async () => {
   })
 })
 
-test('single-line alerts keep one height with or without a close button and center the icon on the title', async () => {
+it('单行提示条有没有关闭按钮都等高，图标与标题居中对齐', async () => {
   await within(await open(browser, '/widgets', LIGHT), async (page) => {
     const alert = (title) => page.locator('.kxed-alert', { hasText: title })
     const geometry = (title) =>
@@ -252,7 +251,7 @@ test('single-line alerts keep one height with or without a close button and cent
     await alert('Closable alert').locator('.kxed-alert-close').waitFor()
     const plain = await geometry('Plain alert')
     const closable = await geometry('Closable alert')
-    assert.ok(Math.abs(plain.height - closable.height) < 0.5, `alert heights differ: ${plain.height} vs ${closable.height}`)
-    assert.ok(plain.offset <= 1 && closable.offset <= 1, `icon is off the title center: ${plain.offset}, ${closable.offset}`)
+    expect(Math.abs(plain.height - closable.height) < 0.5, `两条提示条高度不同: ${plain.height} vs ${closable.height}`).toBeTruthy()
+    expect(plain.offset <= 1 && closable.offset <= 1, `图标偏离标题中线: ${plain.offset}, ${closable.offset}`).toBeTruthy()
   })
 })

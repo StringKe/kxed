@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
 // 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置」和右侧按钮同一行；
@@ -41,7 +40,7 @@ function toolbarBoxes(page) {
   })
 }
 
-describe('fly-tenant list toolbar with a bar filter', () => {
+describe('fly-tenant 带顶部筛选栏的列表工具条', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -51,43 +50,43 @@ describe('fly-tenant list toolbar with a bar filter', () => {
     await browser?.close()
   })
 
-  test('a toolbar that fits stays on one line in source order', async () => {
+  it('放得下时工具条按源码顺序排在一行', async () => {
     const { page, close } = await ordersAt(1440)
     try {
       const boxes = await toolbarBoxes(page)
-      assert.equal(boxes.mode, null, JSON.stringify(boxes))
-      for (const name of ['firstField', 'actions', 'options']) assert.equal(boxes[name].top, boxes.search.top, `${name} shares the search row: ${JSON.stringify(boxes)}`)
-      assert.ok(boxes.search.right <= boxes.firstField.left, JSON.stringify(boxes))
-      assert.ok(boxes.lastField.right <= boxes.actions.left, JSON.stringify(boxes))
-      assert.ok(boxes.actions.right <= boxes.options.left, JSON.stringify(boxes))
+      expect(boxes.mode, JSON.stringify(boxes)).toBe(null)
+      for (const name of ['firstField', 'actions', 'options']) expect(boxes[name].top, `${name} 与搜索框同一行: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
+      expect(boxes.search.right <= boxes.firstField.left, JSON.stringify(boxes)).toBeTruthy()
+      expect(boxes.lastField.right <= boxes.actions.left, JSON.stringify(boxes)).toBeTruthy()
+      expect(boxes.actions.right <= boxes.options.left, JSON.stringify(boxes)).toBeTruthy()
     } finally {
       await close()
     }
   })
 
-  test('a toolbar that does not fit wraps into two rows with the filter bar spanning the toolbar', async () => {
+  it('放不下时工具条折成两行，筛选栏铺满工具条', async () => {
     const { page, close } = await ordersAt(640)
     try {
       const boxes = await toolbarBoxes(page)
-      assert.equal(boxes.mode, 'stack', JSON.stringify(boxes))
-      assert.equal(boxes.options.top, boxes.search.top, `the right side stays beside the search box: ${JSON.stringify(boxes)}`)
-      assert.ok(boxes.bar.top > boxes.search.top, JSON.stringify(boxes))
-      assert.equal(boxes.bar.left, boxes.toolbar.left, JSON.stringify(boxes))
-      assert.equal(boxes.bar.width, boxes.toolbar.width, JSON.stringify(boxes))
-      assert.equal(boxes.actions.top, boxes.lastField.top, `the buttons follow the last field: ${JSON.stringify(boxes)}`)
+      expect(boxes.mode, JSON.stringify(boxes)).toBe('stack')
+      expect(boxes.options.top, `右侧区仍在搜索框旁: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
+      expect(boxes.bar.top > boxes.search.top, JSON.stringify(boxes)).toBeTruthy()
+      expect(boxes.bar.left, JSON.stringify(boxes)).toBe(boxes.toolbar.left)
+      expect(boxes.bar.width, JSON.stringify(boxes)).toBe(boxes.toolbar.width)
+      expect(boxes.actions.top, `按钮紧跟最后一个字段: ${JSON.stringify(boxes)}`).toBe(boxes.lastField.top)
 
       // 拉宽到放得下时回到一行。
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.waitForFunction(() => !document.querySelector('.kxed-table-toolbar')?.hasAttribute('data-kxed-toolbar'))
       const wide = await toolbarBoxes(page)
-      assert.equal(wide.options.top, wide.firstField.top, JSON.stringify(wide))
+      expect(wide.options.top, JSON.stringify(wide)).toBe(wide.firstField.top)
     } finally {
       await close()
     }
   })
 
   // 判定贴着临界宽度时也不能错：没写 stack 的宽度上，字段、按钮组和右侧区必须真的和搜索框同一行。
-  test('every width either stays on one line or stacks, never wraps on its own', async () => {
+  it('任意宽度下工具条要么排在一行要么走堆叠布局，不会自行折行', async () => {
     const { page, close } = await ordersAt(1440)
     try {
       for (let width = 1440; width >= 640; width -= 6) {
@@ -95,7 +94,7 @@ describe('fly-tenant list toolbar with a bar filter', () => {
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         const boxes = await toolbarBoxes(page)
         if (boxes.mode === 'stack') continue
-        for (const name of ['lastField', 'actions', 'options']) assert.equal(boxes[name].top, boxes.search.top, `${width}px: ${name} wrapped without stacking: ${JSON.stringify(boxes)}`)
+        for (const name of ['lastField', 'actions', 'options']) expect(boxes[name].top, `${width}px: ${name} 没走堆叠布局就折行: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
       }
     } finally {
       await close()
@@ -103,15 +102,15 @@ describe('fly-tenant list toolbar with a bar filter', () => {
   })
 
   // 36rem 以下筛选收进底部抽屉：栏里只留「筛选」键，抽屉里改完点「查询」才生效。
-  test('a phone width keeps the search box and a filters button, and filters apply on query', async () => {
+  it('手机宽度只留搜索框与筛选键，抽屉里的筛选点查询才生效', async () => {
     const { page, close } = await ordersAt(390)
     try {
       const bar = page.locator('.kxed-table-toolbar .kxed-bar-filter')
       const trigger = bar.getByRole('button', { name: 'Filters' })
       await trigger.waitFor()
-      assert.equal(await bar.locator('.kxed-bar-filter-fields > .kxed-field').first().isVisible(), false)
-      assert.equal(await bar.getByRole('button', { name: 'Reset' }).isVisible(), false)
-      assert.equal(await page.locator('details.kxed-table-column-toggle').isVisible(), false)
+      expect(await bar.locator('.kxed-bar-filter-fields > .kxed-field').first().isVisible()).toBe(false)
+      expect(await bar.getByRole('button', { name: 'Reset' }).isVisible()).toBe(false)
+      expect(await page.locator('details.kxed-table-column-toggle').isVisible()).toBe(false)
 
       const url = page.url()
       await trigger.click()
@@ -120,20 +119,20 @@ describe('fly-tenant list toolbar with a bar filter', () => {
       await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden')
       await drawer.getByRole('combobox').click()
       await page.getByRole('option', { name: 'Shipped', exact: true }).click()
-      assert.equal(page.url(), url, 'a drawer change waits for Query')
-      assert.equal(await drawer.isVisible(), true)
+      expect(page.url(), '抽屉里的改动等点查询才生效').toBe(url)
+      expect(await drawer.isVisible()).toBe(true)
 
       await drawer.getByRole('button', { name: 'Query' }).click()
       await drawer.waitFor({ state: 'hidden' })
       await page.locator('.kxed-filter-chip').waitFor()
-      assert.match(await trigger.innerText(), /1/)
+      expect(await trigger.innerText()).toMatch(/1/)
     } finally {
       await close()
     }
   })
 
   // Fly 列表把列集合写进地址会换页：勾一列、全选、重置之后列设置都还展开，焦点留在刚点的勾选框上。
-  test('column settings stay open while columns are toggled, selected all and reset', async () => {
+  it('勾选列、全选与重置时列设置保持展开', async () => {
     const { page, close } = await ordersAt(1440)
     try {
       const panel = page.locator('details.kxed-table-column-toggle')
@@ -146,18 +145,18 @@ describe('fly-tenant list toolbar with a bar filter', () => {
       const value = await box.getAttribute('value')
       await box.click()
       await shown(initial - 1)
-      assert.equal(await isOpen(), true, 'toggling one column keeps the panel open')
+      expect(await isOpen(), '勾一列后面板保持展开').toBe(true)
       await page.waitForFunction((clicked) => document.activeElement?.getAttribute('value') === clicked, value)
       await panel.getByRole('button', { name: 'Select all' }).click()
       await shown(total)
-      assert.equal(await isOpen(), true, 'select all keeps the panel open')
+      expect(await isOpen(), '全选后面板保持展开').toBe(true)
       await panel.locator(`.kxed-table-column-setting input[value="${value}"]`).click()
       await shown(total - 1)
       await panel.getByRole('button', { name: 'Reset' }).click()
       await shown(initial)
-      assert.equal(await isOpen(), true, 'reset keeps the panel open')
+      expect(await isOpen(), '重置后面板保持展开').toBe(true)
       await page.keyboard.press('Escape')
-      assert.equal(await isOpen(), false, 'Escape still closes it')
+      expect(await isOpen(), 'Escape 仍能关闭面板').toBe(false)
     } finally {
       await close()
     }

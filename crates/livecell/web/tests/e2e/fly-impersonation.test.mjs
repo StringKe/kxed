@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { horizontalOverflow, launch } from './support.mjs'
 
 // 模拟登录挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
@@ -16,10 +15,10 @@ async function signInOperator(page, returnTo) {
   await page.locator('input[name="username"]').fill('olivia')
   await page.locator('input[name="password"]').fill(PASSWORD)
   const [redirect] = await Promise.all([page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/account/login'), page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
-  assert.equal(redirect.status(), 303)
+  expect(redirect.status()).toBe(303)
   const expected = returnTo ?? '/t/ops/users'
-  assert.equal(redirect.headers().location, expected)
-  assert.equal(new URL(page.url()).pathname, expected)
+  expect(redirect.headers().location).toBe(expected)
+  expect(new URL(page.url()).pathname).toBe(expected)
 }
 
 async function actAsBob(viewport) {
@@ -31,12 +30,12 @@ async function actAsBob(viewport) {
     const row = [...document.querySelectorAll('tr')].find((tr) => tr.textContent.includes('bob'))
     return row?.querySelector('a[href*="/account/impersonate"]')?.getAttribute('href')
   })
-  assert.ok(confirm, 'the users page offers acting as bob')
+  expect(confirm, '用户页提供模拟 bob 的入口').toBeTruthy()
   await page.goto(`${BASE}${confirm}`)
   return { context, page, close: () => context.close() }
 }
 
-describe('fly-tenant impersonation', () => {
+describe('fly-tenant 模拟登录', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -46,7 +45,7 @@ describe('fly-tenant impersonation', () => {
     await browser?.close()
   })
 
-  test('an explicit return to orders is honored and still denied to the operator', async () => {
+  it('显式指定返回订单页时照办，operator 仍然无权访问', async () => {
     const context = await browser.newContext({ locale: 'en' })
     try {
       const page = await context.newPage()
@@ -54,15 +53,15 @@ describe('fly-tenant impersonation', () => {
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
       for (const path of ['login', 'register', 'tenant?tenant=ops']) {
         const home = await page.goto(`${BASE}/account/${path}`)
-        assert.equal(home.status(), 200)
-        assert.equal(new URL(page.url()).pathname, '/t/ops/users', path)
+        expect(home.status()).toBe(200)
+        expect(new URL(page.url()).pathname, path).toBe('/t/ops/users')
       }
     } finally {
       await context.close()
     }
   })
 
-  test('the account workspace and confirmation pages use the operator home unless a valid return path is given', async () => {
+  it('账户工作区与确认页没有给出有效返回路径时回到 operator 首页', async () => {
     const context = await browser.newContext({ locale: 'en' })
     try {
       const page = await context.newPage()
@@ -78,8 +77,8 @@ describe('fly-tenant impersonation', () => {
           const url = new URL(`/account/${section}`, BASE)
           if (target) url.searchParams.set('return_to', target)
           const response = await page.goto(url.href)
-          assert.equal(response.status(), 200)
-          assert.equal(await back.getAttribute('href'), expected, url.href)
+          expect(response.status()).toBe(200)
+          expect(await back.getAttribute('href'), url.href).toBe(expected)
         }
       }
     } finally {
@@ -87,20 +86,20 @@ describe('fly-tenant impersonation', () => {
     }
   })
 
-  test('the confirm page, entering and leaving land on pages the operator can use', async () => {
+  it('确认页以及进入、退出模拟后都落在 operator 能用的页面', async () => {
     const { page, close } = await actAsBob({ width: 1440, height: 900 })
     try {
       const back = await page.getByRole('link', { name: 'Back to panel', exact: true }).getAttribute('href')
-      assert.notEqual(back, '/t/ops/orders', 'the back link does not lead to the operator tenant home')
+      expect(back, '返回链接不指向 operator 租户首页').not.toBe('/t/ops/orders')
       await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])
       await page.locator('.kxed-alert').filter({ hasText: 'You are acting as' }).waitFor()
 
       await page.goto(`${BASE}/account/stop-impersonating`)
       await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])
-      assert.equal(await page.locator('.kxed-alert').filter({ hasText: 'You are acting as' }).count(), 0)
-      assert.equal(await page.locator('input[name="display_name"]').inputValue(), 'Olivia')
+      expect(await page.locator('.kxed-alert').filter({ hasText: 'You are acting as' }).count()).toBe(0)
+      expect(await page.locator('input[name="display_name"]').inputValue()).toBe('Olivia')
       const panel = page.getByRole('link', { name: 'Back to panel', exact: true })
-      assert.equal(await panel.getAttribute('href'), '/t/ops/users')
+      expect(await panel.getAttribute('href')).toBe('/t/ops/users')
       await Promise.all([page.waitForURL('**/t/ops/users'), panel.click()])
       await page.getByRole('row').filter({ hasText: 'bob' }).first().waitFor()
     } finally {
@@ -112,7 +111,7 @@ describe('fly-tenant impersonation', () => {
     { width: 1440, height: 900 },
     { width: 375, height: 812 },
   ]) {
-    test(`the panel banner keeps its text readable and apart from the page at ${viewport.width}px`, async () => {
+    it(`${viewport.width}px 宽下面板横幅的文字可读，并与页面内容分开`, async () => {
       const { page, close } = await actAsBob(viewport)
       try {
         await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])
@@ -130,11 +129,11 @@ describe('fly-tenant impersonation', () => {
           }
         }, BANNER)
         const summary = JSON.stringify({ viewport, boxes })
-        assert.ok(boxes.next.top - boxes.alert.bottom >= 8, `the banner is spaced from the page: ${summary}`)
-        assert.ok(boxes.title.width >= boxes.alert.width * 0.6, `the banner text is not squeezed: ${summary}`)
-        if (viewport.width < 576) assert.ok(boxes.actions.top >= boxes.title.bottom, `the action wraps below the text: ${summary}`)
-        assert.ok(boxes.alert.right <= viewport.width, summary)
-        assert.equal(await horizontalOverflow(page), 0, summary)
+        expect(boxes.next.top - boxes.alert.bottom >= 8, `横幅与页面内容留有间距: ${summary}`).toBeTruthy()
+        expect(boxes.title.width >= boxes.alert.width * 0.6, `横幅文字没有被挤窄: ${summary}`).toBeTruthy()
+        if (viewport.width < 576) expect(boxes.actions.top >= boxes.title.bottom, `操作换到文字下方: ${summary}`).toBeTruthy()
+        expect(boxes.alert.right <= viewport.width, summary).toBeTruthy()
+        expect(await horizontalOverflow(page), summary).toBe(0)
       } finally {
         await close()
       }

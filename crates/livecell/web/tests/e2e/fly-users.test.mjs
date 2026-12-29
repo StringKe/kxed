@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
 // 成员页与用户管理页挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；
@@ -48,7 +47,7 @@ async function setUpTenant(page, tenant, username) {
   await page.getByRole('link', { name: 'Tenants', exact: true }).click()
   await page.getByRole('link', { name: 'New Tenant', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/t/ops/tenants/create')
-  assert.equal(await page.getByLabel(/First member/).getAttribute('id'), 'username')
+  expect(await page.getByLabel(/First member/).getAttribute('id')).toBe('username')
   await page.locator('#id').fill(tenant)
   await page.locator('#name').fill('E2E Tenant')
   await page.locator('#username').fill(username)
@@ -58,7 +57,7 @@ async function setUpTenant(page, tenant, username) {
   await page.getByText(tenant, { exact: true }).first().waitFor()
 }
 
-describe('fly-tenant user and member pages', () => {
+describe('fly-tenant 用户页与成员页', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -68,7 +67,7 @@ describe('fly-tenant user and member pages', () => {
     await browser?.close()
   })
 
-  test('a tenant admin changes a role from the inline menu, restores it, and sees their own row marked', async () => {
+  it('租户管理员从行内菜单改角色再改回，自己那一行带标记', async () => {
     const { page, close } = await signIn('alice', 'acme')
     try {
       await page.goto(`${BASE}/t/acme/members`)
@@ -78,20 +77,20 @@ describe('fly-tenant user and member pages', () => {
       await row.getByLabel('Role: Member').click()
       const promote = page.getByRole('menuitem', { name: 'Administrator', exact: true })
       await promote.waitFor()
-      assert.equal(await page.getByRole('menuitem', { name: 'Member', exact: true }).count(), 0, 'the menu leaves out the current role')
+      expect(await page.getByRole('menuitem', { name: 'Member', exact: true }).count(), '菜单不列当前角色').toBe(0)
       await promote.click()
       await row.getByLabel('Role: Administrator').click()
       await page.getByRole('menuitem', { name: 'Member', exact: true }).click()
       await row.getByLabel('Role: Member').waitFor()
       await page.goto(`${BASE}/t/acme/users`)
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
-      assert.equal(await page.getByRole('table').count(), 0, 'a tenant admin sees no user list')
+      expect(await page.getByRole('table').count(), '租户管理员看不到用户列表').toBe(0)
     } finally {
       await close()
     }
   })
 
-  test('the operator confirms their own password before disabling an account and sets up a tenant', async () => {
+  it('operator 停用账户前要确认自己的密码，并能开通租户', async () => {
     const { page, close } = await signIn('olivia', 'ops')
     try {
       await page.goto(`${BASE}/t/ops/orders`)
@@ -105,14 +104,14 @@ describe('fly-tenant user and member pages', () => {
       await disable.getByText('The password is incorrect').waitFor()
       await disable.getByRole('button', { name: 'Cancel', exact: true }).click()
       const row = page.getByRole('row').filter({ hasText: 'bob' })
-      assert.equal(await row.getByText('Disabled', { exact: true }).count(), 0)
+      expect(await row.getByText('Disabled', { exact: true }).count()).toBe(0)
       await setUpTenant(page, `e2e-${randomUUID()}`, 'dave')
     } finally {
       await close()
     }
   })
 
-  test('deleting a user from the users page signs out the page they have open', async () => {
+  it('在用户页删除用户后，该用户打开着的页面被登出', async () => {
     const stamp = randomUUID()
     const username = `e2e-user-${stamp}`
     const operator = await signIn('olivia', 'ops')
@@ -131,7 +130,7 @@ describe('fly-tenant user and member pages', () => {
       await victim.page.goto(`${BASE}/t/e2e-${stamp}/members`)
       const ownName = victim.page.getByText(`${username} (you)`, { exact: true })
       await ownName.waitFor()
-      assert.ok(await ownName.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight), 'the full username and self marker are visible')
+      expect(await ownName.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight), '完整用户名与本人标记都可见').toBeTruthy()
       await operator.page.goto(`${BASE}/t/ops/users`)
       const remove = await rowAction(operator.page, username, 'Delete')
       await field(remove, 'input', 'current_password').fill(PASSWORD)

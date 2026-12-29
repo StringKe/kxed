@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
 // /panel 的侧栏有分组标题；回包整体晚到 delay 毫秒，模拟慢网络。
@@ -29,11 +28,11 @@ function slowServer() {
 const current = (page) => page.evaluate(() => [...document.querySelectorAll('.kxed-panel-sidebar a[data-kxed-active]')].map((link) => link.getAttribute('href')))
 
 // 折叠收窄途中分组标题不被挤成竖排：逐个采样每个标题的高度都不超过一行；折叠后只留细分隔线，组间距与组内间距同量级，首组不留空隙。
-test('collapsing the sidebar never stacks a group title vertically and leaves only a divider between groups', async () => {
+it('折叠侧栏时分组标题不会挤成竖排，折叠后组间只留分隔线', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     const wanted = await page.evaluate(() => document.querySelector('.kxed-panel').dataset.kxedSidebar === 'open')
-    assert.ok(wanted, 'the sidebar starts expanded')
+    expect(wanted, '侧栏起始是展开的').toBeTruthy()
     const samples = await page.evaluate(async () => {
       const taken = []
       const take = () => taken.push([...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-group-label')].map((label) => ({ height: label.getBoundingClientRect().height, line: parseFloat(getComputedStyle(label).lineHeight) })))
@@ -44,12 +43,11 @@ test('collapsing the sidebar never stacks a group title vertically and leaves on
       })
       return taken.flat()
     })
-    assert.ok(samples.length > 20)
-    assert.deepEqual(
+    expect(samples.length > 20).toBeTruthy()
+    expect(
       samples.filter((sample) => sample.height > sample.line * 1.5),
-      [],
-      'a title wrapped onto several lines while the sidebar narrowed',
-    )
+      '侧栏收窄途中有标题折成了多行',
+    ).toStrictEqual([])
     await page.waitForFunction(() => document.querySelector('.kxed-panel-sidebar').getBoundingClientRect().width < 80)
     const layout = await page.evaluate(() => {
       const groups = [...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-group')]
@@ -63,42 +61,42 @@ test('collapsing the sidebar never stacks a group title vertically and leaves on
         between: second[0].top - first[first.length - 1].bottom,
       }
     })
-    assert.equal(layout.headers[0], 0, 'the first group needs no divider band')
-    assert.ok(
+    expect(layout.headers[0], '首组不需要分隔带').toBe(0)
+    expect(
       layout.headers.slice(1).every((height) => height > 0 && height < 16),
       JSON.stringify(layout),
-    )
-    assert.equal(layout.labelOpacity, '0')
-    assert.ok(layout.between > 0 && layout.between <= layout.within * 3, `groups are ${layout.between}px apart against ${layout.within}px inside a group`)
+    ).toBeTruthy()
+    expect(layout.labelOpacity).toBe('0')
+    expect(layout.between > 0 && layout.between <= layout.within * 3, `组间距 ${layout.between}px，组内间距 ${layout.within}px`).toBeTruthy()
   })
 })
 
 // 点击后当前项立刻是被点的链接；往返超过阈值才换上占位，原内容收起；响应到达后占位与忙碌标记一并撤掉。
-test('a sidebar click moves the current item at once, shows the skeleton only after the delay and settles on the new page', async () => {
+it('点击侧栏链接后当前项立即移动，超过延迟才出占位，响应到达后落到新页面', async () => {
   const slow = slowServer()
   await within(await open(browser, '/panel', LIGHT, slow.prepare), async (page) => {
-    assert.deepEqual(await current(page), ['/panel'])
+    expect(await current(page)).toStrictEqual(['/panel'])
     slow.delay = 1500
     await page.locator('.kxed-panel-sidebar a[href="/overlays"]').click()
-    assert.deepEqual(await current(page), ['/overlays'])
-    assert.equal(new URL(page.url()).pathname, '/panel', 'the request is still in flight')
+    expect(await current(page)).toStrictEqual(['/overlays'])
+    expect(new URL(page.url()).pathname, '请求仍在途中').toBe('/panel')
     const skeleton = page.locator('.kxed-route-skeleton')
     await skeleton.waitFor()
-    assert.equal(await skeleton.getAttribute('aria-hidden'), 'true')
-    assert.equal(await page.locator('.kxed-panel-content-inner').isHidden(), true, 'the old content gives way to the skeleton')
-    assert.equal(await page.locator('.kxed-panel-sidebar').isVisible(), true, 'the sidebar stays')
+    expect(await skeleton.getAttribute('aria-hidden')).toBe('true')
+    expect(await page.locator('.kxed-panel-content-inner').isHidden(), '原内容让位给占位').toBe(true)
+    expect(await page.locator('.kxed-panel-sidebar').isVisible(), '侧栏保留').toBe(true)
     const bar = page.locator('.kxed-route-progress')
     await bar.waitFor()
     const box = await bar.boundingBox()
-    assert.ok(box && box.y === 0 && box.height >= 2 && box.width > 0, 'a progress bar sits at the top of the viewport')
+    expect(box && box.y === 0 && box.height >= 2 && box.width > 0, '进度条贴在视口顶部').toBeTruthy()
     await page.waitForURL((url) => url.pathname === '/overlays')
     await skeleton.waitFor({ state: 'detached' })
     await bar.waitFor({ state: 'detached' })
-    assert.equal(await page.locator('[data-livecell-page][data-kxed-leaving]').count(), 0)
+    expect(await page.locator('[data-livecell-page][data-kxed-leaving]').count()).toBe(0)
   })
 })
 
-test('a response inside the delay never flashes a skeleton and settles the immediate progress bar', async () => {
+it('响应在延迟内到达时不闪占位，立即出现的进度条正常收尾', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     await page.evaluate(() => {
       window.__skeletonSeen = false
@@ -109,11 +107,11 @@ test('a response inside the delay never flashes a skeleton and settles the immed
     await page.locator('.kxed-panel-sidebar a[href="/overlays"]').click()
     await page.waitForURL((url) => url.pathname === '/overlays')
     await page.locator('.kxed-route-progress').waitFor({ state: 'detached' })
-    assert.equal(await page.evaluate(() => window.__skeletonSeen), false)
+    expect(await page.evaluate(() => window.__skeletonSeen)).toBe(false)
   })
 })
 
-test('a link declaring a skeleton shape gets that shape while its page loads', async () => {
+it('链接声明了占位形状时，页面加载期间用该形状', async () => {
   const slow = slowServer()
   await within(await open(browser, '/panel', LIGHT, slow.prepare), async (page) => {
     slow.delay = 1500
@@ -121,13 +119,13 @@ test('a link declaring a skeleton shape gets that shape while its page loads', a
     await link.evaluate((element) => element.setAttribute('data-kxed-skeleton', 'dashboard'))
     await link.click()
     await page.locator('.kxed-route-skeleton .kxed-sk-stat').first().waitFor()
-    assert.equal(await page.locator('.kxed-route-skeleton .kxed-sk-stat').count(), 4)
+    expect(await page.locator('.kxed-route-skeleton .kxed-sk-stat').count()).toBe(4)
     await page.waitForURL((url) => url.pathname === '/detail')
   })
 })
 
 // 折叠途中文字先淡出：侧栏收到一半宽以内时，任何分组标题与条目文字都已看不见，不会露出被截断的字。
-test('collapsing hides every label before the sidebar gets narrow enough to cut it', async () => {
+it('折叠时所有文字在侧栏窄到截断它之前就已隐藏', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     const cut = await page.evaluate(async () => {
@@ -147,12 +145,12 @@ test('collapsing hides every label before the sidebar gets narrow enough to cut 
       })
       return seen
     })
-    assert.deepEqual(cut, [])
+    expect(cut).toStrictEqual([])
   })
 })
 
 // 视口跨过窄屏断点是自动换形态：抽屉开合与折叠偏好分开，桌面侧栏的栏宽、分组标题与文字都不播过渡，只有用户点折叠键才动。
-test('crossing the narrow breakpoint leaves the fold preference alone and plays no sidebar transition', async () => {
+it('跨过窄屏断点时不改折叠偏好，也不播侧栏过渡', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {
     await page.locator('.kxed-panel-sidebar-collapse button').waitFor()
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedSidebarReady === 'true')
@@ -163,20 +161,20 @@ test('crossing the narrow breakpoint leaves the fold preference alone and plays 
     const state = () => page.evaluate(() => [document.querySelector('.kxed-panel').dataset.kxedSidebar, document.querySelector('.kxed-panel').dataset.kxedDrawer])
     await page.setViewportSize({ width: 390, height: 844 })
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedDrawer === 'closed')
-    assert.deepEqual(await state(), ['open', 'closed'], 'a closed drawer is not a collapsed sidebar')
+    expect(await state(), '收起的抽屉不等于折叠的侧栏').toStrictEqual(['open', 'closed'])
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.waitForTimeout(150)
-    assert.deepEqual(await state(), ['open', 'closed'])
-    assert.deepEqual(await page.evaluate(() => window.__ran), [])
+    expect(await state()).toStrictEqual(['open', 'closed'])
+    expect(await page.evaluate(() => window.__ran)).toStrictEqual([])
     await page.waitForFunction(() => document.querySelector('.kxed-panel').dataset.kxedSidebarReady === 'true')
     await page.locator('.kxed-panel-sidebar-collapse button').click()
     await page.waitForFunction(() => window.__ran.length > 0)
-    assert.deepEqual(await state(), ['collapsed', 'closed'], 'a click on the toggle still animates the fold')
+    expect(await state(), '点折叠键仍播放折叠动画').toStrictEqual(['collapsed', 'closed'])
   })
 })
 
 // 减少动态效果：占位照常出现，呼吸动画的时长归零。
-test('under reduced motion the skeleton appears without its pulse', async () => {
+it('减少动态效果时占位照常出现，呼吸动画时长为零', async () => {
   const slow = slowServer()
   await within(await open(browser, '/panel', LIGHT, slow.prepare), async (page) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -184,30 +182,30 @@ test('under reduced motion the skeleton appears without its pulse', async () => 
     await page.locator('.kxed-panel-sidebar a[href="/overlays"]').click()
     const line = page.locator('.kxed-route-skeleton .kxed-sk-line').first()
     await line.waitFor()
-    assert.equal(await line.evaluate((element) => getComputedStyle(element).animationDuration), '0s')
+    expect(await line.evaluate((element) => getComputedStyle(element).animationDuration)).toBe('0s')
     await page.waitForURL((url) => url.pathname === '/overlays')
   })
 })
 
 // 占位块带流动的高光，进度条在动画期内推进：两次采样之间宽度单调增加。
-test('the skeleton blocks shimmer and the progress bar keeps advancing while the request is in flight', async () => {
+it('请求在途时占位块有流动高光，进度条持续推进', async () => {
   const slow = slowServer()
   await within(await open(browser, '/panel', LIGHT, slow.prepare), async (page) => {
     slow.delay = 1500
     await page.locator('.kxed-panel-sidebar a[href="/overlays"]').click()
     const line = page.locator('.kxed-route-skeleton .kxed-sk-line').first()
     await line.waitFor()
-    assert.equal(await line.evaluate((element) => getComputedStyle(element).animationName), 'kxed-shimmer')
+    expect(await line.evaluate((element) => getComputedStyle(element).animationName)).toBe('kxed-shimmer')
     const width = () => page.locator('.kxed-route-progress').evaluate((element) => element.getBoundingClientRect().width)
     const first = await width()
     await page.waitForTimeout(250)
-    assert.ok((await width()) > first, 'the bar advances')
+    expect((await width()) > first, '进度条在推进').toBeTruthy()
     await page.waitForURL((url) => url.pathname === '/overlays')
   })
 })
 
 // 只改查询串的链接是页内刷新：忙碌在链接上，整页不离开、不出占位。
-test('a query-only link refreshes in place without leaving the page or showing a skeleton', async () => {
+it('只改查询串的链接原地刷新，不离开页面、不出占位', async () => {
   const slow = slowServer()
   await within(await open(browser, '/users', LIGHT, slow.prepare), async (page) => {
     slow.delay = 1500
@@ -215,9 +213,9 @@ test('a query-only link refreshes in place without leaving the page or showing a
     await sort.click()
     await page.waitForFunction(() => document.querySelector('.kxed-table a[data-kxed-busy="true"]'))
     await page.waitForTimeout(400)
-    assert.equal(await sort.getAttribute('data-kxed-busy'), 'true')
-    assert.equal(await page.locator('.kxed-route-skeleton').count(), 0)
-    assert.equal(await page.locator('[data-livecell-page][data-kxed-leaving]').count(), 0)
+    expect(await sort.getAttribute('data-kxed-busy')).toBe('true')
+    expect(await page.locator('.kxed-route-skeleton').count()).toBe(0)
+    expect(await page.locator('[data-livecell-page][data-kxed-leaving]').count()).toBe(0)
     await page.waitForFunction(() => !document.querySelector('.kxed-table a[data-kxed-busy="true"]'))
   })
 })

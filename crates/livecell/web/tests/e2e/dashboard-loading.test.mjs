@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
 // fly-tenant 的首页仪表盘先输出加载态，推送通道连上后读数逐卡填入。
@@ -9,7 +8,7 @@ const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 const HEADING = 'Orders in this tenant'
 let browser
 
-describe('fly-tenant dashboard loading', () => {
+describe('fly-tenant 仪表盘加载', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
     browser = await launch()
@@ -19,7 +18,7 @@ describe('fly-tenant dashboard loading', () => {
     await browser?.close()
   })
 
-  test('the first screen shows the card loading and the reading fills in once it loads', async () => {
+  it('首屏卡片处于加载态，加载完成后读数填入', async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en' })
     const page = await context.newPage()
     const errors = []
@@ -32,7 +31,7 @@ describe('fly-tenant dashboard loading', () => {
 
       // 单独解析首屏响应，保留服务端加载态，按标题文本定位以容纳动态槽位注释。
       const first = await page.request.get(`${BASE}/t/acme`, { headers: { accept: 'text/html' } })
-      assert.equal(first.status(), 200)
+      expect(first.status()).toBe(200)
       const cards = await page.evaluate(
         ({ html, heading }) => {
           const document = new DOMParser().parseFromString(html, 'text/html')
@@ -42,14 +41,14 @@ describe('fly-tenant dashboard loading', () => {
         },
         { html: await first.text(), heading: HEADING },
       )
-      assert.deepEqual(cards, [{ state: 'loading', hasReading: false }])
+      expect(cards).toStrictEqual([{ state: 'loading', hasReading: false }])
 
       await page.goto(`${BASE}/t/acme`)
       const loaded = page.locator('section.kxed-widget').filter({ has: page.getByRole('heading', { name: HEADING, exact: true }) })
       await loaded.getByText('Total amount', { exact: true }).waitFor()
-      assert.equal(await loaded.getAttribute('data-state'), null, 'a loaded card carries no state marker')
-      assert.equal(await loaded.locator('[role="status"]').count(), 0, 'the loading line is gone')
-      assert.deepEqual(errors, [])
+      expect(await loaded.getAttribute('data-state'), '加载完的卡片不带状态标记').toBe(null)
+      expect(await loaded.locator('[role="status"]').count(), '加载提示行已消失').toBe(0)
+      expect(errors).toStrictEqual([])
     } finally {
       await context.close()
     }
