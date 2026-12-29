@@ -184,7 +184,7 @@ const DRAWER = `
     <input type="hidden" value="false" x-ref="kxedDrawerState" data-livecell-restore="field:$drawer.edit">
     <button id="trigger" type="button" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)" x-bind:aria-expanded="kxedOpen() ? 'true' : 'false'">edit</button>
     <div id="drawer" x-show="kxedOpen()" x-cloak>
-      <section id="panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="kxedDrawerPanel" x-on:keydown.tab="kxedTrap($event)" x-on:keydown.escape="kxedEscape($event)">
+      <section id="panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="kxedDrawerPanel" x-on:keydown.tab="kxedTrap($event)" x-on:keydown.escape.window="kxedEscape($event)">
         <p x-data="{open:'inner'}" x-text="open"></p><button id="close" type="button" x-on:click="kxedSet(false)">close</button>
       </section>
     </div>

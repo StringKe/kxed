@@ -201,4 +201,17 @@
       display: none;
     }
   }
+
+  /* 头像模式：正方形方块裁为圆形，链接焦点环同步圆角，底部操作条随弧面内缩。 */
+  .kxed-file-avatar {
+    .kxed-image-tile,
+    a.kxed-image-tile-view:focus-visible {
+      border-radius: 50%;
+    }
+
+    .kxed-image-tile-actions {
+      padding-inline: var(--kxed-space-3);
+      padding-block-end: var(--kxed-space-1);
+    }
+  }
 }

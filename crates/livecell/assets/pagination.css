@@ -136,6 +136,7 @@
     height: var(--kxed-chevron-size);
     border-bottom: var(--kxed-icon-stroke) solid currentColor;
     border-left: var(--kxed-icon-stroke) solid currentColor;
+    scale: var(--kxed-dir) 1;
     transform: translateX(var(--kxed-chevron-nudge)) rotate(45deg);
 
     &[data-icon="next"],
@@ -158,10 +159,6 @@
       border-bottom: var(--kxed-icon-stroke) solid currentColor;
       border-left: var(--kxed-icon-stroke) solid currentColor;
       content: "";
-    }
-
-    &:dir(rtl) {
-      scale: -1 1;
     }
   }
 

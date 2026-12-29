@@ -30,6 +30,22 @@
     line-height: var(--kxed-line-height-xs);
   }
 
+  /* 表单字段外壳的网格 gap 为 0（见 field-shell.css），直接放在外壳里的槽位自己留 4px；同行容器里的槽位不是直接子元素，不受影响。 */
+  :where(.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label))) {
+    & > :is(.kxed-slot-above-label, .kxed-slot-before-label, .kxed-slot-after-label, .kxed-slot-below-label, .kxed-slot-above-content, .kxed-slot-before-content) {
+      margin-block-end: var(--kxed-space-1);
+    }
+
+    & > :is(.kxed-slot-after-content, .kxed-slot-below-content) {
+      margin-block-start: var(--kxed-space-1);
+    }
+  }
+
+  /* 布尔字段是换行的弹性布局，上下槽位独占整行，不与勾选框或开关挤在同一行。 */
+  :is(.kxed-checkbox-field, .kxed-toggle-field) > :is(.kxed-slot-above-label, .kxed-slot-below-label, .kxed-slot-above-content, .kxed-slot-below-content) {
+    flex-basis: 100%;
+  }
+
   .kxed-loading-indicator {
     display: inline-flex;
     align-items: center;

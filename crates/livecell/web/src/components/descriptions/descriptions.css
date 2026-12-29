@@ -70,7 +70,8 @@
         align-items: stretch;
       }
 
-      .kxed-infolist-entry-label,
+      /* 隐藏的 label 保持 1px 见方，不加内边距与竖线。 */
+      .kxed-infolist-entry-label:not(.kxed-sr-only),
       .kxed-infolist-entry-value {
         padding: var(--kxed-infolist-pad);
       }
@@ -90,7 +91,7 @@
       border-inline-end: 1px solid var(--kxed-divider);
     }
 
-    &.kxed-infolist-horizontal .kxed-infolist-entry-label {
+    &.kxed-infolist-horizontal .kxed-infolist-entry-label:not(.kxed-sr-only) {
       border-inline-end: 1px solid var(--kxed-divider);
     }
   }

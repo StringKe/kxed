@@ -27,16 +27,17 @@ const page = `
     <div class="kxed-field"><div id="header-label" class="kxed-field-header"><label class="kxed-label" for="header">header</label><span class="kxed-hint">optional</span></div>${control('header')}</div>
     <div class="kxed-field"><span id="bar-label" class="kxed-label">bar</span>${control('bar')}</div>
     <div class="kxed-field kxed-field-inline kxed-toggle-field"><input id="inline" class="kxed-toggle" type="checkbox" role="switch">${label('inline')}</div>
+    <div class="kxed-field kxed-field-inline-label">${label('beside')}${control('beside')}</div>
   </form>`
 
-test('a form label row sits 4px above the next row and leaves the other field gaps alone', async () => {
+test('a form label row sits 6px above its control, and inline_label puts it beside the control', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layouts.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layout.css', 'layouts.css'),
       },
     },
   })
@@ -53,16 +54,16 @@ test('a form label row sits 4px above the next row and leaves the other field ga
         header: between('header-label', 'header-control'),
         bar: between('bar-label', 'bar-control'),
         inlineMargin: getComputedStyle(document.getElementById('inline-label')).marginBlockEnd,
-        titledText: rect('titled-label').bottom - document.querySelector('#titled-label > label').getBoundingClientRect().bottom,
-        headerText: rect('header-label').bottom - document.querySelector('#header-label > label').getBoundingClientRect().bottom,
+        besideColumn: rect('beside-control').left - rect('beside-label').right,
+        besideRow: rect('beside-control').top - rect('beside-label').top,
       }
     })
     const near = (actual, expected, name) => assert.ok(Math.abs(actual - expected) <= 0.5, `${name}: ${actual}, expected ${expected}; ${JSON.stringify(gaps)}`)
-    for (const name of ['plain', 'labelToHelper', 'titled', 'header', 'bar']) near(gaps[name], 4, name)
-    for (const name of ['titledText', 'headerText']) near(gaps[name], 0, name)
-    near(gaps.helperToControl, 5, 'helperToControl')
-    near(gaps.controlToError, 5, 'controlToError')
+    for (const name of ['plain', 'titled', 'header', 'helperToControl']) near(gaps[name], 6, name)
+    for (const name of ['labelToHelper', 'controlToError', 'bar']) near(gaps[name], 4, name)
     assert.equal(gaps.inlineMargin, '0px')
+    near(gaps.besideColumn, 16, 'besideColumn')
+    near(gaps.besideRow, 0, 'besideRow')
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()

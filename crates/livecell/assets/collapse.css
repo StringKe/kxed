@@ -1,7 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 折叠面板，取值对齐 Mantine 9.9.1 的 Accordion.module.css。variant 由 data-kxed-surface 表达：plain 是 default（只有下边线），card 是 contained（外框加条目分隔线，展开的条目铺底），filled 只给展开的条目铺底，separated 让每个条目单独成块；auto 最外层同 contained，嵌套时同 default。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+  /* 折叠面板，取值对齐 Mantine 9.9.1 的 Accordion.module.css。variant 由 data-kxed-surface 表达：plain 是 default（只有下边线），card 是 contained（外框加条目分隔线，展开的条目铺底），filled 只给展开的条目铺底，separated 让每个条目单独成块；auto 最外层同 contained，嵌套时同 default。每个 <details> 保持 block 盒，额外操作区与它同排、不进 summary。 */
   /* 左右内边距与列间距读 --kxed-collapse-pad-x 与 --kxed-collapse-column-gap，默认值写在读取处，外层容器可以覆盖；嵌套组复位这两个变量，不继承外层折叠组的取值。其余变量在每个折叠组上重新声明。 */
   .kxed-collapse {
     --kxed-collapse-filled: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
@@ -17,7 +17,7 @@
     }
 
     /* contained：描边与圆角来自 surface.css，Mantine 的这一档没有底色。圆角取描边内侧。 */
-    &:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)) {
+    &:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *)) {
       --kxed-collapse-open-bg: var(--kxed-collapse-filled);
       --kxed-collapse-radius: var(--kxed-radius-md-inner);
       --kxed-collapse-rule: 1px;
@@ -31,7 +31,8 @@
     }
 
     /* default 与嵌套的 auto。 */
-    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
+    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"])
+      > .kxed-collapse-item {
       border-block-end: 1px solid var(--kxed-divider);
     }
   }
@@ -151,8 +152,18 @@
     background: var(--kxed-collapse-filled);
   }
 
-  .kxed-collapse-has-extra > .kxed-collapse-panel > .kxed-collapse-header {
-    padding-inline-end: calc(var(--kxed-collapse-extra-width, calc(var(--kxed-space-8) + var(--kxed-space-7) - var(--kxed-space-4) - var(--kxed-space-2))) + var(--kxed-space-2) + var(--kxed-collapse-pad-x, var(--kxed-spacing-md)));
+  .kxed-collapse-has-extra {
+    display: flex;
+    align-items: flex-start;
+
+    > .kxed-collapse-panel {
+      flex: 1 1 auto;
+      min-width: 0;
+
+      > .kxed-collapse-header {
+        padding-inline-end: var(--kxed-space-2);
+      }
+    }
   }
 
   .kxed-collapse-header:focus-visible {
@@ -202,13 +213,12 @@
   }
 
   .kxed-collapse-extra {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: var(--kxed-collapse-pad-x, var(--kxed-spacing-md));
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--kxed-space-2);
     min-height: var(--kxed-collapse-row);
+    padding-inline-end: var(--kxed-collapse-pad-x, var(--kxed-spacing-md));
   }
 
   .kxed-collapse-disabled > .kxed-collapse-header {

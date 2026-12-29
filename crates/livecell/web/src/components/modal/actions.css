@@ -174,8 +174,8 @@
     margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-md);
-    font-weight: var(--kxed-font-weight-regular);
-    line-height: 1;
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-tight);
     text-wrap: balance;
   }
 
@@ -206,6 +206,65 @@
     &:empty {
       display: none;
     }
+  }
+
+  /* 两步提交的预览卡：标题、摘要、受影响数量与明细，校验错误排在最前。 */
+  .kxed-modal-preview {
+    display: grid;
+    gap: var(--kxed-space-2);
+    border: 1px solid var(--kxed-divider);
+    border-radius: var(--kxed-radius);
+    padding: var(--kxed-space-4);
+    background: var(--kxed-subtle);
+    color: var(--kxed-text);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+
+    & > .kxed-modal-error {
+      margin-top: 0;
+    }
+  }
+
+  .kxed-modal-preview-title {
+    margin: 0;
+    color: var(--kxed-text);
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-tight);
+  }
+
+  .kxed-modal-preview-summary {
+    margin: 0;
+    color: var(--kxed-text);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+  }
+
+  .kxed-modal-preview-count {
+    color: var(--kxed-muted);
+    font-weight: var(--kxed-font-weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kxed-modal-preview-details {
+    display: grid;
+    gap: var(--kxed-space-1);
+    margin: 0;
+    padding-inline-start: var(--kxed-space-5);
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+  }
+
+  .kxed-modal-preview-errors {
+    display: grid;
+    gap: var(--kxed-space-1);
+    margin: var(--kxed-space-1) 0 0;
+    padding-inline-start: var(--kxed-space-4);
+  }
+
+  .kxed-modal-preview-error-field {
+    font-weight: var(--kxed-font-weight-medium);
   }
 
   .kxed-modal-footer {

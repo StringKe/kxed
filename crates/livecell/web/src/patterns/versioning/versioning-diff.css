@@ -52,7 +52,7 @@
       vertical-align: top;
     }
 
-    & th {
+    & thead th {
       background: var(--kxed-table-head-bg);
       color: var(--kxed-muted);
       font-size: var(--kxed-font-size-xs);
@@ -60,7 +60,7 @@
       white-space: nowrap;
     }
 
-    & tbody tr:last-child td {
+    & tbody tr:last-child :is(th, td) {
       border-block-end: 0;
     }
   }

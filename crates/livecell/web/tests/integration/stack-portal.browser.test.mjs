@@ -31,7 +31,7 @@ function drawerRegion(open) {
       <input type="hidden" value="${open}" x-ref="kxedDrawerState" data-livecell-restore="field:$drawer.edit">
       <button id="open" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)">Edit</button>
       <div class="kxed-drawer" x-show="kxedOpen()">
-        <section id="drawer" tabindex="-1" role="dialog" aria-modal="true" x-ref="kxedDrawerPanel" x-on:keydown.escape="kxedEscape($event)">
+        <section id="drawer" tabindex="-1" role="dialog" aria-modal="true" x-ref="kxedDrawerPanel" x-on:keydown.escape.window="kxedEscape($event)">
           <span id="status">${open ? 'updated' : 'initial'}</span>
           <div x-data="kxedDisclosure()" x-on:keydown.escape.window="escape($event)">
             <button id="confirm" x-ref="trigger" x-on:click="show('first')">Confirm</button>

@@ -287,10 +287,23 @@
       outline: var(--kxed-focus-outline);
       outline-offset: var(--kxed-focus-offset);
     }
+
+    /* 箭头指向另一栏：并排时按书写方向镜像，窄屏上下叠放时转为朝下、朝上，与书写方向无关。 */
+    & button > svg {
+      transform: scaleX(var(--kxed-dir));
+
+      @media (width < 36rem) {
+        transform: rotate(90deg);
+      }
+    }
   }
 
-  .kxed-transfer-actions button > svg,
-  .kxed-transfer-actions button:dir(rtl) > svg {
-    transform: rotate(90deg);
+  .kxed-transfer-panel > .kxed-select-status {
+    margin: 0;
+    padding: var(--kxed-space-4) var(--kxed-space-2);
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+    text-align: center;
   }
 }

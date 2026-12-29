@@ -139,6 +139,7 @@
       align-items: center;
       justify-content: center;
       font-size: var(--kxed-icon-size-sm);
+      transform: scaleX(var(--kxed-dir));
 
       & > svg {
         width: var(--kxed-icon-size-sm);

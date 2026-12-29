@@ -16,31 +16,11 @@ function keydown(event: KeyboardEvent) {
   headers[stepIndex(headers.indexOf(header), headers.length, event.key)]?.focus()
 }
 
-// 额外操作区浮在标题行末端，标题行按它的实际宽度让位；量不到（所在页签隐藏）时沿用样式里的初始值。
-function reserve(extra: HTMLElement) {
-  if (extra.offsetWidth > 0) extra.parentElement?.style.setProperty('--kxed-collapse-extra-width', `${extra.offsetWidth}px`)
-}
-
 export const collapsePlugin: KxedPlugin = {
   name: 'kxed:collapse',
-  setup(kxed) {
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => entries.forEach((entry) => reserve(entry.target as HTMLElement))) : null
-    // morph 会按服务端 HTML 抹掉条目上的变量，而宽度没变时观察器不再回调，所以每次都重写。
-    const sync = () => {
-      for (const extra of document.querySelectorAll<HTMLElement>('.kxed-collapse-extra')) {
-        observer?.observe(extra)
-        reserve(extra)
-      }
-    }
-    const disposeMorph = kxed.hook('morph.updated', sync)
+  setup() {
     const lifetime = new AbortController()
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true, signal: lifetime.signal })
-    else sync()
     document.addEventListener('keydown', keydown, { signal: lifetime.signal })
-    return () => {
-      disposeMorph()
-      observer?.disconnect()
-      lifetime.abort()
-    }
+    return () => lifetime.abort()
   },
 }

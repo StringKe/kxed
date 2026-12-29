@@ -23,7 +23,7 @@
       padding: var(--kxed-space-3);
       border: 1px solid var(--kxed-popover-border);
       border-radius: var(--kxed-radius-md);
-      background: var(--kxed-surface);
+      background: var(--kxed-surface-elevated);
       box-shadow: var(--kxed-shadow-lg);
       transform-origin: top;
 
@@ -132,6 +132,21 @@
     display: contents;
   }
 
+  /* 筛选入口上的生效条数。这份样式在核心清单里，各种筛选布局的入口都读这一条。 */
+  .kxed-table-filter-count,
+  .kxed-query-filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--kxed-icon-size-lg);
+    border-radius: var(--kxed-radius-pill);
+    padding: 0 var(--kxed-space-1);
+    background: var(--kxed-primary);
+    color: var(--kxed-primary-fg);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
   .kxed-table-filter-indicator {
     display: flex;
     flex-wrap: wrap;
@@ -141,15 +156,19 @@
   }
 
   .kxed-table-group-header > th {
-    position: sticky;
-    inset-inline-start: 0;
-    z-index: calc(var(--kxed-z-sticky) - 1);
     padding: var(--kxed-space-2) var(--kxed-table-cell-x);
     border-top: 1px solid var(--kxed-divider);
     background: var(--kxed-subtle);
     color: var(--kxed-text);
     font-weight: var(--kxed-font-weight-medium);
     text-align: start;
+  }
+
+  /* 标题格横跨整张表，粘性定位对它不起作用；横向滚动时由里面的文字贴住起始边。 */
+  .kxed-table-group-label {
+    position: sticky;
+    inset-inline-start: var(--kxed-table-cell-x);
+    display: inline-block;
   }
 
   .kxed-table-summary {

@@ -132,7 +132,7 @@ test('两步验证二维码在浅色和深色父级中都保持白底黑码，�
 })
 
 test('滑块填充方向服从最近一层文字方向，拇指停在填充条的末端', async () => {
-  const slider = '<div class="kxed-slider-root" style="--kxed-slider-fill:30%"><div class="kxed-slider-track"><div class="kxed-slider-bar"></div><div class="kxed-slider-thumb"></div></div></div>'
+  const slider = '<div class="kxed-slider-root kxed-slider-filled" style="--kxed-slider-fill:30%"><div class="kxed-slider-track"><div class="kxed-slider-bar"></div><div class="kxed-slider-thumb"></div></div></div>'
   const body = `<div dir="rtl">${slider}<div dir="ltr">${slider}</div></div><div dir="ltr">${slider}<div dir="rtl">${slider}</div></div>`
   const rows = await layout('slider', body, () =>
     Array.from(document.querySelectorAll('.kxed-slider-root'), (item) => {

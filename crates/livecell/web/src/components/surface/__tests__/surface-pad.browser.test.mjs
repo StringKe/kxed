@@ -72,3 +72,63 @@ test('containers inside another container keep their own padding', async () => {
     await opened.close()
   }
 })
+
+const section = '<section class="kxed-section" data-kxed-surface="auto"><div class="kxed-section-header"><h2>Title</h2></div><div class="kxed-section-body">text</div></section>'
+
+test('an auto section inside a host with its own frame drops the frame and the title bar together', async () => {
+  const hosts = {
+    page: section,
+    separated: `<div class="kxed-collapse" data-kxed-surface="separated"><div class="kxed-collapse-item">${section}</div></div>`,
+    builder: `<div class="kxed-builder-block">${section}</div>`,
+    repeater: `<div class="kxed-repeater-item">${section}</div>`,
+    modal: `<div class="kxed-modal-body">${section}</div>`,
+    drawer: `<div class="kxed-drawer-body">${section}</div>`,
+    wizard: `<form class="kxed-resource-form"><div class="kxed-wizard">${section}</div></form>`,
+  }
+  const body = `<div class="kxed-fly">${Object.entries(hosts)
+    .map(([id, html]) => `<div id="${id}">${html}</div>`)
+    .join('')}</div>`
+  const opened = await openPage(browser, body, {
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'layouts.css', 'surface.css', 'collapse.css', 'admin.css') } },
+  })
+  try {
+    const read = await opened.page.evaluate(
+      (ids) =>
+        ids.map((id) => {
+          const style = (selector) => getComputedStyle(document.querySelector(`#${id} ${selector}`))
+          return [id, style('.kxed-section').borderTopWidth, style('.kxed-section-header').paddingLeft, style('.kxed-section-body').borderTopWidth]
+        }),
+      Object.keys(hosts),
+    )
+    assert.deepEqual(
+      read,
+      Object.keys(hosts).map((id) => (id === 'page' ? [id, '1px', '24px', '1px'] : [id, '0px', '0px', '0px'])),
+    )
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('only a form of bare fields gets a frame, in the page body and in the main column', async () => {
+  const forms = {
+    bare: ['text', '1px'],
+    card: ['<div class="kxed-card" data-kxed-surface="auto"></div>', '0px'],
+    collapse: ['<div class="kxed-grid"><div class="kxed-collapse" data-kxed-surface="auto"></div></div>', '0px'],
+  }
+  const column = (name) =>
+    `<div class="kxed-resource-page-${name}">${Object.entries(forms)
+      .map(([id, [html]]) => `<form id="${name}-${id}" class="kxed-resource-form">${html}</form>`)
+      .join('')}</div>`
+  const opened = await openPage(browser, `<div class="kxed-fly">${column('body')}${column('main')}</div>`, {
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'surface.css', 'resource.css', 'admin.css') } },
+  })
+  try {
+    for (const name of ['body', 'main']) for (const [id, [, width]] of Object.entries(forms)) assert.equal(await opened.page.evaluate((id) => getComputedStyle(document.getElementById(id)).borderTopWidth, `${name}-${id}`), width, `${name}-${id}`)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

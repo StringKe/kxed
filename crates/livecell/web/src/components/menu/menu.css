@@ -153,7 +153,7 @@
     }
 
     &.kxed-color-danger {
-      color: var(--kxed-red-6);
+      color: var(--kxed-danger-text);
 
       &:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
         background: var(--kxed-danger-light-hover);
@@ -161,7 +161,7 @@
     }
     /* 暂停、停用这类可逆的风险动作用橙色，与红色的删除区分；不触发危险分隔线，位置按声明顺序。 */
     &.kxed-color-warning {
-      color: var(--kxed-orange-6);
+      color: var(--kxed-warning-text);
 
       &:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
         background: var(--kxed-warning-light-hover);
@@ -308,20 +308,21 @@
   .kxed-timezone-switch-local-clock {
     font-variant-numeric: tabular-nums;
   }
-  .kxed-menu-panel .kxed-locale-option[aria-current="true"],
-  .kxed-menu-panel .kxed-timezone-option[aria-checked="true"] {
+  /* 单选菜单项（语言、时区、配色）的当前项：主色文字，行尾一个勾。 */
+  .kxed-menu-panel .kxed-menu-item[role="menuitemradio"][aria-checked="true"] {
     color: var(--kxed-primary-light-color);
     font-weight: var(--kxed-font-weight-medium);
-  }
-  .kxed-timezone-option[aria-checked="true"]::after {
-    content: "";
-    flex: none;
-    width: var(--kxed-chevron-size);
-    height: calc(var(--kxed-chevron-size) * 2);
-    margin-inline: auto var(--kxed-space-1);
-    border-right: var(--kxed-icon-stroke) solid currentcolor;
-    border-bottom: var(--kxed-icon-stroke) solid currentcolor;
-    rotate: 45deg;
-    translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+
+    &::after {
+      content: "";
+      flex: none;
+      width: var(--kxed-chevron-size);
+      height: calc(var(--kxed-chevron-size) * 2);
+      margin-inline: auto var(--kxed-space-1);
+      border-right: var(--kxed-icon-stroke) solid currentcolor;
+      border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+      rotate: 45deg;
+      translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+    }
   }
 }

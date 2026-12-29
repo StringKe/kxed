@@ -39,7 +39,7 @@
       transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
     }
     &[aria-expanded="true"]::before {
-      transform: rotate(90deg);
+      transform: rotate(calc(90deg * var(--kxed-dir)));
     }
     &:hover {
       background: var(--kxed-default-hover);
@@ -284,19 +284,6 @@
     }
   }
 
-  /* 窄屏横向滚动时固定列只留细阴影，不再叠一层宽阴影盖住相邻列的文字。 */
-  @media (width < 36rem) {
-    .kxed-table-fixed-start-edge::after,
-    .kxed-table-fixed-end-edge::after {
-      width: var(--kxed-space-1);
-    }
-    .kxed-table-fixed-start-edge::after {
-      inset-inline-end: calc(-1 * var(--kxed-space-1));
-    }
-    .kxed-table-fixed-end-edge::after {
-      inset-inline-start: calc(-1 * var(--kxed-space-1));
-    }
-  }
   .kxed-table-forbidden > .kxed-label {
     margin: 0 0 var(--kxed-space-1);
     color: var(--kxed-text);

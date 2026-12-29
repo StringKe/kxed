@@ -60,6 +60,10 @@
       outline-offset: var(--kxed-focus-offset-inset);
     }
 
+    &:not([aria-disabled="true"], :focus-visible) > .kxed-tree-row:hover {
+      background: var(--kxed-default-hover);
+    }
+
     /* 下拉里的选中项不换底色，靠行尾的勾（collections.css）。 */
     &[aria-selected="true"] > .kxed-tree-row:not(.kxed-tree-select-panel *) {
       background: var(--kxed-subtle);
@@ -109,12 +113,12 @@
       height: var(--kxed-chevron-size);
       border-block-end: var(--kxed-icon-stroke) solid currentColor;
       border-inline-end: var(--kxed-icon-stroke) solid currentColor;
-      transform: rotate(-45deg);
+      transform: rotate(calc(-45deg * var(--kxed-dir)));
       transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
     }
 
     &[data-state="open"]::before {
-      transform: rotate(45deg);
+      transform: rotate(calc(45deg * var(--kxed-dir)));
     }
 
     &[data-kxed-busy-delayed="true"]::before {
@@ -299,10 +303,6 @@
       max-height: var(--kxed-combobox-max-height);
       overflow-y: auto;
       overscroll-behavior: contain;
-    }
-
-    & .kxed-tree-item:not([aria-disabled="true"], :focus-visible) > .kxed-tree-row:hover {
-      background: var(--kxed-default-hover);
     }
 
     /* 键盘当前项与其他下拉一致：主色实心。 */

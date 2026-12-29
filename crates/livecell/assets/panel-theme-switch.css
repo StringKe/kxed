@@ -75,7 +75,7 @@
     flex: none;
     width: var(--kxed-chevron-size);
     height: calc(var(--kxed-chevron-size) * 2);
-    margin-inline-end: var(--kxed-space-1);
+    margin-inline: auto var(--kxed-space-1);
     border-right: var(--kxed-icon-stroke) solid currentcolor;
     border-bottom: var(--kxed-icon-stroke) solid currentcolor;
     rotate: 45deg;

@@ -426,6 +426,11 @@
   .kxed-table-forbidden {
     color: var(--kxed-muted);
   }
+  .kxed-table-empty > .kxed-label {
+    margin: 0 0 var(--kxed-space-1);
+    color: var(--kxed-text);
+    font-weight: var(--kxed-font-weight-medium);
+  }
   .kxed-table-error {
     color: var(--kxed-danger-text);
   }
@@ -435,9 +440,11 @@
     margin-bottom: var(--kxed-spacing-xs);
     color: var(--kxed-muted);
 
+    /* 内置图标自带 height="1em"，不放开高度就只有一行字高。 */
     & > svg {
       display: block;
       width: 100%;
+      height: auto;
     }
   }
   .kxed-table-empty > .kxed-empty-icon {

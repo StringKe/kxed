@@ -53,7 +53,7 @@ const KINDS = {
         false,
         `<div class="kxed-drawer" data-placement="end" ${shown(open)} ${marked(open)}>
           <div id="backdrop" class="kxed-drawer-backdrop" x-on:click="kxedSet(false)"></div>
-          <section id="panel" class="kxed-drawer-panel" tabindex="-1" role="dialog" aria-modal="true" x-ref="kxedDrawerPanel" x-on:keydown.escape="kxedEscape($event)" x-on:keydown.tab="kxedTrap($event)">${INNER}</section>
+          <section id="panel" class="kxed-drawer-panel" tabindex="-1" role="dialog" aria-modal="true" x-ref="kxedDrawerPanel" x-on:keydown.escape.window="kxedEscape($event)" x-on:keydown.tab="kxedTrap($event)">${INNER}</section>
         </div>`,
       ),
   },

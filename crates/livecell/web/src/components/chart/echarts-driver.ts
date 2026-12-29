@@ -78,10 +78,8 @@ function prepareOption(resolver: ColorResolver, payload: KxedChartPayload) {
 function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: KxedIslandContext) {
   const host = document.createElement('div')
   host.className = 'kxed-chart-canvas'
-  if (initialPayload?.ariaLabel) {
-    host.setAttribute('role', 'img')
-    host.setAttribute('aria-label', String(initialPayload.ariaLabel))
-  }
+  // 图表的角色与名称由外层 `.kxed-chart` 输出，画布再写一份会让读屏念两遍。
+  host.setAttribute('aria-hidden', 'true')
   el.replaceChildren(host)
 
   const colorResolver = createColorResolver(host, el)
@@ -140,7 +138,6 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
       return
     }
     clearTimeout(retryTimer)
-    if (payload.ariaLabel) host.setAttribute('aria-label', String(payload.ariaLabel))
     const wantDark = detectDarkTheme(payload.theme)
     const wantRenderer = payload.renderer || 'canvas'
     if (!chart || forceRecreate || wantDark !== dark || wantRenderer !== renderer) {

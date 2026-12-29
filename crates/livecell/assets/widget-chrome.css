@@ -2,7 +2,7 @@
 
 @layer components {
   /* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器时转为微底色指标格，字号与独立指标卡相同。 */
-  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat {
+  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"]) .kxed-stat {
     border: 0;
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2) var(--kxed-space-3);
@@ -22,7 +22,7 @@
     }
   }
 
-  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {
+  :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"]) .kxed-stat-icon {
     inset-inline-start: var(--kxed-space-3);
   }
 

@@ -234,7 +234,9 @@
     align-content: center;
     gap: var(--kxed-space-1) var(--kxed-space-3);
 
-    & > .kxed-label {
+    /* 带问号说明的标签多包一层 .kxed-field-title。 */
+    & > .kxed-label,
+    & > .kxed-field-title > .kxed-label {
       font-size: var(--kxed-input-font-size);
       font-weight: var(--kxed-font-weight-regular);
       line-height: var(--kxed-check-size);
@@ -303,12 +305,14 @@
 
   /* 只读的勾选与开关，旁边的文字不显示为可点。 */
   :is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-label,
+  :is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-field-title > .kxed-label,
   :is(.kxed-radio-group, .kxed-checkbox-list) label:has([data-kxed-readonly="true"]) {
     cursor: default;
   }
 
   /* 禁用的勾选与开关，旁边的文字一起换禁用色。 */
   :is(.kxed-checkbox-field, .kxed-toggle-field):has(input:disabled:not([data-kxed-readonly="true"])) > .kxed-label,
+  :is(.kxed-checkbox-field, .kxed-toggle-field):has(input:disabled:not([data-kxed-readonly="true"])) > .kxed-field-title > .kxed-label,
   :is(.kxed-radio-group, .kxed-checkbox-list) label:has(input:disabled:not([data-kxed-readonly="true"])) {
     color: var(--kxed-disabled-color);
     cursor: not-allowed;

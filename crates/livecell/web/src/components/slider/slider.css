@@ -65,6 +65,10 @@
     background: var(--kxed-field-border, var(--kxed-primary));
     transform: translateY(-50%);
     pointer-events: none;
+
+    .kxed-slider-root:not(.kxed-slider-filled) & {
+      display: none;
+    }
   }
 
   .kxed-slider-mark {
@@ -163,11 +167,28 @@
   }
 
   .kxed-slider-pips {
-    display: flex;
-    justify-content: space-between;
+    position: relative;
+    min-height: var(--kxed-line-box-sm);
+    margin-inline: var(--kxed-slider-size);
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* 文字居中对准自己的刻度；正好落在两端的首尾文字改为贴边，不伸出轨道。 */
+  .kxed-slider-pip {
+    position: absolute;
+    inset-inline-start: var(--kxed-mark-pos, 0%);
+    white-space: nowrap;
+    transform: translateX(calc(-50% * var(--kxed-dir)));
+
+    &:first-child[style*="--kxed-mark-pos:0%"] {
+      transform: none;
+    }
+
+    &:last-child[style*="--kxed-mark-pos:100%"] {
+      transform: translateX(calc(-100% * var(--kxed-dir)));
+    }
   }
 }

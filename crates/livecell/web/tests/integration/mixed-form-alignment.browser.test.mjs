@@ -31,7 +31,7 @@ const page = `
     <div class="kxed-collapse" data-kxed-surface="auto"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('panel')}</div></details></div></div>
     <div class="kxed-stack"><div class="kxed-collapse" data-kxed-surface="filled"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('stacked')}</div></details></div></div></div>
     <div class="kxed-collapse" data-kxed-surface="plain"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('unframed')}</div></details></div></div>
-    <div class="kxed-collapse" data-kxed-surface="separated"><div class="kxed-collapse-item" data-kxed-surface="filled"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('blocks')}</div></details></div></div>
+    <div class="kxed-collapse" data-kxed-surface="separated"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('blocks')}</div></details></div></div>
     <div class="kxed-card" data-kxed-surface="plain">card</div>
     <dl class="kxed-infolist" data-kxed-surface="plain"><dt>k</dt></dl>
     <div class="kxed-stack"><div class="kxed-card" data-kxed-surface="plain">card</div></div>

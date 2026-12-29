@@ -49,8 +49,13 @@
       }
     }
 
-    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+    /* 无框卡片内边距归零，只给正文留上边距，与头部的分隔线隔开。宿主清单与 surface.css 一致。 */
+    &:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) {
       --kxed-card-pad-size: 0;
+
+      > .kxed-card-body {
+        padding-block-start: var(--kxed-card-pad, var(--kxed-space-3));
+      }
     }
 
     &:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {

@@ -58,11 +58,15 @@
 
     > * {
       margin-inline-start: calc(-1 * var(--kxed-spacing-sm));
-      border: 2px solid var(--kxed-surface);
     }
 
     > *:first-child {
       margin-inline-start: 0;
+    }
+
+    /* 描边跟着头像走：带说明的头像外面多一层锚点，写在直接子元素上会描出方框。 */
+    .kxed-avatar {
+      border: 2px solid var(--kxed-surface);
     }
   }
 

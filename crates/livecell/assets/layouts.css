@@ -64,17 +64,17 @@
     font-weight: var(--kxed-font-weight-regular);
     line-height: var(--kxed-line-height-sm);
   }
-  /* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
+  /* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都按 --kxed-form-row-gap、--kxed-form-col-gap 排布，同一张表单不出现两种疏密。 */
   .kxed-section-body,
   .kxed-fieldset-body {
     display: grid;
-    gap: var(--kxed-space-4);
+    gap: var(--kxed-form-row-gap) var(--kxed-form-col-gap);
   }
 
   /* 栅格的基础形态，断点与跨列在 layout.css。写在这里是因为详情列表同时带 .kxed-infolist 与 .kxed-grid，间距归后加载的 infolist.css。 */
   .kxed-grid {
     display: grid;
-    gap: var(--kxed-space-4);
+    gap: var(--kxed-form-row-gap) var(--kxed-form-col-gap);
     grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
   }
 

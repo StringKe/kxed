@@ -14,9 +14,9 @@
 
   .kxed-stat-prefix,
   .kxed-stat-suffix {
+    color: var(--kxed-muted);
     font-size: var(--kxed-stat-affix-font-size);
     font-weight: var(--kxed-font-weight-medium);
-    opacity: 0.65;
   }
 
   .kxed-stat-trend {
@@ -182,6 +182,7 @@
   .kxed-spoiler-clipped {
     max-height: var(--kxed-spoiler-max);
     overflow: hidden;
+    mask-image: linear-gradient(to bottom, var(--kxed-black) calc(100% - 2.5rem), transparent);
   }
 
   .kxed-spoiler-toggle {

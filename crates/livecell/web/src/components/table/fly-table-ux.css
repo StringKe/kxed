@@ -45,6 +45,19 @@
     }
   }
 
+  /* 列组与汇总格声明了对齐时按声明排。写在列组的居中规则之后：两者特异度相同，靠先后取胜。 */
+  .kxed-table :is(.kxed-table-header-cell, .kxed-table-summary-cell) {
+    &.kxed-align-start {
+      text-align: start;
+    }
+    &.kxed-align-center {
+      text-align: center;
+    }
+    &.kxed-align-end {
+      text-align: end;
+    }
+  }
+
   .kxed-repeater-table-scroll > table,
   .kxed-repeatable-table > table {
     border: 1px solid var(--kxed-divider);

@@ -128,10 +128,11 @@
     text-align: center;
   }
 
-  /* 直接放在表单里的字段与分节内的字段同为 16；相邻两个分节是区块，补到 24。 */
+  /* 直接放在表单里的字段与分节内的字段同读 --kxed-form-row-gap、--kxed-form-col-gap；相邻两个分节是区块，再多隔 8px。 */
   .kxed-resource-form {
     display: grid;
-    gap: var(--kxed-space-4);
+    row-gap: var(--kxed-form-row-gap);
+    column-gap: var(--kxed-form-col-gap);
     min-width: 0;
 
     & > :is(.kxed-section, .kxed-fieldset, .kxed-tabs) + :is(.kxed-section, .kxed-fieldset, .kxed-tabs) {
@@ -175,14 +176,16 @@
     }
 
     & > .kxed-collapse:is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="separated"]),
-    & > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) .kxed-collapse:is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="separated"]):not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]) *) {
+    &
+      > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split)
+      .kxed-collapse:is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="separated"]):not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"]) *) {
       --kxed-collapse-pad-x: max(var(--kxed-space-4), calc(var(--kxed-form-inset) - 1px));
       /* 有缩进时两列字段的列间距取表单的 16，列缘才对得上；没有缩进时保持 12。 */
       --kxed-collapse-column-gap: clamp(var(--kxed-space-3), var(--kxed-form-inset), var(--kxed-space-4));
     }
 
     & > .kxed-collapse[data-kxed-surface="filled"],
-    & > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) .kxed-collapse[data-kxed-surface="filled"]:not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]) *) {
+    & > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) .kxed-collapse[data-kxed-surface="filled"]:not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"]) *) {
       --kxed-collapse-pad-x: max(var(--kxed-space-4), var(--kxed-form-inset));
       --kxed-collapse-column-gap: clamp(var(--kxed-space-3), var(--kxed-form-inset), var(--kxed-space-4));
     }

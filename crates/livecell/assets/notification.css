@@ -109,6 +109,7 @@
     align-items: center;
     gap: var(--kxed-spacing-xs);
     overflow: hidden;
+    border: 1px solid var(--kxed-popover-border);
     border-radius: var(--kxed-radius);
     padding-block: var(--kxed-spacing-xs);
     padding-inline: var(--kxed-notification-pad-start) var(--kxed-spacing-xs);
@@ -166,7 +167,8 @@
 
     /* 服务端删掉的通知由 runtime 放回原位并写 data-state="leaving"，动画结束后移出 DOM。放回的节点对浏览器是新插入的，会命中上面的 @starting-style：位移、高度与间距若用 transition 会直接落在终点，所以全部写进关键帧并关掉 transition。 */
     &[data-state="leaving"] {
-      --kxed-collapse-gap: var(--kxed-space-4);
+      /* 高度收到 0 后上下边框仍占 2px，与间距一起抵掉，移出 DOM 时下一条才不跳。 */
+      --kxed-collapse-gap: calc(var(--kxed-space-4) + 2px);
       pointer-events: none;
       animation:
         kxed-notification-out var(--kxed-duration-notification) var(--kxed-notification-ease) both,

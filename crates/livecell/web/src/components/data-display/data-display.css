@@ -78,6 +78,11 @@
     /* 色阶色的圆点取 6 档：filled 底色在暗色下压到 8 档，灰色与胶囊底几乎同色；语义色没有 tone 档，落回 role-bg。 */
     background: var(--kxed-tone-6, var(--kxed-role-bg, var(--kxed-primary)));
     flex: none;
+
+    /* 减少动态效果时由 loop token 停掉。 */
+    .kxed-badge-pulse & {
+      animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+    }
   }
 
   /* :where 特异度为零，只挡掉祖先继承来的 tone 档。 */

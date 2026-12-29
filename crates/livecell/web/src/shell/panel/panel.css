@@ -126,12 +126,24 @@
       outline: var(--kxed-focus-outline);
       outline-offset: var(--kxed-focus-offset-inset);
     }
+  }
+  .kxed-sidebar-launcher-icon,
+  .kxed-sidebar-launcher-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--kxed-muted);
+
     & > svg {
       width: var(--kxed-icon-size-md);
       height: var(--kxed-icon-size-md);
       flex-shrink: 0;
-      color: var(--kxed-muted);
     }
+  }
+  .kxed-sidebar-launcher-arrow {
+    margin-inline-start: auto;
+    transform: scaleX(var(--kxed-dir));
   }
   /* 收起键是套用菜单项 class 的按钮，这里只清掉按钮外观，颜色比菜单项弱一档。 */
   .kxed-panel-sidebar-collapse {

@@ -21,6 +21,11 @@
       opacity: 0.6;
       cursor: not-allowed;
     }
+
+    &:has(> input[readonly]:not(:disabled)) {
+      background: var(--kxed-readonly);
+      cursor: default;
+    }
   }
 
   .kxed-tags-input {
@@ -35,6 +40,11 @@
       font: inherit;
       font-size: var(--kxed-input-font-size);
       outline: none;
+    }
+
+    & input[readonly] {
+      caret-color: transparent;
+      cursor: default;
     }
 
     & input::placeholder {

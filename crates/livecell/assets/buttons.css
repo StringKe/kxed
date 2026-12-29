@@ -159,6 +159,11 @@
     cursor: pointer;
     user-select: none;
 
+    /* 加载圈从上沿外滑入，超出部分裁掉。角标本来就压出方块的右上角，带角标的不裁。 */
+    &:not(:has(> .kxed-action-badge)) {
+      overflow: clip;
+    }
+
     &[data-kxed-size="xs"] {
       --kxed-action-icon-size: var(--kxed-icon-button-xs);
       --kxed-action-icon-glyph: var(--kxed-icon-size-sm);

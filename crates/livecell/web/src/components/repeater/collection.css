@@ -29,9 +29,58 @@
   .kxed-builder-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--kxed-space-3);
+    gap: var(--kxed-space-2);
+    min-height: var(--kxed-icon-button-md);
     font-weight: var(--kxed-font-weight-medium);
+
+    /* 没有折叠键、图标与标题且操作区为空时，不为它留一条栏。 */
+    &:not(:has(> :not(.kxed-builder-actions:empty))) {
+      display: none;
+    }
+  }
+
+  .kxed-builder-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--kxed-muted);
+
+    > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
+  }
+
+  .kxed-builder-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .kxed-builder-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  .kxed-builder-body {
+    display: grid;
+    gap: var(--kxed-space-3);
+    min-width: 0;
+  }
+
+  .kxed-builder-preview {
+    min-width: 0;
+    border-radius: var(--kxed-radius);
+    padding: var(--kxed-space-3);
+    background: var(--kxed-subtle);
+    color: var(--kxed-text);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-md);
   }
 
   /* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠根上的 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */

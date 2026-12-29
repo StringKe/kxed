@@ -109,8 +109,14 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
         heatHeight: heatCanvas.height,
         heatPaintedPixels: nonTransparent,
         heatMeta: document.querySelector('.kxed-heatmap-meta')?.textContent || '',
+        hosts: Array.from(document.querySelectorAll('.kxed-chart-canvas'), (host) => [host.getAttribute('aria-hidden'), host.getAttribute('role'), host.getAttribute('aria-label')]),
       }
     })
+
+    assert.deepEqual(initial.hosts, [
+      ['true', null, null],
+      ['true', null, null],
+    ])
 
     assert.equal(initial.echartsVersion, '6.1.0')
     assert.equal(initial.chartCanvasCount, 2)

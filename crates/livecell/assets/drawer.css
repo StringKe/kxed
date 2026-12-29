@@ -142,9 +142,21 @@
     margin: 0;
     color: var(--kxed-text);
     font-size: var(--kxed-font-size-md);
-    font-weight: var(--kxed-font-weight-regular);
-    line-height: 1;
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-tight);
     text-wrap: balance;
+  }
+
+  .kxed-drawer-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    flex-shrink: 0;
+  }
+
+  /* 错误提示与弹窗同一套外观，抽屉面板自己没有内边距，左右边距由这里补。 */
+  .kxed-drawer-panel > .kxed-modal-error {
+    margin: 0 var(--kxed-space-4) var(--kxed-space-3);
   }
 
   .kxed-drawer-description {

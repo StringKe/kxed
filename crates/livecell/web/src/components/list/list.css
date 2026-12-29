@@ -9,11 +9,24 @@
     min-width: 0;
   }
 
+  /* 密度取值写在这里，不加载 tables.css 也有完整留白；外层容器写的 --kxed-table-pad-x、--kxed-table-pad-y 与表格一样盖过密度档。 */
   .kxed-list {
+    --kxed-list-item-x: var(--kxed-table-pad-x, var(--kxed-space-4));
+    --kxed-list-item-y: var(--kxed-table-pad-y, var(--kxed-space-3));
     display: grid;
     margin: 0;
     padding: 0;
     list-style: none;
+
+    &[data-density="middle"] {
+      --kxed-list-item-x: var(--kxed-table-pad-x, var(--kxed-space-3));
+      --kxed-list-item-y: var(--kxed-table-pad-y, var(--kxed-space-2));
+    }
+
+    &:is([data-density="small"], [data-density="compact"]) {
+      --kxed-list-item-x: var(--kxed-table-pad-x, var(--kxed-space-2));
+      --kxed-list-item-y: var(--kxed-table-pad-y, var(--kxed-space-1));
+    }
   }
 
   .kxed-list-bordered {
@@ -22,13 +35,18 @@
     background: var(--kxed-surface);
   }
 
-  /* 上下留白复用表格密度变量，带边框时左右留白同样取密度。 */
+  /* 上下留白取密度，带边框时左右留白同样取密度。 */
   .kxed-list-item {
     display: flex;
     align-items: flex-start;
     gap: var(--kxed-space-4);
     min-width: 0;
-    padding: var(--kxed-table-cell-y) 0;
+    padding: var(--kxed-list-item-y) 0;
+
+    @container kxed (width < 36rem) {
+      flex-wrap: wrap;
+      gap: var(--kxed-space-3);
+    }
   }
 
   .kxed-list:not(.kxed-list-grid) > .kxed-list-item + .kxed-list-item {
@@ -36,7 +54,7 @@
   }
 
   .kxed-list-bordered > .kxed-list-item {
-    padding-inline: var(--kxed-table-cell-x);
+    padding-inline: var(--kxed-list-item-x);
   }
 
   .kxed-list-select {

@@ -43,6 +43,7 @@
     display: block;
     width: var(--kxed-color-preview-size);
     height: var(--kxed-color-preview-size);
+    border: 1px solid var(--kxed-border);
     border-radius: 50%;
     background-color: var(--kxed-subtle);
     box-shadow:
@@ -83,7 +84,7 @@
     border: 1px solid var(--kxed-popover-border);
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2);
-    background: var(--kxed-surface);
+    background: var(--kxed-surface-elevated);
     box-shadow: var(--kxed-shadow-md);
 
     .kxed-field[data-kxed-size="xs"] & {

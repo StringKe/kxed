@@ -46,6 +46,18 @@
     font-weight: var(--kxed-font-weight-regular);
   }
 
+  .kxed-infolist-entry-label-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kxed-space-1);
+    min-width: 0;
+
+    > .kxed-infolist-entry-hint {
+      margin-inline-start: auto;
+    }
+  }
+
   .kxed-infolist-entry-mono > .kxed-infolist-entry-value {
     font-family: var(--kxed-font-mono);
   }
@@ -79,17 +91,6 @@
       }
     }
 
-    /* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。图标比正文小，12px。 */
-    > [data-kxed-copy-button] {
-      flex: none;
-      margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
-
-      > .kxed-button-section > svg {
-        width: var(--kxed-icon-size-xs);
-        height: var(--kxed-icon-size-xs);
-      }
-    }
-
     &:has(> :is(.kxed-infolist-code, .kxed-json)) {
       position: relative;
       display: block;
@@ -102,16 +103,6 @@
       }
     }
 
-    /* JSON 树在详情里与代码块同一张纸面；行尾的路径复制键仍靠右，右内边距沿用 json-view.css 给它留的位置。 */
-    > .kxed-json {
-      --kxed-json-inline-size: 100%;
-      --kxed-json-border: 1px solid var(--kxed-divider);
-      --kxed-json-radius: var(--kxed-radius-md);
-      --kxed-json-pad-bottom: var(--kxed-space-2);
-      --kxed-json-pad-start: var(--kxed-space-3);
-      --kxed-json-bg: var(--kxed-code-bg);
-    }
-
     /* 值上的徽章是 light variant 的 .kxed-badge，没有语义色时继承 <dd> 的角色变量，再回退中性底色。 */
     .kxed-badge:not([class*="kxed-color-"]) {
       background: var(--kxed-role-light, var(--kxed-subtle));
@@ -119,7 +110,63 @@
     }
   }
 
+  /* 值与前后槽位、复制键同排；长值在自己这一列内折行，复制键紧跟在值后面。 */
+  .kxed-infolist-entry-value-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--kxed-space-2);
+    min-width: 0;
+
+    > :not([data-kxed-copy-button]) {
+      min-width: 0;
+    }
+  }
+
+  /* 语言标签与复制键悬浮在块自身的定位容器里，块前后有槽位内容时也不会错位。 */
+  .kxed-infolist-code-box {
+    position: relative;
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+
+    > [data-kxed-copy-button] {
+      position: absolute;
+      top: var(--kxed-space-2);
+      inset-inline-end: var(--kxed-space-2);
+    }
+
+    &:has(> [data-kxed-copy-button]) > .kxed-infolist-code {
+      padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
+      /* 单行代码块也要装得下悬浮的复制键，键不伸出灰底。 */
+      min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));
+    }
+  }
+
+  /* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。 */
+  :is(.kxed-infolist-entry-value, .kxed-infolist-entry-value-row) > [data-kxed-copy-button] {
+    flex: none;
+    margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
+  }
+
+  /* 复制图标比正文小，12px。 */
+  :is(.kxed-infolist-entry-value, .kxed-infolist-entry-value-row, .kxed-infolist-code-box) > [data-kxed-copy-button] > .kxed-button-section > svg {
+    width: var(--kxed-icon-size-xs);
+    height: var(--kxed-icon-size-xs);
+  }
+
+  /* JSON 树在详情里与代码块同一张纸面。 */
+  :is(.kxed-infolist-entry-value, .kxed-infolist-code-box) > .kxed-json {
+    --kxed-json-inline-size: 100%;
+    --kxed-json-border: 1px solid var(--kxed-divider);
+    --kxed-json-radius: var(--kxed-radius-md);
+    --kxed-json-pad-bottom: var(--kxed-space-2);
+    --kxed-json-pad-start: var(--kxed-space-3);
+    --kxed-json-bg: var(--kxed-code-bg);
+  }
+
   /* 代码块与 JSON 块条目横跨两列，不被挤进右半。 */
+  .kxed-infolist-entry:has(.kxed-infolist-code-box),
   .kxed-infolist-entry:has(> .kxed-infolist-entry-value > :is(.kxed-infolist-code, .kxed-json)) {
     grid-column: 1 / -1;
   }
