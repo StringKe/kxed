@@ -5,9 +5,10 @@ use crate::identity::config::{CookiePolicy, CookieSameSite, SessionTransport};
 use crate::identity::error::IdentityError;
 use crate::identity::factors::OAuthLoginCsrfCookie;
 use crate::identity::hooks::RiskCtx;
-use crate::identity::routes::dto::AuthSessionResponse;
+use crate::identity::model::RequiredAction;
+use crate::identity::routes::dto::{AuthSessionResponse, LoginChallengeResponse};
 use crate::identity::service::IdentityHandle;
-use crate::identity::types::IssuedSession;
+use crate::identity::types::{IssuedSession, LoginOutcome};
 use kxed_core::http::extract::Json;
 use kxed_core::http::header::{
     AUTHORIZATION, CACHE_CONTROL, COOKIE, RETRY_AFTER, SET_COOKIE, USER_AGENT,
@@ -59,6 +60,28 @@ pub(crate) fn issued_session_response(
         }
     }
     response
+}
+
+/// 登录结果的统一响应：已签发会话，或还要完成必做动作的半认证挑战。
+pub(crate) fn login_outcome_response(handle: &IdentityHandle, outcome: LoginOutcome) -> Response {
+    match outcome {
+        LoginOutcome::Authenticated(issued) => {
+            issued_session_response(handle, &issued, StatusCode::OK)
+        }
+        LoginOutcome::Challenge {
+            challenge_token,
+            user_id,
+            required_actions,
+        } => no_store_json(
+            StatusCode::OK,
+            LoginChallengeResponse {
+                status: "challenge_required",
+                challenge_token,
+                user_id,
+                required_actions: required_actions.iter().map(RequiredAction::code).collect(),
+            },
+        ),
+    }
 }
 
 /// 从 `Cookie` 请求头按名称提取单个 Cookie 值（多 Realm 隔离）。

@@ -1,16 +1,17 @@
 //! 标准身份路由（`IdentityRoutes`）端到端 HTTP 闭环测试。
 
 mod factors_and_tenancy;
+mod verifiers;
 
 use crate::identity::config::{
     IdentityConfig, IdentityRule, PasskeyRealmConfig, RealmConfig, SessionTransport,
 };
-use crate::identity::factors::OAuthProviderProfile;
-use crate::identity::model::{IdentityType, UserKind};
+use crate::identity::model::UserKind;
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
+use crate::identity::tests::fake_verifiers::FakeOAuthVerifier;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode, to_bytes};
@@ -38,7 +39,9 @@ fn build_test_handle(mut config: IdentityConfig) -> (IdentityHandle, TenancyServ
     config.policy.realms.insert("default".to_owned(), realm);
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(11));
     let ring = AppKeyRing::new(AppKey::from_bytes(&raw_key).unwrap(), None);
-    let svc = IdentityService::new(Arc::new(MemoryIdentityStore::new()), config, ring).unwrap();
+    let svc = IdentityService::new(Arc::new(MemoryIdentityStore::new()), config, ring)
+        .unwrap()
+        .with_oauth_verifier(Arc::new(FakeOAuthVerifier));
     let handle = IdentityHandle::new(svc);
     let tenancy = TenancyService::new(handle.clone());
     (handle, tenancy)
@@ -283,16 +286,6 @@ async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
         .unwrap();
     assert!(set_cookie.contains("HttpOnly"));
     let oauth_state = start_body["state"].as_str().unwrap().to_owned();
-    let profile = OAuthProviderProfile {
-        identity_type: IdentityType::Google,
-        external_sub: "google-sub-999".to_owned(),
-        email: Some("oauth_user@gmail.com".to_owned()),
-        email_verified: true,
-        email_trusted_for_auto_link: true,
-        display_name: Some("OAuth User".to_owned()),
-        avatar_url: None,
-        meta_json: None,
-    };
     // 缺少 Login CSRF Cookie 时回调必须拒绝 401。
     let (st_no_csrf, _, _) = call(
         &app,
@@ -300,7 +293,7 @@ async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
         "/api/auth/oauth/google/callback",
         None,
         None,
-        Some(json!({ "state": oauth_state, "profile": profile })),
+        Some(json!({ "state": oauth_state, "code": "ok:google-sub-999" })),
     )
     .await;
     assert_eq!(st_no_csrf, StatusCode::UNAUTHORIZED);
@@ -328,7 +321,7 @@ async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
         "/api/auth/oauth/google/callback",
         None,
         Some(&cookie_kv),
-        Some(json!({ "state": oauth_state, "profile": profile })),
+        Some(json!({ "state": oauth_state, "code": "ok:google-sub-999" })),
     )
     .await;
     assert_eq!(st_ok, StatusCode::OK);

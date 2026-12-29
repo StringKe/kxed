@@ -1,5 +1,6 @@
 //! 统一身份内核共享测试脚手架与后端无关安全回归矩阵。
 
+mod anonymous_paths;
 pub mod cases_01_04;
 pub mod cases_05_08;
 pub mod cases_09_12;
@@ -7,9 +8,12 @@ pub mod cases_13_14;
 pub mod cases_15_16;
 pub mod cli_and_utils;
 pub mod emergency_revoke;
+pub mod fake_verifiers;
 pub mod guest_purge;
 #[cfg(feature = "seaorm-mysql")]
 pub mod legacy_tidb;
+#[cfg(all(feature = "auth-oauth", feature = "testing"))]
+mod oauth_client_verifier;
 pub mod realm_re_registration;
 pub mod roles;
 #[cfg(any(feature = "seaorm-sqlite", feature = "seaorm-mysql"))]
@@ -20,6 +24,8 @@ pub mod sql_and_tidb;
     feature = "testing"
 ))]
 pub mod storage_selection;
+#[cfg(feature = "auth-passkey")]
+mod webauthn_verifier;
 
 use crate::identity::compat::{AuditActorStamp, BlindIndexRing};
 use crate::identity::config::{
@@ -151,7 +157,9 @@ impl TestIdentityHarness {
         let hooks = Arc::new(RecordingHooks::default());
         let service = IdentityService::new(store.clone(), config.clone(), keyring)
             .expect("valid test identity service")
-            .with_hooks(hooks.clone());
+            .with_hooks(hooks.clone())
+            .with_oauth_verifier(Arc::new(fake_verifiers::FakeOAuthVerifier))
+            .with_passkey_verifier(Arc::new(fake_verifiers::FakePasskeyVerifier));
         let service = Arc::new(service);
         let handle = IdentityHandle::from_arc(service.clone());
         let tenancy = TenancyService::new(handle.clone());

@@ -1,10 +1,12 @@
 //! 统一身份框架插件装配（`IdentityPlugin`）、能力标记、`Settings` 运行时热策略桥接与后台清理任务。
 
+mod anonymous;
 mod process_local;
 mod sql_wire;
 
 use crate::auth::AnonymousPaths;
 use crate::identity::config::IdentityConfig;
+use crate::identity::factors::{SharedOAuthVerifier, SharedPasskeyVerifier};
 use crate::identity::hooks::SharedIdentityHooks;
 use crate::identity::public_id::PublicIdGenerator;
 use crate::identity::routes::IdentityRoutes;
@@ -16,7 +18,7 @@ use crate::identity::store::sql::IdentitySchemaOptions;
 use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
 use crate::identity::tenancy::TenancyService;
 use kxed_core::command::CommandProcess;
-use kxed_core::crypto::{AppKey, AppKeyRing};
+use kxed_core::crypto::AppKeyRing;
 use kxed_core::plugin::{
     CapabilityHint, HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration,
     PluginError, PluginResult, PluginRun, ProcessLocalProbe,
@@ -56,6 +58,8 @@ pub struct IdentityPlugin {
     mount_routes: bool,
     enable_tenancy: bool,
     hooks: Option<SharedIdentityHooks>,
+    oauth_verifier: Option<SharedOAuthVerifier>,
+    passkey_verifier: Option<SharedPasskeyVerifier>,
     public_id_gen: Option<Arc<dyn PublicIdGenerator>>,
     keyring_override: Option<AppKeyRing>,
     cleanup_interval: Duration,
@@ -97,6 +101,8 @@ impl IdentityPlugin {
             mount_routes: true,
             enable_tenancy: false,
             hooks: None,
+            oauth_verifier: None,
+            passkey_verifier: None,
             public_id_gen: None,
             keyring_override: None,
             cleanup_interval: DEFAULT_CLEANUP_INTERVAL,
@@ -118,6 +124,12 @@ impl IdentityPlugin {
         with_tenancy() => enable_tenancy = true;
         #[must_use]
         with_hooks(hooks: SharedIdentityHooks) => hooks = Some(hooks);
+        /// 注册 OAuth 回调验证器，标准路由随之挂载 OAuth 登录。
+        #[must_use]
+        with_oauth_verifier(verifier: SharedOAuthVerifier) => oauth_verifier = Some(verifier);
+        /// 注册 Passkey 验证器，标准路由随之挂载 Passkey 登记与登录。
+        #[must_use]
+        with_passkey_verifier(verifier: SharedPasskeyVerifier) => passkey_verifier = Some(verifier);
         #[must_use]
         with_public_id_generator(generator: Arc<dyn PublicIdGenerator>) => public_id_gen = Some(generator);
         #[must_use]
@@ -214,24 +226,7 @@ impl Plugin for IdentityPlugin {
         let Some(anonymous) = ctx.app_state().get::<AnonymousPaths>() else {
             return Ok(());
         };
-        let raw_dummy: [u8; 64] =
-            std::array::from_fn(|i| (i as u8).wrapping_mul(31).wrapping_add(17));
-        let dummy =
-            AppKey::from_bytes(&raw_dummy).map_err(|e| PluginError::config(e.to_string()))?;
-        let svc = IdentityService::new(
-            Arc::new(MemoryIdentityStore::new()),
-            resolved.config,
-            AppKeyRing::new(dummy, None),
-        )
-        .map_err(|e| PluginError::config(e.to_string()))?;
-        let routes = self.build_routes(IdentityHandle::new(svc), None);
-        for (method, path) in routes.public_anonymous_paths() {
-            anonymous.register_method_exact(method, &path)?;
-        }
-        if let Some(oauth_prefix) = routes.public_oauth_prefix() {
-            anonymous.register(&oauth_prefix)?;
-        }
-        Ok(())
+        self.register_anonymous_paths(&anonymous, resolved.config)
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
@@ -305,8 +300,9 @@ impl Plugin for IdentityPlugin {
                 }
             }
         };
-        let mut service = IdentityService::new(store, config.clone(), keyring)
+        let service = IdentityService::new(store, config.clone(), keyring)
             .map_err(|err| PluginError::config(err.to_string()))?;
+        let mut service = self.with_verifiers(service);
         if let Some(ref hooks) = self.hooks {
             service = service.with_hooks(Arc::clone(hooks));
         }

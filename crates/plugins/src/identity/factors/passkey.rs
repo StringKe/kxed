@@ -1,69 +1,59 @@
-//! Passkey（WebAuthn / FIDO2）因子：按 Realm 独立 RP ID、CAS Challenge、sign_count 防克隆与 `PasskeyStore` 适配。
+//! Passkey（WebAuthn / FIDO2）因子：一次性挑战、每账号上限与 sign_count 防克隆。签名核对见 [`super::PasskeyVerifier`]。
 
+use super::passkey_verifier::PasskeyCeremony;
 use crate::identity::compat::{UtcTimestamp, generate_opaque_token, hash_token};
-use crate::identity::config::{PasskeyRealmConfig, PasskeyRuleConfig};
+use crate::identity::config::PasskeyRuleConfig;
 use crate::identity::error::IdentityError;
 use base64::Engine;
 use kxed_core::ExposeSecret;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 服务端暂存的一次性 WebAuthn 挑战记录（生产建议通过共享缓存 CAS 存储）。
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// 服务端暂存的一次性挑战。登记时 `user_id` 是要登记的账号，登录时为 `None`，两种挑战不能混用。
+#[derive(Clone, Debug)]
 pub struct PasskeyChallengeRecord {
     pub realm_id: String,
-    pub rp_id: String,
     pub user_id: Option<i64>,
-    pub challenge_b64: String,
     pub state_json: String,
     pub expires_at: UtcTimestamp,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct PasskeyStartRegisterOutput {
+/// 发起登记或登录的结果。`options` 原样交给浏览器的 `navigator.credentials`。
+#[derive(Clone, Debug, Serialize)]
+pub struct PasskeyStartOutput {
     pub challenge_id: String,
-    pub rp_id: String,
-    pub rp_name: String,
-    pub challenge_b64: String,
-    pub options_json: String,
+    pub options: Value,
     pub expires_at: UtcTimestamp,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// 完成登记的输入。`credential` 是浏览器返回的 `PublicKeyCredential` JSON。
+#[derive(Clone, Debug, Deserialize)]
 pub struct PasskeyFinishRegisterInput {
     pub challenge_id: String,
     pub label: String,
-    pub credential_id_b64: String,
-    pub passkey_json: String,
-    #[serde(default)]
-    pub transports: Vec<String>,
-    pub sign_count: u32,
-    pub aaguid: Option<String>,
+    pub credential: Value,
 }
 
-/// 发起 Passkey 登录结果（支持 Discoverable 无用户名一键登录与指定主体登录）。
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct PasskeyStartLoginOutput {
-    pub challenge_id: String,
-    pub rp_id: String,
-    pub challenge_b64: String,
-    pub allow_credential_ids: Vec<String>,
-    pub expires_at: UtcTimestamp,
-}
-
-/// 完成 Passkey 登录输入（含设备返回的最新 `sign_count` 用于防克隆检测）。
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// 完成登录的输入。`credential` 是浏览器返回的 `PublicKeyCredential` JSON。
+#[derive(Clone, Debug, Deserialize)]
 pub struct PasskeyFinishLoginInput {
     pub challenge_id: String,
-    pub credential_id_b64: String,
-    pub new_sign_count: u32,
-    pub updated_passkey_json: Option<String>,
+    pub credential: Value,
 }
 
-/// Passkey 挑战与防克隆校验核心实现（按 Realm 独立 RP ID）。
+impl PasskeyFinishLoginInput {
+    /// 响应自报的凭据 id，只用来找到存储的公钥。
+    pub(in crate::identity) fn claimed_credential_id(&self) -> Result<Vec<u8>, IdentityError> {
+        let raw = self.credential["rawId"].as_str().unwrap_or_default();
+        PasskeyFactor::decode_credential_id(raw)
+    }
+}
+
+/// Passkey 挑战与防克隆校验核心实现。
 #[derive(Clone)]
 pub struct PasskeyFactor {
     rule: PasskeyRuleConfig,
@@ -82,72 +72,29 @@ impl PasskeyFactor {
         &self.rule
     }
 
-    /// 发起 Passkey 注册并写入一次性挑战（5 分钟 TTL + CAS 单次消费）。
-    pub fn start_register(
-        &self,
-        realm: &PasskeyRealmConfig,
-        realm_id: &str,
-        user_id: i64,
-        existing_count: usize,
-        state_json: String,
-    ) -> Result<PasskeyStartRegisterOutput, IdentityError> {
-        if !self.rule.enabled {
-            return Err(IdentityError::FeatureDisabled("passkey".to_owned()));
-        }
+    /// 检查账号还能不能再登记一把 Passkey。
+    pub fn ensure_below_limit(&self, existing_count: usize) -> Result<(), IdentityError> {
         if existing_count >= self.rule.max_per_user {
             return Err(IdentityError::Conflict(format!(
                 "passkey limit reached (max {})",
                 self.rule.max_per_user
             )));
         }
-        let (challenge_id, challenge_hash) =
-            generate_opaque_token(None).map_err(IdentityError::unavailable)?;
-        let raw_challenge = kxed_utils::crypto::random_bytes(32)
-            .map_err(|err| IdentityError::unavailable(err.to_string()))?;
-        let challenge_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw_challenge);
-        let now = UtcTimestamp::now();
-        let expires_at = now.checked_add(Duration::from_secs(self.rule.challenge_ttl_secs));
-        let rp_name = realm.rp_name.clone().unwrap_or_else(|| realm.rp_id.clone());
-
-        let mut guard = self.challenges.lock();
-        guard.retain(|_, r| r.expires_at > now);
-        guard.insert(
-            challenge_hash,
-            PasskeyChallengeRecord {
-                realm_id: realm_id.to_owned(),
-                rp_id: realm.rp_id.clone(),
-                user_id: Some(user_id),
-                challenge_b64: challenge_b64.clone(),
-                state_json: state_json.clone(),
-                expires_at,
-            },
-        );
-        Ok(PasskeyStartRegisterOutput {
-            challenge_id: challenge_id.expose_secret().to_owned(),
-            rp_id: realm.rp_id.clone(),
-            rp_name,
-            challenge_b64,
-            options_json: state_json,
-            expires_at,
-        })
+        Ok(())
     }
 
-    /// 发起 Passkey 登录挑战（`user_id = None` 表示 Discoverable 无用户名登录）。
-    pub fn start_login(
+    /// 暂存验证器给出的挑战状态，换成一次性的 `challenge_id`。登录挑战的 `user_id` 传 `None`。
+    pub fn store_challenge(
         &self,
-        realm: &PasskeyRealmConfig,
         realm_id: &str,
         user_id: Option<i64>,
-        allow_credential_ids: Vec<String>,
-    ) -> Result<PasskeyStartLoginOutput, IdentityError> {
+        ceremony: PasskeyCeremony,
+    ) -> Result<PasskeyStartOutput, IdentityError> {
         if !self.rule.enabled {
             return Err(IdentityError::FeatureDisabled("passkey".to_owned()));
         }
         let (challenge_id, challenge_hash) =
             generate_opaque_token(None).map_err(IdentityError::unavailable)?;
-        let raw_challenge = kxed_utils::crypto::random_bytes(32)
-            .map_err(|err| IdentityError::unavailable(err.to_string()))?;
-        let challenge_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw_challenge);
         let now = UtcTimestamp::now();
         let expires_at = now.checked_add(Duration::from_secs(self.rule.challenge_ttl_secs));
 
@@ -157,27 +104,24 @@ impl PasskeyFactor {
             challenge_hash,
             PasskeyChallengeRecord {
                 realm_id: realm_id.to_owned(),
-                rp_id: realm.rp_id.clone(),
                 user_id,
-                challenge_b64: challenge_b64.clone(),
-                state_json: String::new(),
+                state_json: ceremony.state_json,
                 expires_at,
             },
         );
-        Ok(PasskeyStartLoginOutput {
+        Ok(PasskeyStartOutput {
             challenge_id: challenge_id.expose_secret().to_owned(),
-            rp_id: realm.rp_id.clone(),
-            challenge_b64,
-            allow_credential_ids,
+            options: ceremony.options,
             expires_at,
         })
     }
 
-    /// 原子 CAS 消费一次性 WebAuthn 挑战（防重放）。
+    /// 原子 CAS 消费一次性 WebAuthn 挑战（防重放）；Realm 或 `user_id` 与发起时不同即拒绝。
     pub fn consume_challenge(
         &self,
         challenge_id: &str,
         expected_realm_id: &str,
+        expected_user_id: Option<i64>,
     ) -> Result<PasskeyChallengeRecord, IdentityError> {
         let key = hash_token(challenge_id.trim());
         let now = UtcTimestamp::now();
@@ -185,7 +129,10 @@ impl PasskeyFactor {
         let Some(record) = removed else {
             return Err(IdentityError::InvalidChallenge);
         };
-        if now >= record.expires_at || record.realm_id != expected_realm_id {
+        if now >= record.expires_at
+            || record.realm_id != expected_realm_id
+            || record.user_id != expected_user_id
+        {
             return Err(IdentityError::InvalidChallenge);
         }
         Ok(record)
@@ -206,8 +153,8 @@ impl PasskeyFactor {
         kxed_utils::crypto::sha256_hex(credential_id)
     }
 
-    /// 解码 Base64URL `credential_id` 并计算 SHA-256 `lookup_hash`。
-    pub fn lookup_hash_from_b64(credential_id_b64: &str) -> Result<String, IdentityError> {
+    /// 解码 Base64URL `credential_id` 并核对长度。
+    pub fn decode_credential_id(credential_id_b64: &str) -> Result<Vec<u8>, IdentityError> {
         let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(credential_id_b64.trim())
             .or_else(|_| base64::engine::general_purpose::STANDARD.decode(credential_id_b64.trim()))
@@ -220,6 +167,6 @@ impl PasskeyFactor {
                 "credential_id length out of bounds",
             ));
         }
-        Ok(Self::lookup_hash_from_bytes(&bytes))
+        Ok(bytes)
     }
 }

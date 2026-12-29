@@ -1,16 +1,19 @@
 //! OAuth / OIDC / Telegram 因子：PKCE S256、一次性 state CAS、Login CSRF 浏览器 Cookie 绑定与防抢号判定。
 
+#[cfg(feature = "auth-oauth")]
+use super::oauth_verifier::OAuthProviderProfile;
+use super::oauth_verifier::identity_type_for_provider;
 use crate::identity::compat::{
     UtcTimestamp, generate_opaque_token, hash_token, is_constant_time_str_eq,
 };
 use crate::identity::config::OAuthRuleConfig;
 use crate::identity::error::IdentityError;
+#[cfg(feature = "auth-oauth")]
 use crate::identity::model::IdentityType;
 use kxed_core::ExposeSecret;
 #[cfg(feature = "auth-oauth")]
 use kxed_core::SecretString;
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,45 +37,25 @@ pub struct OAuthStartOutput {
     pub expires_at: UtcTimestamp,
 }
 
-/// 经上游 OAuth/OIDC/Telegram 验签后的统一外部身份画像。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OAuthProviderProfile {
-    pub identity_type: IdentityType,
-    pub external_sub: String,
-    pub email: Option<String>,
-    pub email_verified: bool,
-    pub email_trusted_for_auto_link: bool,
-    pub display_name: Option<String>,
-    pub avatar_url: Option<String>,
-    pub meta_json: Option<String>,
-}
-
-/// OAuth 回调校验输入（强制携带浏览器 Cookie 中的 Login CSRF 值做双向绑定校验）。
+/// 提供商跳回时带来的原始参数，外加浏览器 Cookie 里的 Login CSRF 值。身份由 `OAuthVerifier` 用 `code` 换取。
 #[derive(Clone, Debug)]
 pub struct OAuthCallbackInput {
+    pub code: String,
     pub state: String,
     pub csrf_cookie_value: Option<String>,
-    pub profile: OAuthProviderProfile,
 }
 
 /// Telegram Login Widget 或 Mini App `initData` 验签输入。
+#[cfg(feature = "auth-oauth")]
 #[derive(Clone, Debug)]
 pub enum TelegramVerifyInput {
-    #[cfg(feature = "auth-oauth")]
     LoginWidget {
         bot_token: SecretString,
         payload: crate::auth::TelegramLoginPayload,
     },
-    #[cfg(feature = "auth-oauth")]
     MiniApp {
         bot_token: SecretString,
         init_data: String,
-    },
-    /// 已由调用方前置验签的 Telegram 数字主体快照（供无 `auth-oauth` 特性时或单测使用）。
-    VerifiedProfile {
-        telegram_user_id: i64,
-        display_name: Option<String>,
-        username: Option<String>,
     },
 }
 
@@ -129,6 +112,7 @@ impl OAuthFactor {
         if !self.config.enabled {
             return Err(IdentityError::FeatureDisabled("oauth".to_owned()));
         }
+        identity_type_for_provider(provider)?;
         let (state_secret, state_hash) =
             generate_opaque_token(None).map_err(IdentityError::unavailable)?;
         let (nonce_secret, _) = generate_opaque_token(None).map_err(IdentityError::unavailable)?;
@@ -217,79 +201,32 @@ impl OAuthFactor {
         })
     }
 
-    /// 校验 Telegram Login Widget / Mini App `initData` 并产出统一 [`OAuthProviderProfile`]。
-    pub fn verify_telegram(
+    /// 校验 Telegram Login Widget / Mini App `initData` 并产出已验证画像。
+    #[cfg(feature = "auth-oauth")]
+    pub(in crate::identity) fn verify_telegram(
         &self,
         input: &TelegramVerifyInput,
     ) -> Result<OAuthProviderProfile, IdentityError> {
         if !self.config.enabled {
             return Err(IdentityError::FeatureDisabled("oauth".to_owned()));
         }
-        let _max_age = Duration::from_secs(self.config.telegram_max_age_secs);
-        let _now_unix = UtcTimestamp::now().as_unix_secs();
-        match input {
-            #[cfg(feature = "auth-oauth")]
+        let max_age = Duration::from_secs(self.config.telegram_max_age_secs);
+        let now_unix = UtcTimestamp::now().as_unix_secs();
+        let verified = match input {
             TelegramVerifyInput::LoginWidget { bot_token, payload } => {
-                let profile =
-                    crate::auth::verify_telegram_login(bot_token, payload, _max_age, _now_unix)
-                        .map_err(|err| IdentityError::Unauthenticated(err.to_string()))?;
-                Ok(OAuthProviderProfile {
-                    identity_type: IdentityType::Telegram,
-                    external_sub: profile.external_sub,
-                    email: None,
-                    email_verified: false,
-                    email_trusted_for_auto_link: false,
-                    display_name: profile.display_name,
-                    avatar_url: profile.avatar_url,
-                    meta_json: serde_json::to_string(&profile.raw).ok(),
-                })
+                crate::auth::verify_telegram_login(bot_token, payload, max_age, now_unix)
             }
-            #[cfg(feature = "auth-oauth")]
             TelegramVerifyInput::MiniApp {
                 bot_token,
                 init_data,
-            } => {
-                let profile = crate::auth::verify_telegram_mini_app_init_data(
-                    bot_token, init_data, _max_age, _now_unix,
-                )
-                .map_err(|err| IdentityError::Unauthenticated(err.to_string()))?;
-                Ok(OAuthProviderProfile {
-                    identity_type: IdentityType::Telegram,
-                    external_sub: profile.external_sub,
-                    email: None,
-                    email_verified: false,
-                    email_trusted_for_auto_link: false,
-                    display_name: profile.display_name,
-                    avatar_url: profile.avatar_url,
-                    meta_json: serde_json::to_string(&profile.raw).ok(),
-                })
-            }
-            TelegramVerifyInput::VerifiedProfile {
-                telegram_user_id,
-                display_name,
-                username,
-            } => {
-                if *telegram_user_id <= 0 {
-                    return Err(IdentityError::invalid_input(
-                        "telegram",
-                        "telegram user_id must be positive",
-                    ));
-                }
-                let meta = username
-                    .as_ref()
-                    .map(|u| serde_json::json!({ "username": u }).to_string());
-                Ok(OAuthProviderProfile {
-                    identity_type: IdentityType::Telegram,
-                    external_sub: telegram_user_id.to_string(),
-                    email: None,
-                    email_verified: false,
-                    email_trusted_for_auto_link: false,
-                    display_name: display_name.clone(),
-                    avatar_url: None,
-                    meta_json: meta,
-                })
-            }
+            } => crate::auth::verify_telegram_mini_app_init_data(
+                bot_token, init_data, max_age, now_unix,
+            ),
         }
+        .map_err(|err| IdentityError::Unauthenticated(err.to_string()))?;
+        let mut profile = OAuthProviderProfile::new(IdentityType::Telegram, verified.external_sub);
+        profile.display_name = verified.display_name;
+        Ok(profile)
     }
 }
 

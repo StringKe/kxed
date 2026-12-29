@@ -5,6 +5,7 @@ mod auth;
 mod credentials;
 pub mod dto;
 pub(crate) mod http;
+mod mount;
 mod oauth_otp;
 mod tenancy;
 #[cfg(test)]
@@ -15,9 +16,9 @@ pub use dto::RouteSlot;
 use crate::identity::middleware::IdentitySessionMiddleware;
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;
-use http::{join_prefix, normalize_prefix};
+use http::normalize_prefix;
 use kxed_core::http::middleware::map_request;
-use kxed_core::http::{Method, MethodRoute, Request, Router, delete, get, patch, post};
+use kxed_core::http::{MethodRoute, Request, Router, delete, get, patch, post};
 use std::collections::HashMap;
 
 #[derive(Clone)]
@@ -89,44 +90,15 @@ impl IdentityRoutes {
         self
     }
 
-    /// 返回允许匿名访问的公开认证路径清单（不包含 `/me`、`/sessions`、`/api-keys` 等需鉴权端点）。
-    pub fn public_anonymous_paths(&self) -> Vec<(Method, String)> {
-        let policy = self.handle.policy();
-        let sess = self.handle.session_policy_for_realm(&self.realm_id);
-        let join = |tail: &str| join_prefix(&self.prefix, tail);
-        let mut paths = vec![
-            (Method::POST, join("/register")),
-            (Method::POST, join("/login")),
-            (Method::POST, join("/mfa/verify")),
-            (Method::POST, join("/required-action/complete")),
-            (Method::POST, join("/session/exchange")),
-            (Method::POST, join("/password/reset")),
-        ];
-        if sess.guest.enabled {
-            paths.push((Method::POST, join("/guest")));
-        }
-        if policy.credentials.passkey.enabled {
-            paths.push((Method::POST, join("/passkey/login")));
-        }
-        if policy.credentials.otp.enabled {
-            paths.push((Method::POST, join("/otp/send")));
-            paths.push((Method::POST, join("/otp/verify")));
-        }
-        paths
-    }
-
-    /// 返回允许匿名访问的 OAuth 公开前缀（仅覆盖 `/oauth` 入口，不放开其他受保护路由）。
-    pub fn public_oauth_prefix(&self) -> Option<String> {
-        self.handle
-            .policy()
-            .credentials
-            .oauth
-            .enabled
-            .then(|| join_prefix(&self.prefix, "/oauth"))
-    }
-
     /// 构建完整 HTTP `Router`，自动挂载可选会话中间件、状态扩展与策略驱动端点。
     pub fn build(mut self) -> Router {
+        for method in self.unmounted_for_lack_of_verifier() {
+            tracing::warn!(
+                realm = %self.realm_id,
+                "{method} is configured but its standard routes are not mounted: \
+                 register a verifier with IdentityPlugin::with_{method}_verifier"
+            );
+        }
         let routes = self.collect_routes();
         let state = IdentityRoutesState {
             handle: self.handle.clone(),
@@ -265,19 +237,19 @@ impl IdentityRoutes {
                 ),
             ]);
         }
-        if policy.credentials.passkey.enabled {
-            r.extend([
-                (
-                    S::PasskeyRegister,
-                    "/passkey/register",
-                    post(oauth_otp::passkey_register),
-                ),
-                (
-                    S::PasskeyLogin,
-                    "/passkey/login",
-                    post(oauth_otp::passkey_login),
-                ),
-            ]);
+        if self.mounts_passkey(S::PasskeyRegister) {
+            r.push((
+                S::PasskeyRegister,
+                "/passkey/register",
+                post(oauth_otp::passkey_register),
+            ));
+        }
+        if self.mounts_passkey(S::PasskeyLogin) {
+            r.push((
+                S::PasskeyLogin,
+                "/passkey/login",
+                post(oauth_otp::passkey_login),
+            ));
         }
         if policy.credentials.otp.enabled {
             r.extend([
@@ -285,7 +257,7 @@ impl IdentityRoutes {
                 (S::OtpVerify, "/otp/verify", post(oauth_otp::otp_verify)),
             ]);
         }
-        if policy.credentials.oauth.enabled {
+        if self.mounts_oauth() {
             r.extend([
                 (
                     S::OAuthStart,

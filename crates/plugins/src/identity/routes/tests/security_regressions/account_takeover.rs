@@ -8,6 +8,7 @@ use crate::identity::hooks::RiskCtx;
 use crate::identity::model::IdentityType;
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::IdentityHandle;
+use crate::identity::tests::fake_verifiers::signed_credential;
 use crate::identity::tests::{SerialClock, shared_clock_guard};
 use crate::identity::types::BindIdentityRequest;
 use kxed_core::http::{Method, Router, StatusCode};
@@ -77,18 +78,13 @@ async fn a_bare_session_cannot_add_ways_to_sign_in() {
     let (token, identity_id) = password_login(&app, "takeover_owner").await;
     let finish = json!({
         "step": "finish",
-        "challenge_id": "from-an-anonymous-login-start",
+        "challenge_id": "from-another-session",
         "label": "thief",
-        "credential_id_b64": "dGhpZWY",
-        "passkey_json": "{}",
-        "sign_count": 0
+        "credential": signed_credential("dGhpZWY", 0)
     });
     let requests = [
         ("/totp/begin", json!({})),
-        (
-            "/passkey/register",
-            json!({ "step": "start", "state_json": "{}" }),
-        ),
+        ("/passkey/register", json!({ "step": "start" })),
         ("/passkey/register", finish),
         (
             "/identities/bind",

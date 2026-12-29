@@ -2,14 +2,13 @@
 
 mod challenge;
 
-use super::{CHALLENGE_TOKEN_PURPOSE, IdentityService};
+use super::IdentityService;
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::hooks::{AuthActionKind, RiskDecision};
 use crate::identity::model::{
-    ChallengeTokenPayload, CredentialStatus, CredentialType, IdentityStatus, IdentityType,
-    RequiredAction, SessionKind, User,
+    CredentialStatus, CredentialType, IdentityStatus, IdentityType, RequiredAction, User,
 };
 use crate::identity::normalize::normalize_identifier;
 use crate::identity::types::{
@@ -210,7 +209,7 @@ impl IdentityService {
         user: User,
         identity_type: Option<IdentityType>,
         password: &SecretString,
-        mut session_opts: IssueSessionOptions,
+        session_opts: IssueSessionOptions,
         risk_actions: Vec<RequiredAction>,
         client_ip: Option<IpAddr>,
     ) -> Result<LoginOutcome, IdentityError> {
@@ -261,43 +260,18 @@ impl IdentityService {
         if pwd_cred.is_some_and(|c| c.is_must_rotate) {
             required_actions.push(RequiredAction::RotatePassword);
         }
-        if has_totp {
-            required_actions.push(RequiredAction::VerifyTotp);
-        } else if self.runtime_overrides().require_mfa_all == Some(true) {
-            required_actions.push(RequiredAction::EnrollTotp);
-        }
-
-        if !session_opts.amr.iter().any(|m| m == "pwd") {
-            session_opts.amr.push("pwd".to_owned());
-        }
-        if !required_actions.is_empty() {
-            let payload = ChallengeTokenPayload {
-                user_id: user.id,
-                realm_id: user.realm_id.clone(),
-                security_stamp: user.security_stamp.clone(),
-                session_kind: session_opts.session_kind.unwrap_or(SessionKind::Web),
-                device_id: session_opts.device_id,
-                device_name: session_opts.device_name,
-                tenant_id: session_opts.tenant_id,
-                amr: session_opts.amr,
-                required_actions: required_actions.clone(),
-                issued_at_micros: UtcTimestamp::now().as_unix_micros(),
-            };
-            let encoded = serde_json::to_string(&payload)
-                .map_err(|err| IdentityError::unavailable(err.to_string()))?;
-            let challenge_token = self
-                .keyring
-                .encrypt_secret_with_aad(&encoded, CHALLENGE_TOKEN_PURPOSE.as_bytes())
-                .map_err(|err| IdentityError::unavailable(err.to_string()))?;
-            return Ok(LoginOutcome::Challenge {
-                challenge_token,
-                user_id: user.id,
+        let outcome = self
+            .complete_first_factor(
+                &user,
+                session_opts,
+                "pwd".to_owned(),
                 required_actions,
-            });
+                has_totp,
+            )
+            .await?;
+        if matches!(outcome, LoginOutcome::Authenticated(_)) {
+            self.metrics.record_auth(realm_id, "password", "ok", "none");
         }
-
-        let issued = self.issue_session(&user, session_opts).await?;
-        self.metrics.record_auth(realm_id, "password", "ok", "none");
-        Ok(LoginOutcome::Authenticated(issued))
+        Ok(outcome)
     }
 }

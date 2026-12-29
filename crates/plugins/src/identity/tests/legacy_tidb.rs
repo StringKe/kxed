@@ -1,12 +1,11 @@
 //! 真实本机 TiDB (`127.0.0.1:4100`) 存量旧表（旧 Fly 5 表 + TOTP + 恢复码 + OAuth + Passkey）无损升级端到端验证。
 
+use super::fake_verifiers::{oauth_callback, signed_credential};
 use super::{TestIdentityHarness, default_test_config, test_keyring};
 use crate::auth::{TotpSecret, hash_recovery_code, recovery_codes};
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::PasskeyRealmConfig;
-use crate::identity::factors::{
-    OAuthCallbackInput, OAuthProviderProfile, PasskeyFinishLoginInput, PasswordFactor,
-};
+use crate::identity::factors::{PasskeyFinishLoginInput, PasswordFactor};
 use crate::identity::migrate::{
     LegacyFlyMigrateOptions, LegacyFlyTables, migrate_legacy_fly, migrate_legacy_oauth_identities,
     migrate_legacy_passkeys,
@@ -303,48 +302,36 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
             Some(legacy_totp_sealed.as_str())
         );
 
-        // 旧 OAuth 身份登录命中原 user_id=2001。
+        // 旧 OAuth 身份登录命中原 user_id=2001；这个账号开了 TOTP，所以停在两步验证。
         let oa_start = h
             .service
             .oauth_factor()
             .begin_authorization("google", "admin", None, None)
             .unwrap();
-        let oa_sess = h
+        let oa_outcome = h
             .service
             .complete_oauth_login(
                 "google",
-                OAuthCallbackInput {
-                    state: oa_start.state,
-                    csrf_cookie_value: Some(oa_start.csrf_cookie.value),
-                    profile: OAuthProviderProfile {
-                        identity_type: IdentityType::Google,
-                        external_sub: "g-sub-2001".to_owned(),
-                        email: Some("alice@legacy.test".to_owned()),
-                        email_verified: true,
-                        email_trusted_for_auto_link: true,
-                        display_name: Some("Alice".to_owned()),
-                        avatar_url: None,
-                        meta_json: None,
-                    },
-                },
+                oauth_callback(oa_start, "ok:g-sub-2001"),
                 IssueSessionOptions::default(),
                 Default::default(),
             )
             .await
             .expect("migrated OAuth login hits original user_id");
-        assert_eq!(oa_sess.user.id, 2001);
+        assert!(matches!(
+            oa_outcome,
+            LoginOutcome::Challenge { user_id: 2001, .. }
+        ));
 
         // 旧 Passkey 登录（sign_count 12 -> 13）命中原 user_id=2001。
-        let pk_start = h.service.start_passkey_login("admin", None).await.unwrap();
+        let pk_start = h.service.start_passkey_login("admin").unwrap();
         let pk_sess = h
             .service
             .finish_passkey_login(
                 "admin",
                 PasskeyFinishLoginInput {
                     challenge_id: pk_start.challenge_id,
-                    credential_id_b64: "bGVnYWN5LXBhc3NrZXktY3JlZC0x".to_owned(),
-                    new_sign_count: 13,
-                    updated_passkey_json: None,
+                    credential: signed_credential("bGVnYWN5LXBhc3NrZXktY3JlZC0x", 13),
                 },
                 IssueSessionOptions::default(),
             )

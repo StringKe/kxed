@@ -3,19 +3,23 @@
 #[cfg(test)]
 mod tests;
 
+use kxed::config::SecretString;
 use kxed::crypto::{AppKey, AppKeyRing};
 use kxed::http::extract::Extension;
 use kxed::http::middleware::map_request;
 use kxed::http::response::{IntoResponse, Json, Response};
 use kxed::http::{Router, StatusCode};
 use kxed::plugin::{HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
-use kxed::plugins::identity::factors::OtpPurpose;
+use kxed::plugins::auth::{OAuthClient, OAuthProviderConfig};
+use kxed::plugins::http_client::{HttpClient, HttpClientConfig};
+use kxed::plugins::identity::factors::{OAuthClientVerifier, OtpPurpose, SharedOAuthVerifier};
 use kxed::plugins::identity::{
     AuditActorStamp, IdentityConfig, IdentityHandle, IdentityPlugin, IdentityRoutes, IdentityRule,
     IdentityType, ReRegistrationPolicy, RealmConfig, ReopenAccountRequest, RiskCtx, ScopeRule,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
+use std::sync::Arc;
 
 pub const REALM_GLOBAL: &str = "c_global";
 pub const REALM_IN: &str = "c_in";
@@ -123,8 +127,22 @@ pub fn multi_region_identity_config() -> IdentityConfig {
     cfg
 }
 
-/// 组装多市场 C 端示例应用。
-pub fn app(loader: ConfigLoader) -> kxed::Result<App> {
+/// 用 Google 登录的默认验证器；客户端 id 与密钥换成在 Google 控制台申请到的。
+pub fn google_verifier() -> kxed::Result<SharedOAuthVerifier> {
+    let http = HttpClient::new(&HttpClientConfig::default())
+        .map_err(|err| AppErr::internal(err.to_string()))?;
+    let google = OAuthProviderConfig::google(
+        "demo-client-id",
+        Some(SecretString::from("demo-client-secret")),
+        Some("https://www.example.com/oauth/google/callback".to_owned()),
+    );
+    Ok(Arc::new(
+        OAuthClientVerifier::new(OAuthClient::new(http)).with_email_trusted_provider(google),
+    ))
+}
+
+/// 组装多市场 C 端示例应用。`oauth` 决定回调里的授权码怎么换成外部身份。
+pub fn app(loader: ConfigLoader, oauth: SharedOAuthVerifier) -> kxed::Result<App> {
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(17).wrapping_add(23));
     let key = AppKey::from_bytes(&raw_key).map_err(|err| AppErr::internal(err.to_string()))?;
     let keyring = AppKeyRing::new(key, None);
@@ -136,6 +154,7 @@ pub fn app(loader: ConfigLoader) -> kxed::Result<App> {
             IdentityPlugin::with_memory()
                 .with_config(identity_cfg)
                 .with_keyring(keyring)
+                .with_oauth_verifier(oauth)
                 .without_routes(),
         )
         .plugin(MultiRegionRoutesPlugin))

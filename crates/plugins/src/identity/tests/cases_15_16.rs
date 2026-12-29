@@ -1,5 +1,6 @@
 //! 安全与并发回归矩阵（用例 15~16）：Passkey/TOTP/PAT 防护、多租户、模拟登录双向失效与合并防环。
 
+use super::fake_verifiers::signed_credential;
 use super::{TestIdentityHarness, default_test_config, rotated_keyring};
 use crate::auth::TotpSecret;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
@@ -14,6 +15,8 @@ use kxed_core::ExposeSecret;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
+
+const PASSKEY_ID: &str = "Y3JlZC1pZC0xMjM0NTY";
 
 pub async fn run_cases_15_to_16<F>(make_store: F)
 where
@@ -34,7 +37,7 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
 
     let start_pk = h
         .service
-        .start_passkey_register(user.id, "{}".to_owned())
+        .start_passkey_register(user.id)
         .await
         .expect("start passkey reg");
     let pk_cred = h
@@ -43,12 +46,8 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
             user.id,
             PasskeyFinishRegisterInput {
                 challenge_id: start_pk.challenge_id,
-                credential_id_b64: "Y3JlZC1pZC0xMjM0NTY".to_owned(),
-                passkey_json: "{\"cred\":1}".to_owned(),
                 label: "MacBook TouchID".to_owned(),
-                transports: vec!["internal".to_owned()],
-                sign_count: 5,
-                aaguid: None,
+                credential: signed_credential(PASSKEY_ID, 5),
             },
             &AuditActorStamp::system(),
         )
@@ -58,8 +57,7 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
 
     let login_pk1 = h
         .service
-        .start_passkey_login("member", None)
-        .await
+        .start_passkey_login("member")
         .expect("start discoverable login");
     let pk_sess = h
         .service
@@ -67,9 +65,7 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
             "member",
             PasskeyFinishLoginInput {
                 challenge_id: login_pk1.challenge_id,
-                credential_id_b64: "Y3JlZC1pZC0xMjM0NTY".to_owned(),
-                new_sign_count: 6,
-                updated_passkey_json: None,
+                credential: signed_credential(PASSKEY_ID, 6),
             },
             IssueSessionOptions::default(),
         )
@@ -79,8 +75,7 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
 
     let login_pk2 = h
         .service
-        .start_passkey_login("member", Some(user.id))
-        .await
+        .start_passkey_login("member")
         .expect("start cloned login");
     let clone_err = h
         .service
@@ -88,9 +83,7 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
             "member",
             PasskeyFinishLoginInput {
                 challenge_id: login_pk2.challenge_id,
-                credential_id_b64: "Y3JlZC1pZC0xMjM0NTY".to_owned(),
-                new_sign_count: 4,
-                updated_passkey_json: None,
+                credential: signed_credential(PASSKEY_ID, 4),
             },
             IssueSessionOptions::default(),
         )

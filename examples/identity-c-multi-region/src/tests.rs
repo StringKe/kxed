@@ -1,9 +1,41 @@
+use kxed::auth::BoxFuture;
+use kxed::plugins::identity::IdentityError;
+use kxed::plugins::identity::factors::{OAuthProviderProfile, OAuthVerification, OAuthVerifier};
 use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
+use std::sync::Arc;
+
+/// 假提供商：只有授权码 `good-code` 换得到身份。
+struct FakeGoogle;
+
+impl OAuthVerifier for FakeGoogle {
+    fn verify<'a>(
+        &'a self,
+        callback: &'a OAuthVerification,
+    ) -> BoxFuture<'a, Result<OAuthProviderProfile, IdentityError>> {
+        Box::pin(async move {
+            if callback.code != "good-code" {
+                return Err(IdentityError::Unauthenticated("code rejected".to_owned()));
+            }
+            Ok(callback.verified("google-sub-42"))
+        })
+    }
+}
 
 async fn start() -> TestApp {
     let loader = kxed::testing::config();
-    TestApp::start(super::app(loader).unwrap()).await.unwrap()
+    let app = super::app(loader, Arc::new(FakeGoogle)).unwrap();
+    TestApp::start(app).await.unwrap()
+}
+
+/// 发起一次 Google 授权，返回 `state` 与 Login CSRF Cookie。
+async fn start_google_login(app: &TestApp) -> (String, String) {
+    let started = app.client().get("/global/auth/oauth/google/start").await;
+    started.assert_status(200);
+    let cookie = extract_cookie_pair(started.headers(), "kxed_oauth_csrf_c_global")
+        .expect("login csrf cookie should be set");
+    let body: Value = started.json();
+    (body["state"].as_str().unwrap().to_owned(), cookie)
 }
 
 fn extract_cookie_pair(headers: &kxed::http::HeaderMap, name: &str) -> Option<String> {
@@ -120,54 +152,32 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
     let in_user_1: Value = otp_resp.json();
     let in_user_id_1 = in_user_1["user"]["id"].as_str().unwrap().to_owned();
 
-    // OAuth 双向 Login CSRF Cookie 校验：无 Cookie 被拒，带 Cookie 成功建号登录。
-    let oauth_start = app.client().get("/global/auth/oauth/google/start").await;
-    oauth_start.assert_status(200);
-    let csrf_cookie = extract_cookie_pair(oauth_start.headers(), "kxed_oauth_csrf_c_global")
-        .expect("login csrf cookie should be set");
-    let oauth_start_json: Value = oauth_start.json();
-    let oauth_state = oauth_start_json["state"].as_str().unwrap();
-
-    let oauth_payload = json!({
-        "state": oauth_state,
-        "profile": {
-            "identity_type": "google",
-            "external_sub": "google-sub-42",
-            "email": "oauth-user@example.com",
-            "email_verified": true,
-            "email_trusted_for_auto_link": false,
-            "display_name": "OAuth User",
-            "avatar_url": null,
-            "meta_json": null
-        }
-    });
+    // OAuth 回调要同时带回浏览器 Cookie，授权码还要经验证器换到身份，缺一样都被拒。
+    let (state, _) = start_google_login(&app).await;
     app.client()
         .post("/global/auth/oauth/google/callback")
-        .json(&oauth_payload)
+        .json(&json!({ "state": state, "code": "good-code" }))
         .await
         .assert_status(401);
 
-    let oauth_start_2 = app.client().get("/global/auth/oauth/google/start").await;
-    oauth_start_2.assert_status(200);
-    let csrf_cookie_2 = extract_cookie_pair(oauth_start_2.headers(), "kxed_oauth_csrf_c_global")
-        .expect("second login csrf cookie should be set");
-    let state_2 = oauth_start_2.json::<Value>()["state"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let mut oauth_payload_2 = oauth_payload;
-    oauth_payload_2["state"] = json!(state_2);
+    let (state, cookie) = start_google_login(&app).await;
+    app.client()
+        .post("/global/auth/oauth/google/callback")
+        .header("cookie", &cookie)
+        .json(&json!({ "state": state, "code": "made-up" }))
+        .await
+        .assert_status(401);
 
+    let (state, cookie) = start_google_login(&app).await;
     let oauth_ok: Value = app
         .client()
         .post("/global/auth/oauth/google/callback")
-        .header("cookie", &csrf_cookie_2)
-        .json(&oauth_payload_2)
+        .header("cookie", &cookie)
+        .json(&json!({ "state": state, "code": "good-code" }))
         .await
         .assert_status(200)
         .json();
     assert_eq!(oauth_ok["user"]["realm_id"], "c_global");
-    let _ = csrf_cookie;
 
     // 有密码的账号先确认密码才能注销；c_global 邮箱注销后按 ReopenOriginalAfterCooldown 恢复原 user_id。
     app.client()

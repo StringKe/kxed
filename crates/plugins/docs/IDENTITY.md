@@ -91,7 +91,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `identity.policy.identity_rules.<type>.scope` | 见下 | 唯一范围：`{ kind = "global" }`、`{ kind = "by_realm" }` 或 `{ kind = "fixed", key = "region:in" }` |
 | `identity.policy.identity_rules.<type>.single_active_per_user` | `true` | 一个用户在该类型下只能有一个生效标识 |
 | `identity.policy.identity_rules.<type>.require_verify_on_signup` | 见下 | 注册时必须带已验证标记 |
-| `identity.policy.identity_rules.<type>.auto_link_verified_oauth_email` | 见下 | OAuth 邮箱已验证时自动并到同邮箱账号 |
+| `identity.policy.identity_rules.<type>.auto_link_verified_oauth_email` | 见下 | 第三方登录带回[可信邮箱](#接入第三方登录与-passkey)时自动并到同邮箱账号 |
 | `identity.policy.identity_rules.<type>.re_registration` | 见下 | 覆盖删号后再注册策略，例如 `{ mode = "allow_new_account", cooldown_days = 0 }` |
 
 缺省只有 `username`、`email`、`phone` 三条规则。`username` 全局唯一且删号后禁止再注册，`email` 全局唯一并自动关联，`phone` 按 Realm 唯一且要求先验证。新增 `employee_no`、`telegram`、`google` 这类规则时，没写的字段取 `enabled = true`、`scope = global`、不要求验证。
@@ -138,9 +138,9 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `identity.policy.credentials.totp.recovery_code_count` | `8` | 一批恢复码的个数 |
 | `identity.policy.credentials.totp.pending_ttl_secs` | `600` | 绑定未确认时的有效期 |
 | `identity.policy.credentials.totp.required_for_roles` | `[]` | 按角色强制两步验证目前不生效，非空时启动失败，应删除该配置 |
-| `identity.policy.credentials.passkey.enabled` | `true` | Passkey。`max_per_user` 缺省 32 且不超过 32，`challenge_ttl_secs` 缺省 300 |
+| `identity.policy.credentials.passkey.enabled` | `true` | Passkey。`max_per_user` 缺省 32 且不超过 32，`challenge_ttl_secs` 缺省 300。还要[注册验证器](#接入第三方登录与-passkey)才会挂载路由 |
 | `identity.policy.credentials.otp.enabled` | `true` | 验证码与魔法链接。`ttl_secs` 缺省 300，`cooldown_secs` 缺省 60 |
-| `identity.policy.credentials.oauth.enabled` | `true` | OAuth、OIDC 与 Telegram。`state_ttl_secs` 缺省 600，`enforce_login_csrf_cookie` 缺省 `true` |
+| `identity.policy.credentials.oauth.enabled` | `true` | OAuth、OIDC 与 Telegram。`state_ttl_secs` 缺省 600，`enforce_login_csrf_cookie` 缺省 `true`。还要[注册验证器](#接入第三方登录与-passkey)才会挂载路由 |
 | `identity.policy.credentials.oauth.telegram_max_age_secs` | `300` | Telegram 登录数据的最大年龄 |
 | `identity.policy.credentials.api_key.enabled` | `true` | API key 路由与签发 |
 | `identity.policy.credentials.api_key.issuance_paused` | `false` | 暂停签发新 key，已签发的照常可用 |
@@ -175,13 +175,14 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `with_routes_prefix(prefix)`、`without_routes()` | 改标准路由前缀，或完全不挂载 |
 | `with_tenancy()` | 启用 `TenancyService` 与多租户表 |
 | `with_hooks(hooks)` | 注入风控和业务校验钩子 |
+| `with_oauth_verifier(verifier)`、`with_passkey_verifier(verifier)` | [注册验证器](#接入第三方登录与-passkey)，对应的登录方式才可用 |
 | `with_public_id_generator(generator)` | 换公开号发号器，缺省是随机数字 |
 | `with_cleanup_interval(interval)` | 清理任务间隔，缺省 600 秒 |
 | `with_settings_sync_interval(interval)` | 热开关的同步间隔 |
 
 `IdentityHooks` 有五个钩子。`before_auth_action` 在认证动作前放行、要求补充步骤或拒绝。`before_erase_user`、`before_bind_identity`、`before_unbind_identity` 返回错误即可拦下操作。`on_reopen_clear_permissions` 在账号恢复后清掉旧权限。
 
-热开关可以直接写入，不经过 `settings`：调用 `apply_runtime_overrides(&handle, overrides)`。覆盖项有 `self_registration_enabled`、`invite_only`、`api_key_issuance_paused`、`require_mfa_all` 和 `registration_blocked_realms`。启用 `settings` 时不要混用两种写法，下一次同步会用设置表整体覆盖，手工写入的值随之丢失。`require_mfa_all` 只让没绑 TOTP 的密码登录先返回绑定挑战。
+热开关可以直接写入，不经过 `settings`：调用 `apply_runtime_overrides(&handle, overrides)`。覆盖项有 `self_registration_enabled`、`invite_only`、`api_key_issuance_paused`、`require_mfa_all` 和 `registration_blocked_realms`。启用 `settings` 时不要混用两种写法，下一次同步会用设置表整体覆盖，手工写入的值随之丢失。`require_mfa_all` 让没绑 TOTP 的账号在密码、验证码和第三方登录后先返回绑定挑战，Passkey 登录不受它影响。
 
 ## 在代码里操作账号
 
@@ -409,15 +410,80 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
 
 `bind_identity`、`unbind_identity`、`rebind_identity` 管理登录标识。最后一个生效标识不能解绑。解绑后的标识仍占着唯一锁，别人不能注册走。标准路由缺省不挂载自助绑定，需要在 `IdentityRoutes` 上调用 `allow_self_service_identities()`。
 
-自己写登录接口时，`login_with_password_auto` 按 Realm 的标识类型顺序解析单输入框。返回 `LoginOutcome::Authenticated` 表示已签发会话。返回 `Challenge` 表示还要过 TOTP 或改密，不能当作登录成功。
+自己写登录接口时，`login_with_password_auto` 按 Realm 的标识类型顺序解析单输入框。返回 `LoginOutcome::Authenticated` 表示已签发会话。返回 `Challenge` 表示还要过 TOTP 或改密，不能当作登录成功。`login_or_register_with_otp`、`complete_oauth_login` 和 `login_with_telegram` 也返回 `LoginOutcome`，开了两步验证的账号同样得到 `Challenge`。
+
+验证码登录只认已验证的手机和邮箱。账号里那一行的 `verified_at` 为空时返回 `unauthenticated`，要先用 `bind_identity` 并传 `verified: true` 确认归属。
 
 跨子域或 WebView 免密跳转用 `issue_session_ticket` 签发一次性票据，目标端用 `exchange_session_ticket` 换会话。票据只存在签发它的进程里，多实例下两次请求要落到同一实例。来源会话登出、过期或被吊销后，它签的票据不能再换。
 
 登录失败退避与验证频控同样按进程计数。
 
+### 接入第三方登录与 Passkey
+
+这两种登录方式要由应用注册验证器。框架只管一次性的 `state` 与挑战、Login CSRF Cookie、账号匹配和会话签发，外部身份是否属实由验证器判断。没有验证器时，标准路由不挂载 `/oauth/{provider}/start`、`/oauth/{provider}/callback`、`/passkey/register` 和 `/passkey/login`，也不登记匿名放行，`complete_oauth_login` 与 Passkey 方法返回 `feature_disabled`。
+
+默认验证器覆盖常见情况：
+
+<!-- 不编译：需要应用自己的客户端 id 与密钥 -->
+```rust,ignore
+use kxed::plugins::auth::{OAuthClient, OAuthProviderConfig};
+use kxed::plugins::identity::factors::{OAuthClientVerifier, WebauthnPasskeyVerifier};
+
+let google = OAuthProviderConfig::google(client_id, Some(client_secret), Some(redirect_uri));
+let oauth = OAuthClientVerifier::new(OAuthClient::new(http)).with_email_trusted_provider(google);
+
+IdentityPlugin::with_sql()
+    .with_oauth_verifier(Arc::new(oauth))
+    .with_passkey_verifier(Arc::new(WebauthnPasskeyVerifier))
+```
+
+| 验证器 | 所需特性 | 做什么 |
+| --- | --- | --- |
+| `OAuthClientVerifier` | `auth-oauth` | 用授权码和 PKCE 校验值换令牌，再验 ID Token 与 `nonce`。没有 ID Token 时取 UserInfo |
+| `WebauthnPasskeyVerifier` | `auth-passkey` | 按 Realm 的 `passkey` 配置核对来源、挑战、签名与计数，与 Fly 后台用同一种凭据记录 |
+
+配置里写了 `google`、`apple`、`facebook` 或 `oidc` 的标识规则，或给 Realm 配了 `passkey`，却没有注册对应验证器时，启动日志会有一条警告。这里不让启动失败：两个开关缺省就是开的，Realm 的 `passkey` 配置也可能只给应用自己的登录接口用。
+
+**提供商名**就是标识类型名：`google`、`apple`、`facebook`、`telegram`、`oidc:<名字>` 或 `external:<平台>:<站点>`。`OAuthProviderConfig` 的 `provider` 要写成同一个名字，自建 OIDC 写 `oidc:<名字>`。标识类型取自发起授权时记录的提供商名，邮箱、手机号、用户名和工号不能当提供商。
+
+**可信邮箱**用于自动并号，同邮箱的已有账号会被直接登录。`with_provider` 登记的提供商不带可信邮箱。`with_email_trusted_provider` 在提供商返回 `email_verified` 为真时带上邮箱，只用于不允许用户自填邮箱就标成已验证的提供商。同邮箱账号的邮箱还没验证过时，框架先撤销该账号的全部凭据和会话，再交给邮箱的主人。
+
+**回调**只收提供商跳回时的原始参数：`POST /api/auth/oauth/{provider}/callback` 的请求体是 `{ "code": "...", "state": "...", "device_id": "..." }`，`device_id` 可省略。返回与密码登录相同，可能是会话，也可能是两步验证挑战。
+
+**Passkey** 分两步，请求体用 `step` 区分：
+
+| 请求体 | 返回或作用 |
+| --- | --- |
+| `{ "step": "start" }` | `challenge_id`、`expires_at` 和 `options`。`options` 解码后交给 `navigator.credentials` |
+| `{ "step": "finish", "challenge_id": "...", "credential": { .. } }` | `credential` 是浏览器返回的 `PublicKeyCredential` 序列化成的 JSON。登记时另带 `label` |
+
+登录只支持可发现凭据（存在验证器里、不用先输入账号的 Passkey），发起时不收账号，也不返回任何凭据 id。登记时会要求验证器存成可发现凭据。登录成功直接签发会话，不再要求动态码，因为 Passkey 登录时已经验证过指纹、面容或 PIN。`rp_id` 必须是域名，不能是 IP。
+
+**自己写验证器**时实现 `OAuthVerifier` 或 `PasskeyVerifier`。结果只能用框架传入的参数产出：`OAuthVerification::verified(external_sub)`、`PasskeyRegistrationCheck::verified(..)` 和 `PasskeyLoginCheck::verified(..)`。任何一步核对不通过都返回错误，不要返回降级的结果。下面这个验证器对接一个自有的换码服务：
+
+<!-- 不编译：exchange 是应用自己的换码函数 -->
+```rust,ignore
+impl OAuthVerifier for PartnerVerifier {
+    fn verify<'a>(
+        &'a self,
+        callback: &'a OAuthVerification,
+    ) -> BoxFuture<'a, Result<OAuthProviderProfile, IdentityError>> {
+        Box::pin(async move {
+            let subject = self
+                .exchange(&callback.code, &callback.authorization.code_verifier)
+                .await
+                .map_err(|_| IdentityError::Unauthenticated("code rejected".to_owned()))?;
+            Ok(callback.verified(subject))
+        })
+    }
+}
+```
+
+也可以用 `RouteSlot` 换成自己的 handler，这时身份核对全由 handler 负责。换了 `RouteSlot::OAuthCallback`，没有验证器也会挂载 OAuth 的两个端点；换了 `RouteSlot::PasskeyLogin` 或 `RouteSlot::PasskeyRegister`，只挂载换掉的那一个。
+
 ## 标准路由、中间件与跨插件适配器
 
-- **标准路由（`IdentityRoutes`）**：默认挂载 `/api/auth/*`，按 `IdentityPolicy` 自动开关注册、密码/OTP/Passkey/OAuth/游客登录、30 秒一次性 `SessionTicket` 换票、自助账户中心、设备管理、API Key、注销恢复与多租户接口；仅向 `AnonymousPaths` 登记公开入口，响应强制携带 `Cache-Control: private, no-store`。
+- **标准路由（`IdentityRoutes`）**：默认挂载 `/api/auth/*`，按 `IdentityPolicy` 自动开关注册、密码/OTP/游客登录、30 秒一次性 `SessionTicket` 换票、自助账户中心、设备管理、API Key、注销恢复与多租户接口，OAuth 与 Passkey 还要先[注册验证器](#接入第三方登录与-passkey)；仅向 `AnonymousPaths` 登记公开入口，响应强制携带 `Cache-Control: private, no-store`。
 - **会话中间件（`IdentitySessionMiddleware`）**：支持 `Cookie`、`Bearer` 与混合模式；多 Realm 使用独立 Cookie 互不清理；存储不可用时返回 HTTP `503`、`Retry-After: 1` 和 `authentication_unavailable`，并且不下发 `Set-Cookie`，浏览器的登录状态因此不会被清掉。
 - **跨插件适配**：内置 `IdentityAuthValidator`、`IdentityOAuthSubjectSource`（支持 `check_client_access` 与扩展吊销声明）、`IdentityHubPatVerifier`、`IdentityMcpAuthenticator`、`IdentityJsonRpcAuthenticator`、`CedarIdentitySubscriber`、以及面向 Fly 管理后台的 `FlyIdentityAdapter` 与 `IdentityApiTokenService`。
 - **存量数据升级**：`kxed::plugins::identity::migrate` 自动探测旧版 Fly 的 5 张表并迁移到新表，数据不丢。它还能把旧的 `kxed_oauth_identities` 和 `kxed_auth_passkeys` 导入进来，重复执行结果不变。

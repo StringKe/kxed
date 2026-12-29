@@ -53,9 +53,13 @@ curl --fail -s -c /tmp/kxed-in.cookies -X POST -H 'Content-Type: application/jso
   http://127.0.0.1:8080/in/auth/otp/verify | jq '{id: .user.id, realm: .user.realm_id}'
 ```
 
+### Google 登录
+
+`src/lib.rs` 的 `google_verifier` 用 `OAuthClientVerifier` 登记了 Google。要在本机走通，把里面的客户端 id、密钥与回调地址换成 Google 控制台里登记的值；前端拿到提供商跳回的 `code` 与 `state` 后，提交给 `POST /global/auth/oauth/google/callback`。
+
 ### 测试范围
 
-集成测试覆盖双 Realm Cookie 隔离、游客转正、一次性换票防重放、OTP 自动注册、OAuth Login CSRF 校验及 `ReopenOriginalAfterCooldown` / `AllowNewAccount` 删号策略。注销走 `POST /global/auth/account/delete` 与 `POST /in/auth/account/delete`，之前要先调用同前缀下的 `POST /recent-auth/confirm`：`c_global` 的账号有密码，提交密码；`c_in` 的账号只有手机号，向 `/demo/otp/issue` 要一个 `purpose` 为 `recent_auth` 的验证码再提交。注销后，`c_global` 的邮箱账号经演示端点 `POST /demo/reopen` 恢复原用户 ID，`c_in` 的手机号重新注册得到新用户 ID，完整请求见[集成测试](src/tests.rs)。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
+集成测试覆盖双 Realm Cookie 隔离、游客转正、一次性换票防重放、OTP 自动注册、OAuth Login CSRF 校验与授权码验证（测试里换成假提供商）及 `ReopenOriginalAfterCooldown` / `AllowNewAccount` 删号策略。注销走 `POST /global/auth/account/delete` 与 `POST /in/auth/account/delete`，之前要先调用同前缀下的 `POST /recent-auth/confirm`：`c_global` 的账号有密码，提交密码；`c_in` 的账号只有手机号，向 `/demo/otp/issue` 要一个 `purpose` 为 `recent_auth` 的验证码再提交。注销后，`c_global` 的邮箱账号经演示端点 `POST /demo/reopen` 恢复原用户 ID，`c_in` 的手机号重新注册得到新用户 ID，完整请求见[集成测试](src/tests.rs)。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
 
 ```bash
 cargo test --locked -p kxed-example-identity-c-multi-region

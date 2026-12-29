@@ -13,6 +13,7 @@ use crate::identity::model::{CredentialStatus, CredentialType, UserKind};
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
+use crate::identity::tests::fake_verifiers::FakePasskeyVerifier;
 use kxed_core::SecretString;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::http::header::{AUTHORIZATION, CONTENT_TYPE};
@@ -32,7 +33,9 @@ pub(super) fn test_handle_with_hooks(
     config.policy.realms.insert("default".to_owned(), realm);
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(41).wrapping_add(7));
     let ring = AppKeyRing::new(AppKey::from_bytes(&raw_key).unwrap(), None);
-    let mut svc = IdentityService::new(Arc::new(MemoryIdentityStore::new()), config, ring).unwrap();
+    let mut svc = IdentityService::new(Arc::new(MemoryIdentityStore::new()), config, ring)
+        .unwrap()
+        .with_passkey_verifier(Arc::new(FakePasskeyVerifier));
     if let Some(h) = hooks {
         svc = svc.with_hooks(h);
     }

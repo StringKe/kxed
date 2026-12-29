@@ -1,12 +1,13 @@
 //! 安全与并发回归矩阵（用例 5~8）：游客全闭环、未验证邮箱 OAuth 防抢号、解绑保护与换绑、改密轮换安全戳。
 
+use super::fake_verifiers::{authenticated, oauth_callback};
 use super::{SerialClock, TestIdentityHarness, default_test_config};
-use crate::identity::compat::AuditActorStamp;
+use crate::auth::TotpSecret;
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
-use crate::identity::factors::{OAuthCallbackInput, OAuthProviderProfile};
 use crate::identity::hooks::RiskCtx;
 use crate::identity::model::{
-    CredentialStatus, CredentialType, IdentityStatus, IdentityType, SessionKind, UserKind,
+    CredentialStatus, IdentityStatus, IdentityType, SessionKind, UserKind,
 };
 use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
 use crate::identity::types::{BindIdentityRequest, IssueSessionOptions, RebindIdentityRequest};
@@ -98,8 +99,9 @@ pub async fn case_05_guest_lazy_ratelimit_upgrade_purge_forgery(store: SharedIde
     );
 }
 
-/// 用例 6：未验证邮箱防抢号，已验证 OAuth 接管时必须清空旧密码并吊销攻击者旧会话。
+/// 用例 6：未验证邮箱防抢号，已验证 OAuth 接管时必须撤销全部旧凭据并吊销攻击者旧会话。
 pub async fn case_06_unverified_email_oauth_anti_takeover(store: SharedIdentityStore) {
+    let _clock_read = super::shared_clock_guard().await;
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let (victim_holder, _) = h
         .register_email("member", "target@example.com", "AttackerPass#1", false)
@@ -121,36 +123,36 @@ pub async fn case_06_unverified_email_oauth_anti_takeover(store: SharedIdentityS
         .issue_session(&victim_holder, IssueSessionOptions::default())
         .await
         .expect("pre-existing attacker session");
+    let system = AuditActorStamp::system();
+    let planted = h
+        .service
+        .begin_totp_enrollment(victim_holder.id, "target@example.com", &system)
+        .await
+        .expect("attacker begins totp");
+    let code = TotpSecret::from_base32(planted.secret_base32.expose_secret())
+        .expect("valid base32")
+        .code(UtcTimestamp::now().as_unix_secs().div_euclid(30));
+    h.service
+        .confirm_totp_enrollment(victim_holder.id, &code, &system)
+        .await
+        .expect("attacker plants totp");
 
     let start = h
         .service
         .oauth_factor()
         .begin_authorization("google", "member", None, None)
         .expect("oauth start");
-    let legitimate_sess = h
+    let outcome = h
         .service
         .complete_oauth_login(
             "google",
-            OAuthCallbackInput {
-                state: start.state,
-                csrf_cookie_value: Some(start.csrf_cookie.value),
-                profile: OAuthProviderProfile {
-                    identity_type: IdentityType::Google,
-                    external_sub: "google-real-owner-99".to_owned(),
-                    email: Some("target@example.com".to_owned()),
-                    email_verified: true,
-                    email_trusted_for_auto_link: true,
-                    display_name: Some("Real Owner".to_owned()),
-                    avatar_url: None,
-                    meta_json: None,
-                },
-            },
+            oauth_callback(start, "ok:google-real-owner-99:target@example.com"),
             IssueSessionOptions::default(),
             RiskCtx::default(),
         )
         .await
         .expect("oauth takeover protection");
-    assert_eq!(legitimate_sess.user.id, victim_holder.id);
+    assert_eq!(authenticated(outcome).user.id, victim_holder.id);
 
     let attacker_check = h
         .service
@@ -178,16 +180,12 @@ pub async fn case_06_unverified_email_oauth_anti_takeover(store: SharedIdentityS
         attacker_pwd_retry.is_err(),
         "attacker old password must be cleared"
     );
-    let active_pwds = h
+    let active = h
         .store
-        .list_credentials_by_user(
-            victim_holder.id,
-            Some(CredentialType::Password),
-            Some(CredentialStatus::Active),
-        )
+        .list_credentials_by_user(victim_holder.id, None, Some(CredentialStatus::Active))
         .await
-        .expect("list pwds");
-    assert!(active_pwds.is_empty());
+        .expect("list credentials");
+    assert!(active.is_empty(), "{active:?}");
 }
 
 /// 用例 7：最后身份解绑保护、主身份自动顺位切换、以及换绑释放本人槽位但仍阻断他人抢占旧标识。

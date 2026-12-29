@@ -2,8 +2,8 @@
 
 use super::IdentityRoutesState;
 use super::dto::{
-    CompleteRequiredActionDto, GuestCreateDto, GuestUpgradeDto, LoginChallengeResponse, LoginDto,
-    MfaVerifyDto, RegisterDto, issued_session_response, no_store_json,
+    CompleteRequiredActionDto, GuestCreateDto, GuestUpgradeDto, LoginDto, MfaVerifyDto,
+    RegisterDto, issued_session_response, login_outcome_response, no_store_json,
 };
 use super::http::{header_str, risk_from_headers};
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
@@ -12,9 +12,7 @@ use crate::identity::middleware::{
     CurrentIdentity, format_clear_session_cookie, identity_error_response,
 };
 use crate::identity::model::{RequiredAction, UserKind};
-use crate::identity::types::{
-    IssueSessionOptions, LoginOutcome, PasswordLoginRequest, RegisterRequest,
-};
+use crate::identity::types::{IssueSessionOptions, PasswordLoginRequest, RegisterRequest};
 use kxed_core::SecretString;
 use kxed_core::http::extract::{Extension, Json};
 use kxed_core::http::header::{SET_COOKIE, USER_AGENT};
@@ -85,22 +83,7 @@ pub(super) async fn login(
         risk: risk_from_headers(&state.realm_id, &headers, req.captcha_token),
     };
     match state.handle.login_with_password(login_req).await {
-        Ok(LoginOutcome::Authenticated(s)) => {
-            issued_session_response(&state.handle, &s, StatusCode::OK)
-        }
-        Ok(LoginOutcome::Challenge {
-            challenge_token,
-            user_id,
-            required_actions,
-        }) => no_store_json(
-            StatusCode::OK,
-            LoginChallengeResponse {
-                status: "challenge_required",
-                challenge_token,
-                user_id,
-                required_actions: required_actions.iter().map(RequiredAction::code).collect(),
-            },
-        ),
+        Ok(outcome) => login_outcome_response(&state.handle, outcome),
         Err(err) => identity_error_response(err),
     }
 }

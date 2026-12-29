@@ -48,6 +48,7 @@
 | 通用表格导入的错行回执需要修正后重传 | 错误回执默认附列改为保留前缀 `__kxed_receipt_line__(行号)` / `__kxed_receipt_error__(错误原因)`（英文为 `Row` / `Error`）并在导入时自动忽略；升级前生成的旧版回执若模式含同名业务列，重传前先删除前两列 | [导入校验与批量导出](crates/plugins/docs/SPREADSHEET.md#导入管线双事务与错误回执) |
 | 配置过 `identity.anti_enumeration`、Realm 的语言/时区/重定向来源、`totp.required_for_roles` 或 Realm 级 `re_registration`，或覆写过 `IdentityHooks` 的建号/注销事务钩子 | 前几类键会让启动失败，Realm 级再注册策略开始生效，两个事务钩子已删除 | [统一身份的配置与钩子](docs/how-to/UPGRADING.md#统一身份的配置与钩子) |
 | 调用了 `Router::require_route_auth_decls()`，或在 `group`、`host`、`ws`、`fallback`、`nest_http`、`merge_http`、`map_http`、`resource` 后面写了 `.public(..)`、`.action(..)` 这类声明 | 有路由缺授权声明时启动失败，组、域名组和挂载的 `CoreRouter` 都要声明。先用 `./app config check` 列出缺声明的路由 | [路由授权声明在启动时检查](docs/how-to/UPGRADING.md#路由授权声明在启动时检查) |
+| 挂载了统一身份的标准路由，且没有关掉 `credentials.oauth` 与 `credentials.passkey`（缺省都开），或自己调用了第三方登录、Passkey、验证码登录的服务方法 | **安全修复，应尽快升级**。第三方登录与 Passkey 的结果此前没有在服务端核对。现在要注册验证器才挂载这几个端点，请求格式与方法签名随之改变，验证码与第三方登录也要过两步验证 | [注册验证器](docs/how-to/UPGRADING.md#第三方登录与-passkey-要注册验证器) |
 | 前端调用统一身份的删除账号、签发 API key、提现 PIN、开启两步验证、登记 Passkey、自助绑解绑、重置密码或换票路由 | 前几类敏感操作要先完成近期验证，否则返回 403；首次设置 PIN 和没有确认手段的游客删号除外。PIN 连续输错返回 429，未验证的手机或邮箱不能重置密码，来源会话失效后票据作废 | [近期验证](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
 | 调用 `emergency_revoke_realm`、自己实现 `IdentityStore`，或开了游客会话并使用多个 Realm | 紧急吊销同时吊销该 Realm 的 API key。游客清理按 Realm 各用各的天数，没写进配置的 Realm 不再清理，`purge_expired_guests` 多一个 `realm_id` 参数 | [紧急吊销与游客清理](docs/how-to/UPGRADING.md#紧急吊销与游客清理按-realm-生效) |
@@ -869,6 +870,8 @@
 
 ### 变更
 
+- **第三方登录与 Passkey 要注册验证器才能使用（`kxed-plugins`：`identity`），安全修复，破坏性变更**。统一身份的标准路由此前不在服务端核对第三方登录和 Passkey 的结果，挂载了标准路由且没有关掉 `credentials.oauth` 或 `credentials.passkey`（缺省都开）的应用受影响。Fly 后台自带的 Passkey 与单点登录、`without_routes()` 且没有自己调用相关服务方法的应用不受影响。新增 `OAuthVerifier` 与 `PasskeyVerifier` 接口，外部身份、公钥和计数只取自它们的结果，用 `IdentityPlugin::with_oauth_verifier` 与 `with_passkey_verifier` 注册。没有验证器时不挂载这几个端点，也不匿名放行。默认实现是 `OAuthClientVerifier`（特性 `auth-oauth`）和 `WebauthnPasskeyVerifier`（特性 `auth-passkey`）。OAuth 回调只收 `code` 与 `state`，发起 Passkey 登录不再返回账号的凭据 id，`TelegramVerifyInput::VerifiedProfile` 已删除。迁移与自查见[升级指南](docs/how-to/UPGRADING.md#第三方登录与-passkey-要注册验证器)。
+- **验证码与第三方登录也要过两步验证（`kxed-plugins`：`identity`），安全修复，破坏性变更**。开了两步验证的账号用验证码、OAuth 或 Telegram 登录时，此前直接得到会话，现在与密码登录一样先返回挑战。`login_or_register_with_otp`、`complete_oauth_login`、`login_with_telegram` 的返回类型改为 `LoginOutcome`，`require_mfa_all` 也对它们生效。验证码登录不再接受未验证的手机和邮箱。迁移见[升级指南](docs/how-to/UPGRADING.md#第三方登录与-passkey-要注册验证器)。
 - **删除没有读取方的身份配置项与没有调用处的钩子（`kxed-plugins`：`identity`），破坏性变更**。删除 `identity.anti_enumeration`、`identity.policy.realms.<realm>` 下的 `default_locale`、`default_timezone`、`allowed_redirect_origins`，以及 `IdentityHooks::on_user_created_in_tx`、`on_user_erased_in_tx`。`credentials.totp.required_for_roles` 非空时启动失败，按角色强制两步验证目前没有实现。迁移见[升级指南](docs/how-to/UPGRADING.md#统一身份的配置与钩子)。
 
 - **Realm 级 `re_registration` 开始生效（`kxed-plugins`：`identity`），破坏性变更**。按被删账号所属 Realm 的规则、全局规则、`erasure.default_re_registration` 依次取值。`IdentityPolicy::re_registration_policy_for` 增加首个参数 `realm_id`。迁移见[升级指南](docs/how-to/UPGRADING.md#统一身份的配置与钩子)。
@@ -1652,6 +1655,7 @@
 
 ### 修复
 
+- **第三方登录接管未验证邮箱的账号时，撤销它的全部凭据（`kxed-plugins`：`identity`）**。此前只撤销密码和会话，账号里原有的两步验证、Passkey 和 API key 仍然有效。
 - **来源会话失效后，它签发的换票不能再用（`kxed-plugins`：`identity`）**。`exchange_session_ticket` 与 `/session/exchange` 此前不查来源会话，登出或紧急吊销前签的票据在有效期内仍能换出新会话。现在返回 `invalid_login_challenge`（HTTP 401）。
 - **恢复账号时逐条检查再注册策略（`kxed-plugins`：`identity`）**。同一标识先后在几个 Realm 删除过时，`reopen_erased_account` 此前只看第一条记录。现在任一被删账号的策略是 `Forbid` 就返回 `identity_retired`。
 - **近期验证记录过期后释放内存（`kxed-plugins`：`identity`）**。此前每个确认过的会话都留下一条记录，直到进程退出。

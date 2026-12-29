@@ -1,22 +1,43 @@
-//! Passkey（WebAuthn / FIDO2）服务编排：按 Realm 独立 RP ID、Discoverable 登录、`sign_count` 防克隆与最后方式防锁死。
+//! Passkey（WebAuthn / FIDO2）服务编排：按 Realm 独立 RP ID、可发现凭据登录、`sign_count` 防克隆与最后方式防锁死。
 
 use super::IdentityService;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
+use crate::identity::config::PasskeyRealmConfig;
 use crate::identity::error::IdentityError;
 use crate::identity::factors::{
-    PasskeyFactor, PasskeyFinishLoginInput, PasskeyFinishRegisterInput, PasskeyStartLoginOutput,
-    PasskeyStartRegisterOutput,
+    PasskeyAccount, PasskeyFactor, PasskeyFinishLoginInput, PasskeyFinishRegisterInput,
+    PasskeyLoginCheck, PasskeyRegistrationCheck, PasskeyStartOutput, PasskeyVerifier,
 };
-use crate::identity::model::{CredentialStatus, CredentialType, PasskeyMeta, UserCredential};
+use crate::identity::model::{
+    CredentialStatus, CredentialType, IdentityStatus, PasskeyMeta, UserCredential,
+};
 use crate::identity::types::{IssueSessionOptions, IssuedSession};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 impl IdentityService {
+    fn passkey_context(
+        &self,
+        realm_id: &str,
+    ) -> Result<(PasskeyRealmConfig, &dyn PasskeyVerifier), IdentityError> {
+        let verifier = self
+            .passkey_verifier
+            .as_deref()
+            .ok_or_else(|| IdentityError::FeatureDisabled("passkey_verifier".to_owned()))?;
+        let rp = self
+            .config
+            .policy
+            .realm_config(realm_id)
+            .passkey
+            .ok_or_else(|| IdentityError::FeatureDisabled("passkey_realm_config".to_owned()))?;
+        Ok((rp, verifier))
+    }
+
     /// 发起 Passkey 注册（按 Realm 独立 `rp_id` 并强制每主体上限 32）。
     pub async fn start_passkey_register(
         &self,
         user_id: i64,
-        state_json: String,
-    ) -> Result<PasskeyStartRegisterOutput, IdentityError> {
+    ) -> Result<PasskeyStartOutput, IdentityError> {
         let user = self
             .store
             .find_user_by_id(user_id)
@@ -25,12 +46,7 @@ impl IdentityService {
         if !user.is_operable() {
             return Err(IdentityError::Forbidden("user is not active".to_owned()));
         }
-        let pk_realm = self
-            .config
-            .policy
-            .realm_config(&user.realm_id)
-            .passkey
-            .ok_or_else(|| IdentityError::FeatureDisabled("passkey_realm_config".to_owned()))?;
+        let (rp, verifier) = self.passkey_context(&user.realm_id)?;
         let existing = self
             .store
             .list_credentials_by_user(
@@ -39,16 +55,33 @@ impl IdentityService {
                 Some(CredentialStatus::Active),
             )
             .await?;
-        self.passkey.start_register(
-            &pk_realm,
-            &user.realm_id,
+        self.passkey.ensure_below_limit(existing.len())?;
+        let identities = self
+            .store
+            .list_identities_by_user(user_id, Some(IdentityStatus::Active))
+            .await?;
+        let name = identities
+            .into_iter()
+            .find(|row| row.is_primary)
+            .and_then(|row| row.identifier_raw)
+            .unwrap_or(user.public_id);
+        let account = PasskeyAccount {
             user_id,
-            existing.len(),
-            state_json,
-        )
+            name,
+            existing_credential_ids: existing
+                .iter()
+                .filter_map(|cred| passkey_meta(cred).ok())
+                .filter_map(|meta| {
+                    PasskeyFactor::decode_credential_id(&meta.credential_id_b64).ok()
+                })
+                .collect(),
+        };
+        let ceremony = verifier.start_registration(&rp, &account)?;
+        self.passkey
+            .store_challenge(&user.realm_id, Some(user_id), ceremony)
     }
 
-    /// 完成 Passkey 注册：原子消费挑战并写入 `<p>_user_credentials(credential_type = 'passkey')`。
+    /// 完成 Passkey 注册：核销挑战、交验证器核对，再把它给出的凭据写入 `<p>_user_credentials`。
     pub async fn finish_passkey_register(
         &self,
         user_id: i64,
@@ -60,19 +93,25 @@ impl IdentityService {
             .find_user_by_id(user_id)
             .await?
             .ok_or_else(|| IdentityError::NotFound("user not found".to_owned()))?;
-        let challenge = self
-            .passkey
-            .consume_challenge(&input.challenge_id, &user.realm_id)?;
-        if challenge.user_id != Some(user_id) {
-            return Err(IdentityError::InvalidChallenge);
-        }
-        let lookup_hash = PasskeyFactor::lookup_hash_from_b64(&input.credential_id_b64)?;
+        let (rp, verifier) = self.passkey_context(&user.realm_id)?;
+        let challenge =
+            self.passkey
+                .consume_challenge(&input.challenge_id, &user.realm_id, Some(user_id))?;
+        let verified = verifier.finish_registration(
+            &rp,
+            &PasskeyRegistrationCheck {
+                user_id,
+                state_json: &challenge.state_json,
+                credential: &input.credential,
+            },
+        )?;
+        let lookup_hash = PasskeyFactor::lookup_hash_from_bytes(&verified.credential_id);
         let meta = PasskeyMeta {
-            credential_id_b64: input.credential_id_b64,
-            passkey_json: input.passkey_json,
-            transports: input.transports,
-            sign_count: input.sign_count,
-            aaguid: input.aaguid,
+            credential_id_b64: URL_SAFE_NO_PAD.encode(&verified.credential_id),
+            passkey_json: verified.passkey_json,
+            transports: verified.transports,
+            sign_count: verified.sign_count,
+            aaguid: None,
         };
         let now = UtcTimestamp::now();
         let cred = UserCredential {
@@ -104,53 +143,25 @@ impl IdentityService {
         self.store.insert_credential(cred).await
     }
 
-    /// 发起 Passkey 登录（支持 Discoverable 无用户名登录与指定主体登录）。
-    pub async fn start_passkey_login(
-        &self,
-        realm_id: &str,
-        user_id: Option<i64>,
-    ) -> Result<PasskeyStartLoginOutput, IdentityError> {
-        let pk_realm = self
-            .config
-            .policy
-            .realm_config(realm_id)
-            .passkey
-            .ok_or_else(|| IdentityError::FeatureDisabled("passkey_realm_config".to_owned()))?;
-        let mut allow_ids = Vec::new();
-        if let Some(uid) = user_id {
-            let list = self
-                .store
-                .list_credentials_by_user(
-                    uid,
-                    Some(CredentialType::Passkey),
-                    Some(CredentialStatus::Active),
-                )
-                .await?;
-            for cred in list {
-                if let Some(meta) = cred
-                    .public_data_json
-                    .as_deref()
-                    .and_then(|s| serde_json::from_str::<PasskeyMeta>(s).ok())
-                {
-                    allow_ids.push(meta.credential_id_b64);
-                }
-            }
-        }
-        self.passkey
-            .start_login(&pk_realm, realm_id, user_id, allow_ids)
+    /// 发起 Passkey 登录。只支持可发现凭据，发起时不收账号，也不透露任何账号的凭据。
+    pub fn start_passkey_login(&self, realm_id: &str) -> Result<PasskeyStartOutput, IdentityError> {
+        let (rp, verifier) = self.passkey_context(realm_id)?;
+        let ceremony = verifier.start_login(&rp)?;
+        self.passkey.store_challenge(realm_id, None, ceremony)
     }
 
-    /// 完成 Passkey 登录：校验挑战、`sign_count` 防克隆递减、主体活性并签发会话。
+    /// 完成 Passkey 登录：核销挑战、交验证器核对签名，再查 `sign_count` 防克隆与主体活性并签发会话。
     pub async fn finish_passkey_login(
         &self,
         realm_id: &str,
         input: PasskeyFinishLoginInput,
         mut session_opts: IssueSessionOptions,
     ) -> Result<IssuedSession, IdentityError> {
+        let (rp, verifier) = self.passkey_context(realm_id)?;
         let challenge = self
             .passkey
-            .consume_challenge(&input.challenge_id, realm_id)?;
-        let lookup_hash = PasskeyFactor::lookup_hash_from_b64(&input.credential_id_b64)?;
+            .consume_challenge(&input.challenge_id, realm_id, None)?;
+        let lookup_hash = PasskeyFactor::lookup_hash_from_bytes(&input.claimed_credential_id()?);
         let Some(mut cred) = self
             .store
             .find_credential_by_lookup(CredentialType::Passkey, &lookup_hash)
@@ -163,21 +174,19 @@ impl IdentityService {
         if cred.status != CredentialStatus::Active || cred.deleted_at.is_some() {
             return Err(IdentityError::Unauthenticated("passkey revoked".to_owned()));
         }
-        if challenge.user_id.is_some_and(|uid| uid != cred.user_id) {
-            return Err(IdentityError::Unauthenticated(
-                "passkey subject mismatch".to_owned(),
-            ));
-        }
-        let mut meta: PasskeyMeta = cred
-            .public_data_json
-            .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok())
-            .ok_or_else(|| IdentityError::Configuration("corrupt passkey meta".to_owned()))?;
-        let next_count = PasskeyFactor::verify_sign_count(meta.sign_count, input.new_sign_count)?;
-        meta.sign_count = next_count;
-        if let Some(updated_json) = input.updated_passkey_json {
-            meta.passkey_json = updated_json;
-        }
+        let mut meta = passkey_meta(&cred)?;
+        let verified = verifier.finish_login(
+            &rp,
+            &PasskeyLoginCheck {
+                user_id: cred.user_id,
+                state_json: &challenge.state_json,
+                credential: &input.credential,
+                passkey_json: &meta.passkey_json,
+                sign_count: meta.sign_count,
+            },
+        )?;
+        meta.sign_count = PasskeyFactor::verify_sign_count(meta.sign_count, verified.sign_count)?;
+        meta.passkey_json = verified.passkey_json;
         let now = UtcTimestamp::now();
         cred.public_data_json = serde_json::to_string(&meta).ok();
         cred.last_used_at = Some(now);
@@ -262,4 +271,11 @@ impl IdentityService {
         self.store.update_credential(target).await?;
         Ok(())
     }
+}
+
+fn passkey_meta(cred: &UserCredential) -> Result<PasskeyMeta, IdentityError> {
+    cred.public_data_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .ok_or_else(|| IdentityError::Configuration("corrupt passkey meta".to_owned()))
 }

@@ -336,6 +336,44 @@ let app = kxed::App::new().http_router(routes);
 
 **试动态码和恢复码也受账户退避限制。** `verify_totp_or_recovery_for_user`、`complete_totp_challenge` 在退避期内返回 `RateLimited`，对应 `/recent-auth/confirm`、`/totp/disable`、`/mfa/verify` 和 `/required-action/complete` 返回 429。前端在这几处按 `Retry-After` 提示稍后再试。开了两步验证的账号，密码验对不再清零失败数，要等动态码或恢复码验对。
 
+## 第三方登录与 Passkey 要注册验证器
+
+这是安全修复。此前统一身份的标准路由不核对第三方登录和 Passkey 的结果是否属实，外部身份与 Passkey 的核对结果都来自请求。挂载了标准路由，且 `credentials.oauth.enabled` 或 `credentials.passkey.enabled` 为 `true`（缺省就是 `true`）的应用都受影响，应尽快升级。
+
+- 自查：`IdentityPlugin` 没有调用 `without_routes()`，或代码里自己构建了 `IdentityRoutes`，就是挂载了标准路由。再搜 `complete_oauth_login`、`finish_passkey_register`、`finish_passkey_login` 和 `login_with_telegram`，自己的 handler 若把请求里的身份直接传进去，也受影响。
+- 不受影响：只用 Fly 后台自带的 Passkey 与单点登录，或 `without_routes()` 且没有调用上面这些方法。
+- 暂时不能升级时：把 `identity.policy.credentials.oauth.enabled` 和 `identity.policy.credentials.passkey.enabled` 都设为 `false` 并重启。应用自己签发的会话和密码登录不受影响。
+- 升级后核对存量：在 `<前缀>_user_identities` 查 `verified_source` 为 `oauth_trusted` 的行，在 `<前缀>_user_credentials` 查 `credential_type` 为 `passkey` 的行，对照提供商和业务记录。来历不明的，停用账号或撤销凭据，再用 `emergency_revoke_realm` 吊销会话与 API key。
+
+**没有验证器就不挂载。** 标准路由的 `/oauth/{provider}/start`、`/oauth/{provider}/callback`、`/passkey/register` 和 `/passkey/login` 在没有注册验证器时返回 404，也不再匿名放行。
+
+- 修改：用 `IdentityPlugin::with_oauth_verifier` 和 `with_passkey_verifier` 注册。默认实现是 `OAuthClientVerifier`（特性 `auth-oauth`）与 `WebauthnPasskeyVerifier`（特性 `auth-passkey`），写法见[接入第三方登录与 Passkey](../../crates/plugins/docs/IDENTITY.md#接入第三方登录与-passkey)。直接构建 `IdentityService` 的，在它上面调用同名方法。
+- 用 `RouteSlot` 换掉了这几个端点的应用照常挂载，但 handler 要自己核对身份。
+
+**请求与响应格式变了。** 前端和接口测试要跟着改。
+
+| 位置 | 改成 |
+| --- | --- |
+| OAuth 回调请求体的 `profile` | 传提供商跳回的 `code`，与 `state` 一起提交 |
+| Passkey 发起时的 `state_json`、`user_id` | 不再接收。发起登录不再返回某个账号的凭据 id |
+| Passkey 发起的响应 | `challenge_id`、`options`、`expires_at`，`options` 交给 `navigator.credentials` |
+| Passkey 完成时的 `credential_id_b64`、`passkey_json`、`sign_count`、`new_sign_count` | 改为 `credential`，即浏览器返回的 `PublicKeyCredential` JSON |
+| `/otp/verify` 与 OAuth 回调的响应 | 开了两步验证的账号返回 `status` 为 `challenge_required` 的挑战，与 `/login` 相同，再走 `/mfa/verify` |
+
+**服务方法的签名变了。**
+
+- `complete_oauth_login`、`login_or_register_with_otp`、`login_with_telegram` 返回 `LoginOutcome`，要处理 `Challenge`。
+- `OAuthCallbackInput` 换成 `code`、`state`、`csrf_cookie_value`。`OAuthProviderProfile` 不能再由应用构造或反序列化，只能在验证器里得到。
+- `start_passkey_register(user_id)` 与 `start_passkey_login(realm_id)` 去掉了第二个参数，后者不再是 `async`。两者都返回 `PasskeyStartOutput`。
+- `TelegramVerifyInput::VerifiedProfile` 已删除，传原始的登录数据，由框架验签。`login_with_telegram` 需要特性 `auth-oauth`。
+
+**验证码登录只认已验证的手机和邮箱。** 遇到 `verified_at` 为空的标识，`/otp/verify` 返回 401。
+
+- 自查：在 `<前缀>_user_identities` 里查 `verified_at` 为空的手机与邮箱。
+- 修改：确认归属后，调用 `bind_identity` 并传 `verified: true`。
+
+**旧 Passkey 能否继续使用。** 只有经 `webauthn-rs` 登记、`passkey_json` 是它的 `Passkey` 记录的凭据能通过 `WebauthnPasskeyVerifier`。标准路由只支持可发现凭据，存不进验证器的旧凭据要重新登记。
+
 ## 旧 Fly 账户表迁到统一身份表
 
 旧版 Fly 账户把用户名和密码哈希直接存在 `<前缀>_users`。当前版本改用[统一身份](../../crates/plugins/docs/IDENTITY.md)的表，新版本启动时不会自动搬数据。用过旧版账户表的部署，要在启动新版本服务之前运行一次 `migrate_legacy_fly`。

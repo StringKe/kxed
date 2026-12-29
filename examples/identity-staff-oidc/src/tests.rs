@@ -1,6 +1,5 @@
-use super::{ALLOWED_OIDC_CLIENT, RESTRICTED_OIDC_CLIENT, STAFF_MCP_SCOPE, STAFF_REALM};
+use super::{ALLOWED_OIDC_CLIENT, RESTRICTED_OIDC_CLIENT, STAFF_MCP_SCOPE};
 use kxed::config::ExposeSecret;
-use kxed::plugins::identity::factors::{PasskeyFinishLoginInput, PasskeyFinishRegisterInput};
 use kxed::plugins::identity::{
     AuditActorStamp, BindIdentityRequest, IdentityHandle, IdentityType, IssueApiKeyRequest,
     IssueSessionOptions,
@@ -23,7 +22,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
     let app = start().await;
     let handle = app.app().require_state::<IdentityHandle>().unwrap();
 
-    // 通过 Fly 管理员接口开户员工账号（关闭公开自助注册仍可后台开户），再绑定 Passkey 并登录。
+    // 通过 Fly 管理员接口开户员工账号（关闭公开自助注册仍可后台开户）。
     let fly_accounts = app.app().require_state::<FlyAccounts>().unwrap();
     let admin = fly_accounts.admin().unwrap();
     let staff_id = admin
@@ -41,45 +40,33 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         .unwrap()
         .expect("staff user should exist in unified identity store");
 
-    let pk_start = handle
-        .start_passkey_register(staff.id, "{}".to_owned())
+    // 登记与登录都能拿到浏览器要用的 WebAuthn 选项；没有通过签名核对的响应换不到会话。
+    let registration = handle.start_passkey_register(staff.id).await.unwrap();
+    assert_eq!(
+        registration.options["publicKey"]["user"]["name"],
+        "alice.ops"
+    );
+    let login: Value = app
+        .client()
+        .post("/api/auth/passkey/login")
+        .json(&json!({ "step": "start" }))
+        .await
+        .assert_status(200)
+        .json();
+    assert_eq!(login["options"]["publicKey"]["rpId"], "localhost");
+    app.client()
+        .post("/api/auth/passkey/login")
+        .json(&json!({
+            "step": "finish",
+            "challenge_id": login["challenge_id"],
+            "credential": { "rawId": "c3RhZmYtcGFzc2tleS0x" }
+        }))
+        .await
+        .assert_status(401);
+    let staff_session = handle
+        .issue_session(&staff, IssueSessionOptions::default())
         .await
         .unwrap();
-    handle
-        .finish_passkey_register(
-            staff.id,
-            PasskeyFinishRegisterInput {
-                challenge_id: pk_start.challenge_id,
-                credential_id_b64: "c3RhZmYtcGFzc2tleS0x".to_owned(),
-                passkey_json: "{\"cred\":1}".to_owned(),
-                label: "YubiKey 5".to_owned(),
-                transports: vec!["usb".to_owned()],
-                sign_count: 1,
-                aaguid: None,
-            },
-            &AuditActorStamp::system(),
-        )
-        .await
-        .unwrap();
-
-    let pk_login = handle
-        .start_passkey_login(STAFF_REALM, Some(staff.id))
-        .await
-        .unwrap();
-    let pk_sess = handle
-        .finish_passkey_login(
-            STAFF_REALM,
-            PasskeyFinishLoginInput {
-                challenge_id: pk_login.challenge_id,
-                credential_id_b64: "c3RhZmYtcGFzc2tleS0x".to_owned(),
-                new_sign_count: 2,
-                updated_passkey_json: None,
-            },
-            IssueSessionOptions::default(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(pk_sess.user.id, staff.id);
 
     // Fly 后台登录页、OIDC Discovery 与 RFC 9728 受保护资源元数据都返回 200。
     let login_html = app
@@ -106,8 +93,8 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         .json();
     assert_eq!(pr["resource"], super::MCP_RESOURCE);
 
-    // 用 Passkey 登录得到的 kxed_sid_staff 会话走 OIDC 授权：未放行客户端被拒，已放行客户端签发授权码。
-    let staff_cookie = format!("kxed_sid_staff={}", pk_sess.raw_token.expose_secret());
+    // 用 kxed_sid_staff 会话走 OIDC 授权：未放行客户端被拒，已放行客户端签发授权码。
+    let staff_cookie = format!("kxed_sid_staff={}", staff_session.raw_token.expose_secret());
     let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     let denied = app
         .client()

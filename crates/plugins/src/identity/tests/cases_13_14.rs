@@ -4,9 +4,8 @@ use super::{TestIdentityHarness, default_test_config};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::config::RuntimePolicyOverrides;
 use crate::identity::error::IdentityError;
-use crate::identity::factors::{OAuthCallbackInput, OAuthProviderProfile};
+use crate::identity::factors::OAuthCallbackInput;
 use crate::identity::hooks::RiskCtx;
-use crate::identity::model::IdentityType;
 use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
 use crate::identity::types::{IssueApiKeyRequest, IssueSessionOptions};
 use kxed_core::ExposeSecret;
@@ -86,18 +85,9 @@ pub async fn case_14_oauth_login_csrf_and_session_ticket(store: SharedIdentitySt
         .complete_oauth_login(
             "google",
             OAuthCallbackInput {
+                code: "ok:g-csrf-1".to_owned(),
                 state: start.state,
                 csrf_cookie_value: Some("wrong-browser-cookie".to_owned()),
-                profile: OAuthProviderProfile {
-                    identity_type: IdentityType::Google,
-                    external_sub: "g-csrf-1".to_owned(),
-                    email: Some("csrf@example.com".to_owned()),
-                    email_verified: true,
-                    email_trusted_for_auto_link: true,
-                    display_name: None,
-                    avatar_url: None,
-                    meta_json: None,
-                },
             },
             IssueSessionOptions::default(),
             RiskCtx::default(),

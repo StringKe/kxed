@@ -3,16 +3,18 @@
 use super::IdentityService;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
+#[cfg(feature = "auth-oauth")]
+use crate::identity::factors::TelegramVerifyInput;
 use crate::identity::factors::{
-    OAuthCallbackInput, OAuthProviderProfile, OtpChallengeResult, OtpPurpose, TelegramVerifyInput,
+    OAuthCallbackInput, OAuthProviderProfile, OAuthVerification, OtpChallengeResult, OtpPurpose,
 };
 use crate::identity::hooks::{AuthActionKind, RiskCtx, RiskDecision};
 use crate::identity::model::{
-    CredentialStatus, CredentialType, IdentityStatus, IdentityType, User, UserKind,
+    CredentialStatus, IdentityStatus, IdentityType, User, UserIdentity, UserKind,
 };
 use crate::identity::normalize::normalize_identifier;
 use crate::identity::types::{
-    BindIdentityRequest, IssueSessionOptions, IssuedSession, RegisterRequest,
+    BindIdentityRequest, IssueSessionOptions, LoginOutcome, RegisterRequest,
 };
 
 impl IdentityService {
@@ -51,7 +53,7 @@ impl IdentityService {
         self.otp.issue(purpose, &target, None, is_magic_link).await
     }
 
-    /// OTP 无密码登录（支持「登录即注册」：已存在直接签发会话，不存在自动按策略建号）。
+    /// OTP 无密码登录（支持「登录即注册」）。已有账号的标识必须已验证；开了两步验证的返回 [`LoginOutcome::Challenge`]。
     #[allow(clippy::too_many_arguments)]
     pub async fn login_or_register_with_otp(
         &self,
@@ -61,9 +63,9 @@ impl IdentityService {
         scope_override: Option<String>,
         code: &str,
         allow_auto_register: bool,
-        mut session_opts: IssueSessionOptions,
+        session_opts: IssueSessionOptions,
         risk: RiskCtx,
-    ) -> Result<IssuedSession, IdentityError> {
+    ) -> Result<LoginOutcome, IdentityError> {
         let rule = self
             .config
             .policy
@@ -83,15 +85,7 @@ impl IdentityService {
             .find_identity_by_key(&scope_key, &identity_type, &norm.key)
             .await?
         {
-            if id_row.status != IdentityStatus::Active {
-                return Err(IdentityError::Unauthenticated(
-                    "identity unbound".to_owned(),
-                ));
-            }
-            self.store
-                .find_user_by_id(id_row.user_id)
-                .await?
-                .ok_or_else(|| IdentityError::Unauthenticated("user not found".to_owned()))?
+            self.user_of_verified_identity(&id_row).await?
         } else if allow_auto_register {
             let (u, _) = self
                 .register(RegisterRequest {
@@ -118,29 +112,56 @@ impl IdentityService {
             ));
         };
         let amr_tag = format!("otp_{}", identity_type.as_db_str());
-        if !session_opts.amr.iter().any(|m| m == &amr_tag) {
-            session_opts.amr.push(amr_tag);
-        }
-        self.issue_session(&user, session_opts).await
+        self.complete_passwordless_login(realm_id, &user, session_opts, amr_tag)
+            .await
     }
 
-    /// OAuth / OIDC 回调登录：强制校验 state + Login CSRF Cookie、支持未验证邮箱防抢号（清旧密码+踢全会话）。
+    /// 未验证的标识可能是别人填的：凭它登录会让本人进到别人预先建好的账号。
+    async fn user_of_verified_identity(
+        &self,
+        identity: &UserIdentity,
+    ) -> Result<User, IdentityError> {
+        if identity.status != IdentityStatus::Active {
+            return Err(IdentityError::Unauthenticated(
+                "identity unbound".to_owned(),
+            ));
+        }
+        if identity.verified_at.is_none() {
+            return Err(IdentityError::Unauthenticated(
+                "identity is not verified".to_owned(),
+            ));
+        }
+        self.store
+            .find_user_by_id(identity.user_id)
+            .await?
+            .ok_or_else(|| IdentityError::Unauthenticated("user not found".to_owned()))
+    }
+
+    /// OAuth / OIDC 回调登录：先核销 `state` 与 Login CSRF Cookie，再由注册的 `OAuthVerifier` 用授权码换取身份。
+    /// 开了两步验证的返回 [`LoginOutcome::Challenge`]。
     pub async fn complete_oauth_login(
         &self,
         expected_provider: &str,
         input: OAuthCallbackInput,
         session_opts: IssueSessionOptions,
         risk: RiskCtx,
-    ) -> Result<IssuedSession, IdentityError> {
-        let consumed = self.oauth.consume_state(
+    ) -> Result<LoginOutcome, IdentityError> {
+        let verifier = self
+            .oauth_verifier
+            .as_ref()
+            .ok_or_else(|| IdentityError::FeatureDisabled("oauth_verifier".to_owned()))?;
+        let authorization = self.oauth.consume_state(
             expected_provider,
             &input.state,
             input.csrf_cookie_value.as_deref(),
         )?;
+        let callback = OAuthVerification::new(input.code, input.state, authorization)?;
+        let profile = verifier.verify(&callback).await?;
+        let authorization = callback.authorization;
         self.login_with_verified_external_profile(
-            &consumed.realm_id,
-            consumed.scope_override,
-            input.profile,
+            &authorization.realm_id,
+            authorization.scope_override,
+            profile,
             session_opts,
             risk,
         )
@@ -148,6 +169,7 @@ impl IdentityService {
     }
 
     /// Telegram Login Widget / Mini App `initData` 验签登录闭环。
+    #[cfg(feature = "auth-oauth")]
     pub async fn login_with_telegram(
         &self,
         realm_id: &str,
@@ -155,7 +177,7 @@ impl IdentityService {
         input: &TelegramVerifyInput,
         session_opts: IssueSessionOptions,
         risk: RiskCtx,
-    ) -> Result<IssuedSession, IdentityError> {
+    ) -> Result<LoginOutcome, IdentityError> {
         let profile = self.oauth.verify_telegram(input)?;
         self.login_with_verified_external_profile(
             realm_id,
@@ -172,9 +194,9 @@ impl IdentityService {
         realm_id: &str,
         scope_override: Option<String>,
         profile: OAuthProviderProfile,
-        mut session_opts: IssueSessionOptions,
+        session_opts: IssueSessionOptions,
         risk: RiskCtx,
-    ) -> Result<IssuedSession, IdentityError> {
+    ) -> Result<LoginOutcome, IdentityError> {
         let rule = self
             .config
             .policy
@@ -190,15 +212,7 @@ impl IdentityService {
             .find_identity_by_key(&scope_key, &profile.identity_type, &norm_sub.key)
             .await?
         {
-            if id_row.status != IdentityStatus::Active {
-                return Err(IdentityError::Unauthenticated(
-                    "oauth identity unbound".to_owned(),
-                ));
-            }
-            self.store
-                .find_user_by_id(id_row.user_id)
-                .await?
-                .ok_or_else(|| IdentityError::Unauthenticated("user not found".to_owned()))?
+            self.user_of_verified_identity(&id_row).await?
         } else if let Some(linked) = self
             .try_auto_link_by_trusted_email(realm_id, &scope_override, &profile, now)
             .await?
@@ -227,13 +241,11 @@ impl IdentityService {
         };
 
         let amr_tag = format!("oauth_{}", profile.identity_type.as_db_str());
-        if !session_opts.amr.iter().any(|m| m == &amr_tag) {
-            session_opts.amr.push(amr_tag);
-        }
-        self.issue_session(&user, session_opts).await
+        self.complete_passwordless_login(realm_id, &user, session_opts, amr_tag)
+            .await
     }
 
-    /// OAuth 未验证邮箱防抢号：命中未验证邮箱时先撤销旧密码、轮换安全戳并踢掉全部旧会话，再安全挂接 OAuth 身份。
+    /// OAuth 未验证邮箱防抢号：命中未验证邮箱时先撤销全部旧凭据、轮换安全戳并踢掉全部旧会话，再安全挂接 OAuth 身份。
     async fn try_auto_link_by_trusted_email(
         &self,
         realm_id: &str,
@@ -241,10 +253,7 @@ impl IdentityService {
         profile: &OAuthProviderProfile,
         now: UtcTimestamp,
     ) -> Result<Option<User>, IdentityError> {
-        if !profile.email_verified || !profile.email_trusted_for_auto_link {
-            return Ok(None);
-        }
-        let Some(ref raw_email) = profile.email else {
+        let Some(ref raw_email) = profile.trusted_email else {
             return Ok(None);
         };
         let Some(email_rule) = self
@@ -275,21 +284,20 @@ impl IdentityService {
         }
 
         if email_row.verified_at.is_none() {
-            let pwds = self
+            // 抢注者设的两步验证会把邮箱主人挡在挑战外，Passkey 和 API key 则让抢注者继续进得来。
+            let planted = self
                 .store
-                .list_credentials_by_user(
-                    user.id,
-                    Some(CredentialType::Password),
-                    Some(CredentialStatus::Active),
-                )
+                .list_credentials_by_user(user.id, None, None)
                 .await?;
-            for mut pwd in pwds {
-                pwd.status = CredentialStatus::Revoked;
-                pwd.secret_hash = None;
-                pwd.active_singleton_key = None;
-                pwd.revoked_at = Some(now);
-                pwd.updated_at = now;
-                self.store.update_credential(pwd).await?;
+            for mut cred in planted {
+                cred.status = CredentialStatus::Revoked;
+                cred.secret_hash = None;
+                cred.secret_enc = None;
+                cred.active_singleton_key = None;
+                cred.lookup_hash = None;
+                cred.revoked_at = Some(now);
+                cred.updated_at = now;
+                self.store.update_credential(cred).await?;
             }
             let _ = self
                 .store

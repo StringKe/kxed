@@ -28,7 +28,7 @@ use crate::identity::error::IdentityError;
 use crate::identity::events::{IdentityEvent, IdentityEventBus};
 use crate::identity::factors::{
     ApiKeyFactor, IdentityPasskeyStore, OAuthFactor, OtpFactor, PasskeyFactor, PasswordFactor,
-    TotpFactor,
+    SharedOAuthVerifier, SharedPasskeyVerifier, TotpFactor,
 };
 use crate::identity::hooks::{NoopIdentityHooks, SharedIdentityHooks};
 use crate::identity::metrics::IdentityMetrics;
@@ -60,8 +60,10 @@ pub struct IdentityService {
     pub(crate) password: PasswordFactor,
     pub(crate) totp: TotpFactor,
     pub(crate) passkey: PasskeyFactor,
+    pub(crate) passkey_verifier: Option<SharedPasskeyVerifier>,
     pub(crate) otp: OtpFactor,
     pub(crate) oauth: OAuthFactor,
+    pub(crate) oauth_verifier: Option<SharedOAuthVerifier>,
     pub(crate) api_key: ApiKeyFactor,
     pub(crate) tickets: Mutex<HashMap<String, SessionTicket>>,
     pub(crate) recent_auth: Mutex<HashMap<i64, UtcTimestamp>>,
@@ -109,8 +111,10 @@ impl IdentityService {
             password: PasswordFactor::new(creds.password.clone(), creds.withdrawal_pin.clone()),
             totp: TotpFactor::new(creds.totp.clone(), keyring.clone()),
             passkey: PasskeyFactor::new(creds.passkey.clone()),
+            passkey_verifier: None,
             otp: OtpFactor::new(creds.otp.clone()),
             oauth: OAuthFactor::new(creds.oauth.clone()),
+            oauth_verifier: None,
             api_key: ApiKeyFactor::new(creds.api_key.clone()),
             config,
             runtime_overrides: RwLock::new(RuntimePolicyOverrides::default()),
@@ -136,6 +140,20 @@ impl IdentityService {
     #[must_use]
     pub fn with_hooks(mut self, hooks: SharedIdentityHooks) -> Self {
         self.hooks = hooks;
+        self
+    }
+
+    /// 注册 OAuth 回调验证器。没有它，`complete_oauth_login` 一律拒绝，标准路由也不挂载 OAuth。
+    #[must_use]
+    pub fn with_oauth_verifier(mut self, verifier: SharedOAuthVerifier) -> Self {
+        self.oauth_verifier = Some(verifier);
+        self
+    }
+
+    /// 注册 Passkey 验证器。没有它，Passkey 的登记与登录一律拒绝，标准路由也不挂载 Passkey。
+    #[must_use]
+    pub fn with_passkey_verifier(mut self, verifier: SharedPasskeyVerifier) -> Self {
+        self.passkey_verifier = Some(verifier);
         self
     }
 

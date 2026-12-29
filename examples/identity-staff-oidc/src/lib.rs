@@ -9,6 +9,7 @@ use kxed::auth::{ActionSchema, EntityTypeSchema, SchemaRegistry};
 use kxed::crypto::{AppKey, AppKeyRing};
 use kxed::plugins::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeySet};
 use kxed::plugins::auth::{AuthPlugin, CedarAuthorizer, MemoryAuthStore};
+use kxed::plugins::identity::factors::WebauthnPasskeyVerifier;
 use kxed::plugins::identity::{
     IdentityConfig, IdentityHandle, IdentityMcpAuthenticator, IdentityOidcSubjects, IdentityPlugin,
     IdentityRule, IdentityService, MemoryIdentityStore, PasskeyRealmConfig, RealmConfig, UserKind,
@@ -89,9 +90,9 @@ pub fn staff_identity_config() -> IdentityConfig {
         "employee_no".to_owned(),
         IdentityRule::employee_no_default(),
     );
-    let mut passkey = PasskeyRealmConfig::new("127.0.0.1", ISSUER);
+    // WebAuthn 的 rp_id 必须是域名，不能是 IP。
+    let mut passkey = PasskeyRealmConfig::new("localhost", "http://localhost:8080");
     passkey.rp_name = Some("KXED Staff Console".to_owned());
-    passkey.allowed_origins = vec![ISSUER.to_owned()];
     realm.passkey = Some(passkey);
     cfg.policy.realms.insert(STAFF_REALM.to_owned(), realm);
     cfg
@@ -132,6 +133,7 @@ pub fn app(loader: ConfigLoader) -> kxed::Result<App> {
             IdentityPlugin::with_store(store)
                 .with_config(identity_cfg)
                 .with_keyring(keyring)
+                .with_passkey_verifier(Arc::new(WebauthnPasskeyVerifier))
                 .with_routes_prefix("/api/auth"),
         )
         .plugin(SessionPlugin::new())

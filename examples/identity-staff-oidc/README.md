@@ -4,7 +4,7 @@
 
 ## 启动
 
-在仓库根目录启动。该示例使用内存身份存储与临时 ES256 签名密钥，只适合本机演练。
+在仓库根目录启动。该示例使用内存身份存储与临时 ES256 签名密钥，只适合本机演练。WebAuthn 不接受 IP 地址，在浏览器里试 `/api/auth/passkey/*` 时用 `http://localhost:8080` 打开。
 
 ```bash
 cargo run --locked -p kxed-example-identity-staff-oidc
@@ -26,7 +26,7 @@ curl -i -X POST http://127.0.0.1:8080/mcp \
 
 ### 测试范围
 
-集成测试覆盖员工开户、工号绑定与 Fly 表单登录（`SessionPlugin` / `AuthPlugin` 会话直接走通 OIDC 授权码签发）、Passkey 绑定与登录、既有 `kxed_sid_staff` 会话与 OIDC 客户端准入校验（`check_client_access`）、受限 MCP 的 RFC 9728 401 响应头以及员工 PAT 签发、调用与吊销即时失效。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
+集成测试覆盖员工开户、工号绑定与 Fly 表单登录（`SessionPlugin` / `AuthPlugin` 会话直接走通 OIDC 授权码签发）、Passkey 登记与登录的发起（`IdentityPlugin::with_passkey_verifier` 注册了 `WebauthnPasskeyVerifier`，没有通过签名核对的响应换不到会话）、既有 `kxed_sid_staff` 会话与 OIDC 客户端准入校验（`check_client_access`）、受限 MCP 的 RFC 9728 401 响应头以及员工 PAT 签发、调用与吊销即时失效。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
 
 ```bash
 cargo test --locked -p kxed-example-identity-staff-oidc

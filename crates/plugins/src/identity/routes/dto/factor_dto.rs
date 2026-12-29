@@ -1,9 +1,7 @@
 //! 多因子认证（TOTP/Passkey/OTP/OAuth/API Key/PIN/近期复验）与多租户路由公开 DTO。
 
 use crate::identity::compat::UtcTimestamp;
-use crate::identity::factors::{
-    OAuthProviderProfile, PasskeyFinishLoginInput, PasskeyFinishRegisterInput,
-};
+use crate::identity::factors::{PasskeyFinishLoginInput, PasskeyFinishRegisterInput};
 use crate::identity::model::{IdentityType, SessionKind, UserCredentialView, snowflake_str};
 use serde::{Deserialize, Serialize};
 
@@ -37,16 +35,14 @@ pub struct TotpDisableDto {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum PasskeyRegisterDto {
-    Start { state_json: String },
+    Start,
     Finish(PasskeyFinishRegisterInput),
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum PasskeyLoginDto {
-    Start {
-        user_id: Option<String>,
-    },
+    Start,
     Finish {
         #[serde(flatten)]
         input: PasskeyFinishLoginInput,
@@ -83,10 +79,11 @@ pub struct OAuthStartQuery {
     pub redirect_uri: Option<String>,
 }
 
+/// 提供商跳回时带来的原始参数。身份由服务端用 `code` 换取，不从请求体接收。
 #[derive(Debug, Deserialize)]
 pub struct OAuthCallbackDto {
+    pub code: String,
     pub state: String,
-    pub profile: OAuthProviderProfile,
     pub device_id: Option<String>,
 }
 

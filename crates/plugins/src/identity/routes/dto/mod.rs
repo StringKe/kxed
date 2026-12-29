@@ -11,7 +11,7 @@ use crate::identity::model::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(crate) use super::http::{issued_session_response, no_store_json};
+pub(crate) use super::http::{issued_session_response, login_outcome_response, no_store_json};
 
 /// 标准路由槽位枚举，用于 `.override_route(slot, handler)` 单点覆写任意默认端点。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

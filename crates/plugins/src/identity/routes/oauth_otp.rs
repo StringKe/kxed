@@ -1,10 +1,9 @@
 //! Passkey、OTP 与 OAuth（含 HttpOnly Login CSRF Cookie 严格双向绑定）标准路由。
 
 use super::IdentityRoutesState;
-use super::account::parse_snowflake_id;
 use super::dto::{
     OAuthCallbackDto, OAuthStartQuery, OtpSendDto, OtpVerifyDto, PasskeyLoginDto,
-    PasskeyRegisterDto, issued_session_response, no_store_json,
+    PasskeyRegisterDto, issued_session_response, login_outcome_response, no_store_json,
 };
 use super::http::risk_from_headers;
 use crate::identity::compat::AuditActorStamp;
@@ -25,7 +24,7 @@ pub(super) async fn passkey_register(
     current: CurrentIdentity,
     Json(req): Json<PasskeyRegisterDto>,
 ) -> Response {
-    // 两步都检查：匿名的登录发起也能拿到绑定本人的挑战，只查第一步会被它绕过。
+    // 两步都检查：同一账号的另一个会话可以发起挑战，只查第一步会让未近期验证的会话拿它完成登记。
     if let Err(err) = state
         .handle
         .require_recent_auth_if_confirmable(&current.session)
@@ -35,12 +34,8 @@ pub(super) async fn passkey_register(
     }
     let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
     match req {
-        PasskeyRegisterDto::Start { state_json } => {
-            match state
-                .handle
-                .start_passkey_register(current.user.id, state_json)
-                .await
-            {
+        PasskeyRegisterDto::Start => {
+            match state.handle.start_passkey_register(current.user.id).await {
                 Ok(out) => no_store_json(StatusCode::OK, out),
                 Err(err) => identity_error_response(err),
             }
@@ -65,24 +60,10 @@ pub(super) async fn passkey_login(
     Json(req): Json<PasskeyLoginDto>,
 ) -> Response {
     match req {
-        PasskeyLoginDto::Start { user_id } => {
-            let parsed = match user_id
-                .as_deref()
-                .map(|raw| parse_snowflake_id("user_id", raw))
-                .transpose()
-            {
-                Ok(v) => v,
-                Err(err) => return identity_error_response(err),
-            };
-            match state
-                .handle
-                .start_passkey_login(&state.realm_id, parsed)
-                .await
-            {
-                Ok(out) => no_store_json(StatusCode::OK, out),
-                Err(err) => identity_error_response(err),
-            }
-        }
+        PasskeyLoginDto::Start => match state.handle.start_passkey_login(&state.realm_id) {
+            Ok(out) => no_store_json(StatusCode::OK, out),
+            Err(err) => identity_error_response(err),
+        },
         PasskeyLoginDto::Finish {
             input,
             session_kind,
@@ -161,7 +142,7 @@ pub(super) async fn otp_verify(
         )
         .await
     {
-        Ok(issued) => issued_session_response(&state.handle, &issued, StatusCode::OK),
+        Ok(outcome) => login_outcome_response(&state.handle, outcome),
         Err(err) => identity_error_response(err),
     }
 }
@@ -221,9 +202,9 @@ pub(super) async fn oauth_callback(
         .complete_oauth_login(
             &provider,
             OAuthCallbackInput {
+                code: req.code,
                 state: req.state,
                 csrf_cookie_value: csrf_value,
-                profile: req.profile,
             },
             opts,
             risk,
@@ -236,7 +217,7 @@ pub(super) async fn oauth_callback(
         .cookie;
     let clear_csrf = format_clear_login_csrf_cookie(&csrf_name, &cookie_policy);
     let mut response = match result {
-        Ok(issued) => issued_session_response(&state.handle, &issued, StatusCode::OK),
+        Ok(outcome) => login_outcome_response(&state.handle, outcome),
         Err(err) => identity_error_response(err),
     };
     if let Ok(val) = HeaderValue::from_str(&clear_csrf) {
