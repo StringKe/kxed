@@ -15,6 +15,7 @@ mod dry_run;
 mod encrypted;
 pub mod fence;
 mod found;
+pub mod lease;
 pub mod lock_version;
 #[cfg(feature = "seaorm-migration")]
 mod migration;
@@ -56,6 +57,10 @@ pub use connection::named::{DATABASE_CONNECTION_MISSING, NamedConnections};
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use connection::named_ops::NamedMigrations;
 pub use connection::named_ops::NamedSeeders;
+pub use connection::retry::{
+    TxRetryConfig, is_retryable_tx_conflict, is_unique_violation, with_tx_retry,
+    with_tx_retry_with_config,
+};
 pub use connection::startup_schema::{
     ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current,
 };
@@ -73,6 +78,7 @@ pub use kxed_core::audit::SqlDialect;
 pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
 pub use kxed_macros::tenant;
+pub use lease::{DEFAULT_WORKER_LEASE_TABLE, WorkerLease, WorkerLeaseStore};
 #[cfg(all(feature = "seaorm-migration", feature = "domain-events-sql"))]
 pub(crate) use migration::is_startup_auto_migrate;
 #[cfg(all(test, feature = "seaorm-migration", feature = "domain-events-sql"))]

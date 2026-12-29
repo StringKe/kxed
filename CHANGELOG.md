@@ -38,6 +38,9 @@
 
 ### 新增
 
+- **SeaORM 标准错误分类、事务冲突重试与基于 DB 时钟的 `WorkerLease` 原语**（`kxed-plugins` / `kxed`）：
+  - 新增 `is_unique_violation(&DbErr)`、`is_retryable_tx_conflict(&DbErr)`（兼容 MySQL/TiDB `1062`/`1213`/`1205`/`9007`/`8002`、PostgreSQL `23505`/`40001`/`40P01`/`55P03` 与 SQLite `UNIQUE`/`SQLITE_BUSY`/`SQLITE_LOCKED`）以及 `TxRetryConfig` / `with_tx_retry` / `with_tx_retry_with_config` 等幅抖动指数退避事务重试辅助函数。
+  - 新增 `WorkerLease` 与 `WorkerLeaseStore`（默认表 `DEFAULT_WORKER_LEASE_TABLE = "kxed_worker_leases"`，支持自定义表名与 `ensure_table`），全链路使用数据库服务端统一时钟避免本机时钟漂移双主，提供 `acquire`、`renew`、`verify_owned`、`release`、单调递增 `fencing_token` 与不删行防 ABA 归属校验。
 - **领域事件批量标记已发送与三张表按期清理**（`kxed-plugins` / `kxed`）：
   - `DomainEventStore` 新增 `mark_sent_batch(owner, ids, sent_at_ms)`（SQL 实现为单条 `UPDATE ... WHERE lease_owner = ? AND id IN (...)`，默认实现逐条回退兼容内存存储）；`OutboxRelay` 在共享缓冲中按条数或 1 秒间隔批量冲刷已发送记录，停机时先落库未冲刷记录再交还剩余租约。
   - `SqlDomainEventStore::claim_outbox` 仅在无时间下界的全量扫描轮（首轮、每 2 分钟全量轮与积压未扫空时）执行过期耗尽行死信清扫，避免每轮空认领重复全表扫描。

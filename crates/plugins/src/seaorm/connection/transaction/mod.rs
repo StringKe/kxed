@@ -93,6 +93,10 @@ pub(super) async fn begin_with_isolation(
     begin_transaction_with_options(db, immediate(isolation_level)).await
 }
 
+pub(crate) async fn open_immediate(db: &DatabaseConnection) -> Result<DatabaseTransaction, DbErr> {
+    open(db, immediate(None)).await
+}
+
 fn immediate(isolation_level: Option<IsolationLevel>) -> TransactionOptions {
     TransactionOptions {
         isolation_level,

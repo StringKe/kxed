@@ -5,6 +5,9 @@ pub(crate) mod dialect;
 pub(crate) mod named;
 pub(crate) mod named_ops;
 pub(crate) mod replica;
+pub(crate) mod retry;
+#[cfg(test)]
+mod retry_tests;
 pub(crate) mod startup_schema;
 pub(crate) mod transaction;
 
