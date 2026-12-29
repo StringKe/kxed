@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -25,7 +24,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('长标题把状态徽标挤到边上时，徽标仍完整留在视口内', async () => {
+it('长标题把状态徽标挤到边上时，徽标仍完整留在视口内', async () => {
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 390, height: 800 } })
   try {
     for (const width of [320, 390, 640, 1440]) {
@@ -36,15 +35,15 @@ test('长标题把状态徽标挤到边上时，徽标仍完整留在视口内',
         const heading = document.querySelector('h1').getBoundingClientRect()
         return { overflow: document.documentElement.scrollWidth - innerWidth, statusRight: status.right, badgeRight: badge.right, badgeLeft: badge.left, headingRight: heading.right }
       })
-      assert.ok(state.overflow <= 0 && state.badgeRight <= state.statusRight + 1 && state.badgeLeft >= state.headingRight, JSON.stringify({ width, state }))
+      expect(state.overflow <= 0 && state.badgeRight <= state.statusRight + 1 && state.badgeLeft >= state.headingRight, JSON.stringify({ width, state })).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('页头次要信息宽屏排在最右、动作按钮左边，窄屏折到标题下方', async () => {
+it('页头次要信息宽屏排在最右、动作按钮左边，窄屏折到标题下方', async () => {
   for (const actions of [true, false]) {
     const opened = await openPage(browser, metaBody(actions), { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 1440, height: 800 } })
     try {
@@ -62,17 +61,17 @@ test('页头次要信息宽屏排在最右、动作按钮左边，窄屏折到�
         })
       const wide = await read()
       const dump = JSON.stringify({ actions, wide })
-      assert.ok(wide.size === '14px' && wide.muted, `次要信息用弱化的小号文字；${dump}`)
-      assert.ok(wide.meta.left >= wide.heading.right && wide.meta.top < wide.heading.bottom && wide.meta.bottom > wide.heading.top, `与标题同一行并在其右侧；${dump}`)
-      if (actions) assert.ok(wide.meta.right <= wide.save.left && wide.save.right >= wide.header.right - 1, `排在动作按钮左边；${dump}`)
-      else assert.ok(wide.meta.right >= wide.header.right - 1, `没有按钮时贴页头右缘；${dump}`)
+      expect(wide.size === '14px' && wide.muted, `次要信息用弱化的小号文字；${dump}`).toBeTruthy()
+      expect(wide.meta.left >= wide.heading.right && wide.meta.top < wide.heading.bottom && wide.meta.bottom > wide.heading.top, `与标题同一行并在其右侧；${dump}`).toBeTruthy()
+      if (actions) expect(wide.meta.right <= wide.save.left && wide.save.right >= wide.header.right - 1, `排在动作按钮左边；${dump}`).toBeTruthy()
+      else expect(wide.meta.right >= wide.header.right - 1, `没有按钮时贴页头右缘；${dump}`).toBeTruthy()
 
       await opened.page.setViewportSize({ width: 390, height: 800 })
       const narrow = await read()
       const narrowDump = JSON.stringify({ actions, narrow })
-      assert.ok(narrow.overflow <= 0 && narrow.meta.right <= narrow.header.right + 1, `窄屏不溢出；${narrowDump}`)
-      assert.ok(narrow.meta.top >= narrow.headings.bottom && narrow.meta.left <= narrow.header.left + 1, `窄屏折到标题下方并靠左；${narrowDump}`)
-      assert.deepEqual(await opened.failures(), [])
+      expect(narrow.overflow <= 0 && narrow.meta.right <= narrow.header.right + 1, `窄屏不溢出；${narrowDump}`).toBeTruthy()
+      expect(narrow.meta.top >= narrow.headings.bottom && narrow.meta.left <= narrow.header.left + 1, `窄屏折到标题下方并靠左；${narrowDump}`).toBeTruthy()
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }

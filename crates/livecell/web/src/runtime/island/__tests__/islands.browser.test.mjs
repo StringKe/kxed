@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
@@ -16,7 +15,7 @@ function islandHtml(hash, payloadJson, extra = '') {
   return `<main id="lc-page-a" data-livecell-page="page-a" data-livecell-endpoint="/_livecell" data-livecell-connection="c1" data-livecell-csrf="t1" data-livecell-revision="0">${extra}<div class="kxed-island" data-livecell-key="island:chart-1" data-livecell-island-id="chart-1" data-livecell-island-kind="echarts" data-livecell-island-hash="${hash}" data-livecell-island-events="[&quot;select_point&quot;,&quot;hide_chart&quot;]"><script type="application/json" data-livecell-island-payload="">${payloadJson}</script><div class="kxed-island-mount" data-livecell-key="island-mount:chart-1" data-livecell-ignore=""></div></div></main>`
 }
 
-test('real Chromium keeps JsIsland canvas alive across Alpine.morph updates and unmounts on removal under strict CSP', async () => {
+it('真实 Chromium 在严格 CSP 下，Alpine.morph 更新时保活 JsIsland 的 canvas，节点移除时卸载', async () => {
   const initialBody = islandHtml('hash-v1', '{"values":[10,20],"safe":"\\u003c/script\\u003e"}')
   const updatedHtml = islandHtml('hash-v2', '{"values":[30,40,50],"safe":"ok"}', '<p id="banner">updated</p>')
   const removedHtml = '<main id="lc-page-a" data-livecell-page="page-a" data-livecell-endpoint="/_livecell" data-livecell-connection="c1" data-livecell-csrf="t1" data-livecell-revision="2"><p id="gone">removed</p></main>'
@@ -85,7 +84,7 @@ test('real Chromium keeps JsIsland canvas alive across Alpine.morph updates and 
       })
       return { mounts: state.mounts, safe: state.lastPayload.safe, values: state.lastPayload.values }
     })
-    assert.deepEqual(mounted, { mounts: 1, safe: '</script>', values: [10, 20] })
+    expect(mounted).toStrictEqual({ mounts: 1, safe: '</script>', values: [10, 20] })
 
     await page.evaluate(() => window.__islandState.ctx.emit('select_point', { stage: 'Paid' }))
     await nextFrame(page)
@@ -105,7 +104,7 @@ test('real Chromium keeps JsIsland canvas alive across Alpine.morph updates and 
         banner: document.getElementById('banner')?.textContent,
       }
     })
-    assert.deepEqual(afterUpdate, {
+    expect(afterUpdate).toStrictEqual({
       mounts: 1,
       updates: 1,
       unmounts: 0,
@@ -115,7 +114,7 @@ test('real Chromium keeps JsIsland canvas alive across Alpine.morph updates and 
       values: [30, 40, 50],
       banner: 'updated',
     })
-    assert.deepEqual(receivedCalls[0], [{ method: 'select_point', params: [{ stage: 'Paid' }], metadata: { island: 'chart-1', kind: 'echarts' } }])
+    expect(receivedCalls[0]).toStrictEqual([{ method: 'select_point', params: [{ stage: 'Paid' }], metadata: { island: 'chart-1', kind: 'echarts' } }])
 
     await page.evaluate(() => window.__islandState.ctx.emit('hide_chart'))
     await nextFrame(page)
@@ -126,8 +125,8 @@ test('real Chromium keeps JsIsland canvas alive across Alpine.morph updates and 
       unmounts: window.__islandState.unmounts,
       gone: document.getElementById('gone')?.textContent,
     }))
-    assert.deepEqual(afterRemove, { mounts: 1, updates: 1, unmounts: 1, gone: 'removed' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(afterRemove).toStrictEqual({ mounts: 1, updates: 1, unmounts: 1, gone: 'removed' })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

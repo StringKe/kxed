@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test } from 'vite-plus/test'
+import { afterEach, expect, it } from 'vite-plus/test'
 import { FullPageNavFeedback } from '../nav-feedback'
 import { KxedHooks } from '#runtime/behavior/hooks'
 
@@ -105,31 +104,31 @@ afterEach(() => {
   delete globalThis.window
 })
 
-test('plain same-origin anchor clicks immediately show the progress bar and link loading state, and reset on pageshow or page.changed', () => {
+it('普通的同源链接点击后立即显示进度条并标记链接加载中，pageshow 或 page.changed 时复位', () => {
   const { body, hooks, click, fireWindow, anchor } = setup()
   const link = anchor('/account/profile')
   click(link)
-  assert.equal(body.children.length, 1)
-  assert.equal(body.children[0].className, 'kxed-route-progress')
-  assert.equal(link.getAttribute('data-kxed-nav-loading'), 'true')
-  assert.equal(link.getAttribute('aria-busy'), 'true')
+  expect(body.children.length).toBe(1)
+  expect(body.children[0].className).toBe('kxed-route-progress')
+  expect(link.getAttribute('data-kxed-nav-loading')).toBe('true')
+  expect(link.getAttribute('aria-busy')).toBe('true')
 
   fireWindow('pageshow', { persisted: true })
-  assert.equal(body.children.length, 0)
-  assert.equal(link.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(link.getAttribute('aria-busy'), null)
+  expect(body.children.length).toBe(0)
+  expect(link.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(link.getAttribute('aria-busy')).toBe(null)
 
   const second = anchor('/admin/audit-logs')
   click(second)
-  assert.equal(body.children.length, 1)
-  assert.equal(second.getAttribute('data-kxed-nav-loading'), 'true')
+  expect(body.children.length).toBe(1)
+  expect(second.getAttribute('data-kxed-nav-loading')).toBe('true')
   hooks.emit('page.changed', { from: 'a', to: 'b' })
-  assert.equal(body.children.length, 0)
-  assert.equal(second.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(second.getAttribute('aria-busy'), null)
+  expect(body.children.length).toBe(0)
+  expect(second.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(second.getAttribute('aria-busy')).toBe(null)
 })
 
-test('non-navigating or intercepted anchor clicks never show full-page feedback', () => {
+it('不会整页跳转或被拦截的链接点击，不显示整页跳转反馈', () => {
   const { body, click, anchor } = setup()
   const cases = [
     [anchor('/account/profile', { target: '_blank' }), {}],
@@ -146,20 +145,20 @@ test('non-navigating or intercepted anchor clicks never show full-page feedback'
   ]
   for (const [link, eventOverrides] of cases) {
     click(link, eventOverrides)
-    assert.equal(body.children.length, 0, `unexpected progress bar for ${link.getAttribute('href')}`)
-    assert.equal(link.getAttribute('data-kxed-nav-loading'), null)
+    expect(body.children.length, `${link.getAttribute('href')} 不应出现进度条`).toBe(0)
+    expect(link.getAttribute('data-kxed-nav-loading')).toBe(null)
   }
 })
 
-test('clicking a second link clears the first link loading state and never stacks progress bars', () => {
+it('点第二个链接时清掉第一个的加载状态，进度条不叠加', () => {
   const { body, click, anchor } = setup()
   const first = anchor('/admin/users')
   const second = anchor('/admin/audit-logs')
   click(first)
   click(second)
-  assert.equal(body.children.length, 1)
-  assert.equal(first.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(first.getAttribute('aria-busy'), null)
-  assert.equal(second.getAttribute('data-kxed-nav-loading'), 'true')
-  assert.equal(second.getAttribute('aria-busy'), 'true')
+  expect(body.children.length).toBe(1)
+  expect(first.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(first.getAttribute('aria-busy')).toBe(null)
+  expect(second.getAttribute('data-kxed-nav-loading')).toBe('true')
+  expect(second.getAttribute('aria-busy')).toBe('true')
 })

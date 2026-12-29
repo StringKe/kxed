@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -37,7 +36,7 @@ async function within(body, viewport, run) {
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -65,21 +64,21 @@ for (const [name, viewport, options] of /** @type {Array<[string, object, object
   ['窄屏卡片', narrow, { stack: true }],
   ['窄屏卡片固定列', narrow, { stack: true, pin: true }],
 ])) {
-  test(`${name}：空值占位的链接与动作按钮铺满标题格，不越到相邻格`, async () => {
+  it(`${name}：空值占位的链接与动作按钮铺满标题格，不越到相邻格`, async () => {
     await within(table(options), viewport, async (page) => {
-      for (const id of ['empty', 'action']) assert.deepEqual(await hits(page, `#cell-${id}`), Array(4).fill(id))
+      for (const id of ['empty', 'action']) expect(await hits(page, `#cell-${id}`)).toStrictEqual(Array(4).fill(id))
       const leaf = await page.locator('#leaf-toggle').evaluate((el) => {
         const box = el.getBoundingClientRect()
         return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.id
       })
-      assert.equal(leaf, 'leaf')
-      assert.deepEqual(await hits(page, '#next-empty'), Array(4).fill(null))
+      expect(leaf).toBe('leaf')
+      expect(await hits(page, '#next-empty')).toStrictEqual(Array(4).fill(null))
       for (const id of ['check-empty', 'toggle']) {
         const hit = await page.locator(`#${id}`).evaluate((el) => {
           const box = el.getBoundingClientRect()
           return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.id
         })
-        assert.equal(hit, id)
+        expect(hit).toBe(id)
       }
     })
   })
@@ -89,20 +88,20 @@ for (const [name, viewport, options] of /** @type {Array<[string, object, object
   ['宽屏', wide, {}],
   ['窄屏卡片', narrow, { stack: true }],
 ])) {
-  test(`${name}：铺满点击区不改列宽、行高与占位位置，没标记的链接只有文字可点`, async () => {
+  it(`${name}：铺满点击区不改列宽、行高与占位位置，没标记的链接只有文字可点`, async () => {
     await within(table(options), viewport, async (page) => {
       const measure = () => page.locator('td, .kxed-cell-empty').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()))
       const filled = await measure()
-      for (const id of ['full', 'other']) assert.equal((await hits(page, `#cell-${id}`))[1], null)
+      for (const id of ['full', 'other']) expect((await hits(page, `#cell-${id}`))[1]).toBe(null)
       await page.locator('.kxed-table-empty-link').evaluateAll((all) => all.forEach((el) => el.classList.remove('kxed-table-empty-link')))
       await page.evaluate(() => window.scrollTo(0, 0))
-      assert.deepEqual(await measure(), filled)
-      assert.notDeepEqual(await hits(page, '#cell-empty'), Array(4).fill('empty'))
+      expect(await measure()).toStrictEqual(filled)
+      expect(await hits(page, '#cell-empty')).not.toStrictEqual(Array(4).fill('empty'))
     })
   })
 }
 
-test('动作按钮忙碌时加载圈仍叠在按钮正中', async () => {
+it('动作按钮忙碌时加载圈仍叠在按钮正中', async () => {
   await within(table(), wide, async (page) => {
     const offset = await page.locator('#action').evaluate((el) => {
       el.dataset.kxedBusyDelayed = 'true'
@@ -113,21 +112,21 @@ test('动作按钮忙碌时加载圈仍叠在按钮正中', async () => {
       const border = boxed ? 0 : before.borderTopWidth
       return [cell.left + center(before.left, before.width, border) - button.left - button.width / 2, cell.top + center(before.top, before.height, border) - button.top - button.height / 2, before.visibility]
     })
-    assert.equal(offset[2], 'visible')
-    assert.ok(Math.abs(offset[0]) < 2 && Math.abs(offset[1]) < 2, JSON.stringify(offset))
+    expect(offset[2]).toBe('visible')
+    expect(Math.abs(offset[0]) < 2 && Math.abs(offset[1]) < 2, JSON.stringify(offset)).toBeTruthy()
   })
 })
 
-test('动作按钮在格内空白处按下再松开，仍触发一次点击', async () => {
+it('动作按钮在格内空白处按下再松开，仍触发一次点击', async () => {
   await within(table(), wide, async (page) => {
     await page.locator('#action').evaluate((el) => el.addEventListener('click', () => (el.dataset.clicks = String(Number(el.dataset.clicks ?? 0) + 1))))
     const box = await page.locator('#cell-action').boundingBox()
     await page.mouse.click(box.x + box.width - 6, box.y + 4, { delay: 250 })
-    assert.equal(await page.locator('#action').getAttribute('data-clicks'), '1')
+    expect(await page.locator('#action').getAttribute('data-clicks')).toBe('1')
   })
 })
 
-test('键盘焦点框沿格子内沿画出，不被单元格裁掉', async () => {
+it('键盘焦点框沿格子内沿画出，不被单元格裁掉', async () => {
   for (const [viewport, options] of [
     [wide, {}],
     [narrow, { stack: true }],
@@ -137,7 +136,7 @@ test('键盘焦点框沿格子内沿画出，不被单元格裁掉', async () =>
       for (const id of ['empty', 'action']) {
         await page.locator(`#check-${id}`).focus()
         await page.keyboard.press('Tab')
-        assert.equal(await page.evaluate(() => document.activeElement?.id), id)
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe(id)
         const ring = await page.locator(`#${id}`).evaluate((el) => {
           const [own, after] = [getComputedStyle(el), getComputedStyle(el, '::after')]
           const cell = el.closest('td')
@@ -151,11 +150,11 @@ test('键盘焦点框沿格子内沿画出，不被单元格裁掉', async () =>
             check: cell.previousElementSibling.getBoundingClientRect().left - cell.getBoundingClientRect().left,
           }
         })
-        assert.equal(ring.own, 'none')
-        assert.equal(ring.style, 'solid')
-        assert.ok(ring.width > 0 && ring.offset + ring.width <= 0, JSON.stringify(ring))
-        if (options.stack) assert.ok(ring.check >= ring.size[0], JSON.stringify(ring))
-        ring.size.forEach((value, index) => assert.ok(Math.abs(value - ring.cell[index]) < 1, JSON.stringify(ring)))
+        expect(ring.own).toBe('none')
+        expect(ring.style).toBe('solid')
+        expect(ring.width > 0 && ring.offset + ring.width <= 0, JSON.stringify(ring)).toBeTruthy()
+        if (options.stack) expect(ring.check >= ring.size[0], JSON.stringify(ring)).toBeTruthy()
+        ring.size.forEach((value, index) => expect(Math.abs(value - ring.cell[index]) < 1, JSON.stringify(ring)).toBeTruthy())
       }
     })
   }

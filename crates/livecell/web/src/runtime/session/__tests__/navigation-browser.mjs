@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+import { expect } from 'vite-plus/test'
 import { deferAlpine } from '#tests/alpine-boot'
 
 export function fakeBrowser() {
@@ -155,7 +155,7 @@ export function fakeBrowser() {
     Kxed: {
       patchDomTree(target, html) {
         const id = html.match(/\bid="([^"]+)"/)?.[1]
-        assert.ok(id)
+        expect(id).toBeTruthy()
         elements.delete(target.id)
         target.id = id
         target.html = html
@@ -164,7 +164,7 @@ export function fakeBrowser() {
           notifications.morphCount += 1
           return target
         }
-        assert.equal(target, inner)
+        expect(target).toBe(inner)
         link.isConnected = false
         input.isConnected = false
         inner = target
@@ -241,15 +241,12 @@ export function fakeBrowser() {
         if (predicate()) return
         await Promise.resolve()
       }
-      assert.fail('condition was not reached')
+      expect.unreachable('50 个微任务内条件没有成立')
     },
-    assertSinglePage(page) {
-      assert.equal(elements.get(`lc-${page}`), inner)
-      assert.deepEqual(
-        [...elements.keys()].filter((id) => id.startsWith('lc-page-')),
-        [`lc-${page}`],
-      )
-      assert.equal(inner.parentElement, outer)
+    expectSinglePage(page) {
+      expect(elements.get(`lc-${page}`)).toBe(inner)
+      expect([...elements.keys()].filter((id) => id.startsWith('lc-page-'))).toStrictEqual([`lc-${page}`])
+      expect(inner.parentElement).toBe(outer)
     },
   }
 }

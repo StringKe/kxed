@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'buttons.css', 'fly-table-ux.css', 'collection.css', 'resource.css']
@@ -32,7 +31,7 @@ const page = `
     </div></div>
   </form>`
 
-test('repeater rows keep natural buttons, no empty bar, centred actions and readable narrow cells', async () => {
+it('重复器行的按钮保持自然宽度、不出现空栏，操作区居中，窄屏单元格仍可读', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -63,14 +62,14 @@ test('repeater rows keep natural buttons, no empty bar, centred actions and read
           page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         }
       })
-      assert.ok(got.bare === 0 && got.named > 0 && got.add < 120, `${width}: ${JSON.stringify(got)}`)
-      assert.ok(Math.abs(got.offset) <= 1 && got.page === 0, `${width}: ${JSON.stringify(got)}`)
+      expect(got.bare === 0 && got.named > 0 && got.add < 120, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
+      expect(Math.abs(got.offset) <= 1 && got.page === 0, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
       // 滚动条在滚动容器底部以内，新增按钮从容器下方开始，也不随表格横移。
-      assert.ok(got.below > 0 && got.moved === 0 && got.outer === 0, `${width}: ${JSON.stringify(got)}`)
+      expect(got.below > 0 && got.moved === 0 && got.outer === 0, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
       // 单元格最小 7rem，减去输入框外框的 1px 边。
-      assert.ok(got.input >= 110 && got.scrolls === width < 768, `${width}: ${JSON.stringify(got)}`)
+      expect(got.input >= 110 && got.scrolls === width < 768, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

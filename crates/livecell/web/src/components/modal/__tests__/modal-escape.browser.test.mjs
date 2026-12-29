@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 beforeAll(async () => {
@@ -45,12 +44,12 @@ async function open(backdrop) {
     return route.fulfill({ json: { version: 1, page: 'p', revision: ++revision, event_id: payload.event_id, returns: [], assets: [], effects } })
   })
   await opened.page.click('#open')
-  await reaches(opened.page, '', 'draft')
+  await expectReached(opened.page, '', 'draft')
   return opened
 }
 
 // 允许点遮罩关闭与否不影响 Escape，只有改动过且没有显式放行时才拦下。
-test.each([
+it.each([
   ['', true],
   ['false', true],
   ['true', false],
@@ -60,8 +59,8 @@ test.each([
     const clean = await open(backdrop)
     try {
       await clean.page.keyboard.press('Escape')
-      await reaches(clean.page, '#modal', false)
-      assert.deepEqual(await clean.failures(), [])
+      await expectReached(clean.page, '#modal', false)
+      expect(await clean.failures()).toStrictEqual([])
     } finally {
       await clean.close()
     }
@@ -70,9 +69,9 @@ test.each([
     try {
       await dirty.page.fill('#draft', '新值')
       await dirty.page.keyboard.press('Escape')
-      if (guarded) assert.equal(await dirty.page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
-      await reaches(dirty.page, '#modal', guarded)
-      assert.deepEqual(await dirty.failures(), [])
+      if (guarded) expect(await dirty.page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
+      await expectReached(dirty.page, '#modal', guarded)
+      expect(await dirty.failures()).toStrictEqual([])
     } finally {
       await dirty.close()
     }
@@ -80,19 +79,19 @@ test.each([
   30_000,
 )
 
-test('改动过的弹窗里开着浮层时，Escape 先关浮层，再按一次才提示', async () => {
+it('改动过的弹窗里开着浮层时，Escape 先关浮层，再按一次才提示', async () => {
   const { page, failures, close } = await open('')
   try {
     await page.fill('#draft', '新值')
     await page.click('#more')
-    await reaches(page, '#popover', true)
+    await expectReached(page, '#popover', true)
     await page.keyboard.press('Escape')
-    await reaches(page, '#popover', false)
-    assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), null)
+    await expectReached(page, '#popover', false)
+    expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe(null)
     await page.keyboard.press('Escape')
-    assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
-    await reaches(page, '#modal', true)
-    assert.deepEqual(await failures(), [])
+    expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
+    await expectReached(page, '#modal', true)
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }

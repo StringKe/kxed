@@ -1,5 +1,5 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { expect } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
 import { openPage } from '#tests/real-browser'
 
@@ -104,10 +104,7 @@ export async function within(browser, body, run, { files = {}, upload, imports, 
   try {
     if (ready) await loaded(page)
     await run(page, { writes, uploads, imported })
-    assert.deepEqual(
-      (await opened.failures()).filter((failure) => !BLOCKED_EXTERNAL.test(failure) && !expected?.test(failure)),
-      [],
-    )
+    expect((await opened.failures()).filter((failure) => !BLOCKED_EXTERNAL.test(failure) && !expected?.test(failure))).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -175,7 +172,7 @@ export function transfer(page, type, { html = '', plain = '', files = [] }, name
 }
 
 // 等载体变成满足条件的值。
-export async function carries(page, expected, name = 'body') {
+export async function expectCarrier(page, expected, name = 'body') {
   const matches = (value) => (expected instanceof RegExp ? expected.test(value) : value === expected)
   const deadline = Date.now() + 4_000
   let value = await carrier(page, name)
@@ -183,5 +180,5 @@ export async function carries(page, expected, name = 'body') {
     await page.waitForTimeout(25)
     value = await carrier(page, name)
   }
-  assert.ok(matches(value), `carrier is ${value}, expected ${expected}`)
+  expect(matches(value), `载体的值是 ${value}，应为 ${expected}`).toBeTruthy()
 }

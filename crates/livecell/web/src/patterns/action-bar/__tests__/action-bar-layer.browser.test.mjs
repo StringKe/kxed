@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -40,7 +39,7 @@ for (const [head, flags] of [
     ['气泡确认', confirm],
     ['更多菜单', menu],
   ]) {
-    test(`批量条向上弹出的${name}盖过${head}的表头`, async () => {
+    it(`批量条向上弹出的${name}盖过${head}的表头`, async () => {
       const opened = await openPage(browser, bulkPage(flags, popup), {
         runtime: false,
         head: `<style>${sheets.map(css).join('\n')}</style>`,
@@ -61,8 +60,8 @@ for (const [head, flags] of [
           }
           return { top: box.top, headBottom, covered }
         })
-        assert.ok(m.top < m.headBottom, `浮层应伸进表头区域 ${JSON.stringify(m)}`)
-        assert.deepEqual(m.covered, [], '浮层被别的元素盖住')
+        expect(m.top < m.headBottom, `浮层应伸进表头区域 ${JSON.stringify(m)}`).toBeTruthy()
+        expect(m.covered, '浮层被别的元素盖住').toStrictEqual([])
       } finally {
         await opened.close()
       }

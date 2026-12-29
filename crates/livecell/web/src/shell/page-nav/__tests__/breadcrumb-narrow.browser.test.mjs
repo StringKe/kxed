@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -27,13 +26,13 @@ async function within(viewport, run) {
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('层级和视口跨过手机断点后，面包屑只隐藏较远的上级，当前项始终可见', async () => {
+it('层级和视口跨过手机断点后，面包屑只隐藏较远的上级，当前项始终可见', async () => {
   await within({ width: 390, height: 800 }, async (page) => {
     for (const width of [390, 575, 576, 577, 640, 820, 1600, 320]) {
       await page.setViewportSize({ width, height: 800 })
@@ -51,11 +50,8 @@ test('层级和视口跨过手机断点后，面包屑只隐藏较远的上级�
           const rect = item.getBoundingClientRect()
           return { visible: Array.from(list.children, (child) => child.getBoundingClientRect().width > 0), width: rect.width, right: rect.right, clipped: item.scrollWidth > item.clientWidth }
         }, depth)
-        assert.deepEqual(
-          state.visible,
-          Array.from({ length: depth }, (_, i) => width >= 576 || i >= depth - 2),
-        )
-        assert.ok(state.width > 0 && state.width <= 24 * 16 + 1 && state.right <= width + 1 && state.clipped, JSON.stringify({ width, depth, state }))
+        expect(state.visible).toStrictEqual(Array.from({ length: depth }, (_, i) => width >= 576 || i >= depth - 2))
+        expect(state.width > 0 && state.width <= 24 * 16 + 1 && state.right <= width + 1 && state.clipped, JSON.stringify({ width, depth, state })).toBeTruthy()
       }
     }
   })

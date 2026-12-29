@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { bundle, launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { bundle, expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -18,7 +17,7 @@ async function within(body, run) {
   try {
     await opened.page.waitForFunction(() => window.kxedLocal !== undefined)
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -30,19 +29,19 @@ const settle = (page) => page.evaluate(() => document.getElementById('status').r
 
 const form = (attributes, buttons) => `<form ${attributes}><p id="status" tabindex="-1" data-kxed-pending>uploading</p>${buttons}</form>`
 
-test('a form submit waits for the pending element and goes out once it settles', async () => {
+it('表单提交等待挂起元素，结束后才发出', async () => {
   const body = form('data-livecell-submit="save"', '<button id="go" type="submit">go</button>')
   await within(body, async (page) => {
     await page.click('#go')
-    assert.deepEqual(await calls(page), [])
-    assert.equal(await focused(page), 'status')
+    expect(await calls(page)).toStrictEqual([])
+    expect(await focused(page)).toBe('status')
     await settle(page)
     await page.click('#go')
-    assert.deepEqual(await calls(page), ['save'])
+    expect(await calls(page)).toStrictEqual(['save'])
   })
 })
 
-test('a pending element on an unselected tab is revealed before it takes focus', async () => {
+it('挂起元素在未选中的页签里时，先展开页签再聚焦它', async () => {
   const body = `<form data-livecell-submit="save" x-data="{open:false}">
     <button id="tab" type="button" role="tab" x-on:click="open = true">zh</button>
     <section role="tabpanel" aria-labelledby="tab" x-show="open"><p id="status" tabindex="-1" data-kxed-pending>uploading</p></section>
@@ -51,41 +50,41 @@ test('a pending element on an unselected tab is revealed before it takes focus',
   await within(body, async (page) => {
     await page.locator('#status').waitFor({ state: 'hidden' })
     await page.click('#go')
-    await reaches(page, '', 'status')
-    assert.deepEqual(await calls(page), [])
+    await expectReached(page, '', 'status')
+    expect(await calls(page)).toStrictEqual([])
   })
 })
 
-test('a pending element inside a closed details is opened before it takes focus', async () => {
+it('挂起元素在收起的 details 里时，先展开再聚焦它', async () => {
   const body = `<form data-livecell-submit="save">
     <details id="section"><summary>Attachments</summary><p id="status" tabindex="-1" data-kxed-pending>uploading</p></details>
     <button id="go" type="submit">go</button>
   </form>`
   await within(body, async (page) => {
     await page.click('#go')
-    await reaches(page, '', 'status')
-    assert.equal(await page.evaluate(() => document.getElementById('section').open), true)
-    assert.deepEqual(await calls(page), [])
+    await expectReached(page, '', 'status')
+    expect(await page.evaluate(() => document.getElementById('section').open)).toBe(true)
+    expect(await calls(page)).toStrictEqual([])
   })
 })
 
-test('an action that validates the form is held, while other clicks and other forms go through', async () => {
+it('会校验表单的操作被挡住，其他点击与其他表单照常发出', async () => {
   const other = '<form data-livecell-submit="search"><button id="search" type="submit">search</button></form>'
   const body = form('', '<button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button><button id="preview" type="button" data-livecell-click="preview">preview</button>') + other
   await within(body, async (page) => {
     await page.click('#save')
-    assert.deepEqual(await calls(page), [])
-    assert.equal(await focused(page), 'status')
+    expect(await calls(page)).toStrictEqual([])
+    expect(await focused(page)).toBe('status')
     await page.click('#preview')
     await page.click('#search')
-    assert.deepEqual(await calls(page), ['preview', 'search'])
+    expect(await calls(page)).toStrictEqual(['preview', 'search'])
     await settle(page)
     await page.click('#save')
-    assert.deepEqual(await calls(page), ['preview', 'search', 'save'])
+    expect(await calls(page)).toStrictEqual(['preview', 'search', 'save'])
   })
 })
 
-test('a required hidden carrier sends focus to the editing area that shows its error state', async () => {
+it('必填的隐藏载体出错时，焦点落到展示错误状态的编辑区', async () => {
   const rules = JSON.stringify([{ rule: 'required', message: 'Body required' }])
   const body = `<form>
     <div data-livecell-field>
@@ -98,15 +97,15 @@ test('a required hidden carrier sends focus to the editing area that shows its e
   </form>`
   await within(body, async (page) => {
     await page.click('#save')
-    assert.deepEqual(await calls(page), [])
-    assert.equal(await page.textContent('#body-error'), 'Body required')
-    assert.equal(await focused(page), 'editor')
+    expect(await calls(page)).toStrictEqual([])
+    expect(await page.textContent('#body-error')).toBe('Body required')
+    expect(await focused(page)).toBe('editor')
     await page.evaluate(() => {
       const carrier = document.getElementById('body')
       carrier.value = '<p>a</p>'
       carrier.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await page.click('#save')
-    assert.deepEqual(await calls(page), ['save'])
+    expect(await calls(page)).toStrictEqual(['save'])
   })
 })

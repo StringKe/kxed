@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser } from '#tests/real-browser'
 import { aceValue, componentPage, editable, field, formPage, toHtml, toolButton, toRich, within } from './richtext-page.mjs'
 
@@ -17,7 +16,7 @@ const URDU = '<p>یہ اردو ہے</p>'
 const rtl = (value, config = {}) => formPage(`<div dir="rtl">${field('body', { value, config: { lang: 'ur', dir: 'rtl', language: 'zh_cn', ...config } })}</div>`)
 const direction = (locator) => locator.evaluate((element) => getComputedStyle(element).direction)
 
-test('leaving the page with an editor open reports nothing', async () => {
+it('编辑器开着时离开页面不报任何错误', async () => {
   await within(browser, componentPage(field('first', { value: '<p>a</p>' }) + field('second', { value: '<p>b</p>' })), async (page) => {
     await page.evaluate(() => {
       // 页面导航的顺序：先换掉内容，再通知 morph 完成。
@@ -25,43 +24,43 @@ test('leaving the page with an editor open reports nothing', async () => {
       window.dispatchEvent(new CustomEvent('kxed:morph.updated'))
     })
     await page.waitForTimeout(500)
-    assert.equal(await page.evaluate(() => Object.keys(window.Jodit.instances).length), 0)
+    expect(await page.evaluate(() => Object.keys(window.Jodit.instances).length)).toBe(0)
   })
 })
 
-test('a right-to-left field keeps the interface left-to-right and the text right-to-left', async () => {
+it('从右到左的字段里，界面仍从左到右，正文从右到左', async () => {
   const tools = ['bold', 'italic', 'link', 'image', 'undo']
   await within(browser, rtl(URDU, { tools }), async (page) => {
-    for (const selector of ['.kxed-richtext-bar', '.kxed-richtext-count', '.jodit-container', '.jodit-toolbar__box', '.jodit-status-bar']) assert.equal(await direction(page.locator(selector)), 'ltr', selector)
+    for (const selector of ['.kxed-richtext-bar', '.kxed-richtext-count', '.jodit-container', '.jodit-toolbar__box', '.jodit-status-bar']) expect(await direction(page.locator(selector)), selector).toBe('ltr')
     const left = async (tool) => (await toolButton(page, tool).boundingBox()).x
-    assert.ok((await left('bold')) < (await left('italic')) && (await left('italic')) < (await left('undo')))
-    assert.equal(await direction(editable(page)), 'rtl')
+    expect((await left('bold')) < (await left('italic')) && (await left('italic')) < (await left('undo'))).toBeTruthy()
+    expect(await direction(editable(page))).toBe('rtl')
     await toolButton(page, 'link').click()
-    assert.equal(await direction(page.locator('.jodit-popup .jodit-ui-form')), 'ltr')
+    expect(await direction(page.locator('.jodit-popup .jodit-ui-form'))).toBe('ltr')
     await page.keyboard.press('Escape')
     await page.evaluate(() => void Object.values(window.Jodit.instances)[0].confirm('message', 'title', () => {}))
-    assert.equal(await direction(page.locator('.jodit-dialog__panel')), 'ltr')
+    expect(await direction(page.locator('.jodit-dialog__panel'))).toBe('ltr')
     await page.keyboard.press('Escape')
     // 缩进仍按正文方向加在右边。
     await editable(page).locator('p').click()
     await page.evaluate(() => void Object.values(window.Jodit.instances)[0].execCommand('indent'))
-    assert.match(await editable(page).locator('p').getAttribute('style'), /margin-right/)
+    expect(await editable(page).locator('p').getAttribute('style')).toMatch(/margin-right/)
   })
 })
 
 // within 收集控制台警告：Ace 收到它不认识的 rtl 选项会让用例失败。
-test('the code box of a right-to-left field is left-to-right and warns about nothing', async () => {
+it('从右到左字段的代码框从左到右显示，且不产生任何警告', async () => {
   await within(browser, rtl(URDU), async (page) => {
     await toHtml(page)
-    assert.equal(await aceValue(page), URDU)
-    assert.equal(await direction(page.locator('.ace_editor')), 'ltr')
+    expect(await aceValue(page)).toBe(URDU)
+    expect(await direction(page.locator('.ace_editor'))).toBe('ltr')
     await toRich(page)
-    assert.equal(await direction(editable(page)), 'rtl')
-    assert.equal(await page.evaluate(() => Object.values(window.Jodit.instances)[0].o.direction), 'rtl')
+    expect(await direction(editable(page))).toBe('rtl')
+    expect(await page.evaluate(() => Object.values(window.Jodit.instances)[0].o.direction)).toBe('rtl')
   })
 })
 
-test('the placeholder of an empty right-to-left field starts at the right edge', async () => {
+it('从右到左的空字段，占位文字从右边缘开始', async () => {
   await within(browser, rtl('', { language: 'en' }), async (page) => {
     for (const width of ['phone', 'desktop']) {
       await page.locator(`.kxed-richtext-button[data-width="${width}"]`).click()
@@ -70,7 +69,7 @@ test('the placeholder of an empty right-to-left field starts at the right edge',
         range.selectNodeContents(document.querySelector('.jodit-placeholder'))
         return document.querySelector('iframe.jodit-wysiwyg_iframe').getBoundingClientRect().right - range.getBoundingClientRect().right
       })
-      assert.ok(gap >= 0 && gap < 24, `${width}: ${gap}`)
+      expect(gap >= 0 && gap < 24, `${width}: ${gap}`).toBeTruthy()
     }
   })
 })
@@ -94,7 +93,7 @@ const untranslated = (page) =>
 
 const CONTENT = '<p class="text">a <a href="https://example.com/">b</a></p><p><img src="/media/a" width="60" height="60"></p><table><tbody><tr><td>c</td><td>d</td></tr></tbody></table><hr><ul><li>e</li></ul><ol><li>f</li></ol>'
 
-test('a Chinese editor has no English left in its toolbar, popups, dialogs and code search', async () => {
+it('中文编辑器的工具栏、浮层、对话框与代码搜索里不残留英文', async () => {
   const config = { language: 'zh_cn', tools: null, options: { toolbarAdaptive: false } }
   await within(
     browser,
@@ -155,17 +154,17 @@ test('a Chinese editor has no English left in its toolbar, popups, dialogs and c
       await page.keyboard.press('ControlOrMeta+f')
       await page.locator('.ace_search').waitFor()
       await audit('code search')
-      assert.deepEqual([...seen], [])
+      expect([...seen]).toStrictEqual([])
     },
     { viewport: { width: 1400, height: 900 } },
   )
 }, 60_000)
 
-test('an application can still replace a translation of its own', async () => {
+it('应用仍可用自己的文字替换某条翻译', async () => {
   const options = { i18n: { zh_cn: { Src: '地址' } } }
   await within(browser, formPage(field('body', { value: '<p>a</p>', config: { language: 'zh_cn', options } })), async (page) => {
     const [own, shipped] = await page.evaluate(() => ['Src', 'Title'].map((key) => Object.values(window.Jodit.instances)[0].i18n(key)))
-    assert.deepEqual([own, shipped], ['地址', '标题'])
+    expect([own, shipped]).toStrictEqual(['地址', '标题'])
   })
 })
 
@@ -173,7 +172,7 @@ for (const viewport of [
   { width: 1400, height: 900 },
   { width: 500, height: 800 },
 ]) {
-  test(`the preview fills its dialog with equal margins at ${viewport.width}px`, async () => {
+  it(`视口宽 ${viewport.width}px 时预览填满对话框，左右留白相等`, async () => {
     await within(
       browser,
       formPage(field('body', { value: '<p>a</p>', config: { tools: ['bold', 'preview'] } })),
@@ -187,8 +186,8 @@ for (const viewport of [
           const frame = content.querySelector('iframe').getBoundingClientRect()
           return [frame.left - outer.left, outer.left + content.clientWidth - frame.right, content.scrollWidth - content.clientWidth]
         })
-        assert.ok(Math.abs(left - right) < 1.5 && left < 40, `${left} ${right}`)
-        assert.equal(overflow, 0)
+        expect(Math.abs(left - right) < 1.5 && left < 40, `${left} ${right}`).toBeTruthy()
+        expect(overflow).toBe(0)
       },
       { viewport },
     )
@@ -196,7 +195,7 @@ for (const viewport of [
 }
 
 // 滚轮要让正文与代码滚到底。
-test('height auto with a maximum scrolls with the wheel in both modes', async () => {
+it('height 为 auto 且设了上限时，两种模式都能用滚轮滚到底', async () => {
   const config = { options: { height: 'auto', maxHeight: 320 } }
   await within(browser, formPage(field('body', { value: LONG, config })), async (page) => {
     await page.waitForFunction(() => document.querySelector('.jodit-container').offsetHeight === 320)
@@ -213,7 +212,7 @@ test('height auto with a maximum scrolls with the wheel in both modes', async ()
     const last = editable(page).locator('p').last()
     await page.waitForTimeout(200)
     const line = await last.boundingBox()
-    assert.ok(line.y > container.y && line.y + line.height <= container.y + container.height, JSON.stringify({ line, container }))
+    expect(line.y > container.y && line.y + line.height <= container.y + container.height, JSON.stringify({ line, container })).toBeTruthy()
     await toHtml(page)
     await page.waitForTimeout(400)
     await wheel()
@@ -222,18 +221,18 @@ test('height auto with a maximum scrolls with the wheel in both modes', async ()
       const { bottom } = [...document.querySelectorAll('.ace_line')].at(-1).getBoundingClientRect()
       return [bottom, box.bottom, document.querySelector('.ace_editor').env.editor.session.getLength()]
     })
-    assert.ok(end[0] <= end[1] + 1, JSON.stringify(end))
+    expect(end[0] <= end[1] + 1, JSON.stringify(end)).toBeTruthy()
   })
 }, 20_000)
 
-test('height auto without a maximum never scrolls on its own, and scrolls in full screen', async () => {
+it('height 为 auto 且没有上限时自身不滚动，全屏时才滚动', async () => {
   const config = { tools: ['bold', 'fullsize'], options: { height: 'auto' } }
   await within(browser, formPage(field('body', { value: LONG, config })), async (page) => {
     const overflow = () => editable(page).evaluate((body) => getComputedStyle(body.ownerDocument.documentElement).overflowY)
-    assert.equal(await overflow(), 'hidden')
+    expect(await overflow()).toBe('hidden')
     await toolButton(page, 'fullsize').click()
-    assert.equal(await overflow(), 'auto')
+    expect(await overflow()).toBe('auto')
     await toolButton(page, 'fullsize').click()
-    assert.equal(await overflow(), 'hidden')
+    expect(await overflow()).toBe('hidden')
   })
 })

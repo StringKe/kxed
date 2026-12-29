@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const assetCss = (name) => readFileSync(ASSETS + name, 'utf8')
 
@@ -18,7 +17,7 @@ async function withPage(body, run, options) {
   const opened = await openPage(browser, body, options)
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -56,42 +55,42 @@ const SWITCHER = `
 </div>
 `
 
-test('kxedAppSwitcher works under Alpine CSP: search auto-expands folders, clear/Escape restores state', async () => {
+it('kxedAppSwitcher 在 Alpine CSP 下可用：搜索自动展开目录，清空与 Escape 恢复原状', async () => {
   await withPage(SWITCHER, async (page) => {
     await page.click('#trigger')
-    assert.equal(await page.getAttribute('#switcher', 'data-kxed-switcher-open'), 'true')
-    assert.equal(await page.getAttribute('#trigger', 'aria-expanded'), 'true')
-    assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'false')
-    assert.equal(await page.evaluate(() => document.getElementById('folder-body').hasAttribute('inert')), true)
+    expect(await page.getAttribute('#switcher', 'data-kxed-switcher-open')).toBe('true')
+    expect(await page.getAttribute('#trigger', 'aria-expanded')).toBe('true')
+    expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('false')
+    expect(await page.evaluate(() => document.getElementById('folder-body').hasAttribute('inert'))).toBe(true)
 
     // 搜索命中折叠子目录中的 MiniApp -> 自动展开目录并隐藏未命中分类
     await page.fill('#search', 'shubh')
-    assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
-    assert.equal(await page.evaluate(() => document.getElementById('folder-body').hasAttribute('inert')), false)
-    assert.equal(await page.evaluate(() => document.getElementById('cat-core').hidden), true)
-    assert.equal(await page.evaluate(() => document.getElementById('app-oracle').hidden), false)
-    assert.equal(await page.isVisible('#empty'), false)
+    expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('true')
+    expect(await page.evaluate(() => document.getElementById('folder-body').hasAttribute('inert'))).toBe(false)
+    expect(await page.evaluate(() => document.getElementById('cat-core').hidden)).toBe(true)
+    expect(await page.evaluate(() => document.getElementById('app-oracle').hidden)).toBe(false)
+    expect(await page.isVisible('#empty')).toBe(false)
 
     // 搜索无命中 -> 显示空态
     await page.fill('#search', 'not-found-app')
-    await reaches(page, '#empty', true)
-    assert.equal(await page.isVisible('#empty'), true)
+    await expectReached(page, '#empty', true)
+    expect(await page.isVisible('#empty')).toBe(true)
 
     // 首次 Escape 清空搜索并恢复目录原始折叠态，不关闭面板
     await page.keyboard.press('Escape')
-    assert.equal(await page.getAttribute('#switcher', 'data-kxed-switcher-open'), 'true')
-    assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'false')
-    assert.equal(await page.evaluate(() => document.getElementById('cat-core').hidden), false)
+    expect(await page.getAttribute('#switcher', 'data-kxed-switcher-open')).toBe('true')
+    expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('false')
+    expect(await page.evaluate(() => document.getElementById('cat-core').hidden)).toBe(false)
 
     // 手动点击目录按钮展开，面板保持打开
     await page.click('#folder-btn')
-    assert.equal(await page.getAttribute('#switcher', 'data-kxed-switcher-open'), 'true')
-    assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
+    expect(await page.getAttribute('#switcher', 'data-kxed-switcher-open')).toBe('true')
+    expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('true')
 
     // 二次 Escape 关闭面板并归还焦点至 trigger
     await page.keyboard.press('Escape')
-    assert.equal(await page.getAttribute('#switcher', 'data-kxed-switcher-open'), 'false')
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'trigger')
+    expect(await page.getAttribute('#switcher', 'data-kxed-switcher-open')).toBe('false')
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('trigger')
   })
 })
 
@@ -107,36 +106,36 @@ const grid = (columns) => `
 <button id="outside" type="button">Outside</button>
 `
 
-test('kxedAppSwitcher moves by grid cell with the arrow keys and closes when focus leaves the panel', async () => {
+it('kxedAppSwitcher 的方向键按网格格子移动，焦点离开面板时关闭', async () => {
   for (const columns of [2, 3, 4]) {
     await withPage(grid(columns), async (page) => {
       await page.click('#trigger')
-      await reaches(page, '#panel', true)
+      await expectReached(page, '#panel', true)
       for (let i = 0; i < columns * 3; i++) {
         const last = columns * 3 - 1
         const targets = { ArrowDown: i + columns > last ? 0 : i + columns, ArrowUp: i < columns ? last : i - columns, ArrowRight: Math.min(last, i + 1), ArrowLeft: Math.max(0, i - 1) }
         for (const [key, target] of Object.entries(targets)) {
           await page.focus(`#a${i}`)
           await page.keyboard.press(key)
-          assert.equal(await page.evaluate(() => document.activeElement?.id), `a${target}`, JSON.stringify({ columns, i, key }))
+          expect(await page.evaluate(() => document.activeElement?.id), JSON.stringify({ columns, i, key })).toBe(`a${target}`)
         }
       }
       await page.focus('#outside')
-      await reaches(page, '#panel', false)
+      await expectReached(page, '#panel', false)
     })
   }
 })
 
-test('kxedAppSwitcher flips left and right arrows in rtl', async () => {
+it('rtl 下 kxedAppSwitcher 的左右方向键对调', async () => {
   await withPage(grid(3).replace('<div id="panel"', '<div dir="rtl" id="panel"'), async (page) => {
     const active = () => page.evaluate(() => document.activeElement?.id)
     await page.click('#trigger')
-    await reaches(page, '#panel', true)
+    await expectReached(page, '#panel', true)
     await page.focus('#a2')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await active(), 'a1')
+    expect(await active()).toBe('a1')
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await active(), 'a2')
+    expect(await active()).toBe('a2')
   })
 })
 
@@ -217,7 +216,7 @@ const MOBILE_DRAWER = `
 </div>
 `
 
-test('mobile drawer (390x844): app switcher overlays full drawer width without displacing close button', async () => {
+it('手机抽屉（390x844）里应用切换器铺满抽屉宽度，不把关闭按钮挤走', async () => {
   const files = {
     '/tokens.css': { type: 'text/css', body: assetCss('tokens.css') },
     '/tokens-components.css': { type: 'text/css', body: assetCss('tokens-components.css') },
@@ -237,7 +236,7 @@ test('mobile drawer (390x844): app switcher overlays full drawer width without d
       await nextFrame(page)
 
       await page.click('#trigger')
-      await reaches(page, '#panel', true)
+      await expectReached(page, '#panel', true)
       await nextFrame(page)
 
       for (const width of [390, 350, 372, 373, 390]) {
@@ -263,36 +262,36 @@ test('mobile drawer (390x844): app switcher overlays full drawer width without d
           }
         })
 
-        assert.ok(Math.abs(metrics.sidebarRect.width - Math.min(320, width * 0.86)) <= 1, `${width}px viewport: unexpected drawer width ${metrics.sidebarRect.width}`)
+        expect(Math.abs(metrics.sidebarRect.width - Math.min(320, width * 0.86)) <= 1, `${width}px 视口下抽屉宽度异常 ${metrics.sidebarRect.width}`).toBeTruthy()
         // 关闭按钮 × 稳稳留在顶部 header 内，不被切换器撑高错位
-        assert.ok(metrics.closeRect.top < 72, `close button drifted down: top=${metrics.closeRect.top}`)
-        assert.ok(metrics.headerRect.height < 72, `sidebar header stretched: height=${metrics.headerRect.height}`)
-        assert.ok(metrics.closeRect.bottom <= metrics.headerRect.bottom + 1, `close button outside header`)
+        expect(metrics.closeRect.top < 72, `关闭按钮下移了: top=${metrics.closeRect.top}`).toBeTruthy()
+        expect(metrics.headerRect.height < 72, `侧栏头部被撑高: height=${metrics.headerRect.height}`).toBeTruthy()
+        expect(metrics.closeRect.bottom <= metrics.headerRect.bottom + 1, '关闭按钮超出头部').toBeTruthy()
         // 切换器面板铺满整个抽屉宽度（不被 × 挤窄），从顶栏下方铺到底部且无套娃阴影与横向溢出
-        assert.ok(Math.abs(metrics.panelRect.width - metrics.sidebarClientWidth) <= 2, `panel width ${metrics.panelRect.width} != sidebar clientWidth ${metrics.sidebarClientWidth}`)
-        assert.ok(metrics.panelRect.top >= metrics.headerRect.bottom, `panel overlaps header: top=${metrics.panelRect.top}, headerBottom=${metrics.headerRect.bottom}`)
-        assert.ok(metrics.panelRect.bottom >= 840, `panel does not fill drawer height: bottom=${metrics.panelRect.bottom}`)
-        assert.equal(metrics.boxShadow, 'none')
-        assert.equal(metrics.borderRadius, '0px')
-        assert.ok(metrics.panelScrollOverflow <= 1, `panel horizontal overflow: ${metrics.panelScrollOverflow}`)
-        assert.ok(metrics.bodyScrollOverflow <= 1, `panel body horizontal overflow: ${metrics.bodyScrollOverflow}`)
+        expect(Math.abs(metrics.panelRect.width - metrics.sidebarClientWidth) <= 2, `面板宽 ${metrics.panelRect.width} != 侧栏 clientWidth ${metrics.sidebarClientWidth}`).toBeTruthy()
+        expect(metrics.panelRect.top >= metrics.headerRect.bottom, `面板压住头部: top=${metrics.panelRect.top}, headerBottom=${metrics.headerRect.bottom}`).toBeTruthy()
+        expect(metrics.panelRect.bottom >= 840, `面板没有铺满抽屉高度: bottom=${metrics.panelRect.bottom}`).toBeTruthy()
+        expect(metrics.boxShadow).toBe('none')
+        expect(metrics.borderRadius).toBe('0px')
+        expect(metrics.panelScrollOverflow <= 1, `面板横向溢出: ${metrics.panelScrollOverflow}`).toBeTruthy()
+        expect(metrics.bodyScrollOverflow <= 1, `面板主体横向溢出: ${metrics.bodyScrollOverflow}`).toBeTruthy()
       }
 
       // 搜索命中自动展开二级目录，清空恢复折叠，手动展开正常
       await page.fill('#search', 'shubh')
-      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
-      assert.equal(await page.evaluate(() => document.getElementById('app-oracle').hidden), false)
+      expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('true')
+      expect(await page.evaluate(() => document.getElementById('app-oracle').hidden)).toBe(false)
       await page.click('#clear')
-      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'false')
+      expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('false')
       await page.click('#folder-btn')
-      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
+      expect(await page.getAttribute('#folder-mini', 'data-kxed-folder-open')).toBe('true')
 
       // 关闭切换器后导航菜单正常可见可点
       await page.click('#trigger')
-      await reaches(page, '#panel', false)
-      assert.equal(await page.isVisible('#nav-home'), true)
+      await expectReached(page, '#panel', false)
+      expect(await page.isVisible('#nav-home')).toBe(true)
       await page.click('#nav-home')
-      assert.equal(await page.evaluate(() => location.hash), '#home')
+      expect(await page.evaluate(() => location.hash)).toBe('#home')
     },
     { head, files, viewport: { width: 390, height: 844 } },
   )

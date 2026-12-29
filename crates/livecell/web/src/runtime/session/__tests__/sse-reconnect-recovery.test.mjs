@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { bootBrowser, flush, makeRoot } from '#tests/remount-harness'
@@ -23,7 +22,7 @@ function closedStream(chunks) {
   })
 }
 
-test('SSE first-frame page_gone after server restart stops reconnecting old page and reloads when remount is rejected', async () => {
+it('服务重启后 SSE 首帧返回 page_gone 时停止重连旧页面，重挂载被拒后重新加载', async () => {
   const root = makePushRoot()
   bootBrowser(root)
   let assignedUrl = null
@@ -81,12 +80,12 @@ test('SSE first-frame page_gone after server restart stops reconnecting old page
   await flush()
   await new Promise((r) => setTimeout(r, 80))
 
-  assert.deepEqual(streamPages, ['page-a'])
-  assert.equal(remountAttempts, 1)
-  assert.equal(assignedUrl, 'https://hub.example/admin')
+  expect(streamPages).toStrictEqual(['page-a'])
+  expect(remountAttempts).toBe(1)
+  expect(assignedUrl).toBe('https://hub.example/admin')
 })
 
-test('SSE first-frame remount signal stops reconnecting old page, remounts to new page, and reconnects stream on new page', async () => {
+it('SSE 首帧带 remount 信号时停止重连旧页面，重挂载到新页面并在新页面上重连推送流', async () => {
   const root = makePushRoot()
   bootBrowser(root)
   const notifications = { id: 'lc-livecell-notifications', dataset: {}, querySelectorAll: () => [], getAttribute: () => null, setAttribute() {}, removeAttribute() {} }
@@ -150,7 +149,7 @@ test('SSE first-frame remount signal stops reconnecting old page, remounts to ne
   }
 
   new PageSession(new KxedHooks()).start()
-  await vi.waitFor(() => assert.ok(streamPages.length >= 2))
-  assert.deepEqual(streamPages, ['page-a', 'page-b'])
+  await vi.waitFor(() => expect(streamPages.length >= 2).toBeTruthy())
+  expect(streamPages).toStrictEqual(['page-a', 'page-b'])
   openController?.close()
 })

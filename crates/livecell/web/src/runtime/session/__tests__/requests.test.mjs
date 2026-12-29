@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { KxedRequests } from '../requests'
 
-test('request facade keeps request modes, operations and mutation policy separate', async () => {
+it('请求门面分开处理请求模式、操作与变更策略', async () => {
   const dispatched = []
   const requests = new KxedRequests({
     capabilities: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }),
@@ -12,7 +11,7 @@ test('request facade keeps request modes, operations and mutation policy separat
     },
   })
 
-  assert.deepEqual(await requests.get(), { protocol: 1, transport: ['get', 'query', 'post', 'websocket'] })
+  expect(await requests.get()).toStrictEqual({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] })
   await requests.query({ calls: [{ method: 'find', params: [142, { active: true }], metadata: { source: 'picker' } }] })
   await requests.post({ calls: [{ method: 'save' }] })
   await requests.websocket({ updates: [{ path: 'name', value: 'Alice' }] })
@@ -20,16 +19,13 @@ test('request facade keeps request modes, operations and mutation policy separat
   await requests.update('status', 'active', { transport: 'post' })
   await requests.batch({ updates: [{ path: 'page', value: 2 }], calls: [{ method: 'refresh', params: [] }] })
 
-  assert.deepEqual(
-    dispatched.map(({ kind, transport, updates, calls }) => ({ kind, transport, updates, calls })),
-    [
-      { kind: 'query', transport: 'query', updates: [], calls: [{ method: 'find', params: [142, { active: true }], metadata: { source: 'picker' } }] },
-      { kind: 'event', transport: 'post', updates: [], calls: [{ method: 'save', params: [], metadata: {} }] },
-      { kind: 'event', transport: 'websocket', updates: [{ path: 'name', value: 'Alice' }], calls: [] },
-      { kind: 'event', transport: 'websocket', updates: [], calls: [{ method: 'publish', params: [7], metadata: { confirm: true } }] },
-      { kind: 'event', transport: 'post', updates: [{ path: 'status', value: 'active' }], calls: [] },
-      { kind: 'event', transport: 'auto', updates: [{ path: 'page', value: 2 }], calls: [{ method: 'refresh', params: [], metadata: {} }] },
-    ],
-  )
-  await assert.rejects(() => requests.batch({}), /must contain an update or call/)
+  expect(dispatched.map(({ kind, transport, updates, calls }) => ({ kind, transport, updates, calls }))).toStrictEqual([
+    { kind: 'query', transport: 'query', updates: [], calls: [{ method: 'find', params: [142, { active: true }], metadata: { source: 'picker' } }] },
+    { kind: 'event', transport: 'post', updates: [], calls: [{ method: 'save', params: [], metadata: {} }] },
+    { kind: 'event', transport: 'websocket', updates: [{ path: 'name', value: 'Alice' }], calls: [] },
+    { kind: 'event', transport: 'websocket', updates: [], calls: [{ method: 'publish', params: [7], metadata: { confirm: true } }] },
+    { kind: 'event', transport: 'post', updates: [{ path: 'status', value: 'active' }], calls: [] },
+    { kind: 'event', transport: 'auto', updates: [{ path: 'page', value: 2 }], calls: [{ method: 'refresh', params: [], metadata: {} }] },
+  ])
+  await expect(() => requests.batch({})).rejects.toThrow(/must contain an update or call/)
 })

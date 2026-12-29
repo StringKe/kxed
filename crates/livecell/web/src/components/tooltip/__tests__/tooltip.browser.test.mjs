@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
@@ -13,7 +12,7 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('delegated tooltipPlugin opens on hover delay, closes on leave delay, supports focus and Escape', async () => {
+it('委托的 tooltipPlugin 按悬停延迟打开、离开延迟关闭，支持聚焦与 Escape', async () => {
   const body = `
     <div id="host">
       <div id="tip-anchor" class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" data-kxed-open-delay="60" data-kxed-close-delay="60">
@@ -28,36 +27,36 @@ test('delegated tooltipPlugin opens on hover delay, closes on leave delay, suppo
     </div>`
   const { page, failures, close } = await openPage(browser, body, { viewport: { width: 800, height: 600 } })
   try {
-    assert.equal(await page.isVisible('#kxed-tooltip-t1'), false)
+    expect(await page.isVisible('#kxed-tooltip-t1')).toBe(false)
     await page.hover('#tip-trigger')
     await page.waitForSelector('#kxed-tooltip-t1', { state: 'visible', timeout: 1_000 })
-    assert.equal(await page.getAttribute('#tip-anchor', 'data-open'), 'true')
+    expect(await page.getAttribute('#tip-anchor', 'data-open')).toBe('true')
 
     await page.hover('#away')
     await page.waitForSelector('#kxed-tooltip-t1', { state: 'hidden', timeout: 1_000 })
-    assert.equal(await page.getAttribute('#tip-anchor', 'data-open'), null)
+    expect(await page.getAttribute('#tip-anchor', 'data-open')).toBe(null)
 
     // Focus opens immediately without waiting for openDelay
     await page.focus('#tip-trigger')
-    assert.equal(await page.isVisible('#kxed-tooltip-t1'), true)
+    expect(await page.isVisible('#kxed-tooltip-t1')).toBe(true)
 
     // Escape closes tooltip and stops propagation when panel is shown
     await page.keyboard.press('Escape')
     await nextFrame(page)
-    assert.equal(await page.isVisible('#kxed-tooltip-t1'), false)
+    expect(await page.isVisible('#kxed-tooltip-t1')).toBe(false)
 
     // CSS token delays work when data attributes are omitted
     await page.hover('#token-trigger')
     await page.waitForSelector('#kxed-tooltip-t2', { state: 'visible', timeout: 1_000 })
     await page.hover('#away')
     await page.waitForSelector('#kxed-tooltip-t2', { state: 'hidden', timeout: 1_000 })
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('arrow tooltip centers on its trigger, shifts inside the viewport with the arrow still on the trigger, and flips below', async () => {
+it('带箭头的提示在触发键上居中，靠边时移进视口且箭头仍指向触发键，上方放不下时翻到下方', async () => {
   const tip = (id, style) => `
     <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position: absolute; ${style}">
       <button id="${id}" type="button" style="width: 16px; height: 16px; padding: 0">?</button>
@@ -98,28 +97,28 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
       await page.focus(`#${id}`)
       await page.waitForFunction((id) => document.getElementById(`${id}-panel`).hasAttribute('data-kxed-placement'), id, { timeout: 1_000 })
       const m = await measure(id)
-      assert.ok(m.left >= 8 && m.right <= 792, `${id} panel stays inside the viewport: ${JSON.stringify(m)}`)
-      assert.ok(Math.abs(m.arrowCenter - m.triggerCenter) <= 1, `${id} arrow points at the trigger: ${JSON.stringify(m)}`)
+      expect(m.left >= 8 && m.right <= 792, `${id} 面板应留在视口内：${JSON.stringify(m)}`).toBeTruthy()
+      expect(Math.abs(m.arrowCenter - m.triggerCenter) <= 1, `${id} 箭头应指向触发键：${JSON.stringify(m)}`).toBeTruthy()
       if (id === 'flip') {
-        assert.equal(m.placement, 'bottom')
-        assert.equal(Math.round(m.top - m.triggerBottom), 7)
-        assert.ok(m.arrowTop < m.top, `flipped arrow sits on the top edge: ${JSON.stringify(m)}`)
+        expect(m.placement).toBe('bottom')
+        expect(Math.round(m.top - m.triggerBottom)).toBe(7)
+        expect(m.arrowTop < m.top, `翻转后的箭头应在上沿：${JSON.stringify(m)}`).toBeTruthy()
       } else {
-        assert.equal(m.placement, 'top')
-        assert.equal(Math.round(m.triggerTop - m.bottom), 7)
-        assert.ok(m.arrowBottom > m.bottom, `arrow sits on the bottom edge: ${JSON.stringify(m)}`)
+        expect(m.placement).toBe('top')
+        expect(Math.round(m.triggerTop - m.bottom)).toBe(7)
+        expect(m.arrowBottom > m.bottom, `箭头应在下沿：${JSON.stringify(m)}`).toBeTruthy()
       }
-      if (id === 'middle') assert.ok(Math.abs((m.left + m.right) / 2 - m.triggerCenter) <= 1, `middle panel is centered: ${JSON.stringify(m)}`)
+      if (id === 'middle') expect(Math.abs((m.left + m.right) / 2 - m.triggerCenter) <= 1, `中间的面板应居中：${JSON.stringify(m)}`).toBeTruthy()
       await page.keyboard.press('Escape')
       await nextFrame(page)
     }
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('opening a tooltip at the edge of a scroll container never lays it out as overflow', async () => {
+it('在滚动容器边缘打开提示时，任何时刻都不按溢出布局', async () => {
   const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
   const head = `<style>body{margin:0}${css('tokens')}${css('tokens-components')}${css('overlay')}</style>`
   const body = `
@@ -143,14 +142,14 @@ test('opening a tooltip at the edge of a scroll container never lays it out as o
     })
     await page.hover('#edge')
     await page.waitForSelector('#edge-panel[data-kxed-placement]', { timeout: 1_000 })
-    assert.deepEqual(await page.evaluate(() => window.__overflow), [])
-    assert.deepEqual(await failures(), [])
+    expect(await page.evaluate(() => window.__overflow)).toStrictEqual([])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('inline data-kxed-tooltip-text reuses a single global tooltip panel with aria-describedby, hover switching, focus and Escape', async () => {
+it('data-kxed-tooltip-text 复用一个全局提示面板：维护 aria-describedby，支持悬停切换、聚焦与 Escape', async () => {
   const body = `
     <div id="host" style="--kxed-delay-tooltip-open: 0ms; --kxed-delay-tooltip-close: 40ms">
       <button id="cell-a" type="button" data-kxed-tooltip-text="authz_change" aria-describedby="existing-note">权限变更</button>
@@ -161,38 +160,38 @@ test('inline data-kxed-tooltip-text reuses a single global tooltip panel with ar
   const { page, failures, close } = await openPage(browser, body, { viewport: { width: 800, height: 600 } })
   try {
     // Before any interaction, zero tooltip panel nodes exist in DOM
-    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 0)
+    expect(await page.locator('.kxed-tooltip-panel').count()).toBe(0)
 
     // Hovering cell A lazily creates the singleton panel and appends aria-describedby
     await page.hover('#cell-a')
     await page.waitForSelector('#kxed-tooltip-singleton', { state: 'visible', timeout: 1_000 })
-    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 1)
-    assert.equal(await page.textContent('#kxed-tooltip-singleton'), 'authz_change')
-    assert.equal(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement'), 'top')
-    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note kxed-tooltip-singleton')
+    expect(await page.locator('.kxed-tooltip-panel').count()).toBe(1)
+    expect(await page.textContent('#kxed-tooltip-singleton')).toBe('authz_change')
+    expect(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement')).toBe('top')
+    expect(await page.getAttribute('#cell-a', 'aria-describedby')).toBe('existing-note kxed-tooltip-singleton')
 
     // Moving directly to cell B reuses the exact same singleton panel, restores cell A aria-describedby, and updates placement
     await page.hover('#cell-b')
     await page.waitForFunction(() => document.getElementById('kxed-tooltip-singleton')?.textContent === 'entity_updated')
-    assert.equal(await page.locator('.kxed-tooltip-panel').count(), 1)
-    assert.equal(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement'), 'bottom')
-    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note')
-    assert.equal(await page.getAttribute('#cell-b', 'aria-describedby'), 'kxed-tooltip-singleton')
+    expect(await page.locator('.kxed-tooltip-panel').count()).toBe(1)
+    expect(await page.getAttribute('#kxed-tooltip-singleton', 'data-placement')).toBe('bottom')
+    expect(await page.getAttribute('#cell-a', 'aria-describedby')).toBe('existing-note')
+    expect(await page.getAttribute('#cell-b', 'aria-describedby')).toBe('kxed-tooltip-singleton')
 
     // Leaving hides the singleton and removes aria-describedby when none existed before
     await page.hover('#away')
     await page.waitForSelector('#kxed-tooltip-singleton', { state: 'hidden', timeout: 1_000 })
-    assert.equal(await page.getAttribute('#cell-b', 'aria-describedby'), null)
+    expect(await page.getAttribute('#cell-b', 'aria-describedby')).toBe(null)
 
     // Keyboard focus opens immediately and Escape closes
     await page.focus('#cell-a')
-    assert.equal(await page.isVisible('#kxed-tooltip-singleton'), true)
-    assert.equal(await page.textContent('#kxed-tooltip-singleton'), 'authz_change')
+    expect(await page.isVisible('#kxed-tooltip-singleton')).toBe(true)
+    expect(await page.textContent('#kxed-tooltip-singleton')).toBe('authz_change')
     await page.keyboard.press('Escape')
     await nextFrame(page)
-    assert.equal(await page.isVisible('#kxed-tooltip-singleton'), false)
-    assert.equal(await page.getAttribute('#cell-a', 'aria-describedby'), 'existing-note')
-    assert.deepEqual(await failures(), [])
+    expect(await page.isVisible('#kxed-tooltip-singleton')).toBe(false)
+    expect(await page.getAttribute('#cell-a', 'aria-describedby')).toBe('existing-note')
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }

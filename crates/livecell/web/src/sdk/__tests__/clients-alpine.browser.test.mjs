@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -11,7 +10,7 @@ afterAll(async () => {
 })
 
 // window.Kxed.clients 是公开接口，页面会把客户端存进 Alpine 组件状态，也可能继承这些类。
-test('SDK clients kept in Alpine component state still work', async () => {
+it('SDK 客户端与其子类放进 Alpine 组件状态后仍可用', async () => {
   const opened = await openPage(browser, '<div></div>', { files: { '/api': { type: 'application/json', body: '{"ok":true}' } } })
   try {
     const result = await opened.page.evaluate(async () => {
@@ -40,7 +39,7 @@ test('SDK clients kept in Alpine component state still work', async () => {
       for (const client of [state.http, state.sse, state.ws, state.wt, state.composed]) client.close()
       return { reply, composed, events, refs, tag: state.http.tag, initial, closed: [state.http.state(), state.sse.state(), state.ws.state(), state.wt.state()] }
     })
-    assert.deepEqual(result, {
+    expect(result).toStrictEqual({
       reply: { ok: true },
       composed: { ok: true },
       events: ['hi'],
@@ -49,7 +48,7 @@ test('SDK clients kept in Alpine component state still work', async () => {
       initial: ['idle', 'idle', 'idle'],
       closed: ['closed', 'closed', 'closed', 'closed'],
     })
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

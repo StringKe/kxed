@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -18,7 +17,7 @@ afterAll(async () => {
 
 const rect = (page, selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())
 
-test('空结果时选择列与声明了宽度的列，位置和宽度与有数据时一致', async () => {
+it('空结果时选择列与声明了宽度的列，位置和宽度与有数据时一致', async () => {
   const table = (rows) => `<div class="kxed-table-scroll"><table class="kxed-table" data-density="middle"><thead class="kxed-table-head"><tr class="kxed-table-row">
     <th class="kxed-table-header-cell" id="sel"><button class="kxed-table-select-all" type="button" role="checkbox" aria-checked="false"></button></th>
     <th class="kxed-table-header-cell" id="title" style="width:22rem">Title</th>
@@ -38,13 +37,13 @@ test('空结果时选择列与声明了宽度的列，位置和宽度与有数�
   for (const key of ['sel', 'title']) {
     for (const edge of ['left', 'width']) {
       const diff = Math.abs(withData[key][edge] - withoutData[key][edge])
-      assert.ok(diff <= 1, `${key}.${edge} 有数据 ${withData[key][edge]}，空结果 ${withoutData[key][edge]}`)
+      expect(diff <= 1, `${key}.${edge} 有数据 ${withData[key][edge]}，空结果 ${withoutData[key][edge]}`).toBeTruthy()
     }
   }
 })
 
 // 表头的可见内容右缘（文字或排序键）要与数字单元格的内容右缘对齐，差值不得超过 1px。
-test.each(['text-align:end', 'text-align : end', 'text-align:  end', 'TEXT-ALIGN:end', 'text-align:\tend', 'text-align :end;'])('右对齐数值列的表头文字右缘与单元格数字右缘对齐，排序箭头不占右侧位置（%s）', async (alignment) => {
+it.each(['text-align:end', 'text-align : end', 'text-align:  end', 'TEXT-ALIGN:end', 'text-align:\tend', 'text-align :end;'])('右对齐数值列的表头文字右缘与单元格数字右缘对齐，排序箭头不占右侧位置（%s）', async (alignment) => {
   const body = `<div class="kxed-table-scroll"><table class="kxed-table"><thead class="kxed-table-head"><tr class="kxed-table-row">
     <th class="kxed-table-header-cell">Name</th>
     <th class="kxed-table-header-cell" id="sorted" data-align="end" style="${alignment}" aria-sort="none"><span class="kxed-col-resize-handle" role="separator"></span><a class="kxed-table-sort" id="sort" href="#s"><span id="label">Quota</span></a></th>
@@ -69,9 +68,9 @@ test.each(['text-align:end', 'text-align : end', 'text-align:  end', 'TEXT-ALIGN
       })
     })
     for (const [sorted, hit, plain] of boxes) {
-      assert.ok(Math.abs(sorted) <= 1 && hit >= -1 && Math.abs(plain) <= 1, JSON.stringify({ sorted, hit, plain }))
+      expect(Math.abs(sorted) <= 1 && hit >= -1 && Math.abs(plain) <= 1, JSON.stringify({ sorted, hit, plain })).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

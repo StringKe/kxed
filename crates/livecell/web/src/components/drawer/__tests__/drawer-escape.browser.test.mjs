@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 beforeAll(async () => {
@@ -27,12 +26,12 @@ const drawer = (backdrop) => `
 async function open(backdrop) {
   const opened = await openPage(browser, drawer(backdrop))
   await opened.page.click('#open')
-  await reaches(opened.page, '', 'draft')
+  await expectReached(opened.page, '', 'draft')
   return opened
 }
 
 // 带输入框的抽屉默认就是 "false"（不许点遮罩关闭），没改动时 Escape 仍要能关。
-test.each([
+it.each([
   ['false', true],
   ['true', false],
 ])(
@@ -41,8 +40,8 @@ test.each([
     const clean = await open(backdrop)
     try {
       await clean.page.keyboard.press('Escape')
-      await reaches(clean.page, '#drawer', false)
-      assert.deepEqual(await clean.failures(), [])
+      await expectReached(clean.page, '#drawer', false)
+      expect(await clean.failures()).toStrictEqual([])
     } finally {
       await clean.close()
     }
@@ -51,9 +50,9 @@ test.each([
     try {
       await dirty.page.fill('#draft', '新值')
       await dirty.page.keyboard.press('Escape')
-      if (guarded) assert.equal(await dirty.page.getAttribute('#drawer', 'data-kxed-backdrop-blocked'), 'true')
-      await reaches(dirty.page, '#drawer', guarded)
-      assert.deepEqual(await dirty.failures(), [])
+      if (guarded) expect(await dirty.page.getAttribute('#drawer', 'data-kxed-backdrop-blocked')).toBe('true')
+      await expectReached(dirty.page, '#drawer', guarded)
+      expect(await dirty.failures()).toStrictEqual([])
     } finally {
       await dirty.close()
     }

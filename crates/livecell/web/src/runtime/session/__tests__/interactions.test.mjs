@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { fieldValue } from '#runtime/dom/field-value'
 import { KxedInteractions } from '../interactions'
 
@@ -31,7 +30,7 @@ class FakeSelect {
 
 class FakeTextarea {}
 
-test('model values preserve checkbox groups and multiple selects as arrays', () => {
+it('复选框组与多选下拉的 model 值保持为数组', () => {
   globalThis.HTMLInputElement = FakeInput
   globalThis.HTMLSelectElement = FakeSelect
   globalThis.HTMLTextAreaElement = FakeTextarea
@@ -46,13 +45,13 @@ test('model values preserve checkbox groups and multiple selects as arrays', () 
   tags.dataset.livecellValue = 'tags'
   tags.dataset.livecellSeparator = '|'
 
-  assert.deepEqual(fieldValue(first), ['admin'])
-  assert.deepEqual(fieldValue(tags), ['rust', 'alpine', 'livecell'])
+  expect(fieldValue(first)).toStrictEqual(['admin'])
+  expect(fieldValue(tags)).toStrictEqual(['rust', 'alpine', 'livecell'])
   tags.value = 'rust | alpine | rust'
-  assert.deepEqual(fieldValue(tags), ['rust', 'alpine', 'rust'])
+  expect(fieldValue(tags)).toStrictEqual(['rust', 'alpine', 'rust'])
   tags.dataset.livecellUnique = ''
-  assert.deepEqual(fieldValue(tags), ['rust', 'alpine'])
-  assert.deepEqual(
+  expect(fieldValue(tags)).toStrictEqual(['rust', 'alpine'])
+  expect(
     fieldValue(
       new FakeSelect([
         { selected: true, value: 'ae' },
@@ -60,11 +59,10 @@ test('model values preserve checkbox groups and multiple selects as arrays', () 
         { selected: true, value: 'gb' },
       ]),
     ),
-    ['ae', 'gb'],
-  )
+  ).toStrictEqual(['ae', 'gb'])
 })
 
-test('delegated actions send structured params and metadata without native submission', () => {
+it('委托动作发送结构化的 params 与 metadata，不做原生提交', () => {
   const listeners = new Map()
   const calls = []
   const errors = []
@@ -80,21 +78,21 @@ test('delegated actions send structured params and metadata without native submi
   const event = clickEvent(child)
   listeners.get('click')(event)
 
-  assert.equal(event.prevented, 1)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], 'loadUserView')
-  assert.equal(calls[0][1], action)
-  assert.deepEqual(calls[0][2], [142, { tableFilters: { country: { values: ['us', 'ca'] } } }])
-  assert.deepEqual(calls[0][3], { source: 'toolbar' })
-  assert.equal(errors.length, 0)
+  expect(event.prevented).toBe(1)
+  expect(calls.length).toBe(1)
+  expect(calls[0][0]).toBe('loadUserView')
+  expect(calls[0][1]).toBe(action)
+  expect(calls[0][2]).toStrictEqual([142, { tableFilters: { country: { values: ['us', 'ca'] } } }])
+  expect(calls[0][3]).toStrictEqual({ source: 'toolbar' })
+  expect(errors.length).toBe(0)
 
   action.dataset.livecellParams = '{"not":"an array"}'
   listeners.get('click')(clickEvent(action))
-  assert.equal(calls.length, 1)
-  assert.match(errors[0].message, /Invalid Livecell action arguments/)
+  expect(calls.length).toBe(1)
+  expect(errors[0].message).toMatch(/Invalid Livecell action arguments/)
 })
 
-test('model delegation supports change focus blur debounce and drops stale page work', () => {
+it('model 委托支持 change、focus、blur 与 debounce，并丢弃过期页面的任务', () => {
   const listeners = new Map()
   const errors = []
   const timers = new Map()
@@ -125,31 +123,31 @@ test('model delegation supports change focus blur debounce and drops stale page 
   input.value = 'Alice'
 
   listeners.get('input')({ target: input })
-  assert.equal(timers.size, 0)
+  expect(timers.size).toBe(0)
   listeners.get('change')({ target: input })
-  assert.deepEqual([...delays.values()], [200])
+  expect([...delays.values()]).toStrictEqual([200])
   runOnlyTimer(timers)
-  assert.deepEqual(updates[0], ['page-a', 'field:name', 'Alice', input])
+  expect(updates[0]).toStrictEqual(['page-a', 'field:name', 'Alice', input])
 
   listeners.get('focusin')({ target: input })
   listeners.get('focusout')({ target: input })
-  assert.equal(cleared.length, 1)
+  expect(cleared.length).toBe(1)
   runOnlyTimer(timers)
-  assert.equal(updates.length, 2)
+  expect(updates.length).toBe(2)
 
   listeners.get('change')({ target: input })
   page = 'page-b'
   runOnlyTimer(timers)
-  assert.equal(updates.length, 2)
+  expect(updates.length).toBe(2)
 
   page = 'page-a'
   listeners.get('change')({ target: input })
   interactions.clear()
-  assert.equal(timers.size, 0)
-  assert.equal(errors.length, 0)
+  expect(timers.size).toBe(0)
+  expect(errors.length).toBe(0)
 })
 
-test('navigation interception leaves modified and external links to the browser', () => {
+it('带修饰键的点击与外部链接不拦截导航，交给浏览器', () => {
   const listeners = new Map()
   const errors = []
   const navigations = []
@@ -164,14 +162,14 @@ test('navigation interception leaves modified and external links to the browser'
   // 没有 page root 的宿主页面（Fly 导入页）没有页面连接，链接交给浏览器整页跳转。
   const detached = clickEvent(link)
   listeners.get('click')(detached)
-  assert.equal(detached.prevented, 0)
-  assert.deepEqual(navigations, [])
+  expect(detached.prevented).toBe(0)
+  expect(navigations).toStrictEqual([])
 
   document.pageRoot = page
   const ordinary = clickEvent(link)
   listeners.get('click')(ordinary)
-  assert.equal(ordinary.prevented, 1)
-  assert.deepEqual(navigations, ['/b?tab=details'])
+  expect(ordinary.prevented).toBe(1)
+  expect(navigations).toStrictEqual(['/b?tab=details'])
 
   const shifted = clickEvent(link, { shiftKey: true })
   listeners.get('click')(shifted)
@@ -179,18 +177,18 @@ test('navigation interception leaves modified and external links to the browser'
   for (const modifiers of [{}, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { button: 1 }]) {
     const event = clickEvent(link, { shiftKey: true, ...modifiers })
     listeners.get('click')(event)
-    assert.equal(event.prevented, Object.keys(modifiers).length === 0 ? 1 : 0)
+    expect(event.prevented).toBe(Object.keys(modifiers).length === 0 ? 1 : 0)
   }
   link.href = 'https://outside.example/b'
   const external = clickEvent(link)
   listeners.get('click')(external)
-  assert.equal(shifted.prevented, 0)
-  assert.equal(external.prevented, 0)
-  assert.deepEqual(navigations, ['/b?tab=details', '/b?sort=first,second'])
-  assert.equal(errors.length, 0)
+  expect(shifted.prevented).toBe(0)
+  expect(external.prevented).toBe(0)
+  expect(navigations).toStrictEqual(['/b?tab=details', '/b?sort=first,second'])
+  expect(errors.length).toBe(0)
 })
 
-test('multi-sort links handle Shift+click, Shift+Enter, and detached fallback in the same window', () => {
+it('多列排序链接响应 Shift+点击与 Shift+Enter，detached 时在同一窗口跳转', () => {
   const listeners = new Map()
   const errors = []
   const navigations = []
@@ -211,13 +209,13 @@ test('multi-sort links handle Shift+click, Shift+Enter, and detached fallback in
   document.pageRoot = page
   const shiftClick = clickEvent(sortLink, { shiftKey: true })
   listeners.get('click')(shiftClick)
-  assert.equal(shiftClick.prevented, 1)
-  assert.deepEqual(navigations, ['/items?sort=created_at:desc,name:asc'])
+  expect(shiftClick.prevented).toBe(1)
+  expect(navigations).toStrictEqual(['/items?sort=created_at:desc,name:asc'])
 
   const shiftEnter = keyEvent(sortLink, { key: 'Enter', shiftKey: true })
   listeners.get('keydown')(shiftEnter)
-  assert.equal(shiftEnter.prevented, 1)
-  assert.deepEqual(navigations, ['/items?sort=created_at:desc,name:asc', '/items?sort=created_at:desc,name:asc'])
+  expect(shiftEnter.prevented).toBe(1)
+  expect(navigations).toStrictEqual(['/items?sort=created_at:desc,name:asc', '/items?sort=created_at:desc,name:asc'])
 
   // 普通链接、无 Shift、重复按键或已被 confirmLeave 阻止的事件不触发多列排序键盘导航。
   const plainShiftEnter = keyEvent(plainLink, { key: 'Enter', shiftKey: true })
@@ -225,32 +223,32 @@ test('multi-sort links handle Shift+click, Shift+Enter, and detached fallback in
   const repeated = keyEvent(sortLink, { key: 'Enter', shiftKey: true, repeat: true })
   const blocked = keyEvent(sortLink, { key: 'Enter', shiftKey: true, defaultPrevented: true })
   for (const ev of [plainShiftEnter, enterOnly, repeated, blocked]) listeners.get('keydown')(ev)
-  assert.equal(plainShiftEnter.prevented, 0)
-  assert.equal(enterOnly.prevented, 0)
-  assert.equal(repeated.prevented, 0)
-  assert.equal(navigations.length, 2)
+  expect(plainShiftEnter.prevented).toBe(0)
+  expect(enterOnly.prevented).toBe(0)
+  expect(repeated.prevented).toBe(0)
+  expect(navigations.length).toBe(2)
 
   // detached 首屏或无 page root 时，多列排序链接仍阻止新窗口并同窗跳到 multi-sort 地址。
   page.dataset.livecellDetached = ''
   const detachedClick = clickEvent(sortLink, { shiftKey: true })
   listeners.get('click')(detachedClick)
-  assert.equal(detachedClick.prevented, 1)
-  assert.deepEqual(assigned, ['http://example.test/items?sort=created_at:desc,name:asc'])
+  expect(detachedClick.prevented).toBe(1)
+  expect(assigned).toStrictEqual(['http://example.test/items?sort=created_at:desc,name:asc'])
 
   document.pageRoot = null
   const detachedEnter = keyEvent(sortLink, { key: 'Enter', shiftKey: true })
   listeners.get('keydown')(detachedEnter)
-  assert.equal(detachedEnter.prevented, 1)
-  assert.deepEqual(assigned, ['http://example.test/items?sort=created_at:desc,name:asc', 'http://example.test/items?sort=created_at:desc,name:asc'])
+  expect(detachedEnter.prevented).toBe(1)
+  expect(assigned).toStrictEqual(['http://example.test/items?sort=created_at:desc,name:asc', 'http://example.test/items?sort=created_at:desc,name:asc'])
 
   const detachedPlain = clickEvent(plainLink, { shiftKey: true })
   listeners.get('click')(detachedPlain)
-  assert.equal(detachedPlain.prevented, 0)
-  assert.equal(assigned.length, 2)
-  assert.equal(errors.length, 0)
+  expect(detachedPlain.prevented).toBe(0)
+  expect(assigned.length).toBe(2)
+  expect(errors.length).toBe(0)
 })
 
-test('submit interception calls the form action without native navigation', () => {
+it('拦截表单提交并调用表单动作，不做原生导航', () => {
   const listeners = new Map()
   const calls = []
   const errors = []
@@ -259,14 +257,14 @@ test('submit interception calls the form action without native navigation', () =
   new KxedInteractions({ call: (...values) => (calls.push(values), Promise.resolve()) }).start()
   const event = clickEvent(form)
   listeners.get('submit')(event)
-  assert.equal(event.prevented, 1)
-  assert.equal(calls[0][0], 'save')
-  assert.deepEqual(calls[0][2], [1])
-  assert.deepEqual(calls[0][3], { source: 'form' })
-  assert.equal(errors.length, 0)
+  expect(event.prevented).toBe(1)
+  expect(calls[0][0]).toBe('save')
+  expect(calls[0][2]).toStrictEqual([1])
+  expect(calls[0][3]).toStrictEqual({ source: 'form' })
+  expect(errors.length).toBe(0)
 })
 
-test('clicks on a busy button are swallowed without relying on the disabled attribute', () => {
+it('忙碌按钮上的点击直接吞掉，不依赖 disabled 属性', () => {
   const listeners = new Map()
   const calls = []
   const errors = []
@@ -277,18 +275,18 @@ test('clicks on a busy button are swallowed without relying on the disabled attr
 
   const busy = clickEvent(new FakeElement({}, button))
   listeners.get('click')(busy)
-  assert.equal(busy.prevented, 1)
-  assert.equal(calls.length, 0)
-  assert.equal(button.disabled, false)
+  expect(busy.prevented).toBe(1)
+  expect(calls.length).toBe(0)
+  expect(button.disabled).toBe(false)
 
   button.dataset.kxedBusy = 'false'
   listeners.get('click')(clickEvent(button))
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], 'save')
-  assert.equal(errors.length, 0)
+  expect(calls.length).toBe(1)
+  expect(calls[0][0]).toBe('save')
+  expect(errors.length).toBe(0)
 })
 
-test('submits of a busy form are swallowed', () => {
+it('忙碌表单的提交直接吞掉', () => {
   const listeners = new Map()
   const calls = []
   installInteractionGlobals(listeners, [])
@@ -296,11 +294,11 @@ test('submits of a busy form are swallowed', () => {
   const form = new FakeElement({ livecellSubmit: 'save', kxedBusy: 'true' })
   const event = clickEvent(form)
   listeners.get('submit')(event)
-  assert.equal(event.prevented, 1)
-  assert.equal(calls.length, 0)
+  expect(event.prevented).toBe(1)
+  expect(calls.length).toBe(0)
 })
 
-test('click flushes pending model updates into the same action', () => {
+it('点击时把待发的 model 更新并入同一个动作', () => {
   const listeners = new Map()
   const errors = []
   const calls = []
@@ -325,14 +323,14 @@ test('click flushes pending model updates into the same action', () => {
   const input = new EventInput({ livecellModel: 'field:role', livecellDebounce: '200' })
   input.value = 'engineer'
   listeners.get('input')({ target: input })
-  assert.equal(timers.size, 1)
+  expect(timers.size).toBe(1)
   listeners.get('click')(clickEvent(new FakeElement({ livecellClick: '$field.next', livecellParams: '["onboarding"]' })))
-  assert.equal(timers.size, 0)
-  assert.equal(updates.length, 0)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0][0], '$field.next')
-  assert.deepEqual(calls[0][4], [{ path: 'field:role', value: 'engineer' }])
-  assert.equal(errors.length, 0)
+  expect(timers.size).toBe(0)
+  expect(updates.length).toBe(0)
+  expect(calls.length).toBe(1)
+  expect(calls[0][0]).toBe('$field.next')
+  expect(calls[0][4]).toStrictEqual([{ path: 'field:role', value: 'engineer' }])
+  expect(errors.length).toBe(0)
 })
 
 class FakeElement {
@@ -433,7 +431,7 @@ function keyEvent(target, overrides = {}) {
 }
 
 function runOnlyTimer(timers) {
-  assert.equal(timers.size, 1)
+  expect(timers.size).toBe(1)
   const [id, callback] = timers.entries().next().value
   timers.delete(id)
   callback()

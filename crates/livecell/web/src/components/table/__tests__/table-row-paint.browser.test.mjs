@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -63,7 +62,7 @@ async function spread(page, id) {
   }, shot.toString('base64'))
 }
 
-test('a tinted row is one flat color across column edges and pinned columns, even at a fractional scale', async () => {
+it('着色行跨列边与固定列都是同一种颜色，分数缩放下也一样', async () => {
   const uneven = []
   for (const theme of Object.keys(THEMES)) {
     await within(theme, async (page) => {
@@ -81,22 +80,22 @@ test('a tinted row is one flat color across column edges and pinned columns, eve
       }
     })
   }
-  assert.deepEqual(uneven, [])
+  expect(uneven).toStrictEqual([])
 }, 60_000)
 
-test('rows carry the tint, cells stay clear, and only the focused cell and records change color', async () => {
+it('底色画在行上、单元格保持透明，只有聚焦格与记录行会变色', async () => {
   await within('translucent', async (page) => {
     const paint = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor)
     const tint = await paint('#selected')
-    assert.equal(await paint('#selected > :nth-child(2)'), CLEAR)
-    assert.equal(await paint('#selected > .kxed-table-fixed-start'), tint)
-    assert.notEqual(tint, await paint('#plain'))
+    expect(await paint('#selected > :nth-child(2)')).toBe(CLEAR)
+    expect(await paint('#selected > .kxed-table-fixed-start')).toBe(tint)
+    expect(tint).not.toBe(await paint('#plain'))
 
     await page.hover('#selected')
-    assert.notEqual(await paint('#selected'), tint, 'hover deepens the selected tint')
+    expect(await paint('#selected'), '悬停加深选中底色').not.toBe(tint)
     const idle = await paint('#empty')
     await page.hover('#empty')
-    assert.equal(await paint('#empty'), idle, 'an empty state is not a record')
+    expect(await paint('#empty'), '空状态行不是记录').toBe(idle)
 
     for (const position of [1, 2]) {
       const target = `#selected > :nth-child(${position})`
@@ -104,7 +103,7 @@ test('rows carry the tint, cells stay clear, and only the focused cell and recor
         Object.assign(el, { tabIndex: -1 }).dataset.kxedCellFocused = 'true'
         el.focus()
       })
-      assert.ok(![CLEAR, await paint('#selected')].includes(await paint(target)), 'the focused cell keeps its own color')
+      expect(![CLEAR, await paint('#selected')].includes(await paint(target)), '聚焦的单元格保持自己的颜色').toBeTruthy()
     }
   })
 })

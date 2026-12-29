@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { COMMAND_TIMEOUT_MS, LivecellTimeoutError } from '#runtime/transport/command-deadline'
 import { KxedCommandError, LivecellDisconnectedError, LivecellRemountError } from '#runtime/protocol/errors'
 import { FailureNotice, isUnanswered, WAITING_DELAY_MS } from '../failure-notice'
@@ -124,16 +123,16 @@ function command(loading, kind = 'event') {
   return { scope: 'page-a', target: 'save', payload: {}, kind, loading, replace: false, operation: 'batch', dispatch, eventId: 'e1', outgoing: {}, timer: 0, replayCount: 1, transport: 'http', sentAt: 0, busyRetries: 0 }
 }
 
-test('only commands the server never answered get the failure notice', () => {
+it('只有服务端从未答复的命令才显示失败提示', () => {
   const event = command(null)
-  for (const error of [new LivecellTimeoutError(), new LivecellDisconnectedError(), new LivecellHttpError(503), new LivecellHttpError(500)]) assert.equal(isUnanswered(event, error), true, error.message)
+  for (const error of [new LivecellTimeoutError(), new LivecellDisconnectedError(), new LivecellHttpError(503), new LivecellHttpError(500)]) expect(isUnanswered(event, error), error.message).toBe(true)
   const answered = [new LivecellHttpError(409), new LivecellHttpError(401), new LivecellHttpError(403), new LivecellHttpError(404, false, 'page_gone'), new KxedCommandError({ code: 'invalid', message: 'bad', operation_index: 0, target: 'save' }, [], 1), new Error('Livecell page changed')]
-  for (const error of answered) assert.equal(isUnanswered(event, error), false, error.message)
-  assert.equal(isUnanswered(command(null, 'query'), new LivecellTimeoutError()), false)
-  assert.equal(isUnanswered(command(null, 'navigate'), new LivecellTimeoutError()), false)
+  for (const error of answered) expect(isUnanswered(event, error), error.message).toBe(false)
+  expect(isUnanswered(command(null, 'query'), new LivecellTimeoutError())).toBe(false)
+  expect(isUnanswered(command(null, 'navigate'), new LivecellTimeoutError())).toBe(false)
 })
 
-test('a timed-out save shows a danger notice in the page stack with the nearest copy and retries under the same event id', () => {
+it('保存超时时在页面通知栈里显示危险提示，文案就近取，重试沿用同一个 event id', () => {
   const { area, root, events, retried, notice, shown } = setup()
   const form = new FakeElement({ livecellCommandFailedTitle: 'Not saved', livecellCommandFailedRetry: 'Save again' })
   root.dataset.livecellCommandFailedMessage = 'Page message.'
@@ -142,127 +141,127 @@ test('a timed-out save shows a danger notice in the page stack with the nearest 
   form.append(save)
   notice.show(command(save), new LivecellTimeoutError())
 
-  assert.equal(events[0].type, 'livecell:command-failed')
-  assert.equal(events[0].detail.target, 'save')
+  expect(events[0].type).toBe('livecell:command-failed')
+  expect(events[0].detail.target).toBe('save')
   const item = shown()
-  assert.equal(area.children.length, 1, 'one stack in the notifications area')
-  assert.equal(item.parent.className, 'kxed-notifications')
-  assert.equal(item.id, 'lc-livecell-command-failed')
-  assert.equal(item.attributes.get('role'), 'alert')
-  assert.equal(item.attributes.get('data-level'), 'danger')
-  assert.equal(item.attributes.has('data-livecell-runtime'), true)
-  assert.equal(item.find('kxed-command-notice-title').textContent, 'Not saved', 'an ancestor overrides one item')
-  assert.equal(item.find('kxed-command-notice-message').textContent, 'Page message.', 'other items come from the page root')
-  assert.equal(item.find('kxed-close-button').attributes.get('aria-label'), 'Dismiss', 'items nobody wrote use the English default')
+  expect(area.children.length, '通知区域里只有一个通知栈').toBe(1)
+  expect(item.parent.className).toBe('kxed-notifications')
+  expect(item.id).toBe('lc-livecell-command-failed')
+  expect(item.attributes.get('role')).toBe('alert')
+  expect(item.attributes.get('data-level')).toBe('danger')
+  expect(item.attributes.has('data-livecell-runtime')).toBe(true)
+  expect(item.find('kxed-command-notice-title').textContent, '祖先元素覆盖单项文案').toBe('Not saved')
+  expect(item.find('kxed-command-notice-message').textContent, '其余项取自页面根节点').toBe('Page message.')
+  expect(item.find('kxed-close-button').attributes.get('aria-label'), '没人写的项用英文默认值').toBe('Dismiss')
   const retry = item.find('kxed-command-notice-actions').children[0]
-  assert.equal(retry.textContent, 'Save again')
+  expect(retry.textContent).toBe('Save again')
 
   retry.listeners.get('click')()
-  assert.equal(shown(), null)
-  assert.equal(retried.length, 1)
-  assert.equal(retried[0].resendEventId, 'e1')
-  assert.equal(retried[0].loading, save)
-  assert.deepEqual(retried[0].dispatch, command(save).dispatch)
-  assert.equal('eventId' in retried[0] || 'outgoing' in retried[0] || 'timer' in retried[0], false)
+  expect(shown()).toBe(null)
+  expect(retried.length).toBe(1)
+  expect(retried[0].resendEventId).toBe('e1')
+  expect(retried[0].loading).toBe(save)
+  expect(retried[0].dispatch).toStrictEqual(command(save).dispatch)
+  expect('eventId' in retried[0] || 'outgoing' in retried[0] || 'timer' in retried[0]).toBe(false)
 })
 
-test('a command failed by a remount is unanswered whether it was in flight or never sent', () => {
+it('因重挂载而失败的命令无论在途还是未发出都算未答复', () => {
   const event = command(null)
-  assert.equal(isUnanswered(event, new LivecellRemountError(true)), true)
-  assert.equal(isUnanswered(event, new LivecellRemountError(false)), true)
-  assert.equal(isUnanswered(command(null, 'navigate'), new LivecellRemountError(false)), false)
+  expect(isUnanswered(event, new LivecellRemountError(true))).toBe(true)
+  expect(isUnanswered(event, new LivecellRemountError(false))).toBe(true)
+  expect(isUnanswered(command(null, 'navigate'), new LivecellRemountError(false))).toBe(false)
 })
 
-test('an in-flight command failed by a remount shows the unconfirmed-result notice and retries under the same event id', () => {
+it('在途命令因重挂载失败时提示结果未确认，重试沿用同一个 event id', () => {
   const { retried, notice, shown } = setup()
   notice.show(command(null), new LivecellRemountError(true))
   const item = shown()
-  assert.equal(item.find('kxed-command-notice-title').textContent, 'The action did not complete')
+  expect(item.find('kxed-command-notice-title').textContent).toBe('The action did not complete')
   item.find('kxed-command-notice-actions').children[0].listeners.get('click')()
-  assert.equal(retried[0].resendEventId, 'e1')
+  expect(retried[0].resendEventId).toBe('e1')
 })
 
-test('a command rejected before it was sent during a remount shows the not-sent notice and retries as a new command', () => {
+it('重挂载期间发出前就被拒绝的命令提示未发送，重试按新命令处理', () => {
   const { retried, notice, shown } = setup()
   const { scope, target, payload, kind, loading, replace, operation, dispatch } = command(null)
   notice.show({ scope, target, payload, kind, loading, replace, operation, dispatch }, new LivecellRemountError(false))
   const item = shown()
-  assert.equal(item.find('kxed-command-notice-title').textContent, 'The action was not sent')
-  assert.equal(item.find('kxed-command-notice-actions').children[0].textContent, 'Retry')
+  expect(item.find('kxed-command-notice-title').textContent).toBe('The action was not sent')
+  expect(item.find('kxed-command-notice-actions').children[0].textContent).toBe('Retry')
   item.find('kxed-command-notice-actions').children[0].listeners.get('click')()
-  assert.equal(retried.length, 1)
-  assert.equal(retried[0].resendEventId, undefined)
+  expect(retried.length).toBe(1)
+  expect(retried[0].resendEventId).toBe(undefined)
 })
 
-test('the notice joins an existing stack and without any copy falls back to English', () => {
+it('提示并入已有的通知栈，没有任何文案时退回英文', () => {
   const { area, notice, shown } = setup()
   const stack = new FakeElement()
   stack.className = 'kxed-notifications kxed-notification-stack'
   area.append(stack)
   notice.show(command(null), new LivecellHttpError(503))
-  assert.equal(shown().parent, stack)
-  assert.equal(shown().find('kxed-command-notice-title').textContent, 'The action did not complete')
-  assert.equal(shown().find('kxed-command-notice-actions').children[0].textContent, 'Retry')
+  expect(shown().parent).toBe(stack)
+  expect(shown().find('kxed-command-notice-title').textContent).toBe('The action did not complete')
+  expect(shown().find('kxed-command-notice-actions').children[0].textContent).toBe('Retry')
 })
 
-test('dismissing plays the leaving animation before the notice is removed', () => {
+it('关闭提示时先播放离场动画再移除', () => {
   const { notice, shown } = setup({ duration: '0.2s' })
   notice.show(command(null), new LivecellTimeoutError())
   const item = shown()
   item.find('kxed-close-button').listeners.get('click')()
-  assert.equal(item.dataset.state, 'leaving')
-  assert.equal(item.style.height, '48px', 'the collapse starts from the measured height')
-  assert.ok(item.parent, 'kept until the animation ends')
+  expect(item.dataset.state).toBe('leaving')
+  expect(item.style.height, '收起从量出的高度开始').toBe('48px')
+  expect(item.parent, '动画结束前保留').toBeTruthy()
   item.listeners.get('animationend')({ target: item })
-  assert.equal(item.parent, null)
+  expect(item.parent).toBe(null)
 })
 
-test('a command still unanswered after the first deadline shows a waiting status that its answer clears', () => {
+it('首个期限过后仍未答复的命令显示等待状态，答复到达后清除', () => {
   const { notice, shown, timers, elapse } = setup()
   const save = command(null)
   notice.sent(save)
-  assert.ok(timers[0].ms > COMMAND_TIMEOUT_MS && timers[0].ms === WAITING_DELAY_MS, 'shown only after the first deadline has passed')
+  expect(timers[0].ms > COMMAND_TIMEOUT_MS && timers[0].ms === WAITING_DELAY_MS, '首个期限过后才显示').toBeTruthy()
   elapse()
   const waiting = shown('kxed-command-waiting')
-  assert.equal(waiting.id, 'lc-livecell-command-waiting')
-  assert.equal(waiting.attributes.get('role'), 'status')
-  assert.equal(waiting.find('kxed-command-notice-title').textContent, 'Still waiting for the server')
+  expect(waiting.id).toBe('lc-livecell-command-waiting')
+  expect(waiting.attributes.get('role')).toBe('status')
+  expect(waiting.find('kxed-command-notice-title').textContent).toBe('Still waiting for the server')
   notice.settled('other', 'e1')
-  assert.equal(shown('kxed-command-waiting'), null)
+  expect(shown('kxed-command-waiting')).toBe(null)
 
   notice.sent(save)
   elapse()
   notice.show(save, new LivecellTimeoutError())
-  assert.equal(shown('kxed-command-waiting'), null, 'the failure replaces the waiting status')
-  assert.ok(shown())
+  expect(shown('kxed-command-waiting'), '失败提示替换等待状态').toBe(null)
+  expect(shown()).toBeTruthy()
 
   const answered = setup()
   answered.notice.sent(save)
   answered.notice.settled('save', 'e1')
   answered.elapse()
-  assert.equal(answered.shown('kxed-command-waiting'), null, 'an answer before the deadline shows nothing')
+  expect(answered.shown('kxed-command-waiting'), '期限前就答复时什么都不显示').toBe(null)
 })
 
-test('a later answer for the same target, dismiss and a cancelled event all leave no notice', () => {
+it('同一目标之后得到答复、手动关闭、事件被取消时都不留提示', () => {
   const { notice, shown, area } = setup()
   notice.show(command(null), new LivecellTimeoutError())
   notice.show(command(null), new LivecellTimeoutError())
-  assert.equal(area.children[0].children.length, 1, 'a second failure replaces the first notice')
+  expect(area.children[0].children.length, '第二次失败替换第一条提示').toBe(1)
   notice.settled('other', 'e2')
-  assert.ok(shown())
+  expect(shown()).toBeTruthy()
   notice.settled('save', 'e2')
-  assert.equal(shown(), null)
+  expect(shown()).toBe(null)
 
   notice.show(command(null), new LivecellTimeoutError())
   shown().find('kxed-close-button').listeners.get('click')()
-  assert.equal(shown(), null)
+  expect(shown()).toBe(null)
 
   const cancelled = setup({ cancel: true })
   cancelled.notice.show(command(null), new LivecellTimeoutError())
-  assert.equal(cancelled.shown(), null)
+  expect(cancelled.shown()).toBe(null)
 })
 
-test('failure notice exposes x-request-id in custom event detail and rendered alert with localized label and copy button', async () => {
+it('失败提示在事件 detail 与提示内容里给出 x-request-id，带本地化标签与复制按钮', async () => {
   const { notice, events, shown } = setup()
   const copied = []
   const prevNavigator = globalThis.navigator
@@ -273,22 +272,22 @@ test('failure notice exposes x-request-id in custom event detail and rendered al
   try {
     globalThis.document.documentElement = { lang: 'en' }
     notice.show(command(null), new LivecellHttpError(503, true, 'unavailable', 1000, 'req-trace-42'))
-    assert.equal(events.length, 1)
-    assert.equal(events[0].type, 'livecell:command-failed')
-    assert.equal(events[0].detail.requestId, 'req-trace-42')
+    expect(events.length).toBe(1)
+    expect(events[0].type).toBe('livecell:command-failed')
+    expect(events[0].detail.requestId).toBe('req-trace-42')
     const badge = shown().find('kxed-command-notice-request-id')
-    assert.ok(badge)
-    assert.equal(badge.attributes.get('data-request-id'), 'req-trace-42')
-    assert.equal(badge.textContent, 'Request ID: req-trace-42')
+    expect(badge).toBeTruthy()
+    expect(badge.attributes.get('data-request-id')).toBe('req-trace-42')
+    expect(badge.textContent).toBe('Request ID: req-trace-42')
     const copyBtn = badge.find('kxed-command-notice-copy')
-    assert.ok(copyBtn, 'copy button is mounted next to request id')
-    assert.equal(copyBtn.attributes.get('data-kxed-copy'), 'req-trace-42')
-    assert.equal(copyBtn.textContent, 'Copy')
+    expect(copyBtn, '复制按钮挂在请求编号旁').toBeTruthy()
+    expect(copyBtn.attributes.get('data-kxed-copy')).toBe('req-trace-42')
+    expect(copyBtn.textContent).toBe('Copy')
 
     copyBtn.listeners.get('click')({ stopPropagation() {} })
     await Promise.resolve()
-    assert.deepEqual(copied, ['req-trace-42'])
-    assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'true')
+    expect(copied).toStrictEqual(['req-trace-42'])
+    expect(copyBtn.attributes.get('data-kxed-copied')).toBe('true')
 
     const result = badge.find('kxed-command-notice-copy-result')
     const clipboard = navigator.clipboard
@@ -303,24 +302,24 @@ test('failure notice exposes x-request-id in custom event detail and rendered al
     ]) {
       navigator.clipboard = unavailable
       await copyBtn.listeners.get('click')({ stopPropagation() {} })
-      assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'false')
-      assert.match(result.textContent, /Select the text and copy it by hand/)
-      assert.equal(badge.textContent, 'Request ID: req-trace-42')
+      expect(copyBtn.attributes.get('data-kxed-copied')).toBe('false')
+      expect(result.textContent).toMatch(/Select the text and copy it by hand/)
+      expect(badge.textContent).toBe('Request ID: req-trace-42')
     }
     navigator.clipboard = clipboard
     await copyBtn.listeners.get('click')({ stopPropagation() {} })
-    assert.deepEqual(copied, ['req-trace-42', 'req-trace-42'])
-    assert.equal(copyBtn.attributes.get('data-kxed-copied'), 'true')
-    assert.equal(result.textContent, 'Copied')
+    expect(copied).toStrictEqual(['req-trace-42', 'req-trace-42'])
+    expect(copyBtn.attributes.get('data-kxed-copied')).toBe('true')
+    expect(result.textContent).toBe('Copied')
 
     globalThis.document.documentElement = { lang: 'zh-CN' }
     notice.show(command(null), new LivecellHttpError(500, true, 'internal', 1000, 'req-zh-99'))
     const zhBadge = shown().find('kxed-command-notice-request-id')
-    assert.equal(zhBadge.textContent, '请求编号：req-zh-99')
+    expect(zhBadge.textContent).toBe('请求编号：req-zh-99')
     const zhCopy = zhBadge.find('kxed-command-notice-copy')
-    assert.equal(zhCopy.textContent, '复制')
-    assert.equal(zhCopy.attributes.get('data-kxed-copy'), 'req-zh-99')
-    assert.equal(zhCopy.attributes.get('data-kxed-copy-done'), '已复制')
+    expect(zhCopy.textContent).toBe('复制')
+    expect(zhCopy.attributes.get('data-kxed-copy')).toBe('req-zh-99')
+    expect(zhCopy.attributes.get('data-kxed-copy-done')).toBe('已复制')
   } finally {
     Object.defineProperty(globalThis, 'navigator', { value: prevNavigator, configurable: true })
   }

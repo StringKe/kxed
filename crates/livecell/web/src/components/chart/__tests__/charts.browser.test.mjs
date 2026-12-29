@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const asset = (name) => readFileSync(ASSETS + name, 'utf8')
@@ -24,7 +23,7 @@ function overlayIsland(id, hash, payload) {
   return `<div class="kxed-island" data-livecell-key="island:${id}" data-livecell-island-id="${id}" data-livecell-island-kind="kxed.heatmap-overlay" data-livecell-island-hash="${hash}"><script type="application/json" data-livecell-island-payload="">${JSON.stringify(payload)}</script><div class="kxed-island-mount" data-livecell-key="island-mount:${id}" data-livecell-ignore=""></div></div>`
 }
 
-test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with dark theme switch', async () => {
+it('严格 CSP 下真实 Chromium 能渲染 ECharts 6.1 与 HeatmapOverlay，切换深色主题后仍在', async () => {
   const barPayload = {
     option: {
       tooltip: { trigger: 'axis' },
@@ -113,43 +112,43 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
       }
     })
 
-    assert.deepEqual(initial.hosts, [
+    expect(initial.hosts).toStrictEqual([
       ['true', null, null],
       ['true', null, null],
     ])
 
-    assert.equal(initial.echartsVersion, '6.1.0')
-    assert.equal(initial.chartCanvasCount, 2)
-    assert.ok(
+    expect(initial.echartsVersion).toBe('6.1.0')
+    expect(initial.chartCanvasCount).toBe(2)
+    expect(
       initial.chartWidths.every((w) => w >= 300),
-      `unexpected widths: ${initial.chartWidths}`,
-    )
-    assert.ok(
+      `宽度不符：${initial.chartWidths}`,
+    ).toBeTruthy()
+    expect(
       initial.chartHeights.every((h) => h >= 200),
-      `unexpected heights: ${initial.chartHeights}`,
-    )
-    assert.equal(initial.heatWidth, 1280)
-    assert.equal(initial.heatHeight, 720)
-    assert.ok(initial.heatPaintedPixels > 100, 'heatmap canvas should paint visible hotspot pixels')
-    assert.equal(initial.heatMeta, '1280x720 · click (2)')
+      `高度不符：${initial.chartHeights}`,
+    ).toBeTruthy()
+    expect(initial.heatWidth).toBe(1280)
+    expect(initial.heatHeight).toBe(720)
+    expect(initial.heatPaintedPixels > 100, '热力图画布应画出可见的热点像素').toBeTruthy()
+    expect(initial.heatMeta).toBe('1280x720 · click (2)')
 
     await page.evaluate(() => document.documentElement.setAttribute('data-kxed-theme', 'dark'))
     await nextFrame(page)
     await nextFrame(page)
     const afterDark = await page.evaluate(() => document.querySelectorAll('.kxed-chart-canvas canvas').length)
-    assert.equal(afterDark, 2)
+    expect(afterDark).toBe(2)
 
     await page.click('.kxed-heatmap-controls input[type="checkbox"]')
     const hiddenAfterToggle = await page.evaluate(() => document.querySelector('.kxed-heatmap-canvas').style.opacity)
-    assert.equal(hiddenAfterToggle, '0')
+    expect(hiddenAfterToggle).toBe('0')
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge clamping, reach theme redraw, and echarts system theme + cached color probe', async () => {
+it('热力图滑杆释放指针捕获、响应 Home 与 End，提示框不越界，触达模式与 ECharts 随主题重画并复用取色探针', async () => {
   const barPayload = {
     option: {
       xAxis: { type: 'category', data: ['A', 'B'] },
@@ -272,11 +271,11 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
       const afterCancelMove = track.getAttribute('aria-valuenow')
       return { initialText, afterHome, afterEnd, capturedId, midVal, afterCancelMove }
     })
-    assert.equal(sliderCheck.initialText, '85%')
-    assert.deepEqual(sliderCheck.afterHome, ['10', '10%'])
-    assert.deepEqual(sliderCheck.afterEnd, ['100', '100%'])
-    assert.equal(sliderCheck.capturedId, 7)
-    assert.equal(sliderCheck.afterCancelMove, sliderCheck.midVal, 'pointermove after pointercancel must not change opacity')
+    expect(sliderCheck.initialText).toBe('85%')
+    expect(sliderCheck.afterHome).toStrictEqual(['10', '10%'])
+    expect(sliderCheck.afterEnd).toStrictEqual(['100', '100%'])
+    expect(sliderCheck.capturedId).toBe(7)
+    expect(sliderCheck.afterCancelMove, 'pointercancel 之后的 pointermove 不能改透明度').toBe(sliderCheck.midVal)
 
     // 2) Heatmap tooltip clamps inside 320x200 container on corner hotspot
     const tooltipBounds = await page.evaluate(() => {
@@ -296,9 +295,9 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
         viewportHeight: viewport.clientHeight,
       }
     })
-    assert.equal(tooltipBounds.hidden, false)
-    assert.ok(tooltipBounds.left >= 8 && tooltipBounds.rightEdge <= tooltipBounds.viewportWidth, `tooltip overflowed X: ${JSON.stringify(tooltipBounds)}`)
-    assert.ok(tooltipBounds.top >= 8 && tooltipBounds.bottomEdge <= tooltipBounds.viewportHeight, `tooltip overflowed Y: ${JSON.stringify(tooltipBounds)}`)
+    expect(tooltipBounds.hidden).toBe(false)
+    expect(tooltipBounds.left >= 8 && tooltipBounds.rightEdge <= tooltipBounds.viewportWidth, `提示框横向越界：${JSON.stringify(tooltipBounds)}`).toBeTruthy()
+    expect(tooltipBounds.top >= 8 && tooltipBounds.bottomEdge <= tooltipBounds.viewportHeight, `提示框纵向越界：${JSON.stringify(tooltipBounds)}`).toBeTruthy()
 
     // 3) Reach mode redraws with theme colors when data-kxed-theme switches to dark
     const reachDiff = await page.evaluate(async () => {
@@ -311,7 +310,7 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
       await new Promise((r) => setTimeout(r, 30))
       return { changed: before !== after }
     })
-    assert.equal(reachDiff.changed, true, 'reach canvas should redraw when theme changes')
+    expect(reachDiff.changed, '主题变化时触达画布应重画').toBe(true)
 
     // 4) ECharts responds to matchMedia('(prefers-color-scheme: dark)') change and avoids repeated probe DOM churn
     const echartsCheck = await page.evaluate(async () => {
@@ -342,18 +341,18 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
       window.echarts.init = origInit
       return { afterDark, afterLight, spanMutations, activeSchemeListeners: window.__schemeListeners.length }
     })
-    assert.ok(echartsCheck.afterDark.length >= 1 && echartsCheck.afterDark.every((t) => t === 'dark'), `expected dark redraws: ${JSON.stringify(echartsCheck.afterDark)}`)
-    assert.ok(echartsCheck.afterLight.length >= 1 && echartsCheck.afterLight.every((t) => t === 'light'), `expected light redraws: ${JSON.stringify(echartsCheck.afterLight)}`)
-    assert.equal(echartsCheck.spanMutations, 0, 'repeated renders should reuse cached probe without DOM span churn')
-    assert.ok(echartsCheck.activeSchemeListeners >= 2, 'both echarts and heatmap subscribe to prefers-color-scheme')
+    expect(echartsCheck.afterDark.length >= 1 && echartsCheck.afterDark.every((t) => t === 'dark'), `应按深色重画：${JSON.stringify(echartsCheck.afterDark)}`).toBeTruthy()
+    expect(echartsCheck.afterLight.length >= 1 && echartsCheck.afterLight.every((t) => t === 'light'), `应按浅色重画：${JSON.stringify(echartsCheck.afterLight)}`).toBeTruthy()
+    expect(echartsCheck.spanMutations, '重复渲染应复用缓存的取色探针，不反复增删 span').toBe(0)
+    expect(echartsCheck.activeSchemeListeners >= 2, 'ECharts 与热力图都订阅 prefers-color-scheme').toBeTruthy()
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('heatmap reach labels and fold line follow light, dark and system color schemes', async () => {
+it('热力图触达模式的文字与首屏线跟随浅色、深色与系统配色', async () => {
   const reach = {
     mode: 'reach',
     viewportWidth: 320,
@@ -389,21 +388,21 @@ test('heatmap reach labels and fold line follow light, dark and system color sch
     const light = { text: [0, 0, 0], line: [206, 212, 218] }
     const dark = { text: [201, 201, 201], line: [66, 66, 66] }
     const theme = (name) => page.evaluate((value) => document.documentElement.setAttribute('data-kxed-theme', value), name)
-    const painted = (scheme) => expect.poll(colors).toEqual(scheme)
+    const expectPainted = (scheme) => expect.poll(colors).toEqual(scheme)
 
     await page.emulateMedia({ colorScheme: 'light' })
     await page.waitForSelector('.kxed-heatmap-canvas', { state: 'attached' })
-    await painted(light)
+    await expectPainted(light)
     await theme('dark')
-    await painted(dark)
+    await expectPainted(dark)
     await theme('light')
-    await painted(light)
+    await expectPainted(light)
     await theme('system')
-    await painted(light)
+    await expectPainted(light)
     await page.emulateMedia({ colorScheme: 'dark' })
-    await painted(dark)
+    await expectPainted(dark)
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

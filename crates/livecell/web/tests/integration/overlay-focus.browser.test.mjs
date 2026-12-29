@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 窄屏筛选抽屉、高级筛选弹窗、主导航侧栏抽屉与顶栏下拉的焦点与 Escape 合同，标记照服务端渲染的属性写。
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
@@ -19,14 +18,14 @@ async function within(body, run, options) {
   const opened = await openPage(browser, body, options)
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-const focused = (page, id) => reaches(page, '', id)
-const shown = (page, selector, visible) => reaches(page, selector, visible)
+const expectFocused = (page, id) => expectReached(page, '', id)
+const expectShown = (page, selector, visible) => expectReached(page, selector, visible)
 const press = (page, key) => page.keyboard.press(key)
 const loseFocus = (page) => page.evaluate(() => document.activeElement.blur())
 const open = (page, path) => page.evaluate((name) => window.$kxed.fields.get(name), path)
@@ -48,51 +47,51 @@ const SHEET = `
   <button id="after" type="button">after</button>`
 const SHEET_CSS = css('tokens.css', 'tokens-components.css', 'motion.css', 'buttons.css', 'filter-layout.css')
 
-test('the narrow filter sheet focuses its first input, keeps Tab inside, closes on Escape even when focus was lost and returns focus to the trigger', async () => {
+it('窄屏筛选抽屉打开后聚焦首个输入框并把 Tab 留在里面，焦点丢失后 Escape 仍能关闭，关闭后焦点回到触发键', async () => {
   await within(
     SHEET,
     async (page) => {
       await page.click('#trigger')
-      await focused(page, 'kw')
-      assert.equal(await page.getAttribute('#trigger', 'aria-expanded'), 'true')
+      await expectFocused(page, 'kw')
+      expect(await page.getAttribute('#trigger', 'aria-expanded')).toBe('true')
       const order = ['close', 'kw', 'submit']
       let current = order.indexOf('kw')
       for (let i = 0; i < 15; i++) {
         const backwards = i % 5 >= 3
         await press(page, backwards ? 'Shift+Tab' : 'Tab')
         current = (current + (backwards ? -1 : 1) + order.length) % order.length
-        await focused(page, order[current])
+        await expectFocused(page, order[current])
       }
 
       await press(page, 'Escape')
-      await shown(page, '#sheet', false)
-      await focused(page, 'trigger')
-      assert.equal(await page.getAttribute('#trigger', 'aria-expanded'), 'false')
+      await expectShown(page, '#sheet', false)
+      await expectFocused(page, 'trigger')
+      expect(await page.getAttribute('#trigger', 'aria-expanded')).toBe('false')
 
       await page.click('#trigger')
-      await focused(page, 'kw')
+      await expectFocused(page, 'kw')
       await loseFocus(page)
       await press(page, 'Tab')
-      await focused(page, 'close')
+      await expectFocused(page, 'close')
       await loseFocus(page)
       await press(page, 'Escape')
-      await shown(page, '#sheet', false)
-      await focused(page, 'trigger')
+      await expectShown(page, '#sheet', false)
+      await expectFocused(page, 'trigger')
     },
     { head: SHEET_CSS, viewport: { width: 390, height: 844 } },
   )
 })
 
-test('the filter form stays an ordinary form on wide screens: Escape and Tab are not intercepted', async () => {
+it('宽屏下筛选表单仍是普通表单：不拦截 Escape 与 Tab', async () => {
   await within(
     SHEET,
     async (page) => {
       await page.evaluate(() => window.$kxed.fields.set('$drawer.qf', true))
       await page.focus('#submit')
       await press(page, 'Tab')
-      await focused(page, 'after')
+      await expectFocused(page, 'after')
       await press(page, 'Escape')
-      assert.equal(await open(page, '$drawer.qf'), true)
+      expect(await open(page, '$drawer.qf')).toBe(true)
     },
     { head: SHEET_CSS, viewport: { width: 1280, height: 800 } },
   )
@@ -124,44 +123,44 @@ const MODAL = `
   </div>
   <button id="after" type="button">after</button>`
 
-test('advanced search modal traps Tab, preserves draft across client tabs, and handles Escape from body', async () => {
+it('高级搜索弹窗把 Tab 留在里面，切换客户端页签保留草稿，焦点在 body 上时 Escape 仍能关闭', async () => {
   await within(MODAL, async (page) => {
     await page.click('#trigger')
-    await focused(page, 'v0')
+    await expectFocused(page, 'v0')
     await press(page, 'Shift+Tab')
-    await focused(page, 'close')
+    await expectFocused(page, 'close')
     await press(page, 'Shift+Tab')
-    await focused(page, 'submit')
+    await expectFocused(page, 'submit')
     await press(page, 'Tab')
-    await focused(page, 'close')
+    await expectFocused(page, 'close')
 
     // 切换表单内页签时不丢失已有草稿输入。
     await page.fill('#tab-input-0', 'alice')
     await page.click('#tab1')
     await page.fill('#tab-input-1', '500')
     await page.click('#tab0')
-    assert.equal(await page.inputValue('#tab-input-0'), 'alice')
+    expect(await page.inputValue('#tab-input-0')).toBe('alice')
     await page.click('#tab1')
-    assert.equal(await page.inputValue('#tab-input-1'), '500')
+    expect(await page.inputValue('#tab-input-1')).toBe('500')
 
     await loseFocus(page)
     await press(page, 'Tab')
-    await focused(page, 'close')
+    await expectFocused(page, 'close')
     await loseFocus(page)
     await press(page, 'Escape')
-    await shown(page, '#panel', false)
-    await focused(page, 'trigger')
-    assert.equal(await page.getAttribute('#trigger', 'aria-expanded'), 'false')
+    await expectShown(page, '#panel', false)
+    await expectFocused(page, 'trigger')
+    expect(await page.getAttribute('#trigger', 'aria-expanded')).toBe('false')
   })
 })
 
-test('opening a dialog skips the help mark before the first control, and Tab still reaches it', async () => {
+it('打开对话框时跳过首个控件前的帮助标记，Tab 仍能到达它', async () => {
   const body = MODAL.replace('<input id="v0">', '<button id="help" type="button" class="kxed-field-tooltip">?</button><input id="v0">')
   await within(body, async (page) => {
     await page.click('#trigger')
-    await focused(page, 'v0')
+    await expectFocused(page, 'v0')
     await press(page, 'Shift+Tab')
-    await focused(page, 'help')
+    await expectFocused(page, 'help')
   })
 })
 
@@ -175,21 +174,21 @@ const SIDEBAR = `
     </aside>
   </div>`
 
-test('the narrow sidebar drawer focuses the first visible control, and Escape and Tab work after focus drops to body', async () => {
+it('窄屏侧栏抽屉打开后聚焦首个可见控件，焦点掉到 body 后 Escape 与 Tab 仍然有效', async () => {
   await within(
     SIDEBAR,
     async (page) => {
       await page.waitForFunction(() => document.getElementById('layout').dataset.kxedSidebarReady === 'true')
       await page.click('#toggle')
-      await focused(page, 'first')
+      await expectFocused(page, 'first')
       await page.click('#note')
-      await focused(page, '')
+      await expectFocused(page, '')
       await press(page, 'Tab')
-      await focused(page, 'first')
+      await expectFocused(page, 'first')
       await page.click('#note')
       await press(page, 'Escape')
-      await focused(page, 'toggle')
-      assert.equal(await page.getAttribute('#layout', 'data-kxed-drawer'), 'closed')
+      await expectFocused(page, 'toggle')
+      expect(await page.getAttribute('#layout', 'data-kxed-drawer')).toBe('closed')
     },
     { head: css('tokens.css', 'tokens-components.css', 'panel.css'), viewport: { width: 375, height: 700 } },
   )
@@ -222,17 +221,17 @@ const clickThenRects = (page, clicked, other) =>
     [clicked, other],
   )
 
-test('opening a topbar dropdown hides the app switcher and the user menu at once, and both leave with the same duration', async () => {
+it('打开一个顶栏下拉时另一个（应用切换器或用户菜单）立即隐藏，两者的离场时长相同', async () => {
   const slow = '<style>:root{--kxed-duration-fast:1s;--kxed-duration-mid:2s}</style>'
   await within(
     TOPBAR,
     async (page) => {
       await page.click('#sw-trigger')
-      await shown(page, '#sw-panel', true)
-      assert.equal(await clickThenRects(page, 'menu-trigger', 'sw-panel'), 0)
-      await shown(page, '#menu-panel', true)
-      assert.equal(await clickThenRects(page, 'sw-trigger', 'menu-panel'), 0)
-      await shown(page, '#sw-panel', true)
+      await expectShown(page, '#sw-panel', true)
+      expect(await clickThenRects(page, 'menu-trigger', 'sw-panel')).toBe(0)
+      await expectShown(page, '#menu-panel', true)
+      expect(await clickThenRects(page, 'sw-trigger', 'menu-panel')).toBe(0)
+      await expectShown(page, '#sw-panel', true)
 
       const leave = await page.evaluate(async () => {
         const durations = []
@@ -253,8 +252,8 @@ test('opening a topbar dropdown hides the app switcher and the user menu at once
         }
         return durations
       })
-      assert.deepEqual(leave[0], leave[1])
-      assert.ok(leave[0].length > 0 && leave[0][0] > 0)
+      expect(leave[0]).toStrictEqual(leave[1])
+      expect(leave[0].length > 0 && leave[0][0] > 0).toBeTruthy()
     },
     { head: css('tokens.css', 'tokens-components.css', 'motion.css', 'menu.css', 'app-switcher.css') + slow },
   )

@@ -1,26 +1,25 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { bootstrap } from '../bootstrap'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 
-test('bootstrap leaves an already started runtime untouched', () => {
+it('runtime 已经启动时 bootstrap 不做任何改动', () => {
   const previous = globalThis.window
   globalThis.window = { __kxedRuntime: true }
   try {
     bootstrap([])
-    assert.deepEqual(Object.keys(globalThis.window), ['__kxedRuntime'])
+    expect(Object.keys(globalThis.window)).toStrictEqual(['__kxedRuntime'])
   } finally {
     globalThis.window = previous
   }
 })
 
-test('the runtime refuses to start after Alpine because the CSP build would treat $kxed as a global', () => {
+it('Alpine 之后启动 runtime 时报错拒绝：CSP 版会把 $kxed 当作全局变量', () => {
   const previous = [globalThis.window, globalThis.document]
   globalThis.window = { Alpine: {}, addEventListener() {} }
   globalThis.document = { addEventListener() {} }
   try {
-    assert.throws(() => new PageSession(new KxedHooks()).start(), /must load before Alpine/)
+    expect(() => new PageSession(new KxedHooks()).start()).toThrow(/must load before Alpine/)
   } finally {
     ;[globalThis.window, globalThis.document] = previous
   }

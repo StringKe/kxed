@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { ASSET_LOAD_TIMEOUT_MS, declareComponentBundles, KxedAssetRegistry } from '../asset-registry'
 import { COMPONENT_BUNDLES } from '../../../entries/component-bundles'
 
@@ -48,7 +47,7 @@ function browser(initial = [], outcome = 'load') {
   return appended
 }
 
-test('asset registry reuses initial head keys and installs styles before application scripts', async () => {
+it('head 里已有的资源不重复安装，样式先于 application 脚本插入', async () => {
   const initial = new FakeAssetElement('style')
   initial.setAttribute('data-kxed-asset', 'style:file:existing')
   const appended = browser([initial])
@@ -63,46 +62,43 @@ test('asset registry reuses initial head keys and installs styles before applica
     '/custom-livecell',
   )
 
-  assert.deepEqual(
-    appended.map((element) => element.tagName),
-    ['link', 'script'],
-  )
-  assert.equal(appended[0].href, 'https://example.test/custom-livecell/assets/0123456789abcdef/css/page.css')
-  assert.equal(appended[1].getAttribute('data-kxed-asset-order'), 'application')
-  assert.equal(appended[1].defer, true)
-  assert.equal(appended[1].async, false)
+  expect(appended.map((element) => element.tagName)).toStrictEqual(['link', 'script'])
+  expect(appended[0].href).toBe('https://example.test/custom-livecell/assets/0123456789abcdef/css/page.css')
+  expect(appended[1].getAttribute('data-kxed-asset-order')).toBe('application')
+  expect(appended[1].defer).toBe(true)
+  expect(appended[1].async).toBe(false)
 })
 
-test('inline asset sources fail closed because the page CSP only allows same-origin scripts', async () => {
+it('内联资源一律报错且不插入：页面 CSP 只放行同源脚本', async () => {
   const appended = browser()
   const registry = new KxedAssetRegistry()
   for (const asset of [
     { kind: 'script', key: 'script:inline:module', source: { kind: 'inline', content: 'export {}' }, defer: false, module: true, order: 'application' },
     { kind: 'style', key: 'style:inline:page', source: { kind: 'inline', content: '.page{}' } },
   ]) {
-    await assert.rejects(() => registry.install([asset], '/_livecell'), /Invalid Livecell asset source/)
+    await expect(() => registry.install([asset], '/_livecell')).rejects.toThrow(/Invalid Livecell asset source/)
   }
-  assert.equal(appended.length, 0)
+  expect(appended.length).toBe(0)
 })
 
-test('asset registry rejects failed loads and late Alpine bootstrap scripts', async () => {
+it('资源加载失败时报错并移除元素，Alpine 启动后不再安装 before_alpine 脚本', async () => {
   let appended = browser([], 'error')
   const failed = new KxedAssetRegistry()
-  await assert.rejects(() => failed.install([{ kind: 'style', key: 'style:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.css' } }], '/_livecell'), /failed to load/)
-  assert.equal(appended[0].removed, true)
+  await expect(() => failed.install([{ kind: 'style', key: 'style:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.css' } }], '/_livecell')).rejects.toThrow(/failed to load/)
+  expect(appended[0].removed).toBe(true)
 
   appended = browser([], 'error')
   const failedScript = new KxedAssetRegistry()
-  await assert.rejects(() => failedScript.install([{ kind: 'script', key: 'script:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.js' }, defer: true, module: false, order: 'application' }], '/_livecell'), /failed to load/)
-  assert.equal(appended[0].removed, true)
+  await expect(() => failedScript.install([{ kind: 'script', key: 'script:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.js' }, defer: true, module: false, order: 'application' }], '/_livecell')).rejects.toThrow(/failed to load/)
+  expect(appended[0].removed).toBe(true)
 
   appended = browser()
   const late = new KxedAssetRegistry()
-  await assert.rejects(() => late.install([{ kind: 'script', key: 'script:file:plugin', source: { kind: 'file', url: 'assets/0123456789abcdef/js/plugin.js' }, defer: true, module: false, order: 'before_alpine' }], '/_livecell'), /after Alpine started/)
-  assert.equal(appended.length, 0)
+  await expect(() => late.install([{ kind: 'script', key: 'script:file:plugin', source: { kind: 'file', url: 'assets/0123456789abcdef/js/plugin.js' }, defer: true, module: false, order: 'before_alpine' }], '/_livecell')).rejects.toThrow(/after Alpine started/)
+  expect(appended.length).toBe(0)
 })
 
-test('an external asset that never fires load or error fails at the deadline instead of stalling the response chain', async () => {
+it('外部资源一直不触发 load 与 error 时到期限报错，不卡住后续响应', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     const appended = browser([], 'stall')
@@ -114,22 +110,22 @@ test('an external asset that never fires load or error fails at the deadline ins
       (error) => (settled = error),
     )
     await vi.advanceTimersByTimeAsync(ASSET_LOAD_TIMEOUT_MS - 1)
-    assert.equal(settled, 'pending')
+    expect(settled).toBe('pending')
     await vi.advanceTimersByTimeAsync(1)
     await install
-    assert.match(settled.message, /failed to load: script:remote:stalled/)
-    assert.equal(appended[0].removed, true)
+    expect(settled.message).toMatch(/failed to load: script:remote:stalled/)
+    expect(appended[0].removed).toBe(true)
 
-    const retry = assert.rejects(registry.install([asset], '/_livecell'), /failed to load/)
+    const retry = expect(registry.install([asset], '/_livecell')).rejects.toThrow(/failed to load/)
     await vi.advanceTimersByTimeAsync(ASSET_LOAD_TIMEOUT_MS)
     await retry
-    assert.equal(appended.length, 2, 'a timed-out key must stay unknown so the next response installs it again')
+    expect(appended.length, '超时的资源不能记为已安装，下一次响应要重新安装').toBe(2)
   } finally {
     vi.useRealTimers()
   }
 })
 
-test('scripts in the same order group are inserted in parallel with async=false and awaited together', async () => {
+it('同一次序组的脚本以 async=false 同时插入，全部加载完才继续下一组', async () => {
   const appended = []
   globalThis.window = { location: { href: 'https://example.test/page' } }
   globalThis.document = {
@@ -160,45 +156,39 @@ test('scripts in the same order group are inserted in parallel with async=false 
     })
 
   // First order group (before_alpine) inserts both scripts immediately in parallel before either loads.
-  assert.deepEqual(
-    appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async]),
-    [
-      ['script:file:pre1', false],
-      ['script:file:pre2', false],
-    ],
-  )
-  assert.equal(settled, false)
+  expect(appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async])).toStrictEqual([
+    ['script:file:pre1', false],
+    ['script:file:pre2', false],
+  ])
+  expect(settled).toBe(false)
 
   // Finishing only pre1 must not start the next order group yet.
   appended[0].listeners.get('load')()
   await Promise.resolve()
-  assert.equal(appended.length, 2)
+  expect(appended.length).toBe(2)
 
   // Finishing pre2 releases the application order group, which inserts app1 and app2 in parallel (deduping app1).
   appended[1].listeners.get('load')()
-  await vi.waitFor(() => assert.equal(appended.length, 4))
-  assert.deepEqual(
-    appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async]),
-    [
-      ['script:file:pre1', false],
-      ['script:file:pre2', false],
-      ['script:file:app1', false],
-      ['script:file:app2', false],
-    ],
-  )
-  assert.equal(settled, false)
+  await vi.waitFor(() => expect(appended.length).toBe(4))
+  expect(appended.map((el) => [el.getAttribute('data-kxed-asset'), el.async])).toStrictEqual([
+    ['script:file:pre1', false],
+    ['script:file:pre2', false],
+    ['script:file:app1', false],
+    ['script:file:app2', false],
+  ])
+  expect(settled).toBe(false)
 
   // Load out-of-order (app2 then app1); install resolves once all in batch finish.
   appended[3].listeners.get('load')()
   await Promise.resolve()
-  assert.equal(settled, false)
+  expect(settled).toBe(false)
   appended[2].listeners.get('load')()
   await installing
-  assert.equal(settled, true)
+  expect(settled).toBe(true)
 })
 
 for (const name of ['sdui-components', 'form-widgets']) {
-  test(`only the compiled ${name} file can register after Alpine and concurrent callers share a retry`, async () => {
+  it(`Alpine 启动后只有编译清单里的 ${name} 能补装，并发调用共用一次重试`, async () => {
     const hash = '0123456789abcdef'
     const key = `script:file:assets/kxed-${name}.js:${hash}`
     const source = { kind: 'file', url: `assets/${hash}/kxed-${name}.js` }
@@ -210,26 +200,26 @@ for (const name of ['sdui-components', 'form-widgets']) {
     const registry = new KxedAssetRegistry()
     const install = (extra = {}) => registry.install([{ ...asset, ...extra }], '/custom')
     for (const extra of [{ key: 'script:file:plugin' }, { source: { ...source, url: source.url.replace(hash, '0000000000000000') } }, { source: { ...source, kind: 'remote' } }, { module: true }, { defer: false }, { order: 'alpine' }, { order: 'application' }]) {
-      await assert.rejects(install(extra), /after Alpine started/)
+      await expect(install(extra)).rejects.toThrow(/after Alpine started/)
     }
-    assert.equal(appended.length, 0)
-    await assert.rejects(install(), /failed to load/)
-    assert.ok(appended[0].removed)
+    expect(appended.length).toBe(0)
+    await expect(install()).rejects.toThrow(/failed to load/)
+    expect(appended[0].removed).toBeTruthy()
     const calls = [install(), install()]
-    assert.equal(appended.length, 2)
-    assert.equal(appended[1].src, 'https://example.test/custom/' + source.url)
-    assert.equal(appended[1].getAttribute('data-kxed-asset-order'), 'before_alpine')
+    expect(appended.length).toBe(2)
+    expect(appended[1].src).toBe('https://example.test/custom/' + source.url)
+    expect(appended[1].getAttribute('data-kxed-asset-order')).toBe('before_alpine')
     appended[1].setAttribute('data-kxed-ready', '1')
     await Promise.all(calls)
     await install()
-    assert.equal(appended.length, 2)
+    expect(appended.length).toBe(2)
     node.setAttribute('data-kxed-ready', '1')
     await new KxedAssetRegistry().install([asset], '/custom')
-    assert.equal(appended.length, 2)
+    expect(appended.length).toBe(2)
   })
 }
 
-test('a component bundle from a newer build registers once after Alpine and other application files cannot', async () => {
+it('Alpine 启动后新构建的组件包只补装一次，application 文件以 before_alpine 次序安装时报错', async () => {
   const appended = browser()
   document.querySelector = () => ({ getAttribute: () => 'upload:0123456789abcdef sdui-components:0123456789abcdef form-widgets:0123456789abcdef' })
   const registry = new KxedAssetRegistry()
@@ -243,14 +233,14 @@ test('a component bundle from a newer build registers once after Alpine and othe
   })
   // 滚动升级后服务端下发新哈希的组件包要能补装；装过一个版本后，同名的另一个版本不再装。
   for (const name of ['sdui-components', 'form-widgets']) {
-    await assert.rejects(registry.install([app(name, 'application')], '/custom'), /after Alpine started/)
+    await expect(registry.install([app(name, 'application')], '/custom')).rejects.toThrow(/after Alpine started/)
     await registry.install([app(name, 'before_alpine')], '/custom')
     const next = app(name, 'before_alpine')
     await registry.install([{ ...next, key: next.key.replace('1111111111111111', '2222222222222222') }], '/custom')
   }
-  assert.equal(appended.length, 2)
-  await assert.rejects(registry.install([{ ...app('upload', 'before_alpine'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /after Alpine started/)
+  expect(appended.length).toBe(2)
+  await expect(registry.install([{ ...app('upload', 'before_alpine'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom')).rejects.toThrow(/after Alpine started/)
   for (let i = 0; i < 2; i++) await registry.install([app('upload', 'application')], '/custom')
-  assert.equal(appended.length, 3)
-  await assert.rejects(registry.install([{ ...app('upload', 'application'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /failed to load/)
+  expect(appended.length).toBe(3)
+  await expect(registry.install([{ ...app('upload', 'application'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom')).rejects.toThrow(/failed to load/)
 })

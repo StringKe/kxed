@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -21,7 +20,7 @@ const body = `
     <button id="close" class="kxed-close-button" type="button" aria-label="Close" x-on:click="shown=false">x</button>
   </div>`
 
-test('an alert follows the field value: hidden at first, shown above the threshold, hidden again for blank or non-numeric values', async () => {
+it('提示条随字段值显隐：首屏隐藏，超过阈值时显示，值为空白或非数字时再隐藏', async () => {
   const opened = await openPage(browser, body)
   const { page } = opened
   try {
@@ -30,7 +29,7 @@ test('an alert follows the field value: hidden at first, shown above the thresho
       await page.evaluate((next) => (document.getElementById('set').dataset.next = next), value)
       await page.click('#set')
     }
-    assert.equal(await shown(), false, 'the first paint honours the server verdict')
+    expect(await shown(), '首屏遵从服务端的判断').toBe(false)
     await write('150')
     await page.waitForSelector('#alert', { state: 'visible' })
     await write('100')
@@ -47,15 +46,15 @@ test('an alert follows the field value: hidden at first, shown above the thresho
     await page.waitForSelector('#alert', { state: 'hidden' })
     await write('500')
     await page.waitForTimeout(100)
-    assert.equal(await shown(), false, 'a closed alert stays closed when the condition holds again')
-    assert.deepEqual(await opened.failures(), [])
+    expect(await shown(), '关掉的提示条在条件再次成立时仍保持关闭').toBe(false)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
 // 编辑页里锁定的字段（disabled / readonly）服务端不给绑定标记，条件仍要按页面上显示的值判断。
-test('a condition on a locked field reads the value the page shows', async () => {
+it('条件引用锁定字段时按页面上显示的值判断', async () => {
   const locked = (path, value) => `<div data-livecell-field="${path}"><input type="hidden" name="${path}" disabled value="${value}"></div>`
   const notice = (path) => `<div id="notice-${path}" role="alert" x-data="{}" ${when(['not', ['filled', path]])} x-show="$when">Missing</div>`
   const fields = notice('chosen') + notice('empty') + locked('chosen', '42') + locked('empty', '')
@@ -63,7 +62,7 @@ test('a condition on a locked field reads the value the page shows', async () =>
   const { page } = opened
   try {
     await page.waitForSelector('#notice-chosen', { state: 'hidden' })
-    assert.equal(await page.locator('#notice-empty').isVisible(), true)
+    expect(await page.locator('#notice-empty').isVisible()).toBe(true)
   } finally {
     await opened.close()
   }

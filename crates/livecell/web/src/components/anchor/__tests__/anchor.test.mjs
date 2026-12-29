@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { activeIndex, anchorPlugin, markActive, scrollTop } from '../anchor'
 
 class FakeElement {
@@ -91,13 +90,13 @@ function mount({ reduced = false, scrollY = 1000, offset = '64' } = {}) {
   let morphHandler
   const dispose = anchorPlugin.setup({
     directive(name, events, callback) {
-      assert.equal(name, 'anchor')
-      assert.deepEqual(events, ['click'])
+      expect(name).toBe('anchor')
+      expect(events).toStrictEqual(['click'])
       clickHandler = callback
       return () => {}
     },
     hook(name, callback) {
-      assert.equal(name, 'morph.updated')
+      expect(name).toBe('morph.updated')
       morphHandler = callback
       return () => {}
     },
@@ -116,71 +115,71 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('the active section is the last one whose top passed the offset line', () => {
-  assert.equal(activeIndex([-500, -10, 300], 0, false), 1)
-  assert.equal(activeIndex([-500, 60, 300], 64, false), 1)
-  assert.equal(activeIndex([50, 300], 0, false), -1)
-  assert.equal(activeIndex([-500, -10, 300], 0, true), 2)
-  assert.equal(activeIndex([], 0, true), -1)
+it('当前小节是顶部已越过偏移线的最后一节', () => {
+  expect(activeIndex([-500, -10, 300], 0, false)).toBe(1)
+  expect(activeIndex([-500, 60, 300], 64, false)).toBe(1)
+  expect(activeIndex([50, 300], 0, false)).toBe(-1)
+  expect(activeIndex([-500, -10, 300], 0, true)).toBe(2)
+  expect(activeIndex([], 0, true)).toBe(-1)
 })
 
-test('scroll target subtracts the offset and never goes negative', () => {
-  assert.equal(scrollTop(200, 1000, 64), 1136)
-  assert.equal(scrollTop(-50, 10, 64), 0)
+it('滚动目标扣除偏移量，且不为负数', () => {
+  expect(scrollTop(200, 1000, 64)).toBe(1136)
+  expect(scrollTop(-50, 10, 64)).toBe(0)
 })
 
-test('markActive keeps aria-current on exactly one link', () => {
+it('markActive 只让一个链接保留 aria-current', () => {
   const links = [new FakeElement('A', { 'aria-current': 'location' }), new FakeElement('A')]
   markActive(links, links[1])
-  assert.equal(links[0].getAttribute('aria-current'), null)
-  assert.equal(links[1].getAttribute('aria-current'), 'location')
+  expect(links[0].getAttribute('aria-current')).toBe(null)
+  expect(links[1].getAttribute('aria-current')).toBe('location')
   markActive(links, null)
-  assert.equal(links[1].getAttribute('aria-current'), null)
+  expect(links[1].getAttribute('aria-current')).toBe(null)
 })
 
-test('scrollspy observes existing targets below the offset line and highlights on intersection', () => {
+it('滚动监听按偏移线观察存在的目标，交叉变化时更新高亮', () => {
   const { sections, links } = mount()
-  assert.equal(FakeObserver.instances.length, 1)
+  expect(FakeObserver.instances.length).toBe(1)
   const observer = FakeObserver.instances[0]
-  assert.equal(observer.options.rootMargin, '-64px 0px 0px 0px')
-  assert.deepEqual(observer.targets, [sections.intro, sections.usage, sections.install])
+  expect(observer.options.rootMargin).toBe('-64px 0px 0px 0px')
+  expect(observer.targets).toStrictEqual([sections.intro, sections.usage, sections.install])
   observer.callback([])
-  assert.deepEqual(current(links), ['usage'])
+  expect(current(links)).toStrictEqual(['usage'])
   sections.install.top = 10
   observer.callback([])
-  assert.deepEqual(current(links), ['install'])
+  expect(current(links)).toStrictEqual(['install'])
 })
 
-test('morph rebuilds observers and dispose releases them', () => {
+it('morph 后重建观察器，dispose 时释放', () => {
   const { morph, dispose } = mount()
   const first = FakeObserver.instances[0]
   morph()
-  assert.equal(first.disconnected, true)
-  assert.equal(FakeObserver.instances.length, 2)
+  expect(first.disconnected).toBe(true)
+  expect(FakeObserver.instances.length).toBe(2)
   dispose()
-  assert.equal(FakeObserver.instances[1].disconnected, true)
+  expect(FakeObserver.instances[1].disconnected).toBe(true)
 })
 
-test('clicking a link scrolls smoothly past the offset and records the fragment', () => {
+it('点击链接时越过偏移量平滑滚动，并记录片段', () => {
   const { links, sections, scrollTo, replaceState, click } = mount()
   const event = click(links.install)
-  assert.equal(event.preventDefault.mock.calls.length, 1)
-  assert.deepEqual(scrollTo.mock.calls[0][0], { top: sections.install.top + 1000 - 64, behavior: 'smooth' })
-  assert.deepEqual(replaceState.mock.calls[0], [{ page: 'p1' }, '', '#install'])
-  assert.deepEqual(current(links), ['install'])
+  expect(event.preventDefault.mock.calls.length).toBe(1)
+  expect(scrollTo.mock.calls[0][0]).toStrictEqual({ top: sections.install.top + 1000 - 64, behavior: 'smooth' })
+  expect(replaceState.mock.calls[0]).toStrictEqual([{ page: 'p1' }, '', '#install'])
+  expect(current(links)).toStrictEqual(['install'])
 })
 
-test('reduced motion jumps without animation', () => {
+it('偏好减弱动效时直接跳转，不带动画', () => {
   const { links, scrollTo, click } = mount({ reduced: true })
   click(links.usage)
-  assert.equal(scrollTo.mock.calls[0][0].behavior, 'auto')
+  expect(scrollTo.mock.calls[0][0].behavior).toBe('auto')
 })
 
-test('modified clicks, handled clicks and missing targets fall back to the browser', () => {
+it('带修饰键的点击、已处理的点击与缺失目标交还给浏览器', () => {
   const { links, scrollTo, click } = mount()
-  assert.equal(click(links.usage, { metaKey: true }).preventDefault.mock.calls.length, 0)
-  assert.equal(click(links.usage, { button: 1 }).preventDefault.mock.calls.length, 0)
-  assert.equal(click(links.usage, { defaultPrevented: true }).preventDefault.mock.calls.length, 0)
-  assert.equal(click(links.missing).preventDefault.mock.calls.length, 0)
-  assert.equal(scrollTo.mock.calls.length, 0)
+  expect(click(links.usage, { metaKey: true }).preventDefault.mock.calls.length).toBe(0)
+  expect(click(links.usage, { button: 1 }).preventDefault.mock.calls.length).toBe(0)
+  expect(click(links.usage, { defaultPrevented: true }).preventDefault.mock.calls.length).toBe(0)
+  expect(click(links.missing).preventDefault.mock.calls.length).toBe(0)
+  expect(scrollTo.mock.calls.length).toBe(0)
 })

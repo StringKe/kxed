@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ClientRegistry, composeClient } from '../index'
 
 function createFakeClient(protocol, url) {
@@ -42,7 +41,7 @@ function createFakeClient(protocol, url) {
   }
 }
 
-test('ClientRegistry reuses by protocol+url+scope, applies 5000ms idle grace, and isolates standalone clients', () => {
+it('ClientRegistry 按 protocol、url、scope 复用客户端，空闲 5000ms 后才关闭，独立客户端互不共享', () => {
   const scheduled = []
   const cleared = []
   const registry = new ClientRegistry({
@@ -70,53 +69,53 @@ test('ClientRegistry reuses by protocol+url+scope, applies 5000ms idle grace, an
   })
   const otherScope = registry.acquire({ protocol: 'sse', url: '/events', scope: 'workspace-b' }, () => createFakeClient('sse', '/events'))
 
-  assert.equal(created, 1)
-  assert.equal(h1.client, h2.client)
-  assert.notEqual(h1.client, otherScope.client)
-  assert.equal(registry.refCount(key), 2)
+  expect(created).toBe(1)
+  expect(h1.client).toBe(h2.client)
+  expect(h1.client).not.toBe(otherScope.client)
+  expect(registry.refCount(key)).toBe(2)
 
   h1.release()
   h1.release()
-  assert.equal(registry.refCount(key), 1)
-  assert.equal(scheduled.length, 0)
+  expect(registry.refCount(key)).toBe(1)
+  expect(scheduled.length).toBe(0)
 
   h2.release()
-  assert.equal(registry.refCount(key), 0)
-  assert.equal(scheduled.length, 1)
-  assert.equal(scheduled[0].delay, 5000)
-  assert.equal(h1.client.closedCount, 0)
+  expect(registry.refCount(key)).toBe(0)
+  expect(scheduled.length).toBe(1)
+  expect(scheduled[0].delay).toBe(5000)
+  expect(h1.client.closedCount).toBe(0)
 
   const h3 = registry.acquire(key, () => {
     throw new Error('should reuse during idle grace')
   })
-  assert.equal(h3.client, h1.client)
-  assert.equal(cleared.includes(scheduled[0].id), true)
-  assert.equal(registry.refCount(key), 1)
+  expect(h3.client).toBe(h1.client)
+  expect(cleared.includes(scheduled[0].id)).toBe(true)
+  expect(registry.refCount(key)).toBe(1)
 
   h3.release()
-  assert.equal(scheduled.length, 2)
+  expect(scheduled.length).toBe(2)
   scheduled[1].fn()
-  assert.equal(h1.client.closedCount, 1)
-  assert.equal(registry.has(key), false)
+  expect(h1.client.closedCount).toBe(1)
+  expect(registry.has(key)).toBe(false)
 
   const s1 = registry.createStandalone(() => createFakeClient('sse', '/events'))
   const s2 = registry.createStandalone(() => createFakeClient('sse', '/events'))
-  assert.equal(s1.pooled, false)
-  assert.notEqual(s1.client, s2.client)
+  expect(s1.pooled).toBe(false)
+  expect(s1.client).not.toBe(s2.client)
   s1.release()
-  assert.equal(s1.client.closedCount, 1)
-  assert.equal(s2.client.closedCount, 0)
+  expect(s1.client.closedCount).toBe(1)
+  expect(s2.client.closedCount).toBe(0)
 
   otherScope.release()
   s2.release()
   registry.closeAll()
 })
 
-test('composeClient supports arbitrary combinations, open custom protocols, shared duplex and runtime hot-swap', async () => {
+it('composeClient 支持任意槽位组合、自定义协议、共用一个双工客户端与运行时换客户端', async () => {
   const registry = new ClientRegistry({ idleReleaseMs: 0 })
   const httpOnly = composeClient({ command: createFakeClient('http', '/api') })
-  assert.deepEqual(httpOnly.protocols(), { command: 'http' })
-  assert.deepEqual(await httpOnly.send({ op: 'list' }), { via: 'http', payload: { op: 'list' } })
+  expect(httpOnly.protocols()).toStrictEqual({ command: 'http' })
+  expect(await httpOnly.send({ op: 'list' })).toStrictEqual({ via: 'http', payload: { op: 'list' } })
   httpOnly.close()
 
   const http1 = registry.acquire({ protocol: 'http', url: '/api', scope: 'main' }, () => createFakeClient('http', '/api'))
@@ -128,8 +127,8 @@ test('composeClient supports arbitrary combinations, open custom protocols, shar
     push: sse1,
     extras: { tcp: tcpExtra },
   })
-  assert.deepEqual(composed.protocols(), { command: 'http', push: 'sse', tcp: 'tcp' })
-  assert.equal(composed.slot('tcp'), tcpExtra)
+  expect(composed.protocols()).toStrictEqual({ command: 'http', push: 'sse', tcp: 'tcp' })
+  expect(composed.slot('tcp')).toBe(tcpExtra)
 
   const received = []
   composed.onPush((msg) => received.push(msg))
@@ -137,15 +136,15 @@ test('composeClient supports arbitrary combinations, open custom protocols, shar
 
   const ws1 = registry.acquire({ protocol: 'ws', url: 'wss://example.test/ws', scope: 'main' }, () => createFakeClient('ws', 'wss://example.test/ws'))
   composed.setPush(ws1)
-  assert.equal(sse1.client.closedCount, 1)
+  expect(sse1.client.closedCount).toBe(1)
   sse1.client.emitMessage({ from: 'sse-stale', seq: 2 })
   ws1.client.emitMessage({ from: 'ws', seq: 3 })
 
   const wt1 = registry.acquire({ protocol: 'webtransport', url: 'https://example.test/wt', scope: 'main' }, () => createFakeClient('webtransport', 'https://example.test/wt'))
   composed.setPush(wt1)
-  assert.equal(ws1.client.closedCount, 1)
+  expect(ws1.client.closedCount).toBe(1)
   wt1.client.emitMessage({ from: 'wt', seq: 4 })
-  assert.deepEqual(received, [
+  expect(received).toStrictEqual([
     { from: 'sse', seq: 1 },
     { from: 'ws', seq: 3 },
     { from: 'wt', seq: 4 },
@@ -153,17 +152,17 @@ test('composeClient supports arbitrary combinations, open custom protocols, shar
 
   const http2 = registry.acquire({ protocol: 'http', url: '/api-v2', scope: 'main' }, () => createFakeClient('http', '/api-v2'))
   composed.setCommand(http2)
-  assert.equal(http1.client.closedCount, 1)
-  assert.deepEqual(await composed.send({ op: 'save' }), { via: 'http', payload: { op: 'save' } })
+  expect(http1.client.closedCount).toBe(1)
+  expect(await composed.send({ op: 'save' })).toStrictEqual({ via: 'http', payload: { op: 'save' } })
   composed.close()
-  assert.equal(http2.client.closedCount, 1)
-  assert.equal(wt1.client.closedCount, 1)
-  assert.equal(tcpExtra.closedCount, 1)
+  expect(http2.client.closedCount).toBe(1)
+  expect(wt1.client.closedCount).toBe(1)
+  expect(tcpExtra.closedCount).toBe(1)
 
   const sharedWs = createFakeClient('ws', 'wss://example.test/duplex')
   const duplex = composeClient({ command: sharedWs, push: sharedWs })
   duplex.setPush(undefined)
-  assert.equal(sharedWs.closedCount, 0)
+  expect(sharedWs.closedCount).toBe(0)
   duplex.close()
-  assert.equal(sharedWs.closedCount, 1)
+  expect(sharedWs.closedCount).toBe(1)
 })

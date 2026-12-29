@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { createHttpClient, createSseClient, HttpClientError, SseHttpError, SseParser } from '../index'
 
 function streamFromChunks(chunks) {
@@ -12,7 +11,7 @@ function streamFromChunks(chunks) {
   })
 }
 
-test('SseParser handles BOM, cross-chunk splits, CRLF, comments, retry and multiline data', () => {
+it('SseParser 正确处理 BOM、跨块切分、CRLF、注释、retry 与多行 data', () => {
   const events = []
   const retries = []
   const parser = new SseParser({
@@ -28,15 +27,15 @@ test('SseParser handles BOM, cross-chunk splits, CRLF, comments, retry and multi
   parser.feed('\n\n: keepalive\n\ndata: second\r\n\r\n')
   parser.flush()
 
-  assert.deepEqual(retries, [1500])
-  assert.equal(parser.getLastEventId(), 'evt-1')
-  assert.deepEqual(events, [
+  expect(retries).toStrictEqual([1500])
+  expect(parser.getLastEventId()).toBe('evt-1')
+  expect(events).toStrictEqual([
     { event: 'token', data: 'line1\n你好', id: 'evt-1', retry: 1500 },
     { event: 'message', data: 'second', id: 'evt-1' },
   ])
 })
 
-test('HttpClient supports request, post, query, CSRF/custom headers and timeout', async () => {
+it('HttpClient 的 request、post、query 带上 CSRF 与自定义请求头，错误响应与超时会拒绝', async () => {
   const calls = []
   const fakeFetch = async (url, init) => {
     calls.push({ url, init })
@@ -68,21 +67,21 @@ test('HttpClient supports request, post, query, CSRF/custom headers and timeout'
     fetch: fakeFetch,
   })
 
-  assert.deepEqual(await client.post('save', { a: 1 }), { ok: true, method: 'POST' })
-  assert.deepEqual(await client.query('search', { q: 'x' }), { ok: true, method: 'QUERY' })
-  assert.deepEqual(await client.send({ cmd: 'ping' }), { ok: true, method: 'POST' })
-  assert.equal(calls[0].url, '/api/save')
-  assert.equal(calls[0].init.headers['x-csrf-token'], 'csrf-abc')
-  assert.equal(calls[0].init.headers['x-tenant'], 'acme')
-  assert.equal(calls[1].init.method, 'QUERY')
+  expect(await client.post('save', { a: 1 })).toStrictEqual({ ok: true, method: 'POST' })
+  expect(await client.query('search', { q: 'x' })).toStrictEqual({ ok: true, method: 'QUERY' })
+  expect(await client.send({ cmd: 'ping' })).toStrictEqual({ ok: true, method: 'POST' })
+  expect(calls[0].url).toBe('/api/save')
+  expect(calls[0].init.headers['x-csrf-token']).toBe('csrf-abc')
+  expect(calls[0].init.headers['x-tenant']).toBe('acme')
+  expect(calls[1].init.method).toBe('QUERY')
 
-  await assert.rejects(client.post('/err', {}), (err) => err instanceof HttpClientError && err.status === 429 && err.retryAfterMs === 3000 && err.requestId === 'req-429' && err.code === 'rate_limited')
-  await assert.rejects(client.request('/slow', { timeoutMs: 15 }), (err) => err.name === 'TimeoutError' || err.name === 'AbortError')
+  await expect(client.post('/err', {})).rejects.toSatisfy((err) => err instanceof HttpClientError && err.status === 429 && err.retryAfterMs === 3000 && err.requestId === 'req-429' && err.code === 'rate_limited')
+  await expect(client.request('/slow', { timeoutMs: 15 })).rejects.toSatisfy((err) => err.name === 'TimeoutError' || err.name === 'AbortError')
   client.close()
-  assert.equal(client.state(), 'closed')
+  expect(client.state()).toBe('closed')
 })
 
-test('HttpClient.stream consumes POST -> SSE for AI streaming and supports abort', async () => {
+it('HttpClient.stream 以 POST 读取 SSE 流式响应，并支持中途中止', async () => {
   const events = []
   const chunks = []
   let closeInfo = null
@@ -90,9 +89,9 @@ test('HttpClient.stream consumes POST -> SSE for AI streaming and supports abort
   const client = createHttpClient({
     csrfToken: 'tok-1',
     fetch: async (_url, init) => {
-      assert.equal(init.method, 'POST')
-      assert.equal(init.headers.accept, 'text/event-stream')
-      assert.equal(init.headers['x-csrf-token'], 'tok-1')
+      expect(init.method).toBe('POST')
+      expect(init.headers.accept).toBe('text/event-stream')
+      expect(init.headers['x-csrf-token']).toBe('tok-1')
       return {
         ok: true,
         status: 200,
@@ -114,11 +113,11 @@ test('HttpClient.stream consumes POST -> SSE for AI streaming and supports abort
     },
   )
   await handle.done
-  assert.equal(events.length, 2)
-  assert.equal(events[0].event, 'delta')
-  assert.equal(events[1].data, '{"t":"lo"}')
-  assert.ok(chunks.length >= 2)
-  assert.deepEqual(closeInfo, { aborted: false })
+  expect(events.length).toBe(2)
+  expect(events[0].event).toBe('delta')
+  expect(events[1].data).toBe('{"t":"lo"}')
+  expect(chunks.length >= 2).toBeTruthy()
+  expect(closeInfo).toStrictEqual({ aborted: false })
 
   let abortClose = null
   let cancelled = false
@@ -164,12 +163,12 @@ test('HttpClient.stream consumes POST -> SSE for AI streaming and supports abort
     },
   )
   await stream.done
-  assert.deepEqual(received, ['first'])
-  assert.equal(cancelled, true)
-  assert.deepEqual(abortClose, { aborted: true })
+  expect(received).toStrictEqual(['first'])
+  expect(cancelled).toBe(true)
+  expect(abortClose).toStrictEqual({ aborted: true })
 })
 
-test('SseClient sends auth headers, resumes with Last-Event-ID, handles 429/401 and rebind', async () => {
+it('SseClient 带鉴权头、用 Last-Event-ID 续传，429 按 Retry-After 退避、401 关闭，rebind 换新请求头', async () => {
   const requests = []
   const timers = []
   const allEvents = []
@@ -235,34 +234,34 @@ test('SseClient sends auth headers, resumes with Last-Event-ID, handles 429/401 
 
   sse.connect()
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(requests[0].headers.authorization, 'Bearer initial')
-  assert.equal(allEvents.length, 1)
-  assert.equal(notifEvents.length, 1)
-  assert.equal(sse.getLastEventId(), '101')
-  assert.equal(sse.state(), 'reconnecting')
+  expect(requests[0].headers.authorization).toBe('Bearer initial')
+  expect(allEvents.length).toBe(1)
+  expect(notifEvents.length).toBe(1)
+  expect(sse.getLastEventId()).toBe('101')
+  expect(sse.state()).toBe('reconnecting')
 
   timers.shift().fn()
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(requests[1].headers['last-event-id'], '101')
-  assert.equal(errors[0] instanceof SseHttpError && errors[0].status === 429, true)
-  assert.ok(timers[0].delay >= 2000)
+  expect(requests[1].headers['last-event-id']).toBe('101')
+  expect(errors[0] instanceof SseHttpError && errors[0].status === 429).toBe(true)
+  expect(timers[0].delay >= 2000).toBeTruthy()
 
   timers.shift().fn()
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(sse.state(), 'open')
-  assert.equal(sse.getLastEventId(), '102')
-  assert.equal(allEvents[1].data, 'resumed')
+  expect(sse.state()).toBe('open')
+  expect(sse.getLastEventId()).toBe('102')
+  expect(allEvents[1].data).toBe('resumed')
 
   sse.rebind({ authorization: 'Bearer refreshed', 'x-page': 'p2' })
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(requests[3].headers.authorization, 'Bearer refreshed')
-  assert.equal(requests[3].headers['x-page'], 'p2')
-  assert.equal(requests[3].headers['last-event-id'], '102')
-  assert.equal(sse.state(), 'closed')
-  assert.equal(errors.at(-1) instanceof SseHttpError && errors.at(-1).status === 401, true)
+  expect(requests[3].headers.authorization).toBe('Bearer refreshed')
+  expect(requests[3].headers['x-page']).toBe('p2')
+  expect(requests[3].headers['last-event-id']).toBe('102')
+  expect(sse.state()).toBe('closed')
+  expect(errors.at(-1) instanceof SseHttpError && errors.at(-1).status === 401).toBe(true)
 })
 
-test('SseClient reconnects when a stream goes silent for longer than the idle timeout', async () => {
+it('SseClient 的流静默超过空闲超时后重连', async () => {
   const timers = []
   let calls = 0
   const sse = createSseClient({
@@ -294,21 +293,21 @@ test('SseClient reconnects when a stream goes silent for longer than the idle ti
 
   sse.connect()
   await new Promise((r) => setTimeout(r, 10))
-  assert.equal(calls, 1)
+  expect(calls).toBe(1)
   const idle = timers.find((timer) => timer.delay === 45_000 && !timer.cleared)
-  assert.ok(idle, 'an idle watchdog is armed while the stream is silent')
+  expect(idle, '流静默期间应挂着空闲看门狗').toBeTruthy()
   idle.fn()
   await new Promise((r) => setTimeout(r, 10))
-  assert.equal(sse.state(), 'reconnecting')
+  expect(sse.state()).toBe('reconnecting')
   const reconnect = timers.find((timer) => timer.delay !== 45_000 && !timer.cleared)
-  assert.ok(reconnect, 'a reconnect is scheduled after the idle abort')
+  expect(reconnect, '空闲中止后应排定一次重连').toBeTruthy()
   reconnect.fn()
   await new Promise((r) => setTimeout(r, 10))
-  assert.equal(calls, 2)
+  expect(calls).toBe(2)
   sse.close()
 })
 
-test('SseClient backs off exponentially up to 30s when 200 streams end immediately and resets only after a stable healthy frame or heartbeat', async () => {
+it('SseClient 的 200 流立即结束时指数退避到 30s 封顶，稳定超过 minStableMs 并收到帧或心跳后才重置退避', async () => {
   const timers = []
   let clock = 10_000
   let callIndex = 0
@@ -354,19 +353,19 @@ test('SseClient backs off exponentially up to 30s when 200 streams end immediate
   for (let i = 0; i < 8; i += 1) {
     await new Promise((r) => setTimeout(r, 10))
     const next = timers.shift()
-    assert.ok(next, `attempt ${i} should schedule reconnect`)
+    expect(next, `第 ${i} 次尝试应排定重连`).toBeTruthy()
     delays.push(next.delay)
     next.fn()
   }
-  assert.deepEqual(delays, [500, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
+  expect(delays).toStrictEqual([500, 1000, 2000, 4000, 8000, 16000, 30000, 30000])
 
   await new Promise((r) => setTimeout(r, 25))
   const afterStable = timers.shift()
-  assert.equal(afterStable.delay, 500)
+  expect(afterStable.delay).toBe(500)
   sse.close()
 })
 
-test('HttpClient sends the CSRF header to the same origin only', async () => {
+it('HttpClient 只向同源请求发送 CSRF 请求头', async () => {
   const seen = []
   const client = createHttpClient({
     csrfToken: 'tok',
@@ -384,7 +383,7 @@ test('HttpClient sends the CSRF header to the same origin only', async () => {
   } finally {
     globalThis.location = previous
   }
-  assert.deepEqual(seen, [
+  expect(seen).toStrictEqual([
     ['/local', 'tok'],
     ['https://app.test/abs', 'tok'],
     ['https://third.test/x', undefined],

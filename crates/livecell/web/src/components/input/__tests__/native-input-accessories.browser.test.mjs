@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 筛选区搜索框与 Fly 应用切换器搜索框的真实 class；浏览器自带的清除键与加减键应被去掉，只留 kxed 自带的。
@@ -15,7 +14,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('kxed 输入框不显示浏览器自带的清除键与加减键', async () => {
+it('kxed 输入框不显示浏览器自带的清除键与加减键', async () => {
   const opened = await openPage(browser, '<input id="search" class="kxed-input" type="search" value="abc"><input id="switcher" class="kxed-fly-app-switcher-search-input" type="search" value="abc"><input id="number" class="kxed-input" type="number" value="1">', {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -42,7 +41,7 @@ test('kxed 输入框不显示浏览器自带的清除键与加减键', async () 
         }, n)
         const native = await tail(id, type)
         const plain = await tail(id, 'text')
-        assert.ok(native.equals(plain), `${id} 的 ${n} 位内容行尾出现了浏览器自带的按键`)
+        expect(native.equals(plain), `${id} 的 ${n} 位内容行尾出现了浏览器自带的按键`).toBeTruthy()
       }
     }
   } finally {

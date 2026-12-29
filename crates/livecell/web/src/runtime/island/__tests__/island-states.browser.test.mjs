@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
@@ -72,7 +71,7 @@ const errorOf = async (tab, id) => {
   return error.textContent()
 }
 
-test('a missing driver and a 404 driver script show the localized error without touching the rest of the page', async () => {
+it('缺驱动或驱动脚本 404 时显示本地化错误，页面其余部分不受影响', async () => {
   const opened = await open(`${island('gone', 'nobody')}${island('lost', 'from-404')}`, { application: '<script defer src="/missing-driver.js"></script>' })
   try {
     const tab = opened.page
@@ -81,24 +80,24 @@ test('a missing driver and a 404 driver script show the localized error without 
       const mount = document.querySelector('[data-livecell-island-id="gone"] .kxed-island-mount')
       return { height: mount.getBoundingClientRect().height, painted: getComputedStyle(mount).backgroundColor !== 'rgba(0, 0, 0, 0)', errors: window.__seen.length }
     })
-    assert.ok(placeholder.height > 0 && placeholder.painted, JSON.stringify(placeholder))
-    assert.equal(placeholder.errors, 0)
+    expect(placeholder.height > 0 && placeholder.painted, JSON.stringify(placeholder)).toBeTruthy()
+    expect(placeholder.errors).toBe(0)
 
     await expireGrace(tab)
-    assert.equal(await errorOf(tab, 'gone'), '加载不了 gone')
-    assert.equal(await errorOf(tab, 'lost'), '加载不了 lost')
-    assert.equal(await tab.textContent('#rest'), 'rest of page')
-    assert.deepEqual((await tab.evaluate(() => window.__reported)).sort(), ['Livecell island driver is not registered: from-404', 'Livecell island driver is not registered: nobody'])
+    expect(await errorOf(tab, 'gone')).toBe('加载不了 gone')
+    expect(await errorOf(tab, 'lost')).toBe('加载不了 lost')
+    expect(await tab.textContent('#rest')).toBe('rest of page')
+    expect((await tab.evaluate(() => window.__reported)).sort()).toStrictEqual(['Livecell island driver is not registered: from-404', 'Livecell island driver is not registered: nobody'])
 
     // 迟到的驱动注册后错误撤掉，正常挂载。
     await tab.evaluate(() => window.$kxed.registerIsland('nobody', { mount: (el) => el.append('mounted') }))
-    assert.equal(await tab.textContent('[data-livecell-island-id="gone"] .kxed-island-mount'), 'mounted')
+    expect(await tab.textContent('[data-livecell-island-id="gone"] .kxed-island-mount')).toBe('mounted')
   } finally {
     await opened.close()
   }
 })
 
-test('a driver registered shortly after load mounts without ever flashing an error', async () => {
+it('加载后不久才注册驱动时正常挂载，期间不闪出错误', async () => {
   const opened = await open(island('late', 'late'))
   try {
     const tab = opened.page
@@ -110,14 +109,14 @@ test('a driver registered shortly after load mounts without ever flashing an err
       reported: window.__reported,
       background: getComputedStyle(document.querySelector('.kxed-island-mount')).backgroundColor,
     }))
-    assert.deepEqual(state, { seen: [], reported: [], background: 'rgba(0, 0, 0, 0)' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(state).toStrictEqual({ seen: [], reported: [], background: 'rgba(0, 0, 0, 0)' })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('mount throwing, update throwing and ctx.fail replace only that island, and new data mounts afresh', async () => {
+it('mount 抛错、update 抛错与 ctx.fail 只替换出错的那个岛屿，新数据到来时重新挂载', async () => {
   const opened = await open(`${island('boom', 'boom')}${island('flaky', 'flaky')}${island('later', 'later')}${island('bad', 'flaky', '{oops')}`)
   try {
     const tab = opened.page
@@ -156,12 +155,12 @@ test('mount throwing, update throwing and ctx.fail replace only that island, and
         },
       })
     })
-    assert.equal(await errorOf(tab, 'boom'), '加载不了 boom')
-    assert.equal(await errorOf(tab, 'bad'), '加载不了 bad')
-    assert.equal(await tab.textContent('[data-livecell-island-id="boom"] .kxed-island-mount'), '加载不了 boom')
+    expect(await errorOf(tab, 'boom')).toBe('加载不了 boom')
+    expect(await errorOf(tab, 'bad')).toBe('加载不了 bad')
+    expect(await tab.textContent('[data-livecell-island-id="boom"] .kxed-island-mount')).toBe('加载不了 boom')
 
     await tab.evaluate(() => window.__ctx.fail(new Error('library never came')))
-    assert.equal(await errorOf(tab, 'later'), '加载不了 later')
+    expect(await errorOf(tab, 'later')).toBe('加载不了 later')
 
     const change = (hash, n) =>
       tab.evaluate(
@@ -175,20 +174,20 @@ test('mount throwing, update throwing and ctx.fail replace only that island, and
         [hash, n],
       )
     await change('h2', 2)
-    assert.equal(await errorOf(tab, 'flaky'), '加载不了 flaky')
+    expect(await errorOf(tab, 'flaky')).toBe('加载不了 flaky')
     await change('h2', 2)
-    assert.deepEqual(await calls(), ['boom:mount', 'flaky:mount:1', 'later:unmount', 'flaky:update:2', 'flaky:unmount'])
+    expect(await calls()).toStrictEqual(['boom:mount', 'flaky:mount:1', 'later:unmount', 'flaky:update:2', 'flaky:unmount'])
 
     await change('h3', 3)
-    assert.equal(await tab.textContent('[data-livecell-island-id="flaky"] .kxed-island-mount'), 'n=3')
-    assert.equal(await tab.textContent('#rest'), 'rest of page')
-    assert.equal((await tab.evaluate(() => window.__reported)).length, 4)
+    expect(await tab.textContent('[data-livecell-island-id="flaky"] .kxed-island-mount')).toBe('n=3')
+    expect(await tab.textContent('#rest')).toBe('rest of page')
+    expect((await tab.evaluate(() => window.__reported)).length).toBe(4)
   } finally {
     await opened.close()
   }
 })
 
-test('the ECharts driver reports an error when the chart library never loads', async () => {
+it('图表库一直没加载到时，ECharts 驱动报错', async () => {
   const opened = await open(island('chart', 'kxed.echarts', '{"option":{},"meta":{},"renderer":"canvas","theme":"auto","ariaLabel":"c","events":{}}'), {
     // 驱动按 50ms 间隔等库，压到 0ms 只缩短等待，重试次数不变。
     init: () => {
@@ -200,7 +199,7 @@ test('the ECharts driver reports an error when the chart library never loads', a
     files: { '/echarts-driver.js': { type: 'text/javascript', body: await bundle('src/entries/echarts-driver.ts') } },
   })
   try {
-    assert.equal(await errorOf(opened.page, 'chart'), '加载不了 chart')
+    expect(await errorOf(opened.page, 'chart')).toBe('加载不了 chart')
   } finally {
     await opened.close()
   }

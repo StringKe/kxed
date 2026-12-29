@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -23,7 +22,7 @@ const body = `<div class="kxed-fly"><header class="kxed-panel-topbar"><div id="s
     <div class="kxed-fly-app-switcher-footer"><a class="kxed-fly-app-switcher-launcher" href="/hub">Launcher</a></div>
   </div></div></header></div>`
 
-test('窄屏应用切换器打开后，当前应用完整落在滚动区内，不被页脚遮住', async () => {
+it('窄屏应用切换器打开后，当前应用完整落在滚动区内，不被页脚遮住', async () => {
   const opened = await openPage(browser, body, {
     head: '<link rel="stylesheet" href="/ux.css">',
     files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css', 'app-switcher.css') } },
@@ -42,8 +41,8 @@ test('窄屏应用切换器打开后，当前应用完整落在滚动区内，�
       const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON()
       return { item: rect('#current'), body: rect('.kxed-fly-app-switcher-body'), footer: rect('.kxed-fly-app-switcher-footer') }
     })
-    assert.ok(item.bottom <= scroller.bottom && item.bottom <= footer.top, `当前应用底边 ${item.bottom}，滚动区底边 ${scroller.bottom}，页脚顶边 ${footer.top}`)
-    assert.ok(item.top >= scroller.top)
+    expect(item.bottom <= scroller.bottom && item.bottom <= footer.top, `当前应用底边 ${item.bottom}，滚动区底边 ${scroller.bottom}，页脚顶边 ${footer.top}`).toBeTruthy()
+    expect(item.top >= scroller.top).toBeTruthy()
   } finally {
     await opened.close()
   }

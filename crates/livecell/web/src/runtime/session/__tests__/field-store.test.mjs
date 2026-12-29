@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { keepsClientValue } from '#runtime/dom/deferred-fields'
 import { KxedFieldStore } from '../field-store'
 import { KxedInteractions } from '../interactions'
@@ -71,7 +70,7 @@ function installGlobals() {
   return documentListeners
 }
 
-test('$get reads rendered controls first and falls back to the server store snapshot', () => {
+it('$get 优先读渲染出的控件，没有控件时退回服务端 store 快照', () => {
   installGlobals()
   const title = new FakeInput({ livecellModel: 'field:title' }, { value: 'Hello World' })
   const root = new FakeRoot([title], { title: 'server-side', meta: { locale: 'zh', tags: ['a', 'b'] } })
@@ -79,25 +78,25 @@ test('$get reads rendered controls first and falls back to the server store snap
   const store = new KxedFieldStore(hooks, () => root)
   store.start()
 
-  assert.equal(store.get('title'), 'Hello World')
-  assert.equal(store.get('meta.locale'), 'zh')
-  assert.equal(store.get('meta.tags.1'), 'b')
-  assert.equal(store.get('meta.tags.9'), undefined)
-  assert.equal(store.get('meta.missing'), undefined)
+  expect(store.get('title')).toBe('Hello World')
+  expect(store.get('meta.locale')).toBe('zh')
+  expect(store.get('meta.tags.1')).toBe('b')
+  expect(store.get('meta.tags.9')).toBe(undefined)
+  expect(store.get('meta.missing')).toBe(undefined)
 
   root.controls = [new FakeInput({ livecellRestore: 'field:title' }, { value: 'Rewritten' })]
   root.store = { meta: { locale: 'en' } }
   hooks.emit('morph.updated', { target: 'root' })
 
-  assert.equal(store.get('title'), 'Rewritten')
-  assert.equal(store.get('meta.locale'), 'en')
+  expect(store.get('title')).toBe('Rewritten')
+  expect(store.get('meta.locale')).toBe('en')
 
   root.controls = [new FakeInput({ livecellBind: 'field:title' }, { value: 'Deferred' })]
   hooks.emit('morph.updated', { target: 'root' })
-  assert.equal(store.get('title'), 'Deferred', 'recovery 关闭时非 live 字段只带 bind')
+  expect(store.get('title'), 'recovery 关闭时非 live 字段只带 bind').toBe('Deferred')
 })
 
-test('$get never hands out snapshot values that still reference component state', () => {
+it('$get 从不交出仍引用组件状态的快照值', () => {
   installGlobals()
   const root = new FakeRoot([], {
     members: [{ $ref: { key: 'a' }, email: 'z' }, { $ref: { fp: '00ff' } }],
@@ -106,16 +105,16 @@ test('$get never hands out snapshot values that still reference component state'
   })
   const store = new KxedFieldStore(new KxedHooks(), () => root)
 
-  assert.equal(store.get('members'), undefined)
-  assert.equal(store.get('members.0'), undefined)
-  assert.equal(store.get('members.1'), undefined)
-  assert.equal(store.get('members.0.email'), 'z')
-  assert.equal(store.get('profile'), undefined)
-  assert.equal(store.get('profile.name'), 'Ada')
-  assert.deepEqual(store.get('tags'), ['rust', 'alpine'])
+  expect(store.get('members')).toBe(undefined)
+  expect(store.get('members.0')).toBe(undefined)
+  expect(store.get('members.1')).toBe(undefined)
+  expect(store.get('members.0.email')).toBe('z')
+  expect(store.get('profile')).toBe(undefined)
+  expect(store.get('profile.name')).toBe('Ada')
+  expect(store.get('tags')).toStrictEqual(['rust', 'alpine'])
 })
 
-test('$get addresses snapshot items by their own id and never by position', () => {
+it('$get 按快照条目自己的 id 寻址，从不按位置', () => {
   installGlobals()
   const typed = new FakeInput({ livecellModel: 'field:members.@7.email' }, { value: 'typed@x' })
   const root = new FakeRoot([typed], {
@@ -124,36 +123,36 @@ test('$get addresses snapshot items by their own id and never by position', () =
   })
   const store = new KxedFieldStore(new KxedHooks(), () => root)
 
-  assert.equal(store.get('members.@7.email'), 'typed@x')
-  assert.equal(store.get('members.@a.email'), 'a@x')
-  assert.equal(store.get('members.@7.phones.@p.number'), '1')
-  assert.equal(store.get('members.@c'), undefined)
-  assert.equal(store.get('members.@d'), undefined)
-  assert.equal(store.get('members.@missing.email'), undefined)
-  assert.equal(store.get('profile.@7'), undefined)
+  expect(store.get('members.@7.email')).toBe('typed@x')
+  expect(store.get('members.@a.email')).toBe('a@x')
+  expect(store.get('members.@7.phones.@p.number')).toBe('1')
+  expect(store.get('members.@c')).toBe(undefined)
+  expect(store.get('members.@d')).toBe(undefined)
+  expect(store.get('members.@missing.email')).toBe(undefined)
+  expect(store.get('profile.@7')).toBe(undefined)
 })
 
-test('$get and $set refuse every path the server field store would reject', () => {
+it('$get 与 $set 拒绝服务端字段存储会拒绝的所有路径', () => {
   installGlobals()
   const root = new FakeRoot([], { name: 'ok' })
   const store = new KxedFieldStore(new KxedHooks(), () => root)
 
   const tooDeep = Array.from({ length: 33 }, (_, index) => 'level' + index).join('.')
-  assert.equal(store.get(tooDeep), undefined)
-  assert.equal(store.set(tooDeep, 'x'), false)
-  assert.equal(store.set('items.99999.name', 'x'), false)
-  assert.equal(store.set('__proto__.polluted', 'x'), false)
-  assert.equal(store.set('rows.0.constructor', 'x'), false)
-  assert.equal(store.set('a..b', 'x'), false)
-  assert.equal(store.set('items.0.$ref', 'x'), false)
-  assert.equal(store.set('$ref', 'x'), false)
-  assert.equal(store.set('', 'x'), false)
-  assert.deepEqual(store.flushStaged(), [])
-  assert.equal({}.polluted, undefined)
-  assert.equal(store.get('name'), 'ok')
+  expect(store.get(tooDeep)).toBe(undefined)
+  expect(store.set(tooDeep, 'x')).toBe(false)
+  expect(store.set('items.99999.name', 'x')).toBe(false)
+  expect(store.set('__proto__.polluted', 'x')).toBe(false)
+  expect(store.set('rows.0.constructor', 'x')).toBe(false)
+  expect(store.set('a..b', 'x')).toBe(false)
+  expect(store.set('items.0.$ref', 'x')).toBe(false)
+  expect(store.set('$ref', 'x')).toBe(false)
+  expect(store.set('', 'x')).toBe(false)
+  expect(store.flushStaged()).toStrictEqual([])
+  expect({}.polluted).toBe(undefined)
+  expect(store.get('name')).toBe('ok')
 })
 
-test('$set writes bound controls in the shared value shapes', () => {
+it('$set 按共用的取值形状写入绑定控件', () => {
   installGlobals()
   const slug = new FakeInput({ livecellRestore: 'field:slug' })
   const tags = new FakeInput({ livecellModel: 'field:tags', livecellValue: 'tags', livecellSeparator: '|' })
@@ -167,28 +166,25 @@ test('$set writes bound controls in the shared value shapes', () => {
   plan.group = { querySelectorAll: () => [plan] }
   const store = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([slug, tags, agree, plan, countries], {}))
 
-  assert.equal(store.set('slug', 'hello-world'), true)
-  assert.equal(store.set('tags', ['rust', 'alpine']), true)
-  assert.equal(store.set('agree', true), true)
-  assert.equal(store.set('plan', 'pro'), true)
-  assert.equal(store.set('countries', ['ae', 'gb']), true)
+  expect(store.set('slug', 'hello-world')).toBe(true)
+  expect(store.set('tags', ['rust', 'alpine'])).toBe(true)
+  expect(store.set('agree', true)).toBe(true)
+  expect(store.set('plan', 'pro')).toBe(true)
+  expect(store.set('countries', ['ae', 'gb'])).toBe(true)
 
-  assert.equal(slug.value, 'hello-world')
-  assert.equal(tags.value, 'rust|alpine')
-  assert.equal(agree.checked, true)
-  assert.equal(plan.checked, true)
-  assert.deepEqual(
-    countries.options.map((option) => option.selected),
-    [true, false, true],
-  )
-  assert.equal(store.get('slug'), 'hello-world')
-  assert.deepEqual(store.get('tags'), ['rust', 'alpine'])
-  assert.equal(store.get('agree'), true)
-  assert.equal(store.get('plan'), 'pro')
-  assert.deepEqual(store.get('countries'), ['ae', 'gb'])
+  expect(slug.value).toBe('hello-world')
+  expect(tags.value).toBe('rust|alpine')
+  expect(agree.checked).toBe(true)
+  expect(plan.checked).toBe(true)
+  expect(countries.options.map((option) => option.selected)).toStrictEqual([true, false, true])
+  expect(store.get('slug')).toBe('hello-world')
+  expect(store.get('tags')).toStrictEqual(['rust', 'alpine'])
+  expect(store.get('agree')).toBe(true)
+  expect(store.get('plan')).toBe('pro')
+  expect(store.get('countries')).toStrictEqual(['ae', 'gb'])
 })
 
-test('$set judges checkbox and boolean radio state with the server truthy set', () => {
+it('$set 按服务端的真值集合判定复选框与布尔单选的状态', () => {
   installGlobals()
   const flag = new FakeInput({ livecellModel: 'field:flag' }, { type: 'checkbox' })
   const yes = new FakeInput({ livecellModel: 'field:answer', livecellValue: 'boolean' }, { type: 'radio', value: '1' })
@@ -210,19 +206,19 @@ test('$set judges checkbox and boolean radio state with the server truthy set', 
 
   for (const [value, expected] of cases) {
     flag.checked = !expected
-    assert.equal(store.set('flag', value), true)
-    assert.equal(flag.checked, expected, `checkbox ${JSON.stringify(value)}`)
+    expect(store.set('flag', value)).toBe(true)
+    expect(flag.checked, `checkbox ${JSON.stringify(value)}`).toBe(expected)
     store.set('answer', value)
     if (value === '0x1') {
-      assert.equal(yes.checked || no.checked, false, 'unrecognised text selects neither option')
+      expect(yes.checked || no.checked, '无法识别的文本两个选项都不选').toBe(false)
       continue
     }
-    assert.equal(yes.checked, expected, `radio ${JSON.stringify(value)}`)
-    assert.equal(no.checked, !expected, `radio ${JSON.stringify(value)}`)
+    expect(yes.checked, `radio ${JSON.stringify(value)}`).toBe(expected)
+    expect(no.checked, `radio ${JSON.stringify(value)}`).toBe(!expected)
   }
 })
 
-test('staged writes flush once, yield to later user input and cover paths without controls', () => {
+it('暂存写入只冲刷一次，让位于之后的用户输入，并覆盖没有控件的路径', () => {
   installGlobals()
   const slug = new FakeInput({ livecellRestore: 'field:slug' })
   const store = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([slug], {}))
@@ -231,17 +227,17 @@ test('staged writes flush once, yield to later user input and cover paths withou
   store.set('meta.locale', 'zh')
   slug.value = 'typed-by-user'
 
-  assert.equal(store.get('slug'), 'typed-by-user')
-  assert.equal(store.get('meta.locale'), 'zh')
-  assert.deepEqual(store.flushStaged(), [
+  expect(store.get('slug')).toBe('typed-by-user')
+  expect(store.get('meta.locale')).toBe('zh')
+  expect(store.flushStaged()).toStrictEqual([
     { path: 'field:slug', value: 'typed-by-user' },
     { path: 'field:meta.locale', value: 'zh' },
   ])
-  assert.deepEqual(store.flushStaged(), [])
-  assert.equal(store.get('meta.locale'), undefined)
+  expect(store.flushStaged()).toStrictEqual([])
+  expect(store.get('meta.locale')).toBe(undefined)
 })
 
-test('page transitions drop staged writes so they never reach the next page', () => {
+it('页面切换时丢弃暂存写入，不会带到下一页', () => {
   installGlobals()
   const hooks = new KxedHooks()
   const store = new KxedFieldStore(hooks, () => new FakeRoot([], {}))
@@ -250,11 +246,11 @@ test('page transitions drop staged writes so they never reach the next page', ()
   store.set('meta.locale', 'zh')
   hooks.emit('page.changed', { from: 'a', to: 'b' })
 
-  assert.equal(store.get('meta.locale'), undefined)
-  assert.deepEqual(store.flushStaged(), [])
+  expect(store.get('meta.locale')).toBe(undefined)
+  expect(store.flushStaged()).toStrictEqual([])
 })
 
-test('field reads go through the Alpine reactive signal and every write bumps it', () => {
+it('字段读取经过 Alpine 响应式信号，每次写入都让信号递增', () => {
   const documentListeners = installGlobals()
   const tracked = []
   const store = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([], { name: 'a' }))
@@ -277,50 +273,50 @@ test('field reads go through the Alpine reactive signal and every write bumps it
   })
 
   tracked.length = 0
-  assert.equal(store.get('name'), 'a')
-  assert.ok(tracked.includes('get:revision'))
-  assert.ok(tracked.includes('get:name'))
+  expect(store.get('name')).toBe('a')
+  expect(tracked.includes('get:revision')).toBeTruthy()
+  expect(tracked.includes('get:name')).toBeTruthy()
 
   // 按路径分桶：写 name 只触发 name，不触发无关路径 other
-  assert.equal(store.get('other'), undefined)
+  expect(store.get('other')).toBe(undefined)
   tracked.length = 0
   store.set('name', 'b')
-  assert.ok(tracked.includes('set:name'))
-  assert.ok(!tracked.includes('set:other'))
+  expect(tracked.includes('set:name')).toBeTruthy()
+  expect(!tracked.includes('set:other')).toBeTruthy()
 
   // 父子路径互推（数组下标、重复条目）：rows 与 rows.0.code 互推更新
-  assert.equal(store.get('rows'), undefined)
-  assert.equal(store.get('rows.0.code'), undefined)
+  expect(store.get('rows')).toBe(undefined)
+  expect(store.get('rows.0.code')).toBe(undefined)
   tracked.length = 0
   store.set('rows.0.code', 'SKU-1')
-  assert.ok(tracked.includes('set:rows'))
-  assert.ok(tracked.includes('set:rows.0.code'))
-  assert.ok(!tracked.includes('set:other'))
+  expect(tracked.includes('set:rows')).toBeTruthy()
+  expect(tracked.includes('set:rows.0.code')).toBeTruthy()
+  expect(!tracked.includes('set:other')).toBeTruthy()
 
   tracked.length = 0
   store.set('rows', [])
-  assert.ok(tracked.includes('set:rows'))
-  assert.ok(tracked.includes('set:rows.0.code'))
+  expect(tracked.includes('set:rows')).toBeTruthy()
+  expect(tracked.includes('set:rows.0.code')).toBeTruthy()
 
   tracked.length = 0
   documentListeners.get('input')({})
-  assert.ok(tracked.includes('set:revision'))
+  expect(tracked.includes('set:revision')).toBeTruthy()
 
   tracked.length = 0
   documentListeners.get('change')({})
-  assert.ok(tracked.includes('set:revision'))
+  expect(tracked.includes('set:revision')).toBeTruthy()
 })
 
-test('runtime without Alpine reactive keeps $get and $set working', () => {
+it('没有 Alpine reactive 的 runtime 下 $get 与 $set 照常工作', () => {
   installGlobals()
   const store = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([], {}))
   store.attach({ morph() {}, magic() {} })
 
-  assert.equal(store.set('meta.locale', 'zh'), true)
-  assert.equal(store.get('meta.locale'), 'zh')
+  expect(store.set('meta.locale', 'zh')).toBe(true)
+  expect(store.get('meta.locale')).toBe('zh')
 })
 
-test('action batches carry staged $set writes with their field prefix', () => {
+it('动作批次带上 $set 暂存的写入，并加字段前缀', () => {
   const documentListeners = installGlobals()
   class FakeElement {
     constructor(dataset = {}, parentElement = null) {
@@ -356,14 +352,14 @@ test('action batches carry staged $set writes with their field prefix', () => {
     },
   })
 
-  assert.equal(calls.length, 1)
-  assert.deepEqual(calls[0][4], [{ path: 'field:meta.locale', value: 'zh' }])
-  assert.deepEqual(store.flushStaged(), [])
+  expect(calls.length).toBe(1)
+  expect(calls[0][4]).toStrictEqual([{ path: 'field:meta.locale', value: 'zh' }])
+  expect(store.flushStaged()).toStrictEqual([])
 
   const drawer = new FakeInput({ livecellRestore: 'field:$drawer.nav' }, { type: 'hidden', value: 'false' })
   const drawerStore = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([drawer], {}))
   drawerStore.set('$drawer.nav', true)
-  assert.equal(keepsClientValue(drawer), true)
+  expect(keepsClientValue(drawer)).toBe(true)
   drawerStore.flushStaged()
-  assert.equal(keepsClientValue(drawer), false)
+  expect(keepsClientValue(drawer)).toBe(false)
 })

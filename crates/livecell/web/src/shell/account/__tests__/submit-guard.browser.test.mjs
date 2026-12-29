@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage, PAGE_CSP } from '#tests/real-browser'
 
 let browser
@@ -15,7 +14,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('account login page without runtime blocks rapid double-click submit via theme.js and lands on dashboard instead of 403', async () => {
+it('没有 runtime 的登录页快速双击提交时，theme.js 只放行一次 POST，落到面板而不是 403', async () => {
   const initialCsrf = 'a'.repeat(64)
   let activeCsrf = initialCsrf
   let loginPosts = 0
@@ -105,11 +104,11 @@ test('account login page without runtime blocks rapid double-click submit via th
     respond()
     await page.waitForURL(origin + '/dashboard', { timeout: 5000 })
     const bodyText = await page.textContent('body')
-    assert.ok(bodyText.includes('已登录面板'), `expected dashboard, got: ${bodyText}`)
-    assert.ok(!bodyText.includes('页面已过期'), `unexpected 403 page: ${bodyText}`)
-    assert.equal(loginPosts, 1, `expected exactly 1 login POST, got ${loginPosts}`)
+    expect(bodyText.includes('已登录面板'), `应到达面板，实际是: ${bodyText}`).toBeTruthy()
+    expect(!bodyText.includes('页面已过期'), `不应出现 403 页: ${bodyText}`).toBeTruthy()
+    expect(loginPosts, `登录 POST 应恰好 1 次，实际 ${loginPosts} 次`).toBe(1)
     const csp = await page.evaluate(() => window.__kxedCsp || [])
-    assert.deepEqual([...failures, ...csp], [])
+    expect([...failures, ...csp]).toStrictEqual([])
   } finally {
     await context.close()
     server.closeAllConnections?.()
@@ -117,7 +116,7 @@ test('account login page without runtime blocks rapid double-click submit via th
   }
 }, 15_000)
 
-test('the password toggle works from theme.js alone and keeps focus in the field', async () => {
+it('只加载 theme.js 时密码显隐按钮可用，焦点留在密码框', async () => {
   const body = `<input id="secret" type="password" value="x">
     <button id="toggle" type="button" data-kxed-password-toggle="secret" data-kxed-show-label="显示" data-kxed-hide-label="隐藏">o</button>`
   const opened = await openPage(browser, body, {
@@ -130,16 +129,16 @@ test('the password toggle works from theme.js alone and keeps focus in the field
     const read = () => page.evaluate(() => [document.querySelector('#secret').type, document.querySelector('#toggle').ariaPressed, document.querySelector('#toggle').ariaLabel, document.activeElement.id])
     await page.focus('#secret')
     await page.click('#toggle')
-    assert.deepEqual(await read(), ['text', 'true', '隐藏', 'secret'])
+    expect(await read()).toStrictEqual(['text', 'true', '隐藏', 'secret'])
     await page.click('#toggle')
-    assert.deepEqual(await read(), ['password', 'false', '显示', 'secret'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(await read()).toStrictEqual(['password', 'false', '显示', 'secret'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('theme.js and affordancesPlugin loaded together allow the first submit and block the second', async () => {
+it('theme.js 与 affordancesPlugin 同时加载时放行第一次提交、拦下第二次', async () => {
   const body = `
     <form id="acct" class="kxed-account-form" data-kxed-submit-guard="true" action="#submitted">
       <button id="acct-btn" type="submit" class="kxed-button">Submit</button>
@@ -165,8 +164,8 @@ test('theme.js and affordancesPlugin loaded together allow the first submit and 
       const afterPageshow = fire()
       return { first, second, afterPageshow }
     })
-    assert.deepEqual(result, { first: true, second: false, afterPageshow: true })
-    assert.deepEqual(await opened.failures(), [])
+    expect(result).toStrictEqual({ first: true, second: false, afterPageshow: true })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

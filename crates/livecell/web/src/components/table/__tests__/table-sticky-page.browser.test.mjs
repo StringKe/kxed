@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -42,39 +41,39 @@ async function open(viewport, options) {
 const firstHeadCell = (page) => page.locator('.kxed-table-head th').first()
 
 for (const [name, viewport] of /** @type {Array<[string, object]>} */ ([['desktop', DESKTOP], ['phone', PHONE], ...[792, 855, 1024, 1240, 1440, 1700].map((width) => [`${width}px`, { width, height: 860 }])])) {
-  test(`sticky_header 的表头在横向滚动区里也随页面滚动吸在顶栏下沿（${name}）`, async () => {
+  it(`sticky_header 的表头在横向滚动区里也随页面滚动吸在顶栏下沿（${name}）`, async () => {
     const opened = await open(viewport)
     try {
       const { page } = opened
-      assert.ok(await page.locator('.kxed-table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth), '表格应当横向溢出')
+      expect(await page.locator('.kxed-table-scroll').evaluate((el) => el.scrollWidth > el.clientWidth), '表格应当横向溢出').toBeTruthy()
       await page.evaluate(() => window.scrollTo(0, 1200))
       const topbar = await page.locator('#topbar').evaluate((el) => el.getBoundingClientRect().bottom)
       const top = await firstHeadCell(page).evaluate((el) => el.getBoundingClientRect().top)
-      assert.ok(topbar > 0, `顶栏应当吸顶：${topbar}`)
-      assert.equal(Math.round(top), Math.round(topbar))
+      expect(topbar > 0, `顶栏应当吸顶：${topbar}`).toBeTruthy()
+      expect(Math.round(top)).toBe(Math.round(topbar))
       // 顶栏压在表头之上：顶栏中点命中顶栏而不是表头格。
       const hit = await page.evaluate(() => {
         const bar = document.getElementById('topbar').getBoundingClientRect()
         return document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2)?.closest('#topbar') !== null
       })
-      assert.ok(hit, '顶栏应当盖住表头')
+      expect(hit, '顶栏应当盖住表头').toBeTruthy()
     } finally {
       await opened.close()
     }
   })
 }
 
-test('sticky_header_offset 改写吸顶距离', async () => {
+it('sticky_header_offset 改写吸顶距离', async () => {
   const opened = await open(DESKTOP, { offset: '100px' })
   try {
     await opened.page.evaluate(() => window.scrollTo(0, 1200))
-    assert.equal(Math.round(await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().top)), 100)
+    expect(Math.round(await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().top))).toBe(100)
   } finally {
     await opened.close()
   }
 })
 
-test('吸顶后横向滚动，表头与表体逐列对齐，固定操作列表头格压在交汇处', async () => {
+it('吸顶后横向滚动，表头与表体逐列对齐，固定操作列表头格压在交汇处', async () => {
   const opened = await open(DESKTOP)
   try {
     const { page } = opened
@@ -87,7 +86,7 @@ test('吸顶后横向滚动，表头与表体逐列对齐，固定操作列表�
       const body = [...document.querySelector('.kxed-table-body tr').children]
       return head.map((th, i) => [th.getBoundingClientRect(), body[i].getBoundingClientRect()].map((r) => [Math.round(r.left), Math.round(r.width)]))
     })
-    for (const [i, [head, body]] of columns.entries()) assert.deepEqual(head, body, `第 ${i} 列表头与表体错位`)
+    for (const [i, [head, body]] of columns.entries()) expect(head, `第 ${i} 列表头与表体错位`).toStrictEqual(body)
     const intersection = await page.evaluate(() => {
       const scroll = document.querySelector('.kxed-table-scroll').getBoundingClientRect()
       const visible = (cell) => {
@@ -104,26 +103,26 @@ test('吸顶后横向滚动，表头与表体逐列对齐，固定操作列表�
         visible: [visible(key), visible(ops)],
       }
     })
-    assert.ok(intersection.stuckLeft >= 0 && intersection.stuckLeft < 4, `首列应贴滚动区左缘：${intersection.stuckLeft}`)
-    assert.ok(intersection.stuckRight >= 0 && intersection.stuckRight < 24, `操作列应贴滚动区右缘：${intersection.stuckRight}`)
-    assert.deepEqual(intersection.tops, [intersection.bar, intersection.bar])
-    assert.deepEqual(intersection.visible, [true, true], '交汇处的固定列表头格被滑过的表头格或固定列单元格压住')
+    expect(intersection.stuckLeft >= 0 && intersection.stuckLeft < 4, `首列应贴滚动区左缘：${intersection.stuckLeft}`).toBeTruthy()
+    expect(intersection.stuckRight >= 0 && intersection.stuckRight < 24, `操作列应贴滚动区右缘：${intersection.stuckRight}`).toBeTruthy()
+    expect(intersection.tops).toStrictEqual([intersection.bar, intersection.bar])
+    expect(intersection.visible, '交汇处的固定列表头格被滑过的表头格或固定列单元格压住').toStrictEqual([true, true])
   } finally {
     await opened.close()
   }
 })
 
-test('Panel 外未开启 sticky_header 时横向滚动表格的表头随页面滚走', async () => {
+it('Panel 外未开启 sticky_header 时横向滚动表格的表头随页面滚走', async () => {
   const opened = await open(DESKTOP, { sticky: false, panel: false })
   try {
     await opened.page.evaluate(() => window.scrollTo(0, 1200))
-    assert.ok((await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().bottom)) < 0)
+    expect((await firstHeadCell(opened.page).evaluate((el) => el.getBoundingClientRect().bottom)) < 0).toBeTruthy()
   } finally {
     await opened.close()
   }
 })
 
-test('Panel 里没调 sticky_header 的横向滚动加固定列表格，48rem 以上表头默认贴顶栏下沿，窄屏不吸顶', async () => {
+it('Panel 里没调 sticky_header 的横向滚动加固定列表格，48rem 以上表头默认贴顶栏下沿，窄屏不吸顶', async () => {
   const opened = await open(DESKTOP, { sticky: false })
   try {
     const { page } = opened
@@ -135,17 +134,17 @@ test('Panel 里没调 sticky_header 的横向滚动加固定列表格，48rem �
           const cell = document.querySelector('.kxed-table-head th').getBoundingClientRect()
           return { bar: document.getElementById('topbar').getBoundingClientRect().bottom, top: cell.top, bottom: cell.bottom }
         }, y)
-        if (width >= 768) assert.equal(Math.round(top), Math.round(bar), JSON.stringify({ width, y }))
-        else assert.ok(bottom < 0, JSON.stringify({ width, y, bottom }))
+        if (width >= 768) expect(Math.round(top), JSON.stringify({ width, y })).toBe(Math.round(bar))
+        else expect(bottom < 0, JSON.stringify({ width, y, bottom })).toBeTruthy()
       }
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('max_height 表格横向滚动后，固定列表头格在交汇处不被滑过的表头格盖住', async () => {
+it('max_height 表格横向滚动后，固定列表头格在交汇处不被滑过的表头格盖住', async () => {
   const opened = await open(DESKTOP, { limit: true })
   try {
     const { page } = opened
@@ -159,13 +158,13 @@ test('max_height 表格横向滚动后，固定列表头格在交汇处不被滑
         return [0.1, 0.5, 0.9].every((x) => document.elementFromPoint(box.left + box.width * x, box.top + box.height / 2)?.closest('th') === cell)
       }),
     )
-    assert.deepEqual(visible, [true, true])
+    expect(visible).toStrictEqual([true, true])
   } finally {
     await opened.close()
   }
 })
 
-test('max_height 表格的双行表头整块吸顶：第二行接在第一行下面，固定列表头格仍压在交汇处', async () => {
+it('max_height 表格的双行表头整块吸顶：第二行接在第一行下面，固定列表头格仍压在交汇处', async () => {
   const opened = await open(DESKTOP, { limit: true, groups: true })
   try {
     const m = await opened.page.evaluate(() => {
@@ -186,17 +185,17 @@ test('max_height 表格的双行表头整块吸顶：第二行接在第一行下
         fills: [key, group, second].map((cell) => getComputedStyle(cell).backgroundColor),
       }
     })
-    for (const fill of m.fills) assert.doesNotMatch(fill, /\/|rgba|transparent/, '表头底色半透明，会透出滚过去的行')
-    assert.equal(m.scrolled, 600)
-    assert.deepEqual({ group: m.group, gap: m.gap, pinned: m.pinned }, { group: 0, gap: 0, pinned: [0, 0] })
-    assert.deepEqual(m.covered, [], '固定列表头格被滑过的表头格或表体盖住')
-    assert.ok(m.second, '第二行表头格被表体盖住')
+    for (const fill of m.fills) expect(fill, '表头底色半透明，会透出滚过去的行').not.toMatch(/\/|rgba|transparent/)
+    expect(m.scrolled).toBe(600)
+    expect({ group: m.group, gap: m.gap, pinned: m.pinned }).toStrictEqual({ group: 0, gap: 0, pinned: [0, 0] })
+    expect(m.covered, '固定列表头格被滑过的表头格或表体盖住').toStrictEqual([])
+    expect(m.second, '第二行表头格被表体盖住').toBeTruthy()
   } finally {
     await opened.close()
   }
 })
 
-test('手机上 max_height 表格的固定列表头格随列滚动，与表体同列对齐，列宽手柄仍贴在自己的格边', async () => {
+it('手机上 max_height 表格的固定列表头格随列滚动，与表体同列对齐，列宽手柄仍贴在自己的格边', async () => {
   const opened = await open(PHONE, { limit: true })
   try {
     const m = await opened.page.evaluate(() => {
@@ -210,7 +209,7 @@ test('手机上 max_height 表格的固定列表头格随列滚动，与表体�
         handle: Math.round(box(document.getElementById('resize')).right - box(key).right),
       }
     })
-    assert.deepEqual(m, { top: 0, column: 0, handle: 0 })
+    expect(m).toStrictEqual({ top: 0, column: 0, handle: 0 })
   } finally {
     await opened.close()
   }
@@ -220,7 +219,7 @@ for (const [name, limit] of /** @type {Array<[string, boolean]>} */ ([
   ['页面里', false],
   ['max_height 滚动区里', true],
 ])) {
-  test(`窄屏堆叠成卡片时排序链接条在${name}不吸顶，宽屏照常吸顶`, async () => {
+  it(`窄屏堆叠成卡片时排序链接条在${name}不吸顶，宽屏照常吸顶`, async () => {
     for (const [viewport, stuck] of [
       [PHONE, false],
       [DESKTOP, true],
@@ -233,7 +232,7 @@ for (const [name, limit] of /** @type {Array<[string, boolean]>} */ ([
           else window.scrollTo(0, 1200)
           return [document.querySelector('.kxed-table-head').getBoundingClientRect().bottom, limit ? scroll.getBoundingClientRect().top : 0]
         }, limit)
-        assert.equal(head > edge, stuck, `${viewport.width}px 下表头底边 ${head}，滚动区上缘 ${edge}`)
+        expect(head > edge, `${viewport.width}px 下表头底边 ${head}，滚动区上缘 ${edge}`).toBe(stuck)
       } finally {
         await opened.close()
       }

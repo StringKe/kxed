@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 按 Escape 时哪些操作算「未保存的改动」，点遮罩用同一套判断，两者逐例对照。
 let browser
@@ -26,7 +25,7 @@ async function within(content, run) {
   const opened = await openPage(browser, page(content))
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -55,7 +54,7 @@ const write = (id, value) => (page) =>
     [id, value],
   )
 
-test.each([
+it.each([
   ['没有表单', '<p>确定？</p><button type="button">好</button>', () => {}, false],
   ['只有只读与不追踪的隐藏字段', '<input readonly value="只读"><input type="hidden" name="csrf_token" value="t">', () => {}, false],
   ['有字段但没改', FIELDS, () => {}, false],
@@ -70,28 +69,28 @@ test.each([
   for (const close of [escape, backdrop('m')]) {
     await within(modal('m', content), async (page) => {
       await page.click('#m-open')
-      await reaches(page, '#m', true)
+      await expectReached(page, '#m', true)
       await edit(page)
       await close(page)
-      if (guarded) assert.equal(await page.getAttribute('#m', 'data-kxed-backdrop-blocked'), 'true')
-      await reaches(page, '#m', guarded)
+      if (guarded) expect(await page.getAttribute('#m', 'data-kxed-backdrop-blocked')).toBe('true')
+      await expectReached(page, '#m', guarded)
     })
   }
 })
 
-test('焦点丢到 body 时 Escape 仍按最上层弹窗判断', async () => {
+it('焦点丢到 body 时 Escape 仍按最上层弹窗判断', async () => {
   await within(modal('m', FIELDS), async (page) => {
     await page.click('#m-open')
-    await reaches(page, '#m', true)
+    await expectReached(page, '#m', true)
     await write('text', '新值')(page)
     await page.evaluate(() => document.activeElement.blur())
     await escape(page)
-    assert.equal(await page.getAttribute('#m', 'data-kxed-backdrop-blocked'), 'true')
-    await reaches(page, '#m', true)
+    expect(await page.getAttribute('#m', 'data-kxed-backdrop-blocked')).toBe('true')
+    await expectReached(page, '#m', true)
   })
 })
 
-test('两层弹窗各看各的改动：下层改过不拦上层，上层留下的字段不算下层改过', async () => {
+it('两层弹窗各看各的改动：下层改过不拦上层，上层留下的字段不算下层改过', async () => {
   const PATH = '$ui:modal:nested'
   const nested = (open) => `
     <div x-data="kxedDisclosure({trigger: 'nestedTrigger', path: '${PATH}', open: ${open}})">
@@ -115,17 +114,17 @@ test('两层弹窗各看各的改动：下层改过不拦上层，上层留下�
         return route.fulfill({ json: { version: 1, page: 'p', revision: ++revision, event_id: payload.event_id, returns: [], assets: [], effects: [{ kind: 'morph', target: 'p', html: region(true) }] } })
       })
       await page.click('#m-open')
-      await reaches(page, '#m', true)
+      await expectReached(page, '#m', true)
       if (edited) await page.fill('#text', '新值')
       await page.click('#nested-open')
-      await reaches(page, '', 'inner')
+      await expectReached(page, '', 'inner')
       await escape(page)
-      await reaches(page, '#nested', false)
-      await reaches(page, '#m', true)
-      assert.equal(await page.getAttribute('#nested', 'data-kxed-backdrop-blocked'), null)
+      await expectReached(page, '#nested', false)
+      await expectReached(page, '#m', true)
+      expect(await page.getAttribute('#nested', 'data-kxed-backdrop-blocked')).toBe(null)
       await escape(page)
-      await reaches(page, '#m', edited)
-      assert.deepEqual(await opened.failures(), [])
+      await expectReached(page, '#m', edited)
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }
@@ -133,7 +132,7 @@ test('两层弹窗各看各的改动：下层改过不拦上层，上层留下�
 }, 30_000)
 
 // 与 Rust 的筛选抽屉、筛选弹窗、窄屏查询面板一致：面板与遮罩并列，外面没有 .kxed-drawer。
-test.each(['kxed-bar-filter-drawer', 'kxed-filter-modal', 'kxed-query-filter'])('筛选面板 %s 改过条件后按 Escape 照常收起', async (name) => {
+it.each(['kxed-bar-filter-drawer', 'kxed-filter-modal', 'kxed-query-filter'])('筛选面板 %s 改过条件后按 Escape 照常收起', async (name) => {
   const panel = `
     <div x-data='kxedDrawer({"path":"filters","open":false})' x-effect="kxedSync()">
       <input type="hidden" value="false" x-ref="kxedDrawerState" data-livecell-restore="field:filters">
@@ -143,9 +142,9 @@ test.each(['kxed-bar-filter-drawer', 'kxed-filter-modal', 'kxed-query-filter'])(
     </div>`
   await within(panel, async (page) => {
     await page.click('#open')
-    await reaches(page, '', 'keyword')
+    await expectReached(page, '', 'keyword')
     await page.fill('#keyword', '条件')
     await escape(page)
-    await reaches(page, '#filters', false)
+    await expectReached(page, '#filters', false)
   })
 })

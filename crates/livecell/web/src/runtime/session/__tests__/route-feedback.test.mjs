@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test } from 'vite-plus/test'
+import { afterEach, expect, it } from 'vite-plus/test'
 import { clearLeaveFeedback, playLeave } from '../entrance'
 import { previewCurrent } from '../nav-preview'
 
@@ -55,36 +54,36 @@ function pageRoot() {
   return root
 }
 
-test('a cross-page navigation shows the top progress bar and link loading state immediately, delays the skeleton, and settles everything with the response', async () => {
+it('跨页导航立即显示顶部进度条与链接加载中状态，占位延迟出现，响应到达后全部收尾', async () => {
   install('0.02s')
   const root = pageRoot()
   const source = new Node({ 'data-kxed-skeleton': 'dashboard' })
   let finish
   playLeave(root, new Promise((resolve) => (finish = resolve)), source)
-  assert.equal(root.main.children.length, 0, 'the skeleton waits for the progress delay')
-  assert.equal(document.body.children.length, 1, 'the top progress bar appears at once')
+  expect(root.main.children.length, '占位要等进度延迟过后才出现').toBe(0)
+  expect(document.body.children.length, '顶部进度条立即出现').toBe(1)
   const [bar] = document.body.children
-  assert.equal(bar.className, 'kxed-route-progress')
-  assert.equal(bar.getAttribute('data-done'), null, 'the bar keeps creeping while the request is in flight')
-  assert.equal(source.getAttribute('data-kxed-nav-loading'), 'true')
-  assert.equal(source.getAttribute('aria-busy'), 'true')
+  expect(bar.className).toBe('kxed-route-progress')
+  expect(bar.getAttribute('data-done'), '请求在途时进度条持续前进').toBe(null)
+  expect(source.getAttribute('data-kxed-nav-loading')).toBe('true')
+  expect(source.getAttribute('aria-busy')).toBe('true')
   await sleep(60)
-  assert.equal(root.main.children.length, 1)
-  assert.match(root.main.children[0].innerHTML, /kxed-sk-stat/, 'the dashboard preset has stat cards')
-  assert.equal(root.main.children[0].getAttribute('aria-hidden'), 'true')
+  expect(root.main.children.length).toBe(1)
+  expect(root.main.children[0].innerHTML, 'dashboard 预设带统计卡片').toMatch(/kxed-sk-stat/)
+  expect(root.main.children[0].getAttribute('aria-hidden')).toBe('true')
   finish()
   await sleep(5)
-  assert.equal(root.main.children.length, 0)
-  assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
-  assert.equal(source.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(source.getAttribute('aria-busy'), null)
-  assert.equal(bar.getAttribute('data-done'), '', 'the response completes the bar')
-  assert.equal(bar.style.transform, 'matrix(0.5, 0, 0, 1, 0, 0)', 'it completes from where it had got to')
+  expect(root.main.children.length).toBe(0)
+  expect(Object.hasOwn(root.dataset, 'kxedLeaving')).toBe(false)
+  expect(source.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(source.getAttribute('aria-busy')).toBe(null)
+  expect(bar.getAttribute('data-done'), '响应到达让进度条走完').toBe('')
+  expect(bar.style.transform, '从已走到的位置走完').toBe('matrix(0.5, 0, 0, 1, 0, 0)')
   await sleep(80)
-  assert.equal(document.body.children.length, 0, 'and it is gone once the fade has played')
+  expect(document.body.children.length, '淡出播完后进度条移除').toBe(0)
 })
 
-test('a failed cross-page navigation or forced bfcache reset clears progress bar, leaving state and link loading attributes', async () => {
+it('跨页导航失败或强制做 bfcache 复位时，清掉进度条、离场状态与链接加载属性', async () => {
   install('0.02s')
   const root = pageRoot()
   const source = new Node()
@@ -94,24 +93,24 @@ test('a failed cross-page navigation or forced bfcache reset clears progress bar
     new Promise((_, reject) => (rejectNav = reject)).catch(() => {}),
     source,
   )
-  assert.equal(document.body.children.length, 1)
-  assert.equal(source.getAttribute('data-kxed-nav-loading'), 'true')
+  expect(document.body.children.length).toBe(1)
+  expect(source.getAttribute('data-kxed-nav-loading')).toBe('true')
   rejectNav(new Error('network'))
   await sleep(80)
-  assert.equal(document.body.children.length, 0)
-  assert.equal(source.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(source.getAttribute('aria-busy'), null)
-  assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
+  expect(document.body.children.length).toBe(0)
+  expect(source.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(source.getAttribute('aria-busy')).toBe(null)
+  expect(Object.hasOwn(root.dataset, 'kxedLeaving')).toBe(false)
 
   const stuckSource = new Node()
   playLeave(root, new Promise(() => {}), stuckSource)
-  assert.equal(document.body.children.length, 1)
-  assert.equal(stuckSource.getAttribute('data-kxed-nav-loading'), 'true')
+  expect(document.body.children.length).toBe(1)
+  expect(stuckSource.getAttribute('data-kxed-nav-loading')).toBe('true')
   clearLeaveFeedback(root, true)
-  assert.equal(document.body.children.length, 0)
-  assert.equal(stuckSource.getAttribute('data-kxed-nav-loading'), null)
-  assert.equal(stuckSource.getAttribute('aria-busy'), null)
-  assert.equal(Object.hasOwn(root.dataset, 'kxedLeaving'), false)
+  expect(document.body.children.length).toBe(0)
+  expect(stuckSource.getAttribute('data-kxed-nav-loading')).toBe(null)
+  expect(stuckSource.getAttribute('aria-busy')).toBe(null)
+  expect(Object.hasOwn(root.dataset, 'kxedLeaving')).toBe(false)
 })
 
 async function drawn(shape) {
@@ -123,84 +122,84 @@ async function drawn(shape) {
 
 const count = (html, part) => html.split(part).length - 1
 
-test('a described form draws the sections, columns and spans its page declares', async () => {
+it('描述过的表单按页面声明画出分区、列数与跨列', async () => {
   install('0.01s')
   const form = await drawn('form/s1..2(mg(ii)a:..2)h(br)c()')
-  assert.match(form, /kxed-section-header[\s\S]*style="--kxed-cols:1;--kxed-cols-md:2;"[\s\S]*kxed-sk-upload[\s\S]*class="kxed-grid"[\s\S]*style="--kxed-span-md:2;"[^<]*>[\s\S]*kxed-sk-area/)
-  assert.equal(count(form, 'class="kxed-section"'), 3)
-  assert.equal(count(form, 'class="kxed-section-header"'), 2, 'an untitled section has no header')
-  assert.equal(count(form, 'class="kxed-section-body'), 2, 'a folded section is only its header')
-  assert.equal(count(form, 'kxed-sk-input'), 2)
-  assert.equal(count(form, '<div'), count(form, '</div>'))
+  expect(form).toMatch(/kxed-section-header[\s\S]*style="--kxed-cols:1;--kxed-cols-md:2;"[\s\S]*kxed-sk-upload[\s\S]*class="kxed-grid"[\s\S]*style="--kxed-span-md:2;"[^<]*>[\s\S]*kxed-sk-area/)
+  expect(count(form, 'class="kxed-section"')).toBe(3)
+  expect(count(form, 'class="kxed-section-header"'), '没有标题的分区没有头部').toBe(2)
+  expect(count(form, 'class="kxed-section-body'), '折叠的分区只有头部').toBe(2)
+  expect(count(form, 'kxed-sk-input')).toBe(2)
+  expect(count(form, '<div')).toBe(count(form, '</div>'))
   const looks = await drawn('form/s-(i)h_~2(i)d(b:full)')
-  assert.match(looks, /class="kxed-section" data-kxed-surface="plain">[\s\S]*class="kxed-section kxed-section-compact" data-kxed-surface="filled">[\s\S]*--kxed-cols:2;[\s\S]*class="kxed-collapse" data-kxed-surface="auto">/)
+  expect(looks).toMatch(/class="kxed-section" data-kxed-surface="plain">[\s\S]*class="kxed-section kxed-section-compact" data-kxed-surface="filled">[\s\S]*--kxed-cols:2;[\s\S]*class="kxed-collapse" data-kxed-surface="auto">/)
   const tabs = await drawn('form/t3(i)')
-  assert.equal(count(tabs, 'kxed-sk-tab"'), 3)
-  assert.match(await drawn('form/s(ir:2)'), /class="kxed-section-body">/, 'a section without declared columns is not a column grid, so a spanning field cannot squeeze its neighbours')
-  assert.match(await drawn('form/s(i:fulli)'), /class="kxed-field" style="--kxed-span-full:1 \/ -1;">[\s\S]*class="kxed-field">/, 'a full-row field keeps its row and the next field is a half')
-  assert.match(await drawn('form/s(ai:2a:1)'), /class="kxed-field kxed-field-wide">[\s\S]*class="kxed-field kxed-field-wide" style="--kxed-span:2;">[\s\S]*class="kxed-field" style="--kxed-span:1;">/, 'long controls take the row unless their span says one column')
+  expect(count(tabs, 'kxed-sk-tab"')).toBe(3)
+  expect(await drawn('form/s(ir:2)'), '没声明列数的分区不是分栏网格，跨列字段挤不到相邻字段').toMatch(/class="kxed-section-body">/)
+  expect(await drawn('form/s(i:fulli)'), '整行字段独占一行，下一个字段占半行').toMatch(/class="kxed-field" style="--kxed-span-full:1 \/ -1;">[\s\S]*class="kxed-field">/)
+  expect(await drawn('form/s(ai:2a:1)'), '长控件默认占整行，除非跨列写明一列').toMatch(/class="kxed-field kxed-field-wide">[\s\S]*class="kxed-field kxed-field-wide" style="--kxed-span:2;">[\s\S]*class="kxed-field" style="--kxed-span:1;">/)
   const paged = await drawn('form/p5s1..2(ii)')
-  assert.equal(count(paged, 'kxed-resource-page-actions'), 0)
-  assert.equal(count(await drawn('form/2p5s(i)'), 'kxed-sk-button'), 4, 'two header buttons and two form buttons')
-  assert.match(paged, /^<div class="kxed-sk-page-head kxed-resource-page-header">[\s\S]*<div class="kxed-sk-tabs">[\s\S]*<div class="kxed-sk-form kxed-resource-form">/, 'page tabs sit above the form')
-  assert.equal(count(paged, 'kxed-sk-tab"'), 5)
+  expect(count(paged, 'kxed-resource-page-actions')).toBe(0)
+  expect(count(await drawn('form/2p5s(i)'), 'kxed-sk-button'), '两个页头按钮与两个表单按钮').toBe(4)
+  expect(paged, '页面页签在表单之上').toMatch(/^<div class="kxed-sk-page-head kxed-resource-page-header">[\s\S]*<div class="kxed-sk-tabs">[\s\S]*<div class="kxed-sk-form kxed-resource-form">/)
+  expect(count(paged, 'kxed-sk-tab"')).toBe(5)
   const steps = await drawn('form/w3(i+e:2)')
-  assert.match(steps, /class="kxed-wizard"[\s\S]*kxed-sk-steps[\s\S]*kxed-sk-hint[\s\S]*kxed-sk-input[\s\S]*kxed-sk-editor[\s\S]*kxed-sk-form-actions/)
-  assert.equal(count(steps, 'kxed-sk-dot'), 3)
+  expect(steps).toMatch(/class="kxed-wizard"[\s\S]*kxed-sk-steps[\s\S]*kxed-sk-hint[\s\S]*kxed-sk-input[\s\S]*kxed-sk-editor[\s\S]*kxed-sk-form-actions/)
+  expect(count(steps, 'kxed-sk-dot')).toBe(3)
   const detail = await drawn('detail/s2(xx)s()k')
-  assert.equal(count(detail, 'kxed-infolist-entry'), 2)
-  assert.match(detail, /kxed-sk-line[\s\S]*kxed-sk-table-head/, 'custom content gets lines, embedded relations a table card')
+  expect(count(detail, 'kxed-infolist-entry')).toBe(2)
+  expect(detail, '自定义内容画成线条，内嵌关联画成表格卡片').toMatch(/kxed-sk-line[\s\S]*kxed-sk-table-head/)
 })
 
-test('a described list draws its own filter layout, column count and flags, and never echoes unknown text', async () => {
+it('描述过的列表按自身的筛选布局、列数与标记绘制，不回显未知文本', async () => {
   install('0.01s')
   const bar = await drawn('list/b2.4tfkc')
-  assert.match(bar, /kxed-sk-tabs[\s\S]*kxed-sk-toolbar[\s\S]*kxed-sk-search[\s\S]*--kxed-sk-columns:3[\s\S]*kxed-sk-check/)
-  assert.equal(count(bar, 'kxed-sk-filter"'), 2)
-  assert.equal(count(bar, 'kxed-sk-filter-card'), 0)
+  expect(bar).toMatch(/kxed-sk-tabs[\s\S]*kxed-sk-toolbar[\s\S]*kxed-sk-search[\s\S]*--kxed-sk-columns:3[\s\S]*kxed-sk-check/)
+  expect(count(bar, 'kxed-sk-filter"')).toBe(2)
+  expect(count(bar, 'kxed-sk-filter-card')).toBe(0)
   const query = await drawn('list/q3.6fe')
-  assert.match(query, /kxed-sk-filter-card[\s\S]*kxed-sk-more/)
-  assert.equal(count(query, 'kxed-sk-input'), 3)
+  expect(query).toMatch(/kxed-sk-filter-card[\s\S]*kxed-sk-more/)
+  expect(count(query, 'kxed-sk-input')).toBe(3)
   const summed = await drawn('list/b2.4tfkc.3')
-  assert.match(summed, /kxed-sk-page-head[\s\S]*kxed-sk-summary[\s\S]*kxed-sk-list[\s\S]*kxed-sk-tabs/, 'stat cards sit between the page head and the list')
-  assert.equal(count(summed, 'kxed-sk-value'), 3)
-  assert.equal(count(bar, 'kxed-sk-summary'), 0)
-  for (const shape of ['form/<b>zz', 'list/<b>', 'other/<b>']) assert.doesNotMatch(await drawn(shape), /<b>|zz/)
+  expect(summed, '统计卡片位于页头与列表之间').toMatch(/kxed-sk-page-head[\s\S]*kxed-sk-summary[\s\S]*kxed-sk-list[\s\S]*kxed-sk-tabs/)
+  expect(count(summed, 'kxed-sk-value')).toBe(3)
+  expect(count(bar, 'kxed-sk-summary')).toBe(0)
+  for (const shape of ['form/<b>zz', 'list/<b>', 'other/<b>']) expect(await drawn(shape)).not.toMatch(/<b>|zz/)
 })
 
-test('each preset shape gets its own skeleton layout', async () => {
+it('每种预设形状都有各自的占位布局', async () => {
   install('0.01s')
   const shapes = {}
   for (const shape of ['list', 'list-select', 'list-media', 'list-media-select', 'list-search', 'form', 'form-tabs', 'detail', 'dashboard']) shapes[shape] = await drawn(shape)
-  assert.match(shapes.list, /kxed-sk-toolbar[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-pager/)
-  assert.doesNotMatch(shapes.list, /kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
-  assert.match(shapes['list-select'], /kxed-sk-select[\s\S]*kxed-sk-check/)
-  assert.doesNotMatch(shapes['list-select'], /kxed-sk-thumb/)
-  assert.match(shapes['list-media'], /kxed-sk-media[\s\S]*kxed-sk-thumb/)
-  assert.doesNotMatch(shapes['list-media'], /kxed-sk-check/)
-  assert.match(shapes['list-media-select'], /kxed-sk-check[\s\S]*kxed-sk-thumb/)
-  assert.match(shapes['list-search'], /kxed-sk-toolbar[\s\S]*kxed-sk-table-head/)
-  assert.doesNotMatch(shapes['list-search'], /kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
-  assert.match(shapes.form, /kxed-sk-input[\s\S]*kxed-sk-form-actions/)
-  assert.match(shapes['form-tabs'], /kxed-sk-tabs[\s\S]*kxed-sk-area[\s\S]*kxed-sk-form-actions/)
-  assert.match(shapes.detail, /kxed-sk-badge[\s\S]*kxed-infolist-entry[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-grid/)
-  assert.doesNotMatch(shapes.detail, /kxed-sk-input/)
-  assert.match(shapes.dashboard, /kxed-sk-stats[\s\S]*kxed-sk-chart/)
+  expect(shapes.list).toMatch(/kxed-sk-toolbar[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-pager/)
+  expect(shapes.list).not.toMatch(/kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
+  expect(shapes['list-select']).toMatch(/kxed-sk-select[\s\S]*kxed-sk-check/)
+  expect(shapes['list-select']).not.toMatch(/kxed-sk-thumb/)
+  expect(shapes['list-media']).toMatch(/kxed-sk-media[\s\S]*kxed-sk-thumb/)
+  expect(shapes['list-media']).not.toMatch(/kxed-sk-check/)
+  expect(shapes['list-media-select']).toMatch(/kxed-sk-check[\s\S]*kxed-sk-thumb/)
+  expect(shapes['list-search']).toMatch(/kxed-sk-toolbar[\s\S]*kxed-sk-table-head/)
+  expect(shapes['list-search']).not.toMatch(/kxed-sk-filters|kxed-sk-check|kxed-sk-thumb/)
+  expect(shapes.form).toMatch(/kxed-sk-input[\s\S]*kxed-sk-form-actions/)
+  expect(shapes['form-tabs']).toMatch(/kxed-sk-tabs[\s\S]*kxed-sk-area[\s\S]*kxed-sk-form-actions/)
+  expect(shapes.detail).toMatch(/kxed-sk-badge[\s\S]*kxed-infolist-entry[\s\S]*kxed-sk-table-head[\s\S]*kxed-sk-grid/)
+  expect(shapes.detail).not.toMatch(/kxed-sk-input/)
+  expect(shapes.dashboard).toMatch(/kxed-sk-stats[\s\S]*kxed-sk-chart/)
 })
 
-test('a response inside the delay never shows a skeleton, and an undeclared link gets the generic page shape', async () => {
+it('延迟之内到达的响应不显示占位，未声明形状的链接用通用页面占位', async () => {
   install('0.03s')
   const quick = pageRoot()
   playLeave(quick, Promise.resolve(), null)
   await sleep(80)
-  assert.equal(quick.main.children.length, 0)
+  expect(quick.main.children.length).toBe(0)
 
   const slow = pageRoot()
   let finish
   playLeave(slow, new Promise((resolve) => (finish = resolve)), new Node())
   await sleep(80)
-  assert.doesNotMatch(slow.main.children[0].innerHTML, /kxed-sk-stat|kxed-sk-toolbar|kxed-sk-input/)
-  assert.match(slow.main.children[0].innerHTML, /kxed-sk-title/)
+  expect(slow.main.children[0].innerHTML).not.toMatch(/kxed-sk-stat|kxed-sk-toolbar|kxed-sk-input/)
+  expect(slow.main.children[0].innerHTML).toMatch(/kxed-sk-title/)
   finish()
 })
 
@@ -220,7 +219,7 @@ function nav(...links) {
 
 const current = (item) => [item.getAttribute('data-kxed-active'), item.getAttribute('aria-current')]
 
-test('clicking a navigation link moves the current marker at once in every navigation that lists it, and a failed request restores it', async () => {
+it('点击导航链接时，列出它的每个导航立即移动当前项标记，请求失败后恢复', async () => {
   const side = nav(link('http://t/a', { 'data-kxed-active': 'true', 'aria-current': 'page' }), link('http://t/b'))
   const top = nav(link('http://t/a', { 'data-kxed-active': 'true', 'aria-current': 'page' }), link('http://t/b'), link('http://t/c'))
   const outside = nav(link('http://t/z', { 'data-kxed-active': 'true', 'aria-current': 'page' }))
@@ -231,46 +230,34 @@ test('clicking a navigation link moves the current marker at once in every navig
   previewCurrent(clicked, new Promise((_, reject) => (fail = reject)))
   const [sideA, sideB] = side.querySelectorAll('a[data-livecell-navigate]')
   const [topA, topB] = top.querySelectorAll('a[data-livecell-navigate]')
-  assert.deepEqual(
-    [current(sideA), current(sideB)],
-    [
-      [null, null],
-      ['true', 'page'],
-    ],
-  )
-  assert.deepEqual(
-    [current(topA), current(topB)],
-    [
-      [null, null],
-      ['true', 'page'],
-    ],
-  )
-  assert.deepEqual(current(outside.querySelectorAll('a[data-livecell-navigate]')[0]), ['true', 'page'], 'a navigation without the link is left alone')
+  expect([current(sideA), current(sideB)]).toStrictEqual([
+    [null, null],
+    ['true', 'page'],
+  ])
+  expect([current(topA), current(topB)]).toStrictEqual([
+    [null, null],
+    ['true', 'page'],
+  ])
+  expect(current(outside.querySelectorAll('a[data-livecell-navigate]')[0]), '不含该链接的导航保持原样').toStrictEqual(['true', 'page'])
 
   fail(new Error('offline'))
   await sleep(1)
-  assert.deepEqual(
-    [current(sideA), current(sideB)],
-    [
-      ['true', 'page'],
-      [null, null],
-    ],
-  )
-  assert.deepEqual(
-    [current(topA), current(topB)],
-    [
-      ['true', 'page'],
-      [null, null],
-    ],
-  )
+  expect([current(sideA), current(sideB)]).toStrictEqual([
+    ['true', 'page'],
+    [null, null],
+  ])
+  expect([current(topA), current(topB)]).toStrictEqual([
+    ['true', 'page'],
+    [null, null],
+  ])
 })
 
-test('a successful navigation keeps the previewed marker for the server morph to settle', async () => {
+it('导航成功时保留预览的标记，由服务端 morph 定稿', async () => {
   const side = nav(link('http://t/a', { 'data-kxed-active': 'true', 'aria-current': 'page' }), link('http://t/b'))
   install('0.15s', [side])
   previewCurrent(link('http://t/b'), Promise.resolve())
   await sleep(1)
-  assert.deepEqual(current(side.querySelectorAll('a[data-livecell-navigate]')[1]), ['true', 'page'])
+  expect(current(side.querySelectorAll('a[data-livecell-navigate]')[1])).toStrictEqual(['true', 'page'])
 })
 
 // 嵌套菜单：条目是 li，分支标题控件在 li 里排在子列表之前。
@@ -285,7 +272,7 @@ function branch(control, child) {
   return items
 }
 
-test('a navigation click moves the branch trail with the current item so two menu branches never stay highlighted together', async () => {
+it('点击导航时分支路径标记随当前项移动，不会有两条菜单分支同时高亮', async () => {
   const oldHeader = new Node({ 'data-kxed-trail': 'true' })
   const newHeader = new Node()
   const oldLeaf = link('http://t/old', { 'data-kxed-active': 'true', 'aria-current': 'page' })
@@ -298,12 +285,12 @@ test('a navigation click moves the branch trail with the current item so two men
   install('0.15s', [side])
   let fail
   previewCurrent(newLeaf, new Promise((_, reject) => (fail = reject)))
-  assert.equal(oldHeader.getAttribute('data-kxed-trail'), null)
-  assert.equal(newHeader.getAttribute('data-kxed-trail'), 'true')
-  assert.deepEqual(current(oldLeaf), [null, null])
+  expect(oldHeader.getAttribute('data-kxed-trail')).toBe(null)
+  expect(newHeader.getAttribute('data-kxed-trail')).toBe('true')
+  expect(current(oldLeaf)).toStrictEqual([null, null])
   fail(new Error('offline'))
   await sleep(1)
-  assert.equal(oldHeader.getAttribute('data-kxed-trail'), 'true')
-  assert.equal(newHeader.getAttribute('data-kxed-trail'), null)
-  assert.deepEqual(current(oldLeaf), ['true', 'page'])
+  expect(oldHeader.getAttribute('data-kxed-trail')).toBe('true')
+  expect(newHeader.getAttribute('data-kxed-trail')).toBe(null)
+  expect(current(oldLeaf)).toStrictEqual(['true', 'page'])
 })

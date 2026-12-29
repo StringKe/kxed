@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { deferAlpine } from '#tests/alpine-boot'
 
-test('ordinary morph failure fails closed without reloading the page', async () => {
+it('普通 morph 失败时关闭连接并报错，不整页重载', async () => {
   const errors = []
   const assigned = []
   const browser = installBrowser(errors, assigned)
@@ -21,14 +20,14 @@ test('ordinary morph failure fails closed without reloading the page', async () 
   const request = socket.sent[1]
   socket.respond(response(request, root, [{ kind: 'morph', target: 'page-a', html: '<main id="lc-page-a">fail-morph</main>' }], 1))
 
-  await assert.rejects(result, /morph exploded/)
-  assert.deepEqual(assigned, [])
-  assert.equal(errors.length, 1)
-  assert.match(errors[0].message, /morph exploded/)
-  assert.equal(socket.closed, 1)
+  await expect(result).rejects.toThrow(/morph exploded/)
+  expect(assigned).toStrictEqual([])
+  expect(errors.length).toBe(1)
+  expect(errors[0].message).toMatch(/morph exploded/)
+  expect(socket.closed).toBe(1)
 })
 
-test('self dispatch resolves the current page root after navigation morph', async () => {
+it('导航 morph 之后 self dispatch 派发到当前页面根节点', async () => {
   const errors = []
   const assigned = []
   const browser = installBrowser(errors, assigned)
@@ -60,12 +59,12 @@ test('self dispatch resolves the current page root after navigation morph', asyn
 
   await result
   const current = browser.currentRoot()
-  assert.notEqual(current, browser.root)
-  assert.deepEqual(browser.root.events, [])
-  assert.equal(current.events[0].type, 'page-ready')
-  assert.deepEqual(current.events[0].detail, ['page-b'])
-  assert.deepEqual(assigned, [])
-  assert.deepEqual(errors, [])
+  expect(current).not.toBe(browser.root)
+  expect(browser.root.events).toStrictEqual([])
+  expect(current.events[0].type).toBe('page-ready')
+  expect(current.events[0].detail).toStrictEqual(['page-b'])
+  expect(assigned).toStrictEqual([])
+  expect(errors).toStrictEqual([])
 })
 
 class FakeElement {
@@ -208,5 +207,5 @@ async function until(predicate) {
     if (predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
-  assert.fail('condition was not reached')
+  expect.unreachable('条件一直没有满足')
 }

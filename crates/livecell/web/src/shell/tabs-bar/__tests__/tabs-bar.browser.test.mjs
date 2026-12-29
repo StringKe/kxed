@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { closing, currentTab, homeTab, pin, readTabs, remember, tabsKey } from '../tabs-bar'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
@@ -15,46 +14,43 @@ afterAll(async () => {
 
 const tab = (path, title = path) => ({ path, href: path, title })
 
-test('the current page is remembered once per path and keeps its query string', () => {
+it('当前页按路径只记一条，并保留查询串', () => {
   const root = { dataset: { kxedTabPath: '/orders', kxedTabTitle: 'Orders' } }
   const current = currentTab(root, { pathname: '/orders', search: '?page=2' })
-  assert.deepEqual(current, { path: '/orders', href: '/orders?page=2', title: 'Orders' })
+  expect(current).toStrictEqual({ path: '/orders', href: '/orders?page=2', title: 'Orders' })
   const tabs = remember([tab('/'), tab('/orders', 'Old')], current)
-  assert.deepEqual(tabs, [tab('/'), current])
-  assert.deepEqual(
-    remember(tabs, tab('/users')).map((item) => item.path),
-    ['/', '/orders', '/users'],
-  )
-  assert.equal(currentTab({ dataset: { kxedTabPath: '/orders' } }, { pathname: '/elsewhere', search: '?x=1' }).href, '/orders')
+  expect(tabs).toStrictEqual([tab('/'), current])
+  expect(remember(tabs, tab('/users')).map((item) => item.path)).toStrictEqual(['/', '/orders', '/users'])
+  expect(currentTab({ dataset: { kxedTabPath: '/orders' } }, { pathname: '/elsewhere', search: '?x=1' }).href).toBe('/orders')
 })
 
-test('closing the current tab moves to its right neighbour, else its left one, and the last tab stays', () => {
+it('关闭当前标签页时跳到右邻，没有右邻跳左邻，最后一个标签页保留', () => {
   const tabs = [tab('/a'), tab('/b'), tab('/c')]
-  assert.deepEqual(closing(tabs, '/b', '/b'), { tabs: [tab('/a'), tab('/c')], go: '/c' })
-  assert.deepEqual(closing(tabs, '/c', '/c'), { tabs: [tab('/a'), tab('/b')], go: '/b' })
-  assert.deepEqual(closing(tabs, '/a', '/c'), { tabs: [tab('/b'), tab('/c')], go: null })
-  assert.deepEqual(closing([tab('/a')], '/a', '/a'), { tabs: [tab('/a')], go: null })
+  expect(closing(tabs, '/b', '/b')).toStrictEqual({ tabs: [tab('/a'), tab('/c')], go: '/c' })
+  expect(closing(tabs, '/c', '/c')).toStrictEqual({ tabs: [tab('/a'), tab('/b')], go: '/b' })
+  expect(closing(tabs, '/a', '/c')).toStrictEqual({ tabs: [tab('/b'), tab('/c')], go: null })
+  expect(closing([tab('/a')], '/a', '/a')).toStrictEqual({ tabs: [tab('/a')], go: null })
 })
 
-test('the home tab is pinned first and cannot be closed', () => {
+it('首页标签固定在第一个，且不能关闭', () => {
   const home = tab('/', 'Home')
-  assert.deepEqual(pin([tab('/a'), tab('/', 'Old')], home), [home, tab('/a')])
-  assert.deepEqual(pin([tab('/a')], home), [home, tab('/a')])
-  assert.deepEqual(pin([tab('/a')], null), [tab('/a')])
-  assert.deepEqual(closing([home, tab('/a')], '/', '/a', '/'), { tabs: [home, tab('/a')], go: null })
-  assert.deepEqual(homeTab({ dataset: {} }), null)
-  assert.deepEqual(homeTab({ dataset: { kxedTabHome: '/', kxedTabHomeTitle: 'Home' } }), home)
+  expect(pin([tab('/a'), tab('/', 'Old')], home)).toStrictEqual([home, tab('/a')])
+  expect(pin([tab('/a')], home)).toStrictEqual([home, tab('/a')])
+  expect(pin([tab('/a')], null)).toStrictEqual([tab('/a')])
+  expect(closing([home, tab('/a')], '/', '/a', '/')).toStrictEqual({ tabs: [home, tab('/a')], go: null })
+  expect(homeTab({ dataset: {} })).toStrictEqual(null)
+  expect(homeTab({ dataset: { kxedTabHome: '/', kxedTabHomeTitle: 'Home' } })).toStrictEqual(home)
 })
 
-test('opened tabs are kept per signed-in viewer and only same-origin paths are read back', () => {
+it('已打开的标签页按登录账户分开保存，读回时只接受同源路径', () => {
   const previous = globalThis.window
   const stored = [tab('/orders'), { path: '/a', href: '/\\evil.test/', title: 'Backslash' }, { path: '/b', href: '//evil.test/', title: 'Scheme relative' }, { path: '/c', href: 'https://evil.test/', title: 'Absolute' }]
   const store = new Map([[tabsKey('kxed-tabs:admin', 'viewer-a'), JSON.stringify(stored)]])
   globalThis.window = { localStorage: { getItem: (key) => store.get(key) ?? null }, location: { href: 'https://app.test/orders', origin: 'https://app.test' } }
   try {
-    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', 'viewer-a')), [tab('/orders')])
-    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', 'viewer-b')), [], 'another account on the same device sees none of them')
-    assert.deepEqual(readTabs(tabsKey('kxed-tabs:admin', undefined)), [], 'a page without a viewer does not read signed-in tabs')
+    expect(readTabs(tabsKey('kxed-tabs:admin', 'viewer-a'))).toStrictEqual([tab('/orders')])
+    expect(readTabs(tabsKey('kxed-tabs:admin', 'viewer-b')), '同一设备的另一个账户看不到这些标签页').toStrictEqual([])
+    expect(readTabs(tabsKey('kxed-tabs:admin', undefined)), '没有账户身份的页面读不到登录用户的标签页').toStrictEqual([])
   } finally {
     globalThis.window = previous
   }
@@ -80,53 +76,53 @@ const SEEDED = () => {
   }
 }
 
-test('kxedTabsBar lists stored pages plus the current one and closes tabs without leaving the page', async () => {
+it('kxedTabsBar 列出已存页面与当前页，关闭标签页时不离开当前页', async () => {
   const opened = await openPage(browser, BAR, { init: SEEDED })
   const { page } = opened
   try {
     const titles = () => page.locator('.kxed-panel-tab-link').allTextContents()
-    assert.deepEqual(await titles(), ['Orders', 'Home'])
-    assert.equal(await page.getAttribute('.kxed-panel-tab-link >> nth=0', 'href'), '/orders?page=2')
-    assert.equal(await page.getAttribute('.kxed-panel-tab-link >> nth=1', 'aria-current'), 'page')
-    assert.equal(await page.getAttribute('.kxed-panel-tab-close >> nth=0', 'aria-labelledby'), 'kxed-panel-tabs-close kxed-panel-tab-0')
-    assert.equal(await page.isVisible('#others'), true)
+    expect(await titles()).toStrictEqual(['Orders', 'Home'])
+    expect(await page.getAttribute('.kxed-panel-tab-link >> nth=0', 'href')).toBe('/orders?page=2')
+    expect(await page.getAttribute('.kxed-panel-tab-link >> nth=1', 'aria-current')).toBe('page')
+    expect(await page.getAttribute('.kxed-panel-tab-close >> nth=0', 'aria-labelledby')).toBe('kxed-panel-tabs-close kxed-panel-tab-0')
+    expect(await page.isVisible('#others')).toBe(true)
     await page.click('.kxed-panel-tab-close >> nth=0')
     await nextFrame(page)
-    assert.deepEqual(await titles(), ['Home'])
-    assert.equal(await page.locator('.kxed-panel-tab-close').count(), 0)
-    assert.equal(await page.isVisible('#others'), false)
-    assert.equal(new URL(page.url()).pathname, '/')
-    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kxed-tabs:admin'))), [{ path: '/', href: '/', title: 'Home' }])
-    assert.deepEqual(await opened.failures(), [])
+    expect(await titles()).toStrictEqual(['Home'])
+    expect(await page.locator('.kxed-panel-tab-close').count()).toBe(0)
+    expect(await page.isVisible('#others')).toBe(false)
+    expect(new URL(page.url()).pathname).toBe('/')
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('kxed-tabs:admin')))).toStrictEqual([{ path: '/', href: '/', title: 'Home' }])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('kxedTabsBar keeps the home tab first without a close button', async () => {
+it('kxedTabsBar 把首页标签固定在第一个且不带关闭按钮', async () => {
   const bar = BAR.replace('data-kxed-tab-path="/" data-kxed-tab-title="Home"', 'data-kxed-tab-path="/orders" data-kxed-tab-title="Orders" data-kxed-tab-home="/" data-kxed-tab-home-title="Home"')
   const opened = await openPage(browser, bar, { init: SEEDED })
   const { page } = opened
   try {
-    assert.deepEqual(await page.locator('.kxed-panel-tab-link').allTextContents(), ['Home', 'Orders'])
-    assert.equal(await page.getAttribute('.kxed-panel-tab >> nth=0', 'data-kxed-pinned'), 'true')
-    assert.equal(await page.locator('.kxed-panel-tab >> nth=0').locator('.kxed-panel-tab-close').count(), 0)
-    assert.equal(await page.locator('.kxed-panel-tab-close').count(), 1)
-    assert.equal(await page.isVisible('#others'), false)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await page.locator('.kxed-panel-tab-link').allTextContents()).toStrictEqual(['Home', 'Orders'])
+    expect(await page.getAttribute('.kxed-panel-tab >> nth=0', 'data-kxed-pinned')).toBe('true')
+    expect(await page.locator('.kxed-panel-tab >> nth=0').locator('.kxed-panel-tab-close').count()).toBe(0)
+    expect(await page.locator('.kxed-panel-tab-close').count()).toBe(1)
+    expect(await page.isVisible('#others')).toBe(false)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('kxedTabsBar closeOthers keeps only the current page', async () => {
+it('kxedTabsBar 的 closeOthers 只保留当前页', async () => {
   const opened = await openPage(browser, BAR, { init: SEEDED })
   const { page } = opened
   try {
     await page.click('#others')
     await nextFrame(page)
-    assert.deepEqual(await page.locator('.kxed-panel-tab-link').allTextContents(), ['Home'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(await page.locator('.kxed-panel-tab-link').allTextContents()).toStrictEqual(['Home'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

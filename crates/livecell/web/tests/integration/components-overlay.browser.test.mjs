@@ -1,9 +1,8 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { cssMilliseconds } from '#runtime/dom/css-time'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -19,7 +18,7 @@ async function within(body, run, options) {
   const opened = await openPage(browser, body, options)
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -33,8 +32,8 @@ const openAfterCompleted = (page, target) =>
     window.dispatchEvent(new CustomEvent('kxed:message.completed', { detail: { target: name, valid: true } }))
     return window.Alpine.$data(document.getElementById('root')).open
   }, target)
-const focused = (page, id) => reaches(page, '', id)
-const shown = (page, selector, visible) => reaches(page, selector, visible)
+const expectFocused = (page, id) => expectReached(page, '', id)
+const expectShown = (page, selector, visible) => expectReached(page, selector, visible)
 
 const POPOVER = `
   <button id="outside" type="button">outside</button>
@@ -45,42 +44,42 @@ const POPOVER = `
     </div>
   </div>`
 
-test('kxedDisclosure opens with focus inside, traps Tab, closes on Escape, outside click, focus leave and completion', async () => {
+it('kxedDisclosure 打开时焦点进入面板并约束 Tab，按 Escape、点击外部、焦点离开与动作完成时关闭', async () => {
   await within(POPOVER, async (page) => {
     await page.click('#trigger')
-    await shown(page, '#panel', true)
-    await focused(page, 'first')
+    await expectShown(page, '#panel', true)
+    await expectFocused(page, 'first')
     await page.keyboard.press('Tab')
-    await focused(page, 'last')
+    await expectFocused(page, 'last')
     await page.keyboard.press('Tab')
-    await focused(page, 'first')
+    await expectFocused(page, 'first')
     await page.keyboard.press('Shift+Tab')
-    await focused(page, 'last')
+    await expectFocused(page, 'last')
     await page.keyboard.press('Escape')
-    await shown(page, '#panel', false)
-    await focused(page, 'trigger')
+    await expectShown(page, '#panel', false)
+    await expectFocused(page, 'trigger')
 
     await page.click('#trigger')
-    await focused(page, 'first')
+    await expectFocused(page, 'first')
     await page.click('#outside')
-    await shown(page, '#panel', false)
+    await expectShown(page, '#panel', false)
 
     await page.click('#trigger')
-    await focused(page, 'first')
+    await expectFocused(page, 'first')
     await page.evaluate(() => document.getElementById('outside').focus())
-    await shown(page, '#panel', false)
+    await expectShown(page, '#panel', false)
 
     await page.click('#trigger')
-    await focused(page, 'first')
-    assert.equal(await openAfterCompleted(page, 'other'), true)
-    await shown(page, '#panel', true)
-    assert.equal(await openAfterCompleted(page, 'save'), false)
-    await shown(page, '#panel', false)
-    await focused(page, 'trigger')
+    await expectFocused(page, 'first')
+    expect(await openAfterCompleted(page, 'other')).toBe(true)
+    await expectShown(page, '#panel', true)
+    expect(await openAfterCompleted(page, 'save')).toBe(false)
+    await expectShown(page, '#panel', false)
+    await expectFocused(page, 'trigger')
   })
 })
 
-test('未指定触发键时，多次打开同一个面板后焦点回到本次入口', async () => {
+it('未指定触发键时，多次打开同一个面板后焦点回到本次入口', async () => {
   const body = `<div x-data="kxedDisclosure()" x-on:keydown.escape="escape($event)">
     <button id="first" x-on:click="show('first')">Open</button>
     <button id="second" x-on:click="show('first')">Open again</button>
@@ -90,16 +89,16 @@ test('未指定触发键时，多次打开同一个面板后焦点回到本次�
     for (const trigger of ['first', 'second']) {
       for (const key of ['Escape', 'Enter']) {
         await page.click('#' + trigger)
-        await focused(page, 'cancel')
+        await expectFocused(page, 'cancel')
         await page.keyboard.press(key)
-        await shown(page, '#panel', false)
-        assert.equal(await page.evaluate(() => document.activeElement.id), trigger)
+        await expectShown(page, '#panel', false)
+        expect(await page.evaluate(() => document.activeElement.id)).toBe(trigger)
       }
     }
   })
 })
 
-test('kxedDisclosure release returns focus only when it was lost and nested scopes do not shadow the owner state', async () => {
+it('kxedDisclosure 的 release 只在焦点丢失时归还焦点，嵌套作用域不遮蔽外层状态', async () => {
   const body = `
     <div x-data="kxedDisclosure({trigger:'t', panel:'p'})" x-on:click.outside="release()">
       <button id="t" type="button" x-ref="t" x-on:click="toggle('c')">t</button>
@@ -108,24 +107,24 @@ test('kxedDisclosure release returns focus only when it was lost and nested scop
     <p id="blank">blank</p><input id="field">`
   await within(body, async (page) => {
     await page.click('#t')
-    await shown(page, '#p', true)
-    await focused(page, 'c')
+    await expectShown(page, '#p', true)
+    await expectFocused(page, 'c')
     await page.click('#blank')
-    await shown(page, '#p', false)
-    await focused(page, 't')
+    await expectShown(page, '#p', false)
+    await expectFocused(page, 't')
     await page.click('#t')
-    await focused(page, 'c')
+    await expectFocused(page, 'c')
     await page.click('#field')
-    await shown(page, '#p', false)
-    await focused(page, 'field')
+    await expectShown(page, '#p', false)
+    await expectFocused(page, 'field')
 
     await page.click('#t')
-    await shown(page, '#p', true)
-    await focused(page, 'c')
+    await expectShown(page, '#p', true)
+    await expectFocused(page, 'c')
     await page.click('#inner')
-    await shown(page, '#p', false)
-    assert.equal(await page.textContent('#inner'), 'inner')
-    await focused(page, 't')
+    await expectShown(page, '#p', false)
+    expect(await page.textContent('#inner')).toBe('inner')
+    await expectFocused(page, 't')
   })
 })
 
@@ -142,40 +141,40 @@ const MENU = `
     </div>
   </div>`
 
-test('kxedMenu focuses edges, expands submenus, resets them on close and returns focus on select', async () => {
+it('kxedMenu 能把焦点移到首尾项、展开子菜单，关闭时收起子菜单，选中后归还焦点', async () => {
   await within(MENU, async (page) => {
     await page.click('#trigger')
-    await focused(page, 'panel')
+    await expectFocused(page, 'panel')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'one')
+    await expectFocused(page, 'one')
     await page.click('#more')
-    await shown(page, '#sub', true)
-    await focused(page, 'inner')
+    await expectShown(page, '#sub', true)
+    await expectFocused(page, 'inner')
     await page.keyboard.press('ArrowLeft')
-    await shown(page, '#sub', false)
-    await focused(page, 'more')
+    await expectShown(page, '#sub', false)
+    await expectFocused(page, 'more')
     await page.click('#more')
-    await focused(page, 'inner')
+    await expectFocused(page, 'inner')
     await page.keyboard.press('Escape')
-    await shown(page, '#sub', false)
-    await shown(page, '#panel', true)
+    await expectShown(page, '#sub', false)
+    await expectShown(page, '#panel', true)
     await page.click('#more')
-    await focused(page, 'inner')
+    await expectFocused(page, 'inner')
     await page.keyboard.press('Tab')
-    await shown(page, '#panel', false)
+    await expectShown(page, '#panel', false)
     await page.click('#trigger')
-    await focused(page, 'panel')
+    await expectFocused(page, 'panel')
     await page.click('#one')
-    await shown(page, '#panel', false)
-    await focused(page, 'trigger')
-    await shown(page, '#sub', false)
+    await expectShown(page, '#panel', false)
+    await expectFocused(page, 'trigger')
+    await expectShown(page, '#sub', false)
 
     await page.focus('#trigger')
     await page.keyboard.press('ArrowUp')
-    await focused(page, 'last')
+    await expectFocused(page, 'last')
     await page.keyboard.press('Escape')
-    await shown(page, '#panel', false)
-    await focused(page, 'trigger')
+    await expectShown(page, '#panel', false)
+    await expectFocused(page, 'trigger')
   })
 })
 
@@ -190,22 +189,22 @@ const DRAWER = `
     </div>
   </div>`
 
-test('kxedDrawer reads and writes open through the field store and moves focus on transitions', async () => {
+it('kxedDrawer 经字段仓库读写打开状态，开合时移动焦点', async () => {
   await within(DRAWER, async (page) => {
-    await shown(page, '#drawer', false)
+    await expectShown(page, '#drawer', false)
     await page.click('#trigger')
-    await shown(page, '#drawer', true)
-    assert.equal(await page.evaluate(() => window.$kxed.fields.get('$drawer.edit')), true)
-    await focused(page, 'close')
+    await expectShown(page, '#drawer', true)
+    expect(await page.evaluate(() => window.$kxed.fields.get('$drawer.edit'))).toBe(true)
+    await expectFocused(page, 'close')
     await page.keyboard.press('Tab')
-    await focused(page, 'close')
+    await expectFocused(page, 'close')
     await page.keyboard.press('Escape')
-    await shown(page, '#drawer', false)
-    await focused(page, 'trigger')
+    await expectShown(page, '#drawer', false)
+    await expectFocused(page, 'trigger')
     await page.evaluate(() => window.$kxed.fields.set('$drawer.edit', true))
-    await shown(page, '#drawer', true)
+    await expectShown(page, '#drawer', true)
     await completed(page, 'save')
-    await shown(page, '#drawer', false)
+    await expectShown(page, '#drawer', false)
   })
 })
 
@@ -216,7 +215,7 @@ const leaving = (name) => `x-transition:leave="kxed-motion-${name}-leave"`
 
 // 关闭与读数放在同一个 evaluate 里：x-show 在关闭后的 microtask 里挂上离开 class，一个 task 之后过渡远未结束。
 // 关闭方式按名字选：页面 CSP 不允许在页面里求值传进来的代码字符串。
-async function closesThroughLeave(page, panel, leaveClass, close) {
+async function expectClosesThroughLeave(page, panel, leaveClass, close) {
   const midway = await page.evaluate(
     async ([id, name, how]) => {
       if (how === 'drawer') window.$kxed.fields.set('$drawer.edit', false)
@@ -227,19 +226,19 @@ async function closesThroughLeave(page, panel, leaveClass, close) {
     },
     [panel, leaveClass, close],
   )
-  assert.deepEqual(midway, { leaving: true, visible: true })
-  await shown(page, '#' + panel, false)
-  assert.equal(await page.evaluate(([id, name]) => document.getElementById(id).classList.contains(name), [panel, leaveClass]), false)
+  expect(midway).toStrictEqual({ leaving: true, visible: true })
+  await expectShown(page, '#' + panel, false)
+  expect(await page.evaluate(([id, name]) => document.getElementById(id).classList.contains(name), [panel, leaveClass])).toBe(false)
 }
 
-test('closing a popover, a menu and a drawer keeps the leave class on until the transition hides the panel', async () => {
+it('关闭浮层、菜单与抽屉时，离开 class 保留到过渡把面板隐藏为止', async () => {
   const popover = `<div id="root" x-data="kxedDisclosure({trigger:'t', panel:'p'})"><button id="trigger" type="button" x-ref="t" x-on:click="toggle()">pop</button><div id="panel" x-ref="p" x-show="open" ${leaving('pop')}>pop</div></div>`
   await within(
     popover,
     async (page) => {
       await page.click('#trigger')
-      await shown(page, '#panel', true)
-      await closesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'root')
+      await expectShown(page, '#panel', true)
+      await expectClosesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'root')
     },
     { head: MOTION },
   )
@@ -248,8 +247,8 @@ test('closing a popover, a menu and a drawer keeps the leave class on until the 
     menu,
     async (page) => {
       await page.click('#trigger')
-      await shown(page, '#panel', true)
-      await closesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'menu')
+      await expectShown(page, '#panel', true)
+      await expectClosesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'menu')
     },
     { head: MOTION },
   )
@@ -258,8 +257,8 @@ test('closing a popover, a menu and a drawer keeps the leave class on until the 
     drawer,
     async (page) => {
       await page.click('#trigger')
-      await shown(page, '#drawer', true)
-      await closesThroughLeave(page, 'drawer', 'kxed-drawer-leave', 'drawer')
+      await expectShown(page, '#drawer', true)
+      await expectClosesThroughLeave(page, 'drawer', 'kxed-drawer-leave', 'drawer')
     },
     { head: MOTION },
   )
@@ -273,34 +272,34 @@ const hoverAfter = (page, type) =>
     return window.Alpine.$data(root).open
   }, type)
 
-test('kxedHover shows after the open delay, hides after the close delay and on Escape', async () => {
+it('kxedHover 经打开延时后显示，经关闭延时后或按 Escape 时隐藏', async () => {
   const body = `<span id="hover" x-data="kxedHover({openDelay:80, closeDelay:80})" x-on:mouseenter="enter()" x-on:mouseleave="leave()" x-on:focusin="focusIn()" x-on:focusout="focusOut($event)" x-on:keydown.escape="escape($event)"><button id="anchor" type="button">a</button><span id="tip" x-show="open">tip</span></span><p id="away">away</p>`
   await within(body, async (page) => {
-    assert.equal(await hoverAfter(page, 'mouseenter'), false)
-    await shown(page, '#tip', true)
-    assert.equal(await hoverAfter(page, 'mouseleave'), true)
-    await shown(page, '#tip', false)
+    expect(await hoverAfter(page, 'mouseenter')).toBe(false)
+    await expectShown(page, '#tip', true)
+    expect(await hoverAfter(page, 'mouseleave')).toBe(true)
+    await expectShown(page, '#tip', false)
     await page.focus('#anchor')
-    await shown(page, '#tip', true)
+    await expectShown(page, '#tip', true)
     await page.keyboard.press('Escape')
-    await shown(page, '#tip', false)
+    await expectShown(page, '#tip', false)
   })
 })
 
-test('kxedHover without options reads the hover delay tokens', async () => {
+it('kxedHover 不传选项时读取悬停延时 token', async () => {
   const body = `<span id="hover" style="--kxed-delay-hover-open: 0s; --kxed-delay-hover-close: 80ms" x-data="kxedHover()" x-on:mouseenter="enter()" x-on:mouseleave="leave()"><button id="anchor" type="button">a</button><span id="tip" x-show="open">tip</span></span>`
   await within(body, async (page) => {
-    assert.equal(await hoverAfter(page, 'mouseenter'), true)
-    assert.equal(await hoverAfter(page, 'mouseleave'), true)
-    await shown(page, '#tip', false)
+    expect(await hoverAfter(page, 'mouseenter')).toBe(true)
+    expect(await hoverAfter(page, 'mouseleave')).toBe(true)
+    await expectShown(page, '#tip', false)
   })
   const style = (value) => ({ getPropertyValue: () => value })
-  assert.equal(cssMilliseconds(style(' 0.1s'), '--kxed-delay-hover-open'), 100)
-  assert.equal(cssMilliseconds(style('100ms'), '--kxed-delay-hover-open'), 100)
-  assert.equal(cssMilliseconds(style(''), '--kxed-delay-hover-open'), 0)
+  expect(cssMilliseconds(style(' 0.1s'), '--kxed-delay-hover-open')).toBe(100)
+  expect(cssMilliseconds(style('100ms'), '--kxed-delay-hover-open')).toBe(100)
+  expect(cssMilliseconds(style(''), '--kxed-delay-hover-open')).toBe(0)
 })
 
-test('kxedPicker focuses search on open, roams options with arrow keys, isolates Escape inside dialogs and restores focus', async () => {
+it('kxedPicker 打开时聚焦搜索框、用方向键在选项间移动，对话框内按 Escape 只关自己并归还焦点', async () => {
   const body = `
     <div id="dialog" x-data="kxedDisclosure({open:true, trigger:'dt', panel:'dp'})" x-on:keydown.escape.window="escape($event)">
       <button id="dt" type="button" x-ref="dt">dialog</button>
@@ -320,26 +319,26 @@ test('kxedPicker focuses search on open, roams options with arrow keys, isolates
     </div>`
   await within(body, async (page) => {
     await page.click('#select-trigger')
-    await focused(page, 'select-search')
+    await expectFocused(page, 'select-search')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'opt-a')
+    await expectFocused(page, 'opt-a')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'opt-c')
+    await expectFocused(page, 'opt-c')
     await page.keyboard.press('Home')
-    await focused(page, 'opt-a')
+    await expectFocused(page, 'opt-a')
     await page.keyboard.press('End')
-    await focused(page, 'opt-c')
+    await expectFocused(page, 'opt-c')
     await page.keyboard.press('Escape')
-    await shown(page, '#select-popup', false)
-    await shown(page, '#dp', true)
-    await focused(page, 'select-trigger')
+    await expectShown(page, '#select-popup', false)
+    await expectShown(page, '#dp', true)
+    await expectFocused(page, 'select-trigger')
     await page.keyboard.press('Escape')
-    await shown(page, '#dp', false)
-    await focused(page, 'dt')
+    await expectShown(page, '#dp', false)
+    await expectFocused(page, 'dt')
   })
 })
 
-test('calendar grid roams across days with arrow, Home and End keys and skips disabled cells', async () => {
+it('日历网格用方向键、Home、End 在日期间移动，跳过禁用格', async () => {
   const days = Array.from({ length: 9 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 1}" tabindex="${i === 1 ? 0 : -1}" ${i === 2 ? 'disabled' : ''}>${i + 1}</button>`).join('')
   const body = `
     <div class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
@@ -350,29 +349,29 @@ test('calendar grid roams across days with arrow, Home and End keys and skips di
   await within(body, async (page) => {
     await page.focus('#date-btn')
     await page.keyboard.press('Enter')
-    await focused(page, 'd2')
+    await expectFocused(page, 'd2')
     await page.keyboard.press('ArrowRight')
-    await focused(page, 'd4')
-    assert.deepEqual(await stops(page), ['d4'], 'arrow keys move the single tab stop with focus')
+    await expectFocused(page, 'd4')
+    expect(await stops(page), '方向键让唯一的停靠点跟着焦点移动').toStrictEqual(['d4'])
     await page.keyboard.press('Home')
-    await focused(page, 'd1')
+    await expectFocused(page, 'd1')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'd8')
+    await expectFocused(page, 'd8')
     await page.keyboard.press('End')
-    await focused(page, 'd9')
-    assert.deepEqual(await stops(page), ['d9'])
+    await expectFocused(page, 'd9')
+    expect(await stops(page)).toStrictEqual(['d9'])
     await page.keyboard.press('Escape')
-    await shown(page, '#cal', false)
-    await focused(page, 'date-btn')
+    await expectShown(page, '#cal', false)
+    await expectFocused(page, 'date-btn')
     await page.keyboard.press(' ')
-    await shown(page, '#cal', true)
-    await focused(page, 'd9')
+    await expectShown(page, '#cal', true)
+    await expectFocused(page, 'd9')
     await page.keyboard.press('Escape')
-    await focused(page, 'date-btn')
+    await expectFocused(page, 'date-btn')
   })
 })
 
-test('time panel columns hold one tab stop each and move it with arrow, Home and End keys', async () => {
+it('时间面板每列只有一个停靠点，用方向键、Home、End 移动', async () => {
   const hours = [0, 1, 2, 3].map((h) => `<button id="h${h}" type="button" class="kxed-time-cell" data-kxed-time-part="hour" data-kxed-time-value="0${h}" aria-selected="${h === 0}" tabindex="${h === 0 ? 0 : -1}" ${h === 2 ? 'disabled' : ''}>0${h}</button>`).join('')
   const body = `
     <div class="kxed-date-picker kxed-time-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
@@ -383,20 +382,20 @@ test('time panel columns hold one tab stop each and move it with arrow, Home and
   await within(body, async (page) => {
     await page.focus('#time-btn')
     await page.keyboard.press('Enter')
-    await shown(page, '#tp', true)
+    await expectShown(page, '#tp', true)
     await page.keyboard.press('Tab')
-    await focused(page, 'h0')
+    await expectFocused(page, 'h0')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'h1')
+    await expectFocused(page, 'h1')
     await page.keyboard.press('ArrowDown')
-    await focused(page, 'h3')
-    assert.deepEqual(await stops(page), ['h3'], 'disabled cells are skipped and the tab stop follows focus')
+    await expectFocused(page, 'h3')
+    expect(await stops(page), '跳过禁用格，停靠点跟着焦点').toStrictEqual(['h3'])
     await page.keyboard.press('Home')
-    await focused(page, 'h0')
+    await expectFocused(page, 'h0')
     await page.keyboard.press('End')
-    await focused(page, 'h3')
+    await expectFocused(page, 'h3')
     await page.keyboard.press('Escape')
-    await shown(page, '#tp', false)
-    await focused(page, 'time-btn')
+    await expectShown(page, '#tp', false)
+    await expectFocused(page, 'time-btn')
   })
 })

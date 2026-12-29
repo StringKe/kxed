@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -20,7 +19,7 @@ const zones = [
   ['UTC', 0],
 ]
 
-test('each calendar marks today in its declared viewer time zone, not in UTC', async () => {
+it('每个日历按自己声明的查看者时区标记今天，而不是按 UTC', async () => {
   for (const now of [Date.UTC(2024, 1, 28, 18, 14), Date.UTC(2024, 1, 28, 18, 15), Date.UTC(2024, 1, 29, 10), Date.UTC(2025, 0, 1, 0), Date.UTC(2025, 11, 31, 23, 59)]) {
     const days = Array.from({ length: 5 }, (_, i) => date(now + (i - 2) * 86_400_000))
     const body = zones
@@ -35,9 +34,9 @@ test('each calendar marks today in its declared viewer time zone, not in UTC', a
     try {
       for (const [i, [zone, minutes]] of zones.entries()) {
         const marked = await opened.page.$$eval(`#cal-${i} [data-today="true"]`, (cells) => cells.map((cell) => [cell.dataset.kxedDay, cell.tabIndex]))
-        assert.deepEqual(marked, [[date(now + minutes * 60_000), 0]], JSON.stringify({ zone, now }))
+        expect(marked, JSON.stringify({ zone, now })).toStrictEqual([[date(now + minutes * 60_000), 0]])
       }
-      assert.deepEqual(await opened.failures(), [])
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }

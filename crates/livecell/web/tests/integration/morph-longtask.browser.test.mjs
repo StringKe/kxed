@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { auditJsonFrame, LivecellResponseError } from '#runtime/protocol/json'
 import { MAX_RESPONSE_BYTES } from '#runtime/protocol/limits'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
@@ -79,7 +78,7 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('audit-logs page switch avoids forced synchronous reflows and keeps morph hooks fast while preserving pin offsets and local times', async () => {
+it('切到 audit-logs 页时不触发强制同步回流、morph 钩子保持快速，固定列偏移与本地时间正确', async () => {
   const auditHtml = buildAuditPage('audit-25', 25)
   const response = {
     version: 1,
@@ -166,23 +165,23 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
       }
     })
 
-    assert.equal(metrics.rows, 25)
-    assert.deepEqual(metrics.perf.slowReads, [], 'navigation morph should not trigger slow synchronous offsetWidth reflows')
-    assert.ok(metrics.perf.updatedHookMs < 25, `morph.updated hooks took ${metrics.perf.updatedHookMs.toFixed(2)}ms`)
-    assert.equal(metrics.hs1Offset, '')
-    assert.ok(Number.parseInt(metrics.hs2Offset, 10) >= 40, `expected second pinned col offset >= 40px, got ${metrics.hs2Offset}`)
-    assert.equal(metrics.hs2Edge, 'start')
-    assert.equal(metrics.he1Offset, '')
-    assert.equal(metrics.he1Edge, 'end')
-    assert.equal(metrics.shadowEnd, 'true')
-    assert.equal(metrics.localizedTime, '2026-12-12 00:10:00')
-    assert.deepEqual(await failures(), [])
+    expect(metrics.rows).toBe(25)
+    expect(metrics.perf.slowReads, '导航 morph 不触发慢的同步 offsetWidth 回流').toStrictEqual([])
+    expect(metrics.perf.updatedHookMs < 25, `morph.updated 钩子耗时 ${metrics.perf.updatedHookMs.toFixed(2)}ms`).toBeTruthy()
+    expect(metrics.hs1Offset).toBe('')
+    expect(Number.parseInt(metrics.hs2Offset, 10) >= 40, `第二个固定列偏移应 >= 40px，实际 ${metrics.hs2Offset}`).toBeTruthy()
+    expect(metrics.hs2Edge).toBe('start')
+    expect(metrics.he1Offset).toBe('')
+    expect(metrics.he1Edge).toBe('end')
+    expect(metrics.shadowEnd).toBe('true')
+    expect(metrics.localizedTime).toBe('2026-12-12 00:10:00')
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('audit-logs 100-row switch with 500 zero-wrapper tooltips and kxedScrollShadow avoids forced reflows and skips unused actions-width custom property writes', async () => {
+it('切到 100 行、带 500 个零包装 tooltip 与 kxedScrollShadow 的 audit-logs 页时不触发强制回流，也不写用不到的操作列宽自定义属性', async () => {
   const tip = (raw, inner) => `<span class="kxed-tooltip-target" data-kxed-tooltip-text="${raw}">${inner}</span>`
   const rows = Array.from({ length: 100 }, (_, i) => {
     const id = 9000 - i
@@ -255,19 +254,19 @@ test('audit-logs 100-row switch with 500 zero-wrapper tooltips and kxedScrollSha
       actionsWidth: document.getElementById('audit-scroll-100')?.style.getPropertyValue('--kxed-table-actions-width').trim(),
       shadowEnd: document.getElementById('audit-scroll-100')?.getAttribute('data-shadow-end'),
     }))
-    assert.equal(info.rows, 100)
-    assert.deepEqual(info.slowGcr, [], '100-row switch should not trigger slow synchronous getBoundingClientRect reflows')
-    assert.equal(info.actionsWidth, '', 'tables without another fixed-end column skip writing inherited --kxed-table-actions-width on .kxed-table-scroll')
-    assert.equal(info.shadowEnd, 'true')
-    assert.deepEqual(await failures(), [])
+    expect(info.rows).toBe(100)
+    expect(info.slowGcr, '切到 100 行时不触发慢的同步 getBoundingClientRect 回流').toStrictEqual([])
+    expect(info.actionsWidth, '没有别的尾部固定列时，不在 .kxed-table-scroll 上写可继承的 --kxed-table-actions-width').toBe('')
+    expect(info.shadowEnd).toBe('true')
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('auditJsonFrame lazy string byte accounting still rejects payloads exceeding MAX_RESPONSE_BYTES', () => {
+it('auditJsonFrame 惰性计算字符串字节数时，超过 MAX_RESPONSE_BYTES 的载荷仍被拒绝', () => {
   const safeHtml = '<div>' + 'a'.repeat(200_000) + '</div>'
-  assert.doesNotThrow(() => auditJsonFrame({ html: safeHtml, count: 1 }))
+  expect(() => auditJsonFrame({ html: safeHtml, count: 1 })).not.toThrow()
   const oversized = 'x'.repeat(MAX_RESPONSE_BYTES + 1)
-  assert.throws(() => auditJsonFrame({ html: oversized }), LivecellResponseError)
+  expect(() => auditJsonFrame({ html: oversized })).toThrow(LivecellResponseError)
 })

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ClientRegistry, createWebTransportClient, createWsClient, WebTransportClient } from '../index'
 
 class MockWebSocket {
@@ -33,7 +32,7 @@ class MockWebSocket {
   }
 }
 
-test('WsClient supports send, JSON decoding, heartbeat, rebind, backoff reconnect and registry pooling', async () => {
+it('WsClient 支持发送、JSON 解码、心跳、rebind、退避重连与 registry 复用', async () => {
   MockWebSocket.instances = []
   const timers = []
   const intervals = []
@@ -62,45 +61,42 @@ test('WsClient supports send, JSON decoding, heartbeat, rebind, backoff reconnec
   const handle2 = registry.acquire({ protocol: 'ws', url: 'wss://example.test/ws', scope: 'dash' }, () => {
     throw new Error('should reuse pooled ws client')
   })
-  assert.equal(handle1.client, handle2.client)
+  expect(handle1.client).toBe(handle2.client)
 
   const ws = handle1.client
   ws.onMessage((msg) => messagesA.push(msg))
   ws.onMessage((msg) => messagesB.push(msg))
   ws.connect()
-  assert.equal(ws.state(), 'connecting')
-  assert.equal(ws.send({ cmd: 'early' }), false)
+  expect(ws.state()).toBe('connecting')
+  expect(ws.send({ cmd: 'early' })).toBe(false)
 
   const first = MockWebSocket.instances[0]
   first.readyState = 1
   first.emit('open')
-  assert.equal(ws.state(), 'open')
-  assert.equal(ws.send({ cmd: 'hello' }), true)
+  expect(ws.state()).toBe('open')
+  expect(ws.send({ cmd: 'hello' })).toBe(true)
   intervals[0].fn()
   await ws.rebind({ 'x-page': 'orders' })
-  assert.deepEqual(
-    first.sent.map((frame) => JSON.parse(frame)),
-    [{ cmd: 'hello' }, { type: 'ping' }, { type: 'rebind', headers: { 'x-page': 'orders' } }],
-  )
+  expect(first.sent.map((frame) => JSON.parse(frame))).toStrictEqual([{ cmd: 'hello' }, { type: 'ping' }, { type: 'rebind', headers: { 'x-page': 'orders' } }])
 
   first.emit('message', { data: '{"kind":"tick","v":7}' })
   first.emit('message', { data: 'raw-text' })
-  assert.deepEqual(messagesA, [{ kind: 'tick', v: 7 }, 'raw-text'])
-  assert.deepEqual(messagesB, [{ kind: 'tick', v: 7 }, 'raw-text'])
+  expect(messagesA).toStrictEqual([{ kind: 'tick', v: 7 }, 'raw-text'])
+  expect(messagesB).toStrictEqual([{ kind: 'tick', v: 7 }, 'raw-text'])
 
   first.emit('close', { code: 1006 })
-  assert.equal(ws.state(), 'reconnecting')
-  assert.equal(timers[0].delay, 100)
+  expect(ws.state()).toBe('reconnecting')
+  expect(timers[0].delay).toBe(100)
   timers.shift().fn()
   const second = MockWebSocket.instances[1]
   second.readyState = 1
   second.emit('open')
-  assert.deepEqual(JSON.parse(second.sent[0]), { type: 'rebind', headers: { 'x-page': 'orders' } })
+  expect(JSON.parse(second.sent[0])).toStrictEqual({ type: 'rebind', headers: { 'x-page': 'orders' } })
 
   handle1.release()
   handle2.release()
   registry.closeAll()
-  assert.equal(ws.state(), 'closed')
+  expect(ws.state()).toBe('closed')
 })
 
 function createMockWebTransportClass() {
@@ -173,14 +169,14 @@ function createMockWebTransportClass() {
   return MockWebTransport
 }
 
-test('WebTransportClient covers isSupported, options, bidi stream, uni streams, datagrams, reconnect and close', async () => {
+it('WebTransportClient 的 isSupported、构造选项、双向流、单向流、数据报、重连、关闭与中止连接按约定工作', async () => {
   const prevWT = globalThis.WebTransport
   delete globalThis.WebTransport
-  assert.equal(WebTransportClient.isSupported(), false)
+  expect(WebTransportClient.isSupported()).toBe(false)
 
   const MockWT = createMockWebTransportClass()
   globalThis.WebTransport = MockWT
-  assert.equal(WebTransportClient.isSupported(), true)
+  expect(WebTransportClient.isSupported()).toBe(true)
 
   const timers = []
   const certHash = { algorithm: 'sha-256', value: new Uint8Array([1, 2, 3]) }
@@ -207,8 +203,8 @@ test('WebTransportClient covers isSupported, options, bidi stream, uni streams, 
 
   const connectPromise = wt.connect()
   const first = MockWT.instances[0]
-  assert.equal(first.url, 'https://quic.example.test/wt')
-  assert.deepEqual(first.options, {
+  expect(first.url).toBe('https://quic.example.test/wt')
+  expect(first.options).toStrictEqual({
     serverCertificateHashes: [certHash],
     congestionControl: 'low-latency',
     allowPooling: true,
@@ -216,12 +212,12 @@ test('WebTransportClient covers isSupported, options, bidi stream, uni streams, 
   })
   first.resolveReady()
   await connectPromise
-  assert.equal(wt.state(), 'open')
+  expect(wt.state()).toBe('open')
 
   const bidi = await wt.openBidirectionalStream()
   await bidi.write('ping')
   const { value } = await bidi.read()
-  assert.equal(new TextDecoder().decode(value), 'echo:ping')
+  expect(new TextDecoder().decode(value)).toBe('echo:ping')
   await bidi.close()
 
   const encoder = new TextEncoder()
@@ -237,31 +233,31 @@ test('WebTransportClient covers isSupported, options, bidi stream, uni streams, 
   await wt.sendDatagram(new Uint8Array([4, 5]))
   await new Promise((r) => setTimeout(r, 15))
 
-  assert.equal(rawStreams.length, 1)
-  assert.deepEqual(messages, [{ event: 'price', v: 99 }])
-  assert.deepEqual(datagrams, [new Uint8Array([9, 8, 7])])
-  assert.deepEqual(first.sentDatagrams, [new Uint8Array([4, 5])])
+  expect(rawStreams.length).toBe(1)
+  expect(messages).toStrictEqual([{ event: 'price', v: 99 }])
+  expect(datagrams).toStrictEqual([new Uint8Array([9, 8, 7])])
+  expect(first.sentDatagrams).toStrictEqual([new Uint8Array([4, 5])])
 
   first.rejectClosed(new Error('quic dropped'))
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(wt.state(), 'reconnecting')
-  assert.equal(timers[0].delay, 50)
+  expect(wt.state()).toBe('reconnecting')
+  expect(timers[0].delay).toBe(50)
 
   timers.shift().fn()
   const second = MockWT.instances[1]
   second.resolveReady()
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(wt.state(), 'open')
+  expect(wt.state()).toBe('open')
 
   wt.close({ closeCode: 1000, reason: 'done' })
-  assert.equal(wt.state(), 'closed')
-  assert.deepEqual(second.closedInfo, { closeCode: 1000, reason: 'done' })
+  expect(wt.state()).toBe('closed')
+  expect(second.closedInfo).toStrictEqual({ closeCode: 1000, reason: 'done' })
 
   const abortCtrl = new AbortController()
   const abortedWt = createWebTransportClient({ url: 'https://quic.example.test/abort' })
   const pending = abortedWt.connect(abortCtrl.signal)
   abortCtrl.abort(new DOMException('stop', 'AbortError'))
-  await assert.rejects(pending, { name: 'AbortError' })
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
 
   if (prevWT === undefined) delete globalThis.WebTransport
   else globalThis.WebTransport = prevWT

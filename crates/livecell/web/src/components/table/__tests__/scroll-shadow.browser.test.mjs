@@ -1,25 +1,24 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { nextFrame } from '#tests/real-browser'
 import { useBrowser } from '#tests/within'
 
 const within = useBrowser()
 
-test('kxedScrollShadow measures overflow after init', async () => {
+it('kxedScrollShadow 初始化后量出溢出方向', async () => {
   const body = `<div id="scroll" style="width:100px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end"><div style="width:400px">wide</div></div>`
   await within(body, async (page) => {
-    assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), 'true')
-    assert.equal(await page.getAttribute('#scroll', 'data-shadow-start'), null)
+    expect(await page.getAttribute('#scroll', 'data-shadow-end')).toBe('true')
+    expect(await page.getAttribute('#scroll', 'data-shadow-start')).toBe(null)
     await page.evaluate(() => (document.getElementById('scroll').scrollLeft = 300))
     await page.waitForFunction(() => document.getElementById('scroll').getAttribute('data-shadow-start') === 'true')
-    assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), null)
+    expect(await page.getAttribute('#scroll', 'data-shadow-end')).toBe(null)
   })
 })
 
-test('kxedScrollShadow re-measures when the content grows or shrinks without a scroll or window resize', async () => {
+it('kxedScrollShadow 在内容变宽或变窄时重新测量，不依赖滚动或窗口缩放', async () => {
   const body = `<div id="scroll" style="width:100px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:data-shadow-end="end"><div id="inner" style="width:400px">wide</div></div>`
   await within(body, async (page) => {
-    assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), 'true')
+    expect(await page.getAttribute('#scroll', 'data-shadow-end')).toBe('true')
     await page.evaluate(() => (document.getElementById('inner').style.width = '50px'))
     await page.waitForFunction(() => document.getElementById('scroll').getAttribute('data-shadow-end') === null)
     await page.evaluate(() => (document.getElementById('inner').style.width = '400px'))
@@ -27,13 +26,13 @@ test('kxedScrollShadow re-measures when the content grows or shrinks without a s
   })
 })
 
-test('kxedScrollShadow marks only overflowing table containers, clears at the end and when the container widens to fit', async () => {
+it('kxedScrollShadow 只标记溢出的表格容器，滚到末尾或容器宽到放得下时清除', async () => {
   const region = (id, width) =>
     `<div id="${id}" class="kxed-table-scroll" style="width:${width}px;overflow-x:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-on:resize.window="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end"><table style="width:600px"><tbody><tr><td>wide</td></tr></tbody></table></div>`
   await within(region('fit', 700) + region('wide', 240), async (page) => {
     const end = (id) => page.getAttribute(`#${id}`, 'data-shadow-end')
     await page.waitForFunction(() => document.getElementById('wide').getAttribute('data-shadow-end') === 'true')
-    assert.equal(await end('fit'), null)
+    expect(await end('fit')).toBe(null)
     await page.evaluate(() => (document.getElementById('wide').scrollLeft = document.getElementById('wide').scrollWidth))
     await page.waitForFunction(() => document.getElementById('wide').getAttribute('data-shadow-end') === null && document.getElementById('wide').getAttribute('data-shadow-start') === 'true')
     await page.evaluate(() => (document.getElementById('wide').scrollLeft = 0))
@@ -49,20 +48,20 @@ const ACTIONS_TABLE = `
     <tbody><tr><td>a</td><td>1</td><td style="width:max-content"><button id="grow" type="button" style="width:60px">Edit</button></td></tr></tbody></table>
   </div>`
 
-test('kxedScrollShadow writes the measured row actions width for end-fixed columns', async () => {
+it('kxedScrollShadow 把量出的行操作列宽度写给末端固定列', async () => {
   await within(ACTIONS_TABLE, async (page) => {
     const offsets = () => page.evaluate(() => [document.getElementById('actions').getBoundingClientRect().width, parseFloat(getComputedStyle(document.getElementById('end')).insetInlineEnd)])
     await page.waitForFunction(() => getComputedStyle(document.getElementById('region')).getPropertyValue('--kxed-table-actions-width') !== '')
     const [width, inset] = await offsets()
-    assert.ok(width >= 60, `actions column ${width}`)
-    assert.ok(Math.abs(inset - width) < 0.5, `${inset} beside ${width}`)
+    expect(width >= 60, `操作列宽 ${width}`).toBeTruthy()
+    expect(Math.abs(inset - width) < 0.5, `偏移 ${inset}，操作列宽 ${width}`).toBeTruthy()
     await page.evaluate(() => (document.getElementById('grow').style.width = '700px'))
     await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('end')).insetInlineEnd) >= 700)
     const [grown, moved] = await offsets()
-    assert.ok(Math.abs(moved - grown) < 0.5, `${moved} beside ${grown}`)
+    expect(Math.abs(moved - grown) < 0.5, `偏移 ${moved}，操作列宽 ${grown}`).toBeTruthy()
     await page.evaluate((html) => window.Kxed.patchDomTree(document.getElementById('region'), html.replace('width:60px', 'width:700px')), ACTIONS_TABLE.trim())
     await nextFrame(page)
     const [morphed, kept] = await offsets()
-    assert.ok(Math.abs(kept - morphed) < 0.5 && kept >= 700, `${kept} beside ${morphed} after morph`)
+    expect(Math.abs(kept - morphed) < 0.5 && kept >= 700, `morph 后偏移 ${kept}，操作列宽 ${morphed}`).toBeTruthy()
   })
 })

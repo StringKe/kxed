@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 选项里不含空格的长串：列表不能横向溢出，关闭换行的选项截成一行。
@@ -25,7 +24,7 @@ const group = (content) => `<div class="kxed-select-group" role="group"><p class
 const panel = (content) => `<div class="kxed-select-panel">${content}</div>`
 const column = `<ul class="kxed-picker-list"><li class="kxed-picker-option"><span>${LONG}</span><span class="kxed-cascader-chevron"></span></li></ul>`
 
-test('long unbroken option labels stay inside the list', async () => {
+it('不含空格的超长选项文字不溢出列表', async () => {
   const body =
     panel(
       list('wrap', option('short', 'short') + option('long', LONG)) +
@@ -40,23 +39,23 @@ test('long unbroken option labels stay inside the list', async () => {
     const { page } = opened
     for (const id of ['wrap', 'cut', 'grouped', 'grouped-cut', 'picker', 'checklist']) {
       const size = await page.locator(`#${id}`).evaluate((element) => [element.scrollWidth, element.clientWidth])
-      assert.ok(size[0] <= size[1], `${id}: ${size}`)
+      expect(size[0] <= size[1], `${id}: ${size}`).toBeTruthy()
     }
     const height = async (id) => (await page.locator(`#${id}`).boundingBox()).height
-    assert.equal(await height('short'), await height('cut-short'))
-    assert.ok((await height('long')) > (await height('short')), 'a long label wraps')
+    expect(await height('short')).toBe(await height('cut-short'))
+    expect((await height('long')) > (await height('short')), '长文字应换行').toBeTruthy()
     for (const id of ['cut-long', 'grouped-cut-long']) {
-      assert.equal(await height(id), await height('cut-short'), `${id} stays on one line`)
+      expect(await height(id), `${id} 应保持一行`).toBe(await height('cut-short'))
       const label = await page.locator(`#${id} .kxed-option-label`).evaluate((element) => ({ cut: element.scrollWidth > element.clientWidth, overflow: getComputedStyle(element).textOverflow }))
-      assert.deepEqual(label, { cut: true, overflow: 'ellipsis' })
+      expect(label).toStrictEqual({ cut: true, overflow: 'ellipsis' })
     }
     const width = (await page.locator('#column').boundingBox()).width
     const columns = await page.locator('.kxed-cascader-columns > .kxed-picker-list').evaluateAll((elements) => elements.map((element) => [element.getBoundingClientRect().width, element.scrollWidth - element.clientWidth]))
-    assert.deepEqual(columns, [
+    expect(columns).toStrictEqual([
       [width, 0],
       [width, 0],
     ])
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 弹窗里的下拉是 fixed 定位的浮层：不被弹窗裁切、叠在弹窗页脚按钮之上，点得到每个选项。
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
@@ -40,12 +39,12 @@ const BODY = `
   </div>
 </div>`
 
-test('a select dropdown inside a modal floats above the footer buttons and is not clipped by the modal', async () => {
+it('弹窗里打开下拉时浮层盖在页脚按钮之上，不被弹窗裁切', async () => {
   const opened = await openPage(browser, BODY, { head: HEAD, viewport: { width: 1000, height: 700 } })
   try {
     const { page } = opened
     await page.click('#trigger')
-    await reaches(page, '#dropdown', true)
+    await expectReached(page, '#dropdown', true)
     const result = await page.evaluate(() => {
       const dropdown = document.getElementById('dropdown')
       const rect = dropdown.getBoundingClientRect()
@@ -66,17 +65,16 @@ test('a select dropdown inside a modal floats above the footer buttons and is no
         topAtFooter: overlapsFooter ? hit(confirm.left + confirm.width / 2, confirm.top + confirm.height / 2) || confirm.left > rect.right || confirm.right < rect.left : true,
       }
     })
-    assert.equal(result.position, 'fixed')
-    assert.deepEqual(
+    expect(result.position).toBe('fixed')
+    expect(
       result.clip.filter((name) => !String(name).includes('kxed-modal')),
-      [],
-      'no ancestor between the dropdown and the modal clips it',
-    )
-    assert.equal(result.topAtCenter, true)
-    assert.equal(result.topAtFooter, true, 'where the dropdown overlaps the footer it is drawn above the buttons')
+      '下拉到弹窗之间没有祖先裁切它',
+    ).toStrictEqual([])
+    expect(result.topAtCenter).toBe(true)
+    expect(result.topAtFooter, '下拉与页脚重叠处画在按钮之上').toBe(true)
     await page.click('#xlsx')
-    await reaches(page, '#dropdown', false)
-    assert.deepEqual(await opened.failures(), [])
+    await expectReached(page, '#dropdown', false)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

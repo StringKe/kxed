@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { TransportManager } from '../manager'
 
 function bootWindow() {
@@ -46,7 +45,7 @@ function busyManager() {
   return state
 }
 
-test('a network failure fails a remount at once but leaves other commands to the command deadline', async () => {
+it('网络故障时 remount 立即失败，其他命令留给命令期限处理', async () => {
   bootWindow()
   const failures = []
   globalThis.fetch = async () => {
@@ -60,27 +59,24 @@ test('a network failure fails a remount at once but leaves other commands to the
   )
   await manager.post({ ...message('remount-1'), kind: 'remount', target: '/a' })
   await manager.post(message('event-1'))
-  assert.deepEqual(
-    failures.map((failure) => failure.eventId),
-    ['remount-1'],
-  )
-  assert.ok(failures[0].error instanceof TypeError)
+  expect(failures.map((failure) => failure.eventId)).toStrictEqual(['remount-1'])
+  expect(failures[0].error instanceof TypeError).toBeTruthy()
 })
 
 for (const [name, cancel] of Object.entries({
   cancelPost: (manager) => manager.cancelPost('e1'),
   stop: (manager) => manager.stop(),
 })) {
-  test(`${name} during a retry backoff keeps the failed command from being resent`, async () => {
+  it(`重试退避期间调用 ${name}，失败的命令不会重发`, async () => {
     bootWindow()
     const state = busyManager()
     const delivered = state.manager.post(message('e1'))
     await state.sleeping
-    assert.equal(state.attempts, 1)
+    expect(state.attempts).toBe(1)
     cancel(state.manager)
     state.release()
     await delivered
-    assert.equal(state.attempts, 1, 'a cancelled backoff must not wake up and resend')
-    assert.equal(state.failures.length, 0, 'the caller already settled the command')
+    expect(state.attempts, '已取消的退避不得醒来后重发').toBe(1)
+    expect(state.failures.length, '调用方已经结算了这条命令').toBe(0)
   })
 }

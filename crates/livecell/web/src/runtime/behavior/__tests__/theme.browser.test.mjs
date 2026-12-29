@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
 import { bundle, launchBrowser } from '#tests/real-browser'
 
@@ -59,22 +58,21 @@ async function visit(pages, { system = 'light', saved = null }, run) {
   try {
     await page.goto(ORIGIN + '/')
     await run(page)
-    assert.deepEqual(failures, [])
+    expect(failures).toStrictEqual([])
   } finally {
     await context.close()
   }
 }
 
-// node:assert 的 message 显式传 undefined 时，断言失败会变成参数类型错误，看不到差异。
-async function shows(page, expected, label = '主题属性、首屏配色与当前配色') {
+async function expectShows(page, expected, label = '主题属性、首屏配色与当前配色') {
   const seen = { mode: await mode(page), first: await page.evaluate(() => window.firstPaint), now: await color(page) }
-  assert.deepEqual(seen, { mode: expected.mode, first: expected.color, now: expected.color }, label)
+  expect(seen, label).toStrictEqual({ mode: expected.mode, first: expected.color, now: expected.color })
 }
 
 const resolve = (chosen, system) => ({ mode: chosen, color: (chosen === 'system' ? system : chosen) === 'dark' ? DARK : LIGHT })
 const declare = (value) => (value ? `data-kxed-default-theme="${value}"` : '')
 
-test('a page keeps one color from first paint through runtime startup for every saved choice, default and system scheme', async () => {
+it('任意保存值、默认档与系统配色下，页面从首屏到 runtime 启动保持同一种颜色', async () => {
   // 保存的选择 -> 三种默认配色下应得的档位。
   const table = [
     { saved: null, none: 'system', light: 'light', dark: 'dark' },
@@ -88,44 +86,44 @@ test('a page keeps one color from first paint through runtime startup for every 
       const html = fallback === 'none' ? '' : `data-kxed-theme="${fallback}" ${declare(fallback)}`
       for (const system of ['light', 'dark']) {
         await visit({ '/': markup({ html }) }, { system, saved }, async (page) => {
-          assert.equal(await page.evaluate(() => window.$kxed.theme.mode), chosen)
-          await shows(page, resolve(chosen, system), `保存 ${saved}，默认 ${fallback}，系统 ${system}`)
+          expect(await page.evaluate(() => window.$kxed.theme.mode)).toBe(chosen)
+          await expectShows(page, resolve(chosen, system), `保存 ${saved}，默认 ${fallback}，系统 ${system}`)
         })
       }
     }
   }
 }, 60_000)
 
-test('a sign-in page without the runtime follows the default on the script tag, the saved choice and live system changes', async () => {
+it('没有 runtime 的登录页按脚本标签的默认值、保存的选择与系统实时变化取色', async () => {
   const signIn = (fallback) => ({ '/': markup({ script: declare(fallback), head: '' }) })
-  await visit(signIn('dark'), {}, (page) => shows(page, resolve('dark')))
-  await visit(signIn('dark'), { saved: 'light' }, (page) => shows(page, resolve('light')))
+  await visit(signIn('dark'), {}, (page) => expectShows(page, resolve('dark')))
+  await visit(signIn('dark'), { saved: 'light' }, (page) => expectShows(page, resolve('light')))
   await visit(signIn(''), { system: 'dark' }, async (page) => {
-    await shows(page, resolve('system', 'dark'))
+    await expectShows(page, resolve('system', 'dark'))
     await page.emulateMedia({ colorScheme: 'light' })
-    assert.equal(await color(page), LIGHT)
+    expect(await color(page)).toBe(LIGHT)
   })
 })
 
-test('the default on the script tag also reaches the runtime', async () => {
-  await visit({ '/': markup({ script: declare('dark') }) }, {}, (page) => shows(page, resolve('dark')))
+it('脚本标签上的默认值同样传到 runtime', async () => {
+  await visit({ '/': markup({ script: declare('dark') }) }, {}, (page) => expectShows(page, resolve('dark')))
 })
 
-test('an embedded frontend page follows the default of the surrounding page and later switches', async () => {
+it('嵌入的 frontend 页面跟随外层页面的默认档与之后的切换', async () => {
   const pages = {
     '/': markup({ html: `data-kxed-theme="dark" ${declare('dark')}`, body: '<iframe src="/frontend"></iframe>' }),
     '/frontend': `<!doctype html><html><head><script src="/__theme.js"></script><link rel="stylesheet" href="/style.css">${PROBE}</head><body></body></html>`,
   }
   await visit(pages, {}, async (page) => {
     const frame = page.frames()[1]
-    assert.equal(await mode(frame), 'dark')
-    assert.equal(await color(frame), DARK)
+    expect(await mode(frame)).toBe('dark')
+    expect(await color(frame)).toBe(DARK)
     await page.evaluate(() => window.$kxed.theme.set('light'))
     await frame.waitForFunction((expected) => getComputedStyle(document.body).backgroundColor === expected, LIGHT)
   })
 })
 
-test('switching the theme repaints at once while hover transitions keep working', async () => {
+it('切换主题时立即重绘，悬停过渡照常生效', async () => {
   const head = `<style>
     #box { color: light-dark(${LIGHT}, ${DARK}); transition: color 10s !important; }
     #box::before { content: 'x'; color: light-dark(${LIGHT}, ${DARK}); transition: color 10s; }
@@ -138,7 +136,7 @@ test('switching the theme repaints at once while hover transitions keep working'
       ['light', LIGHT],
     ]) {
       await page.evaluate((value) => window.$kxed.theme.set(value), next)
-      assert.deepEqual(await read(), { box: expected, before: expected, running: 0 })
+      expect(await read()).toStrictEqual({ box: expected, before: expected, running: 0 })
     }
     await page.evaluate(() => {
       window.$kxed.theme.set('system')
@@ -146,8 +144,8 @@ test('switching the theme repaints at once while hover transitions keep working'
     })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.waitForFunction(() => window.followed === 'dark')
-    assert.deepEqual(await read(), { box: DARK, before: DARK, running: 0 })
+    expect(await read()).toStrictEqual({ box: DARK, before: DARK, running: 0 })
     await page.evaluate(() => document.querySelector('#box').classList.add('on'))
-    assert.equal((await read()).running, 1)
+    expect((await read()).running).toBe(1)
   })
 })

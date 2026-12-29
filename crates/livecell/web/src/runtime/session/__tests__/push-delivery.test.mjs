@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from '#tests/remount-harness'
@@ -21,28 +20,25 @@ async function connectedSession(commandTransport = 'websocket') {
 
 const named = (events, type) => events.filter((event) => event.type === type)
 
-test('a push written after a newer command reply is applied without rewinding the revision', async () => {
+it('写在较新命令回复之后的推送照常应用，revision 不回退', async () => {
   const { socket, root, events } = await connectedSession()
   const pending = window.$kxed.send('save')
   const request = socket.sent.at(-1)
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['saved'], assets: [], effects: [] }) })
-  assert.equal((await pending).value, 'saved')
+  expect((await pending).value).toBe('saved')
 
   // 跨节点代理先写出命令回程，再写出 owner 在命令执行前投递的推送。
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'event', name: 'room:moved', payload: { seat: 2 } }] }) })
   await flush()
-  assert.deepEqual(
-    named(events, 'room:moved').map((event) => event.detail),
-    [{ seat: 2 }],
-  )
-  assert.equal(root.dataset.livecellRevision, '4')
+  expect(named(events, 'room:moved').map((event) => event.detail)).toStrictEqual([{ seat: 2 }])
+  expect(root.dataset.livecellRevision).toBe('4')
 
   void window.$kxed.send('again').catch(() => undefined)
-  assert.equal(socket.sent.at(-1).revision, 4, 'the next command still carries the newest revision')
-  assert.equal(named(events, 'livecell:error').length, 0)
+  expect(socket.sent.at(-1).revision, '下一条命令仍带最新的 revision').toBe(4)
+  expect(named(events, 'livecell:error').length).toBe(0)
 })
 
-test('a websocket reconnect completes its handshake without reporting a push gap', async () => {
+it('websocket 重连完成握手时不上报推送缺口', async () => {
   const { events, windowEvents } = await connectedSession()
 
   const timers = manualTimers()
@@ -50,88 +46,88 @@ test('a websocket reconnect completes its handshake without reporting a push gap
   windowEvents.fire('online')
   timers.fire(500)
   const socket = FakeWebSocket.instances.at(-1)
-  assert.equal(FakeWebSocket.instances.length, 2)
+  expect(FakeWebSocket.instances.length).toBe(2)
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
   socket.emit('message', connectResponse(socket, 3))
   await flush()
 
-  assert.equal(named(events, 'livecell:connected').length, 2)
-  assert.equal(named(events, 'livecell:realtime-lagged').length, 0, 'the handshake response catches up missed pushes')
+  expect(named(events, 'livecell:connected').length).toBe(2)
+  expect(named(events, 'livecell:realtime-lagged').length, '握手响应补上了错过的推送').toBe(0)
 })
 
-test('online on a ready connection abandons the socket and reconnects without a gap event', async () => {
+it('连接就绪时触发 online 会弃掉 socket 并重连，不发缺口事件', async () => {
   const { events, windowEvents } = await connectedSession()
   const timers = manualTimers()
   windowEvents.fire('online')
-  assert.equal(FakeWebSocket.instances[0].readyState, FakeWebSocket.CLOSING, 'a ready socket may be half-open once the network returns')
-  assert.equal(named(events, 'livecell:disconnected').length, 1)
+  expect(FakeWebSocket.instances[0].readyState, '网络恢复后，就绪的 socket 可能已经半开').toBe(FakeWebSocket.CLOSING)
+  expect(named(events, 'livecell:disconnected').length).toBe(1)
 
   timers.fire(500)
-  assert.equal(FakeWebSocket.instances.length, 2)
+  expect(FakeWebSocket.instances.length).toBe(2)
   const socket = FakeWebSocket.instances[1]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
   socket.emit('message', connectResponse(socket, 3))
   await flush()
-  assert.equal(named(events, 'livecell:connected').length, 2)
-  assert.equal(named(events, 'livecell:realtime-lagged').length, 0)
+  expect(named(events, 'livecell:connected').length).toBe(2)
+  expect(named(events, 'livecell:realtime-lagged').length).toBe(0)
 })
 
-test('a visible page probes its ready connection and reconnects when the probe goes unanswered', async () => {
+it('页面可见时探测就绪的连接，探测没有应答就重连', async () => {
   const { events, documentEvents, socket } = await connectedSession()
   const timers = manualTimers()
   documentEvents.fire('visibilitychange')
-  assert.deepEqual(socket.sent.at(-1), { $kxed: 'ping', id: 'probe' })
-  assert.equal(named(events, 'livecell:disconnected').length, 0)
+  expect(socket.sent.at(-1)).toStrictEqual({ $kxed: 'ping', id: 'probe' })
+  expect(named(events, 'livecell:disconnected').length).toBe(0)
 
   timers.fire(8000)
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING, 'an unanswered probe means the idle socket is half-open')
-  assert.equal(named(events, 'livecell:disconnected').length, 1)
+  expect(socket.readyState, '探测没有应答说明空闲 socket 已经半开').toBe(FakeWebSocket.CLOSING)
+  expect(named(events, 'livecell:disconnected').length).toBe(1)
   timers.fire(500)
   const next = FakeWebSocket.instances[1]
   next.readyState = FakeWebSocket.OPEN
   next.emit('open')
   next.emit('message', connectResponse(next, 3))
   await flush()
-  assert.equal(named(events, 'livecell:connected').length, 2)
-  assert.equal(named(events, 'livecell:realtime-lagged').length, 0)
+  expect(named(events, 'livecell:connected').length).toBe(2)
+  expect(named(events, 'livecell:realtime-lagged').length).toBe(0)
 })
 
-test('a visible page does not probe while a websocket command is in flight', async () => {
+it('websocket 命令在途时，可见的页面不做探测', async () => {
   const { events, documentEvents, socket } = await connectedSession()
   manualTimers()
   void window.$kxed.send('save').catch(() => undefined)
   socket.emit('message', { data: JSON.stringify({ $kxed: 'ack', id: socket.sent.at(-1).event_id }) })
   documentEvents.fire('visibilitychange')
-  assert.ok(!socket.sent.some((frame) => frame.$kxed === 'ping'), 'the server reads the next frame only after the command returns')
-  assert.equal(socket.readyState, FakeWebSocket.OPEN)
-  assert.equal(named(events, 'livecell:disconnected').length, 0)
+  expect(!socket.sent.some((frame) => frame.$kxed === 'ping'), '服务端要等命令返回后才读下一帧').toBeTruthy()
+  expect(socket.readyState).toBe(FakeWebSocket.OPEN)
+  expect(named(events, 'livecell:disconnected').length).toBe(0)
 })
 
-test('a visible page does not probe while a POST or QUERY command holds the page lock', async () => {
+it('POST 或 QUERY 命令持有页面锁时，可见的页面不做探测', async () => {
   for (const send of [() => window.$kxed.request.post({ calls: [{ method: 'save' }] }), () => window.$kxed.request.query({ calls: [{ method: 'lookup' }] })]) {
     const { events, documentEvents, socket, httpRequests } = await connectedSession()
     manualTimers()
     void send().catch(() => undefined)
     await flush()
-    assert.equal(httpRequests.length, 1)
+    expect(httpRequests.length).toBe(1)
     documentEvents.fire('visibilitychange')
-    assert.ok(!socket.sent.some((frame) => frame.$kxed === 'ping'), 'a push waiting on the page lock stops the server from reading frames')
-    assert.equal(socket.readyState, FakeWebSocket.OPEN)
-    assert.equal(named(events, 'livecell:disconnected').length, 0)
+    expect(!socket.sent.some((frame) => frame.$kxed === 'ping'), '等页面锁的推送会让服务端停止读帧').toBeTruthy()
+    expect(socket.readyState).toBe(FakeWebSocket.OPEN)
+    expect(named(events, 'livecell:disconnected').length).toBe(0)
   }
 })
 
-test('an acknowledged probe keeps the connection without reporting a push gap', async () => {
+it('探测收到确认后保留连接，不上报推送缺口', async () => {
   const { events, documentEvents, socket } = await connectedSession()
   const timers = manualTimers()
   documentEvents.fire('visibilitychange')
-  assert.equal(socket.sent.at(-1).$kxed, 'ping')
+  expect(socket.sent.at(-1).$kxed).toBe('ping')
   socket.emit('message', { data: JSON.stringify({ $kxed: 'ack', id: 'probe' }) })
   timers.fire(8000)
-  assert.equal(socket.readyState, FakeWebSocket.OPEN)
-  assert.equal(FakeWebSocket.instances.length, 1)
-  assert.equal(named(events, 'livecell:disconnected').length, 0)
-  assert.equal(named(events, 'livecell:realtime-lagged').length, 0)
+  expect(socket.readyState).toBe(FakeWebSocket.OPEN)
+  expect(FakeWebSocket.instances.length).toBe(1)
+  expect(named(events, 'livecell:disconnected').length).toBe(0)
+  expect(named(events, 'livecell:realtime-lagged').length).toBe(0)
 })

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -31,13 +30,13 @@ async function withinLocal(body, run) {
   try {
     await opened.page.waitForFunction(() => window.kxedLocal !== undefined)
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('perceived latency: fast <150ms busy round trip never flashes the loader or the busy cursor', async () => {
+it('忙碌往返不到 150ms 时不闪出加载圈与忙碌光标', async () => {
   const body = '<button id="save" type="button" class="kxed-button">Save</button>'
   await withinLocal(body, async (page) => {
     const read = () =>
@@ -57,11 +56,11 @@ test('perceived latency: fast <150ms busy round trip never flashes the loader or
 
     await page.evaluate(() => window.kxedLocal.busy.set(document.getElementById('save'), true))
     const immediate = await read()
-    assert.equal(immediate.ariaBusy, 'true')
-    assert.equal(immediate.busy, 'true')
-    assert.equal(immediate.delayed, null)
-    assert.equal(immediate.spinnerVisibility, 'hidden')
-    assert.notEqual(immediate.cursor, 'not-allowed')
+    expect(immediate.ariaBusy).toBe('true')
+    expect(immediate.busy).toBe('true')
+    expect(immediate.delayed).toBe(null)
+    expect(immediate.spinnerVisibility).toBe('hidden')
+    expect(immediate.cursor).not.toBe('not-allowed')
 
     // Finish in 50ms (< 150ms threshold), then wait past 150ms to confirm cancelled timer never fires.
     await page.waitForTimeout(50)
@@ -69,14 +68,14 @@ test('perceived latency: fast <150ms busy round trip never flashes the loader or
     await page.waitForTimeout(180)
 
     const settled = await read()
-    assert.equal(settled.ariaBusy, 'false')
-    assert.equal(settled.delayed, null)
-    assert.equal(settled.title, null)
-    assert.equal(settled.spinnerVisibility, 'hidden')
+    expect(settled.ariaBusy).toBe('false')
+    expect(settled.delayed).toBe(null)
+    expect(settled.title).toBe(null)
+    expect(settled.spinnerVisibility).toBe('hidden')
   })
 })
 
-test('perceived latency: slow >150ms busy round trip reveals the loader, the busy cursor and a localized title', async () => {
+it('忙碌往返超过 150ms 时显示加载圈、忙碌光标与本地化的 title', async () => {
   const body = '<button id="save" type="button" class="kxed-button">保存</button>'
   await withinLocal(body, async (page) => {
     await page.evaluate(() => {
@@ -89,8 +88,8 @@ test('perceived latency: slow >150ms busy round trip reveals the loader, the bus
       delayed: document.getElementById('save').dataset.kxedBusyDelayed ?? null,
       visibility: getComputedStyle(document.getElementById('save'), '::before').visibility,
     }))
-    assert.equal(beforeThreshold.delayed, null)
-    assert.equal(beforeThreshold.visibility, 'hidden')
+    expect(beforeThreshold.delayed).toBe(null)
+    expect(beforeThreshold.visibility).toBe('hidden')
 
     await page.waitForTimeout(140)
     const afterThreshold = await page.evaluate(() => {
@@ -104,11 +103,11 @@ test('perceived latency: slow >150ms busy round trip reveals the loader, the bus
         cursor: getComputedStyle(btn).cursor,
       }
     })
-    assert.equal(afterThreshold.delayed, 'true')
-    assert.equal(afterThreshold.title, '正在处理，请稍候…')
-    assert.equal(afterThreshold.visibility, 'visible')
-    assert.ok(afterThreshold.width > 0)
-    assert.equal(afterThreshold.cursor, 'not-allowed')
+    expect(afterThreshold.delayed).toBe('true')
+    expect(afterThreshold.title).toBe('正在处理，请稍候…')
+    expect(afterThreshold.visibility).toBe('visible')
+    expect(afterThreshold.width > 0).toBeTruthy()
+    expect(afterThreshold.cursor).toBe('not-allowed')
 
     await page.evaluate(() => window.kxedLocal.busy.set(document.getElementById('save'), false))
     const done = await page.evaluate(() => {
@@ -119,15 +118,15 @@ test('perceived latency: slow >150ms busy round trip reveals the loader, the bus
         title: btn.getAttribute('title'),
       }
     })
-    assert.equal(done.ariaBusy, 'false')
-    assert.equal(done.delayed, null)
-    assert.equal(done.title, null)
+    expect(done.ariaBusy).toBe('false')
+    expect(done.delayed).toBe(null)
+    expect(done.title).toBe(null)
     // 加载圈淡出结束才隐藏。
     await page.waitForFunction(() => getComputedStyle(document.getElementById('save'), '::before').visibility === 'hidden')
   })
 })
 
-test('optimistic UI: data-kxed-optimistic switch and kxed-toggle flip instantly and auto-rollback with alert on server error', async () => {
+it('带 data-kxed-optimistic 的开关与 kxed-toggle 点击后立即翻转，服务端报错时自动回滚并弹出 alert', async () => {
   const body = `
     <div id="lc-livecell-notifications"></div>
     <main data-livecell-page="page-a">
@@ -145,7 +144,7 @@ test('optimistic UI: data-kxed-optimistic switch and kxed-toggle flip instantly 
       const el = document.getElementById('sw')
       return { checked: el.getAttribute('aria-checked'), state: el.getAttribute('data-state'), pending: el.dataset.kxedOptimisticPending ?? null, calls: window.kxedLocal.calls.length }
     })
-    assert.deepEqual(afterClick, { checked: 'true', state: 'checked', pending: 'true', calls: 1 })
+    expect(afterClick).toStrictEqual({ checked: 'true', state: 'checked', pending: 'true', calls: 1 })
 
     await page.evaluate(() => window.kxedLocal.calls[0].reject(new Error('500')))
     const afterRollback = await page.evaluate(() => {
@@ -160,12 +159,12 @@ test('optimistic UI: data-kxed-optimistic switch and kxed-toggle flip instantly 
         toastTitle: toast?.querySelector('.kxed-command-notice-title')?.textContent ?? null,
       }
     })
-    assert.equal(afterRollback.checked, 'false')
-    assert.equal(afterRollback.state, 'unchecked')
-    assert.equal(afterRollback.pending, null)
-    assert.equal(afterRollback.rollback, 'true')
-    assert.equal(afterRollback.toastRole, 'alert')
-    assert.equal(afterRollback.toastTitle, '操作未生效，已恢复原状态')
+    expect(afterRollback.checked).toBe('false')
+    expect(afterRollback.state).toBe('unchecked')
+    expect(afterRollback.pending).toBe(null)
+    expect(afterRollback.rollback).toBe('true')
+    expect(afterRollback.toastRole).toBe('alert')
+    expect(afterRollback.toastTitle).toBe('操作未生效，已恢复原状态')
 
     // 2. Successful switch stays toggled and clears pending without rollback
     await page.click('#sw')
@@ -174,7 +173,7 @@ test('optimistic UI: data-kxed-optimistic switch and kxed-toggle flip instantly 
       const el = document.getElementById('sw')
       return { checked: el.getAttribute('aria-checked'), state: el.getAttribute('data-state'), pending: el.dataset.kxedOptimisticPending ?? null }
     })
-    assert.deepEqual(afterSuccess, { checked: 'true', state: 'checked', pending: null })
+    expect(afterSuccess).toStrictEqual({ checked: 'true', state: 'checked', pending: null })
 
     // 3. Checkbox toggle (.kxed-toggle) flips immediately and rolls back on server error
     await page.click('#chk')
@@ -182,18 +181,18 @@ test('optimistic UI: data-kxed-optimistic switch and kxed-toggle flip instantly 
       const el = document.getElementById('chk')
       return { checked: el.checked, pending: el.dataset.kxedOptimisticPending ?? null, calls: window.kxedLocal.calls.length }
     })
-    assert.deepEqual(chkImmediate, { checked: true, pending: 'true', calls: 3 })
+    expect(chkImmediate).toStrictEqual({ checked: true, pending: 'true', calls: 3 })
 
     await page.evaluate(() => window.kxedLocal.calls[2].reject(new Error('503')))
     const chkRollback = await page.evaluate(() => {
       const el = document.getElementById('chk')
       return { checked: el.checked, pending: el.dataset.kxedOptimisticPending ?? null, hasToast: Boolean(document.getElementById('lc-livecell-optimistic-rollback')) }
     })
-    assert.deepEqual(chkRollback, { checked: false, pending: null, hasToast: true })
+    expect(chkRollback).toStrictEqual({ checked: false, pending: null, hasToast: true })
   })
 })
 
-test('graceful degradation & information scent: offline notice backs up draft with scent, reconnect shows status toast, disabled reason sets title', async () => {
+it('断线时离线提示说明草稿已本地暂存，重连后显示状态通知，停用原因写进 title', async () => {
   const styles = css('tokens.css', 'tokens-components.css', 'motion.css', 'livecell.css', 'buttons.css', 'notification.css', 'offline-notice.css')
   const body = `
     <div id="lc-livecell-notifications"></div>
@@ -216,7 +215,7 @@ test('graceful degradation & information scent: offline notice backs up draft wi
     await opened.page.fill('#draft-input', '未保存的草稿内容')
 
     const disabledTitle = await opened.page.evaluate(() => document.getElementById('locked').getAttribute('title'))
-    assert.equal(disabledTitle, '当前无操作权限')
+    expect(disabledTitle).toBe('当前无操作权限')
 
     // Simulate disconnect lasting past OFFLINE_DELAY_MS (1000ms)
     await opened.page.evaluate(() => window.dispatchEvent(new CustomEvent('livecell:disconnected')))
@@ -227,9 +226,9 @@ test('graceful degradation & information scent: offline notice backs up draft wi
       scent: document.querySelector('#offline .kxed-offline-scent')?.textContent ?? null,
       draftSaved: Boolean(window.sessionStorage.getItem('kxed:form-draft:/')),
     }))
-    assert.equal(offlineState.connection, 'offline')
-    assert.equal(offlineState.scent, '实时推送已暂停，页面操作仍可正常使用，编辑草稿已本地暂存')
-    assert.equal(offlineState.draftSaved, true)
+    expect(offlineState.connection).toBe('offline')
+    expect(offlineState.scent).toBe('实时推送已暂停，页面操作仍可正常使用，编辑草稿已本地暂存')
+    expect(offlineState.draftSaved).toBe(true)
 
     // Simulate reconnect -> offline notice hides and smooth reconnected toast appears
     await opened.page.evaluate(() => window.dispatchEvent(new CustomEvent('livecell:connected')))
@@ -244,12 +243,12 @@ test('graceful degradation & information scent: offline notice backs up draft wi
         title: toast?.querySelector('.kxed-command-notice-title')?.textContent ?? null,
       }
     })
-    assert.equal(reconnectedState.connection, 'online')
-    assert.equal(reconnectedState.role, 'status')
-    assert.equal(reconnectedState.level, 'success')
-    assert.equal(reconnectedState.title, '连接已恢复，页面已同步')
+    expect(reconnectedState.connection).toBe('online')
+    expect(reconnectedState.role).toBe('status')
+    expect(reconnectedState.level).toBe('success')
+    expect(reconnectedState.title).toBe('连接已恢复，页面已同步')
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

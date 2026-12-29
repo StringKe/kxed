@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { deferAlpine } from '#tests/alpine-boot'
@@ -14,7 +13,7 @@ async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-test('timed out POST replays once before later revisions advance and then fails closed', async () => {
+it('超时的 POST 在后续 revision 前进之前只重放一次，之后失败关闭', async () => {
   const errors = []
   const requests = []
   const timers = new Map()
@@ -98,55 +97,55 @@ test('timed out POST replays once before later revisions advance and then fails 
   session.start()
   const first = window.$kxed.request.post({ calls: [{ method: 'save' }] })
   const second = window.$kxed.request.post({ calls: [{ method: 'next' }] })
-  assert.equal(requests.length, 1)
+  expect(requests.length).toBe(1)
 
   const timeout = [...timers.entries()].find(([, timer]) => timer.delay === 8000)
-  assert.ok(timeout)
+  expect(timeout).toBeTruthy()
   timers.delete(timeout[0])
   timeout[1].callback()
-  assert.equal(requests.length, 2)
-  assert.equal(requests[0].signal.aborted, true)
-  assert.equal(requests[1].body, requests[0].body)
-  assert.equal(requests[1].request.event_id, requests[0].request.event_id)
-  assert.equal(requests[1].request.revision, 0)
+  expect(requests.length).toBe(2)
+  expect(requests[0].signal.aborted).toBe(true)
+  expect(requests[1].body).toBe(requests[0].body)
+  expect(requests[1].request.event_id).toBe(requests[0].request.event_id)
+  expect(requests[1].request.revision).toBe(0)
 
   requests[1].resolve(response(requests[1].request, 1))
   await flush()
-  assert.deepEqual(await first, { value: 'save', returns: ['save'], revision: 1 })
-  assert.equal(root.dataset.livecellRevision, '1')
-  assert.equal(requests.length, 3)
-  assert.equal(requests[2].request.revision, 1)
+  expect(await first).toStrictEqual({ value: 'save', returns: ['save'], revision: 1 })
+  expect(root.dataset.livecellRevision).toBe('1')
+  expect(requests.length).toBe(3)
+  expect(requests[2].request.revision).toBe(1)
 
   requests[0].resolve(response(requests[0].request, 1))
   await flush()
-  assert.equal(errors.length, 0)
+  expect(errors.length).toBe(0)
 
   requests[2].resolve(response(requests[2].request, 2))
   await flush()
-  assert.deepEqual(await second, { value: 'next', returns: ['next'], revision: 2 })
-  assert.equal(root.dataset.livecellRevision, '2')
-  assert.equal(errors.length, 0)
+  expect(await second).toStrictEqual({ value: 'next', returns: ['next'], revision: 2 })
+  expect(root.dataset.livecellRevision).toBe('2')
+  expect(errors.length).toBe(0)
 
   const failed = window.$kxed.request.post({ calls: [{ method: 'unavailable' }] })
   const queued = window.$kxed.request.post({ calls: [{ method: 'must-not-run' }] })
-  const failedResult = assert.rejects(failed, /Livecell command timed out/)
-  const queuedResult = assert.rejects(queued, /Livecell command timed out/)
-  assert.equal(requests.length, 4)
+  const failedResult = expect(failed).rejects.toThrow(/Livecell command timed out/)
+  const queuedResult = expect(queued).rejects.toThrow(/Livecell command timed out/)
+  expect(requests.length).toBe(4)
 
   const firstDeadline = [...timers.entries()].find(([, timer]) => timer.delay === 8000)
-  assert.ok(firstDeadline)
+  expect(firstDeadline).toBeTruthy()
   timers.delete(firstDeadline[0])
   firstDeadline[1].callback()
-  assert.equal(requests.length, 5)
-  assert.equal(requests[4].request.event_id, requests[3].request.event_id)
+  expect(requests.length).toBe(5)
+  expect(requests[4].request.event_id).toBe(requests[3].request.event_id)
 
   const finalDeadline = [...timers.entries()].find(([, timer]) => timer.delay === 8000)
-  assert.ok(finalDeadline)
+  expect(finalDeadline).toBeTruthy()
   timers.delete(finalDeadline[0])
   finalDeadline[1].callback()
   await Promise.all([failedResult, queuedResult])
-  assert.equal(requests[4].signal.aborted, true)
-  assert.equal(requests.length, 5)
-  assert.equal(root.dataset.kxedBusy, 'false')
-  assert.equal(errors.length, 1)
+  expect(requests[4].signal.aborted).toBe(true)
+  expect(requests.length).toBe(5)
+  expect(root.dataset.kxedBusy).toBe('false')
+  expect(errors.length).toBe(1)
 })

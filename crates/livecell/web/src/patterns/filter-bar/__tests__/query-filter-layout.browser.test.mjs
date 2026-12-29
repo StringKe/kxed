@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -55,20 +54,20 @@ async function within(body, run, viewport = { width: 1280, height: 800 }) {
   })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('long filter labels wrap instead of being cut off', async () => {
+it('过长的筛选标签换行显示，不被截断', async () => {
   await within(form('data-kxed-expanded="false"', ['Telegram 用户 ID', 'Name', 'Status']), async (page) => {
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.kxed-query-filter-label')].filter((el) => el.scrollWidth > el.clientWidth).length)
-    assert.equal(clipped, 0)
+    expect(clipped).toBe(0)
   })
 })
 
-test('the action buttons keep one row and one size when the form expands', async () => {
+it('表单展开时操作按钮保持同一行、尺寸不变', async () => {
   await within(form('data-kxed-expanded="false"', ['A', 'B', 'C']), async (page) => {
     const measure = () =>
       page.evaluate(() => {
@@ -80,9 +79,9 @@ test('the action buttons keep one row and one size when the form expands', async
     const collapsed = await measure()
     await page.evaluate(() => document.getElementById('form').setAttribute('data-kxed-expanded', 'true'))
     const expanded = await measure()
-    assert.equal(collapsed.sameRow, true)
-    assert.equal(expanded.sameRow, true)
-    assert.equal(expanded.width, collapsed.width)
+    expect(collapsed.sameRow).toBe(true)
+    expect(expanded.sameRow).toBe(true)
+    expect(expanded.width).toBe(collapsed.width)
   })
 })
 
@@ -96,59 +95,59 @@ for (const [width, attrs, columns] of [
   [480, 'data-columns="2" data-fit=""', 1],
   [1200, 'data-columns="1"', 1],
 ]) {
-  test(`a ${width}px form with ${attrs || 'no column setting'} lays its fields out in ${columns} column(s), long placeholder included`, async () => {
+  it(`${width}px 的表单在 ${attrs || '未设列数'} 时字段排成 ${columns} 列，带长占位文字的字段也一样`, async () => {
     await within(form(attrs, ['A', 'B', 'C', 'D', 'E', 'F'], { width: `${width}px`, before: search }), async (page) => {
       const { width: total, cells } = await layout(page)
       const [wide, ...fields] = cells
-      assert.equal(new Set(fields.map((cell) => cell.left)).size, columns)
+      expect(new Set(fields.map((cell) => cell.left)).size).toBe(columns)
       for (const field of fields) {
         // 多出隐式列时，字段会被挤进几十像素宽的窄列。
-        assert.ok(field.width >= total / columns - 24, `field is only ${field.width}px of ${total}px`)
-        assert.ok(field.right <= total + 1, `field ends at ${field.right}px of ${total}px`)
+        expect(field.width >= total / columns - 24, `字段宽度只有 ${field.width}px，总宽 ${total}px`).toBeTruthy()
+        expect(field.right <= total + 1, `字段右缘在 ${field.right}px，总宽 ${total}px`).toBeTruthy()
       }
       const spanned = Math.min(columns, 2)
-      assert.ok(Math.abs(wide.width - (total * spanned) / columns) <= 24, `search is ${wide.width}px of ${total}px`)
+      expect(Math.abs(wide.width - (total * spanned) / columns) <= 24, `搜索格宽度 ${wide.width}px，总宽 ${total}px`).toBeTruthy()
     })
   })
 }
 
-test('controls in the same column share a left edge whatever their label length, and a composite filter fills its field', async () => {
+it('同一列的控件不论标签长短左缘对齐，复合筛选占满所在字段', async () => {
   const labels = ['Name', 'Telegram 用户 ID 与昵称', '状态', 'Created at', 'A', 'Phone number']
   await within(form('', labels, { width: '700px', after: composite }), async (page) => {
     const { cells, controls } = await layout(page)
     const columns = Map.groupBy(controls.slice(0, labels.length), (_, index) => index % 2)
-    for (const column of columns.values()) assert.equal(new Set(column.map((control) => control.left)).size, 1, JSON.stringify(column))
-    assert.deepEqual(controls.at(-1), { ...cells.at(-1), top: controls.at(-1).top })
+    for (const column of columns.values()) expect(new Set(column.map((control) => control.left)).size, JSON.stringify(column)).toBe(1)
+    expect(controls.at(-1)).toStrictEqual({ ...cells.at(-1), top: controls.at(-1).top })
   })
 })
 
-test('a composite filter alone in its column is as wide as the long-label fields beside it', async () => {
+it('复合筛选独占一列时与旁边长标签字段同宽', async () => {
   await within(form('', ['Telegram 用户 ID 与昵称', 'Telegram 用户 ID 与昵称'], { width: '1000px', after: composite }), async (page) => {
     const { cells } = await layout(page)
-    assert.equal(new Set(cells.map((cell) => cell.top)).size, 1)
-    for (const cell of cells) assert.ok(Math.abs(cell.width - cells[0].width) <= 4, JSON.stringify(cells))
+    expect(new Set(cells.map((cell) => cell.top)).size).toBe(1)
+    for (const cell of cells) expect(Math.abs(cell.width - cells[0].width) <= 4, JSON.stringify(cells)).toBeTruthy()
   })
 })
 
-test('the phone sheet stacks each label over a full-width control', async () => {
+it('手机宽度下每个标签叠在占满整宽的控件上方', async () => {
   const body = form('data-columns="2" data-fit=""', ['Name', 'Status'], { width: '100%', before: search })
   await within(
     body,
     async (page) => {
       const { width, cells, controls } = await layout(page)
       const labels = await page.evaluate(() => [...document.querySelectorAll('.kxed-query-filter-label')].map((el) => Math.round(el.getBoundingClientRect().bottom)))
-      assert.ok(width > 300, `fields are ${width}px wide`)
+      expect(width > 300, `字段区宽 ${width}px`).toBeTruthy()
       for (const [index, control] of controls.entries()) {
-        assert.equal(control.width, width)
-        assert.equal(cells[index].left, 0)
-        assert.ok(labels[index] <= control.top, `label ends at ${labels[index]}, control starts at ${control.top}`)
+        expect(control.width).toBe(width)
+        expect(cells[index].left).toBe(0)
+        expect(labels[index] <= control.top, `标签下缘在 ${labels[index]}，控件上缘在 ${control.top}`).toBeTruthy()
       }
     },
     { width: 390, height: 844 },
   )
 })
 
-test('few filters keep fixed-width fields on the left and the action buttons on the right edge', async () => {
+it('筛选项少时字段保持定宽靠左，操作按钮贴右缘', async () => {
   await within(form('data-columns="2" data-fit="" data-kxed-expanded="false"', ['A', 'B']), async (page) => {
     const m = await page.evaluate(() => {
       const main = document.querySelector('.kxed-query-filter-main')
@@ -157,7 +156,7 @@ test('few filters keep fixed-width fields on the left and the action buttons on 
       const actions = document.getElementById('actions').getBoundingClientRect()
       return { cells, rightGap: main.getBoundingClientRect().right - pad - actions.right, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) }
     })
-    for (const width of m.cells) assert.ok(width <= 20 * m.rem + 0.5, `field stretched to ${width}px`)
-    assert.ok(Math.abs(m.rightGap) <= 1, `actions sit ${m.rightGap}px away from the right edge`)
+    for (const width of m.cells) expect(width <= 20 * m.rem + 0.5, `字段被拉宽到 ${width}px`).toBeTruthy()
+    expect(Math.abs(m.rightGap) <= 1, `操作按钮距右缘 ${m.rightGap}px`).toBeTruthy()
   })
 })

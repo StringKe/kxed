@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { reorderPlugin } from '../reorder'
 
 afterEach(() => {
@@ -52,8 +51,8 @@ function mountReorder() {
   const calls = []
   reorderPlugin.setup({
     directive(name, events, callback) {
-      assert.equal(name, 'reorder')
-      assert.deepEqual(events, ['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'])
+      expect(name).toBe('reorder')
+      expect(events).toStrictEqual(['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'])
       handler = callback
       return () => {}
     },
@@ -69,65 +68,65 @@ function mountReorder() {
   return { calls, fire, rows, table }
 }
 
-test('dropping calls the declared action with the dragged index, drop index and key', () => {
+it('放下时用拖动行下标、落点下标与键调用声明的动作', () => {
   const { calls, fire, rows } = mountReorder()
   const foreign = new Row({}, 1, 'x')
   fire('dragstart', rows[0])
-  assert.equal(fire('dragover', rows[2]).prevented, true)
+  expect(fire('dragover', rows[2]).prevented).toBe(true)
   fire('drop', foreign, foreign.container)
   fire('drop', rows[2])
   fire('drop', rows[2])
-  assert.deepEqual(calls, [['$table.reorder', [0, 2, 'a']]])
+  expect(calls).toStrictEqual([['$table.reorder', [0, 2, 'a']]])
 })
 
-test('dragging marks the dragged row and the side it will land on', () => {
+it('拖动时标记被拖行与将要落下的一侧', () => {
   const { fire, rows } = mountReorder()
   fire('dragstart', rows[1])
-  assert.equal(rows[1].dataset.kxedDragging, 'true')
+  expect(rows[1].dataset.kxedDragging).toBe('true')
   fire('dragover', rows[2])
-  assert.equal(rows[2].dataset.kxedDropPosition, 'after')
+  expect(rows[2].dataset.kxedDropPosition).toBe('after')
   fire('dragover', rows[0])
-  assert.equal(rows[0].dataset.kxedDropPosition, 'before')
-  assert.equal(rows[2].dataset.kxedDropPosition, undefined, '落点只留在当前悬停的行上')
+  expect(rows[0].dataset.kxedDropPosition).toBe('before')
+  expect(rows[2].dataset.kxedDropPosition, '落点只留在当前悬停的行上').toBe(undefined)
   fire('dragover', rows[1])
-  assert.equal(rows[0].dataset.kxedDropPosition, undefined, '回到被拖行本身不画落点')
-  assert.equal(rows[1].dataset.kxedDropPosition, undefined)
+  expect(rows[0].dataset.kxedDropPosition, '回到被拖行本身不画落点').toBe(undefined)
+  expect(rows[1].dataset.kxedDropPosition).toBe(undefined)
 })
 
-test('leaving, dropping and ending a drag clear every mark', () => {
+it('离开、放下与结束拖动时清掉全部标记', () => {
   const { fire, rows } = mountReorder()
   fire('dragstart', rows[0])
   fire('dragover', rows[1])
   fire('dragleave', rows[1])
-  assert.equal(rows[1].dataset.kxedDropPosition, undefined)
+  expect(rows[1].dataset.kxedDropPosition).toBe(undefined)
   fire('dragover', rows[2])
   fire('drop', rows[2])
-  assert.equal(rows[0].dataset.kxedDragging, undefined)
-  assert.equal(rows[2].dataset.kxedDropPosition, undefined)
+  expect(rows[0].dataset.kxedDragging).toBe(undefined)
+  expect(rows[2].dataset.kxedDropPosition).toBe(undefined)
 
   fire('dragstart', rows[2])
   fire('dragover', rows[0])
   fire('dragend', rows[2])
-  assert.equal(rows[2].dataset.kxedDragging, undefined)
-  assert.equal(rows[0].dataset.kxedDropPosition, undefined)
+  expect(rows[2].dataset.kxedDragging).toBe(undefined)
+  expect(rows[0].dataset.kxedDropPosition).toBe(undefined)
 })
 
-test('dragging a form row by its handle clicks the handle with the move offset', () => {
+it('拖手柄移动表单行时，带着移动偏移点击手柄', () => {
   const { calls, fire, table } = mountReorder()
   const rows = [0, 1, 2].map((index) => new FormRow(table, index, ''))
   const handle = new Inside(rows[2], '["lines",2,0,{"id":"c"}]')
   fire('dragstart', new Inside(rows[2]))
-  assert.equal(fire('dragover', rows[0]).prevented, false, '手柄之外起拖不算拖行')
+  expect(fire('dragover', rows[0]).prevented, '手柄之外起拖不算拖行').toBe(false)
 
   fire('dragstart', handle)
   // 嵌套列表里的行：容器是内层的，它没有匹配起拖容器的下标，落点向外层行找。
   const inner = {}
   const nested = new FormRow(inner, 1, '', { closest: () => rows[0] })
-  assert.equal(fire('dragover', nested, inner).prevented, true)
-  assert.equal(rows[0].dataset.kxedDropPosition, 'before')
+  expect(fire('dragover', nested, inner).prevented).toBe(true)
+  expect(rows[0].dataset.kxedDropPosition).toBe('before')
   fire('drop', nested, inner)
 
-  assert.deepEqual(handle.clicks, [{ livecellReorderParams: '["lines",2,0,{"id":"c"}]', livecellClick: '$table.reorder', livecellParams: '["lines",2,-2,{"id":"c"}]' }])
-  assert.deepEqual(Object.keys(handle.dataset), ['livecellReorderParams'])
-  assert.deepEqual(calls, [])
+  expect(handle.clicks).toStrictEqual([{ livecellReorderParams: '["lines",2,0,{"id":"c"}]', livecellClick: '$table.reorder', livecellParams: '["lines",2,-2,{"id":"c"}]' }])
+  expect(Object.keys(handle.dataset)).toStrictEqual(['livecellReorderParams'])
+  expect(calls).toStrictEqual([])
 })

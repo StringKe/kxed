@@ -1,9 +1,8 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { CommandQueue } from '#runtime/session/command-queue'
 import { launchBrowser } from '#tests/real-browser'
 import FIXTURES from './richtext-fixtures.mjs'
-import { aceSet, aceValue, carrier, carries, caret, component, editable, field, formPage, tab, toHtml, toRich, within } from './richtext-page.mjs'
+import { aceSet, aceValue, carrier, caret, component, editable, expectCarrier, field, formPage, tab, toHtml, toRich, within } from './richtext-page.mjs'
 
 let browser
 
@@ -15,166 +14,160 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('stored html survives ten mode switches byte for byte and the code box shows it as stored', async () => {
+it('存储的 html 切换模式十次后逐字节不变，代码框按存储原样显示', async () => {
   for (const [name, html] of Object.entries(FIXTURES)) {
     await within(browser, formPage(field('body', { value: html })), async (page, { imported }) => {
       for (let count = 0; count < 10; count += 1) {
         await toHtml(page)
-        assert.equal(await aceValue(page), html, `${name}: code box`)
+        expect(await aceValue(page), `${name}：代码框`).toBe(html)
         await toRich(page)
       }
       await page.waitForTimeout(400)
-      assert.equal(await carrier(page), html, `${name}: carrier`)
-      assert.equal(imported.length, 0, `${name}: nothing is downloaded without an edit`)
+      expect(await carrier(page), `${name}：载体`).toBe(html)
+      expect(imported.length, `${name}：没有编辑就不下载任何内容`).toBe(0)
     })
   }
 }, 240_000)
 
-test('typing in the editor keeps the markup around it, and undoing returns the stored bytes', async () => {
+it('在编辑区打字保留周围的标记，撤销后回到存储的原文', async () => {
   const html = '<div class="card" style="display: flex; gap: 12px"><div><p>Get 100%</p></div><img src="media:a/b.png"/></div><br/>'
   await within(browser, formPage(field('body', { value: html })), async (page) => {
     await editable(page).locator('img').waitFor()
-    assert.equal(await editable(page).locator('img').getAttribute('src'), '/media/a/b.png')
+    expect(await editable(page).locator('img').getAttribute('src')).toBe('/media/a/b.png')
     await caret(page, 'p')
     await page.keyboard.type(' now')
-    await carries(page, /Get 100% now<\/p>/)
+    await expectCarrier(page, /Get 100% now<\/p>/)
     const edited = await carrier(page)
-    assert.match(edited, /<img src="media:a\/b\.png">/)
-    assert.match(edited, /class="card" style="display: flex; gap: 12px"/)
+    expect(edited).toMatch(/<img src="media:a\/b\.png">/)
+    expect(edited).toMatch(/class="card" style="display: flex; gap: 12px"/)
     await page.keyboard.press('ControlOrMeta+z')
-    await carries(page, html)
+    await expectCarrier(page, html)
   })
 })
 
-test('edits in the code box are stored exactly as typed and undo works across modes', async () => {
+it('代码框里的改动按敲入原样存储，撤销跨两种模式生效', async () => {
   await within(browser, formPage(field('body', { value: '<p>one</p>' })), async (page) => {
     await toHtml(page)
-    assert.equal(await page.locator('.jodit-toolbar__box').isVisible(), false)
+    expect(await page.locator('.jodit-toolbar__box').isVisible()).toBe(false)
     // 在末尾接着写：整篇 setValue 是「清空」加「插入」两步，用户敲字与粘贴只有插入。
     await page.evaluate((added) => {
       const { editor } = document.querySelector('.ace_editor').env
       editor.navigateFileEnd()
       editor.insert(added)
     }, '\n<p  class=x>two<br/></p>')
-    await carries(page, '<p>one</p>\n<p  class=x>two<br/></p>')
+    await expectCarrier(page, '<p>one</p>\n<p  class=x>two<br/></p>')
     await toRich(page)
-    assert.equal(await page.locator('.jodit-toolbar__box').isVisible(), true)
-    assert.equal(await editable(page).locator('p').count(), 2)
-    assert.equal(await carrier(page), '<p>one</p>\n<p  class=x>two<br/></p>')
+    expect(await page.locator('.jodit-toolbar__box').isVisible()).toBe(true)
+    expect(await editable(page).locator('p').count()).toBe(2)
+    expect(await carrier(page)).toBe('<p>one</p>\n<p  class=x>two<br/></p>')
     await page.waitForTimeout(400)
     await caret(page, 'p')
     await page.keyboard.press('ControlOrMeta+z')
-    await carries(page, /^<p>one<\/p>$/)
+    await expectCarrier(page, /^<p>one<\/p>$/)
   })
 })
 
-test('both modes keep the same height', async () => {
+it('两种模式高度一致', async () => {
   await within(browser, formPage(field('body', { value: '<p>x</p>' })), async (page) => {
     const height = () => page.locator('.kxed-richtext-body').evaluate((node) => node.getBoundingClientRect().height)
     const rich = await height()
     await toHtml(page)
-    assert.equal(await height(), rich)
+    expect(await height()).toBe(rich)
   })
 })
 
-test('Enter in a flex cell breaks the line inside the cell, a cell with paragraphs splits as usual', async () => {
+it('在 flex 单元格里按 Enter 只在格内换行，含段落的单元格照常分段', async () => {
   const html = '<div style="display: flex"><div id="bare">Right</div><div><p>para</p></div></div>'
   await within(browser, formPage(field('body', { value: html })), async (page) => {
     await caret(page, '#bare')
     await page.keyboard.press('Enter')
     await page.keyboard.type('next')
-    await carries(page, /<div id="bare">Right<br>next(<br>)?<\/div>/)
-    assert.equal(await editable(page).locator(':scope > div > div').count(), 2)
+    await expectCarrier(page, /<div id="bare">Right<br>next(<br>)?<\/div>/)
+    expect(await editable(page).locator(':scope > div > div').count()).toBe(2)
     await caret(page, 'p')
     await page.keyboard.press('Enter')
     await page.keyboard.type('more')
-    await carries(page, /<p>para<\/p><p>more<\/p>/)
+    await expectCarrier(page, /<p>para<\/p><p>more<\/p>/)
   })
 })
 
-test('the tidy button reindents only when pressed', async () => {
+it('只有按下整理按钮时才重新缩进', async () => {
   await within(browser, formPage(field('body', { value: '<div><p>x</p></div>' })), async (page) => {
     await toHtml(page)
-    assert.equal(await aceValue(page), '<div><p>x</p></div>')
+    expect(await aceValue(page)).toBe('<div><p>x</p></div>')
     await page.locator('[data-action="tidy"]').click()
-    await carries(page, '<div>\n  <p>x</p>\n</div>')
+    await expectCarrier(page, '<div>\n  <p>x</p>\n</div>')
   })
 })
 
-test('a value longer than one message is submitted in ordered parts that join to the whole', async () => {
+it('超过单条消息长度的值按顺序分片提交，拼起来等于原值', async () => {
   const html = `<p>${'中"\\x𐐷'.repeat(30_000)}</p>`
   await within(browser, formPage(field('body', { value: '' })), async (page, { writes }) => {
     await toHtml(page)
     await aceSet(page, html)
-    await carries(page, html)
+    await expectCarrier(page, html)
     await page.click('#save')
     await page.waitForFunction(() => !document.getElementById('save').matches('[aria-busy="true"]'))
     const deadline = Date.now() + 5_000
     while (!writes.some((write) => write.calls?.length) && Date.now() < deadline) await page.waitForTimeout(50)
     const parts = writes.flatMap((write) => write.updates).filter((update) => update.path === 'field:body')
-    assert.ok(parts.length > 1)
-    assert.deepEqual(
-      parts.map((update) => update.part),
-      parts.map((_, index) => ({ index, count: parts.length })),
-    )
-    assert.equal(parts.map((update) => update.value).join(''), html)
-    assert.ok(writes.every((write) => Buffer.byteLength(JSON.stringify(write)) <= 64 * 1024))
-    assert.equal(writes.at(-1).calls[0].method, 'save')
+    expect(parts.length > 1).toBeTruthy()
+    expect(parts.map((update) => update.part)).toStrictEqual(parts.map((_, index) => ({ index, count: parts.length })))
+    expect(parts.map((update) => update.value).join('')).toBe(html)
+    expect(writes.every((write) => Buffer.byteLength(JSON.stringify(write)) <= 64 * 1024)).toBeTruthy()
+    expect(writes.at(-1).calls[0].method).toBe('save')
   })
 })
 
-test('a save right after typing carries the last characters', async () => {
+it('打完字立即保存，最后敲的字符也会带上', async () => {
   await within(browser, formPage(field('body', { value: '<p>a</p>' })), async (page, { writes }) => {
     await caret(page, 'p')
     await page.keyboard.type('bcd')
     await page.evaluate(() => document.getElementById('save').click())
     await page.waitForTimeout(250)
-    assert.deepEqual(
-      writes.map((write) => write.updates),
-      [[{ path: 'field:body', value: '<p>abcd</p>' }]],
-    )
+    expect(writes.map((write) => write.updates)).toStrictEqual([[{ path: 'field:body', value: '<p>abcd</p>' }]])
   })
 })
 
-test('a value over the field limit holds the submit and says why', async () => {
+it('值超过字段上限时拦住提交并说明原因', async () => {
   await within(browser, formPage(field('body', { value: '', config: { maxBytes: 64 } })), async (page, { writes }) => {
     await toHtml(page)
     await aceSet(page, `<p>${'x'.repeat(100)}</p>`)
     await page.locator('.kxed-richtext-alert', { hasText: 'tooLong' }).waitFor()
     await page.click('#save')
     await page.waitForTimeout(200)
-    assert.equal(writes.length, 0)
+    expect(writes.length).toBe(0)
   })
 })
 
-test('a readonly or disabled field cannot be edited', async () => {
+it('只读或禁用的字段无法编辑', async () => {
   const fields = field('a', { value: '<p>a</p>', locked: 'readonly' }) + field('b', { value: '<p>b</p>', locked: 'disabled' })
   await within(browser, formPage(fields), async (page) => {
     for (const name of ['a', 'b']) {
-      assert.notEqual(await editable(page, name).getAttribute('contenteditable'), 'true')
+      expect(await editable(page, name).getAttribute('contenteditable')).not.toBe('true')
       // disabled 的编辑区 Playwright 视为不可点。
       await editable(page, name).click({ force: true })
       await page.keyboard.type('zz')
-      assert.equal(await carrier(page, name), `<p>${name}</p>`)
+      expect(await carrier(page, name)).toBe(`<p>${name}</p>`)
     }
-    assert.equal(await tab(page, 'html', 'b').isDisabled(), true)
+    expect(await tab(page, 'html', 'b').isDisabled()).toBe(true)
     await toHtml(page, 'a')
-    assert.equal(await page.evaluate(() => document.querySelector('[data-livecell-field="a"] .ace_editor').env.editor.getReadOnly()), true)
+    expect(await page.evaluate(() => document.querySelector('[data-livecell-field="a"] .ace_editor').env.editor.getReadOnly())).toBe(true)
   })
 })
 
-test('the editable area is named by the field label', async () => {
+it('编辑区的可访问名称取自字段标签', async () => {
   await within(browser, formPage(field('body', { value: '<p>a</p>' })), async (page) => {
-    assert.equal(await editable(page).getAttribute('aria-label'), 'body')
+    expect(await editable(page).getAttribute('aria-label')).toBe('body')
   })
 })
 
-test('a live field sends a long value as parts that join to the whole', async () => {
+it('live 字段把长值分片发送，拼起来等于原值', async () => {
   const html = `<p>${'中文𐐷'.repeat(20_000)}</p>`
   await within(browser, formPage(component(field('body', { value: '', live: 'input' }))), async (page, { writes }) => {
     await toHtml(page)
     await aceSet(page, html)
-    await carries(page, html)
+    await expectCarrier(page, html)
     const parts = () => writes.flatMap((write) => write.updates ?? []).filter((update) => update.part)
     const deadline = Date.now() + 5_000
     while (
@@ -190,11 +183,11 @@ test('a live field sends a long value as parts that join to the whole', async ()
     )
       await page.waitForTimeout(50)
     const last = parts().slice(-parts().at(-1).part.count)
-    assert.equal(last.map((part) => part.value).join(''), html)
+    expect(last.map((part) => part.value).join('')).toBe(html)
   })
 })
 
-test('a value queued after a chain of parts does not merge into a command ahead of the chain', () => {
+it('排在一串分片之后的值，不并入这串分片之前的命令', () => {
   const queue = new CommandQueue()
   const command = (value, replace) => ({ scope: 's', target: 'field:body', kind: 'event', operation: 'batch', replace, loading: null, dispatch: { kind: 'event', updates: [{ path: 'field:body', value }], calls: [] } })
   for (const [value, replace] of [
@@ -203,13 +196,10 @@ test('a value queued after a chain of parts does not merge into a command ahead 
     ['new', true],
   ])
     queue.enqueue(command(value, replace), {}, () => {})
-  assert.deepEqual(
-    Array.from({ length: 3 }, () => queue.next('s', () => {})?.dispatch.updates[0].value),
-    ['old', 'long', 'new'],
-  )
+  expect(Array.from({ length: 3 }, () => queue.next('s', () => {})?.dispatch.updates[0].value)).toStrictEqual(['old', 'long', 'new'])
 })
 
-test('undo pressed in the code box steps back to the stored bytes', async () => {
+it('在代码框按撤销回到存储的原文', async () => {
   const html = '<p  class=x>a<br/></p>'
   await within(browser, formPage(field('body', { value: html })), async (page) => {
     await toHtml(page)
@@ -219,10 +209,10 @@ test('undo pressed in the code box steps back to the stored bytes', async () => 
       editor.navigateFileEnd()
     })
     await page.keyboard.type('z')
-    await carries(page, html + 'z')
+    await expectCarrier(page, html + 'z')
     await page.waitForTimeout(400)
     await page.keyboard.press('ControlOrMeta+z')
-    await carries(page, html)
-    assert.equal(await aceValue(page), html)
+    await expectCarrier(page, html)
+    expect(await aceValue(page)).toBe(html)
   })
 })

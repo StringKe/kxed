@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { CommandPump } from '../command-pump'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -29,7 +28,7 @@ function harness(attach) {
   return { pump, sent, state }
 }
 
-test('the first command of a cacheable page waits for the mount and goes out under the new page', async () => {
+it('可缓存页面的首条命令等挂载完成，以新页面的标识发出', async () => {
   let mounts = 0
   const { pump, sent } = harness(async (state) => {
     mounts += 1
@@ -39,30 +38,30 @@ test('the first command of a cacheable page waits for the mount and goes out und
   })
   void pump.enqueue(command('event')).catch(() => undefined)
   await new Promise((resolve) => setTimeout(resolve))
-  assert.equal(mounts, 1)
-  assert.equal(sent.length, 1)
-  assert.equal(sent[0].target, 'save')
-  assert.equal(sent[0].scope, 'live-page')
+  expect(mounts).toBe(1)
+  expect(sent.length).toBe(1)
+  expect(sent[0].target).toBe('save')
+  expect(sent[0].scope).toBe('live-page')
 })
 
-test('a command is rejected and never sent when the cacheable page cannot be mounted', async () => {
+it('可缓存页面挂载失败时命令被拒绝，且从不发出', async () => {
   const { pump, sent } = harness(async () => false)
-  await assert.rejects(pump.enqueue(command('event')), /could not be mounted/)
-  assert.equal(sent.length, 0)
+  await expect(pump.enqueue(command('event'))).rejects.toThrow(/could not be mounted/)
+  expect(sent.length).toBe(0)
 })
 
-test('the mount request itself is not held back by the mount it performs', () => {
+it('挂载请求本身立即发出，不等它自己执行的挂载', () => {
   let mounts = 0
   const { pump, sent } = harness(async () => {
     mounts += 1
     return true
   })
   void pump.enqueue(command('remount')).catch(() => undefined)
-  assert.equal(mounts, 0)
-  assert.equal(sent.length, 1)
+  expect(mounts).toBe(0)
+  expect(sent.length).toBe(1)
 })
 
-test('detached navigation only assigns same-origin http or https URLs', async () => {
+it('detached 页面导航时只赋值同源的 http 或 https 地址，其余地址报错', async () => {
   const assigned = []
   const root = {
     isConnected: true,
@@ -93,13 +92,13 @@ test('detached navigation only assigns same-origin http or https URLs', async ()
     clearTimeout() {},
   }
   const session = new PageSession(new KxedHooks())
-  assert.equal(root.dataset.livecellDetached, '')
+  expect(root.dataset.livecellDetached).toBe('')
   for (const unsafe of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'https://evil.example.test/phish', '//evil.example.test/phish', 'http://app.example.test/downgrade', 'http://[::1']) {
-    await assert.rejects(session.navigate(unsafe), /Unsafe Livecell navigation URL/, unsafe)
+    await expect(session.navigate(unsafe), unsafe).rejects.toThrow(/Unsafe Livecell navigation URL/)
   }
-  assert.deepEqual(assigned, [])
+  expect(assigned).toStrictEqual([])
 
   void session.navigate('/docs/next?tab=api')
   void session.navigate('https://app.example.test/pricing')
-  assert.deepEqual(assigned, ['https://app.example.test/docs/next?tab=api', 'https://app.example.test/pricing'])
+  expect(assigned).toStrictEqual(['https://app.example.test/docs/next?tab=api', 'https://app.example.test/pricing'])
 })

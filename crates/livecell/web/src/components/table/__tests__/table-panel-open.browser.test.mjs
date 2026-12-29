@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -11,7 +10,7 @@ afterAll(async () => {
 }, 30_000)
 
 // 服务端不渲染 open，勾选列后的重绘不能把用户展开的面板收起。
-test('列设置面板展开后，服务端重绘不收起它', async () => {
+it('列设置面板展开后，服务端重绘不收起它', async () => {
   const opened = await openPage(browser, '<div id="host"></div>')
   try {
     const open = await opened.page.evaluate(() => {
@@ -23,7 +22,7 @@ test('列设置面板展开后，服务端重绘不收起它', async () => {
       window.Kxed.patchDomTree(host, `<div id="host">${inner}</div>`)
       return { same: host.querySelector('details') === details, open: details.open }
     })
-    assert.deepEqual(open, { same: true, open: true })
+    expect(open).toStrictEqual({ same: true, open: true })
   } finally {
     await opened.close()
   }

@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 弹窗打开时背景不能聚焦、不能点、不能滚动，关闭后原样恢复。标记照服务端渲染的属性写，morph 走 runtime 的补丁入口。
 let browser
@@ -43,10 +42,10 @@ const filterPanel = (panel, backdrop, media) => (open) =>
   )
 
 const KINDS = {
-  'filter modal': { body: filterPanel('kxed-filter-modal', 'kxed-filter-modal-backdrop', false) },
-  'filter drawer': { body: filterPanel('kxed-bar-filter-drawer', 'kxed-bar-filter-backdrop', false) },
-  'narrow query sheet': { width: 390, body: filterPanel('kxed-query-filter', 'kxed-query-filter-backdrop', true) },
-  drawer: {
+  筛选弹窗: { body: filterPanel('kxed-filter-modal', 'kxed-filter-modal-backdrop', false) },
+  筛选抽屉: { body: filterPanel('kxed-bar-filter-drawer', 'kxed-bar-filter-backdrop', false) },
+  窄屏查询抽屉: { width: 390, body: filterPanel('kxed-query-filter', 'kxed-query-filter-backdrop', true) },
+  抽屉: {
     body: (open) =>
       drawerScope(
         open,
@@ -57,7 +56,7 @@ const KINDS = {
         </div>`,
       ),
   },
-  'help modal': {
+  帮助弹窗: {
     body: () => `
       <div class="kxed-page-help" x-data="kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})">
         <button id="trigger" type="button" x-ref="kxedActionTrigger" x-on:click="show('entry')">help</button>
@@ -68,7 +67,7 @@ const KINDS = {
       </div>`,
   },
   // 确认框由服务端渲染：点保存与取消都等一次 morph，所以这里在按钮上直接换区域内容。
-  'form confirm': {
+  表单确认框: {
     server: true,
     body: (open) => `
       <button id="trigger" type="button">save</button>
@@ -113,29 +112,29 @@ const usable = (page, ids = ['far', 'near', 'trigger']) =>
 
 const scrolls = (page) => page.evaluate(() => getComputedStyle(document.documentElement).overflowY !== 'hidden')
 
-async function locks(page, name) {
-  assert.deepEqual(await usable(page), [], `${name}: background is locked`)
-  assert.equal(await scrolls(page), false, `${name}: background does not scroll`)
+async function expectLocked(page, name) {
+  expect(await usable(page), `${name}：背景已锁住`).toStrictEqual([])
+  expect(await scrolls(page), `${name}：背景不能滚动`).toBe(false)
 }
 
-async function released(page, name) {
-  assert.equal(await scrolls(page), true, `${name}: background scrolls again`)
-  assert.deepEqual(await usable(page), ['far', 'near', 'trigger'], `${name}: background works again`)
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[inert]')].map((element) => element.id)), ['frozen'], `${name}: only the element that was inert before stays inert`)
+async function expectReleased(page, name) {
+  expect(await scrolls(page), `${name}：背景恢复滚动`).toBe(true)
+  expect(await usable(page), `${name}：背景恢复可操作`).toStrictEqual(['far', 'near', 'trigger'])
+  expect(await page.evaluate(() => [...document.querySelectorAll('[inert]')].map((element) => element.id)), `${name}：只有原本就停用的元素仍是 inert`).toStrictEqual(['frozen'])
 }
 
 async function within(body, width, run) {
   const opened = await openPage(browser, body, { head: HEAD, viewport: { width, height: 800 } })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
 for (const [name, { width = 1280, body, server }] of Object.entries(KINDS)) {
-  test(`${name} locks the background through a morph, closes one layer at a time and returns focus`, async () => {
+  it(`${name}打开后经 morph 仍锁住背景，每次只关最上一层，关闭后焦点回到触发键`, async () => {
     await within(page(body(false)), width, async (view) => {
       const settle = async (open) => {
         if (server) await morph(view, region(body(open)))
@@ -143,14 +142,14 @@ for (const [name, { width = 1280, body, server }] of Object.entries(KINDS)) {
       const open = async () => {
         await view.click('#trigger')
         await settle(true)
-        await reaches(view, '', 'first')
-        await locks(view, name)
+        await expectReached(view, '', 'first')
+        await expectLocked(view, name)
       }
       const closed = async () => {
         await settle(false)
-        await reaches(view, '', 'trigger')
-        if (!server) await reaches(view, '#panel', false)
-        await released(view, name)
+        await expectReached(view, '', 'trigger')
+        if (!server) await expectReached(view, '#panel', false)
+        await expectReleased(view, name)
       }
       if (server) {
         // 取消按钮发一次动作，服务端撤掉确认框。
@@ -164,116 +163,116 @@ for (const [name, { width = 1280, body, server }] of Object.entries(KINDS)) {
 
       await open()
       await morph(view, region(body(true)))
-      await reaches(view, '', 'first')
-      await locks(view, name)
+      await expectReached(view, '', 'first')
+      await expectLocked(view, name)
 
       await view.click('#inner-open')
-      await reaches(view, '', 'inner-ok')
-      assert.deepEqual(await usable(view, ['first']), [], 'the lower layer is locked while another one covers it')
+      await expectReached(view, '', 'inner-ok')
+      expect(await usable(view, ['first']), '上层盖住时下层是锁住的').toStrictEqual([])
       await view.keyboard.press('Escape')
-      await reaches(view, '#inner', false)
-      await reaches(view, '', 'inner-open')
-      assert.equal(await view.locator('#panel').isVisible(), true, 'Escape closes only the top layer')
-      if (server) assert.equal(await view.evaluate(() => window.__cancelled), 0)
-      await locks(view, name)
+      await expectReached(view, '#inner', false)
+      await expectReached(view, '', 'inner-open')
+      expect(await view.locator('#panel').isVisible(), 'Escape 只关最上一层').toBe(true)
+      if (server) expect(await view.evaluate(() => window.__cancelled)).toBe(0)
+      await expectLocked(view, name)
       await view.keyboard.press('Escape')
-      if (server) assert.equal(await view.evaluate(() => window.__cancelled), 1)
+      if (server) expect(await view.evaluate(() => window.__cancelled)).toBe(1)
       await closed()
 
       await open()
       await view.click('#backdrop', { position: { x: 4, y: 4 } })
-      if (server) assert.equal(await view.evaluate(() => window.__cancelled), 2)
+      if (server) expect(await view.evaluate(() => window.__cancelled)).toBe(2)
       await closed()
     })
   })
 }
 
-test('an element the server makes inert while a filter modal is open stays inert after it closes', async () => {
-  const { body } = KINDS['filter modal']
+it('筛选弹窗打开期间服务端设为 inert 的元素，弹窗关闭后仍是 inert', async () => {
+  const { body } = KINDS['筛选弹窗']
   await within(page(body(false), '<button id="late" type="button">late</button>'), 1280, async (view) => {
     await view.click('#trigger')
-    await reaches(view, '', 'first')
+    await expectReached(view, '', 'first')
     await morph(view, region(body(true), '<button id="late" type="button" inert>late</button><button id="fresh" type="button">fresh</button>'))
-    await reaches(view, '', 'first')
-    assert.deepEqual(await usable(view, ['late', 'fresh']), [])
+    await expectReached(view, '', 'first')
+    expect(await usable(view, ['late', 'fresh'])).toStrictEqual([])
     await view.keyboard.press('Escape')
-    await reaches(view, '', 'trigger')
-    assert.deepEqual(await usable(view, ['late', 'fresh']), ['fresh'])
+    await expectReached(view, '', 'trigger')
+    expect(await usable(view, ['late', 'fresh'])).toStrictEqual(['fresh'])
   })
 })
 
-test('the query sheet locks the background only while the viewport is narrow', async () => {
-  const { body } = KINDS['narrow query sheet']
+it('查询抽屉只在窄屏视口下锁住背景', async () => {
+  const { body } = KINDS['窄屏查询抽屉']
   await within(page(body(false)), 390, async (view) => {
     await view.click('#trigger')
-    await reaches(view, '', 'first')
-    await locks(view, 'narrow')
+    await expectReached(view, '', 'first')
+    await expectLocked(view, '窄屏')
     await view.setViewportSize({ width: 1280, height: 800 })
     await view.waitForFunction(() => !document.getElementById('near').inert)
-    assert.deepEqual(await usable(view, ['far', 'near']), ['far', 'near'])
+    expect(await usable(view, ['far', 'near'])).toStrictEqual(['far', 'near'])
     await view.focus('#inner-open')
     await view.keyboard.press('Tab')
-    assert.equal(await view.evaluate(() => document.getElementById('panel').contains(document.activeElement)), false, 'Tab leaves the wide form')
+    expect(await view.evaluate(() => document.getElementById('panel').contains(document.activeElement)), 'Tab 能离开宽屏表单').toBe(false)
     await view.setViewportSize({ width: 390, height: 800 })
     await view.waitForFunction(() => document.getElementById('near').inert)
-    await locks(view, 'narrow again')
+    await expectLocked(view, '再次变窄')
   })
 })
 
-test('a popover inside a dialog does not unlock the background when it closes', async () => {
+it('对话框里的浮层关闭时不解锁背景', async () => {
   const popover = `<div id="pop" x-data="kxedDisclosure({trigger: 'popTrigger', panel: 'popPanel'})" x-on:keydown.escape="escape($event)">
     <button id="pop-open" type="button" x-ref="popTrigger" x-on:click="toggle('first')">more</button>
     <div id="pop-panel" class="kxed-overlay-panel" role="dialog" tabindex="-1" x-ref="popPanel" x-show="open" x-cloak><button id="pop-ok" type="button">ok</button></div>
   </div>`
-  const body = KINDS['help modal'].body().replace(INNER, `<button id="first" type="button">first</button>${popover}`)
+  const body = KINDS['帮助弹窗'].body().replace(INNER, `<button id="first" type="button">first</button>${popover}`)
   await within(page(body), 1280, async (view) => {
     await view.click('#trigger')
-    await reaches(view, '', 'first')
+    await expectReached(view, '', 'first')
     await view.click('#pop-open')
-    await reaches(view, '', 'pop-ok')
+    await expectReached(view, '', 'pop-ok')
     await view.keyboard.press('Escape')
-    await reaches(view, '#pop-panel', false)
-    await locks(view, 'after the popover')
+    await expectReached(view, '#pop-panel', false)
+    await expectLocked(view, '浮层关闭后')
     await view.keyboard.press('Escape')
-    await reaches(view, '', 'trigger')
-    await released(view, 'help modal')
+    await expectReached(view, '', 'trigger')
+    await expectReleased(view, '帮助弹窗')
   })
 })
 
 const PAIRS = {
-  'action modals': (id) => `<div x-data="kxedDisclosure()"><button id="${id}-open" type="button" x-ref="trigger" x-on:click="show('first')">${id}</button>
+  动作弹窗: (id) => `<div x-data="kxedDisclosure()"><button id="${id}-open" type="button" x-ref="trigger" x-on:click="show('first')">${id}</button>
     <div id="${id}" class="kxed-modal" x-show="open" x-cloak x-bind:data-kxed-open="open" x-on:keydown.escape.window="escape($event)">
       <div class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="panel"><button id="${id}-ok" type="button">ok</button></div>
     </div></div>`,
-  'filter modals': (id) => `<div x-data='kxedDrawer({"open":false,"path":"$drawer.${id}"})' x-effect="kxedSync()"><button id="${id}-open" type="button" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)">${id}</button>
+  筛选弹窗: (id) => `<div x-data='kxedDrawer({"open":false,"path":"$drawer.${id}"})' x-effect="kxedSync()"><button id="${id}-open" type="button" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)">${id}</button>
     <div id="${id}" class="kxed-filter-modal" tabindex="-1" role="dialog" aria-modal="true" ${shown(false)} ${marked(false)} x-ref="kxedDrawerPanel" x-on:keydown.escape.window="kxedEscape($event)"><button id="${id}-ok" type="button">ok</button></div></div>`,
 }
 for (const [name, modal] of Object.entries(PAIRS)) {
-  test(`Escape closes only the last opened of two ${name}, whichever comes first in the document`, async () => {
+  it(`打开两个${name}时 Escape 只关后打开的那个，与两者在文档里的先后无关`, async () => {
     await within(page(modal('a') + modal('b')), 1280, async (view) => {
       for (const [lower, upper] of [
         ['a', 'b'],
         ['b', 'a'],
       ]) {
         await view.click(`#${lower}-open`)
-        await reaches(view, '', `${lower}-ok`)
+        await expectReached(view, '', `${lower}-ok`)
         // 触发键在背景里点不到，用脚本打开第二个。
         await view.evaluate((id) => document.getElementById(id).click(), `${upper}-open`)
-        await reaches(view, '', `${upper}-ok`)
+        await expectReached(view, '', `${upper}-ok`)
         // 焦点所在的控件被 morph 摘掉后焦点在 body 上，这时每一层都可能认领按键。
         await view.evaluate(() => document.activeElement.blur())
         await view.keyboard.press('Escape')
-        await reaches(view, `#${upper}`, false)
-        assert.equal(await view.locator(`#${lower}`).isVisible(), true)
+        await expectReached(view, `#${upper}`, false)
+        expect(await view.locator(`#${lower}`).isVisible()).toBe(true)
         await view.focus(`#${lower}-ok`)
         await view.keyboard.press('Escape')
-        await reaches(view, `#${lower}`, false)
+        await expectReached(view, `#${lower}`, false)
       }
     })
   })
 }
 
-test('the narrow sidebar drawer locks the page behind it and its backdrop still closes it', async () => {
+it('窄屏侧栏抽屉打开后锁住后面的页面，点遮罩仍能关闭', async () => {
   const body = `<main data-livecell-page="b"><button id="far" type="button">far</button><button id="frozen" type="button" inert>frozen</button>
     <div id="layout" class="kxed-panel" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-on:keydown.escape.window="close()" x-on:keydown.tab.window="trap($event)" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
       <div id="backdrop" class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()" aria-hidden="true"></div>
@@ -284,11 +283,11 @@ test('the narrow sidebar drawer locks the page behind it and its backdrop still 
     await view.waitForFunction(() => document.getElementById('layout').dataset.kxedSidebarReady === 'true')
     for (const close of [() => view.keyboard.press('Escape'), () => view.click('#backdrop', { position: { x: 380, y: 700 } })]) {
       await view.click('#trigger')
-      await reaches(view, '', 'first')
-      await locks(view, 'sidebar')
+      await expectReached(view, '', 'first')
+      await expectLocked(view, '侧栏')
       await close()
-      await reaches(view, '', 'trigger')
-      await released(view, 'sidebar')
+      await expectReached(view, '', 'trigger')
+      await expectReleased(view, '侧栏')
     }
   })
 })

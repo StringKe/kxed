@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -35,7 +34,7 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -67,32 +66,32 @@ async function placeTip({ trigger, panel, placement, dir = 'ltr' }) {
   return result
 }
 
-test('side panels flip between start and end, clamp vertically, and RTL maps start and end to physical sides', async () => {
+it('侧向面板在 start 与 end 之间翻转、纵向贴边，RTL 下 start、end 对应相反的物理侧', async () => {
   // LTR 右侧空间不足时从 end 翻到 start，靠近底部时向上贴边。
   const sub = await placeTip({ trigger: { left: 660, top: 540, width: 120, height: 32 }, panel: { width: 200, height: 180 }, placement: 'end' })
-  assert.equal(sub.placement, 'start')
-  assert.equal(sub.left, 660 - 5 - 200)
-  assert.equal(sub.top, 600 - 180 - 8)
+  expect(sub.placement).toBe('start')
+  expect(sub.left).toBe(660 - 5 - 200)
+  expect(sub.top).toBe(600 - 180 - 8)
 
   // LTR 左侧空间不足时从 start 翻到 end，并垂直居中。
   const tip = await placeTip({ trigger: { left: 10, top: 200, width: 80, height: 32 }, panel: { width: 160, height: 40 }, placement: 'start' })
-  assert.equal(tip.placement, 'end')
-  assert.equal(tip.left, 90 + 5)
-  assert.equal(tip.top, 196)
+  expect(tip.placement).toBe('end')
+  expect(tip.left).toBe(90 + 5)
+  expect(tip.top).toBe(196)
 
   // RTL 下 end 在物理左侧；靠近左缘时翻到物理右侧（placement=start）。
   const rtlSide = await placeTip({ trigger: { left: 20, top: 120, width: 100, height: 32 }, panel: { width: 180, height: 80 }, placement: 'end', dir: 'rtl' })
-  assert.equal(rtlSide.placement, 'start')
-  assert.equal(rtlSide.left, 120 + 5)
+  expect(rtlSide.placement).toBe('start')
+  expect(rtlSide.left).toBe(120 + 5)
 
   // RTL 下拉的 start 对齐是右对齐，靠左缘放不下时换成 end 对齐（左对齐）。
   const rtlDrop = await placeTip({ trigger: { left: 12, top: 40, width: 80, height: 32 }, panel: { width: 220, height: 120 }, placement: 'bottom', dir: 'rtl' })
-  assert.equal(rtlDrop.placement, 'bottom')
-  assert.equal(rtlDrop.align, 'end')
-  assert.equal(rtlDrop.left, 12)
+  expect(rtlDrop.placement).toBe('bottom')
+  expect(rtlDrop.align).toBe('end')
+  expect(rtlDrop.left).toBe(12)
 })
 
-test('topnav more panel at the end of the header opens fixed below its trigger and stays within viewport bounds', async () => {
+it('页头末端的顶部导航「更多」面板以 fixed 定位开在触发键下方，不超出视口', async () => {
   const body = `
     <header style="display:flex;justify-content:flex-end;padding:8px 12px">
       <nav class="kxed-topnav" style="flex:none">
@@ -112,7 +111,7 @@ test('topnav more panel at the end of the header opens fixed below its trigger a
     body,
     async (page) => {
       await page.click('#more-btn')
-      await reaches(page, '#more-panel', true)
+      await expectReached(page, '#more-panel', true)
       await page.waitForFunction(() => document.getElementById('more-panel').getAttribute('data-kxed-floating') === 'true')
       await nextFrame(page)
 
@@ -128,15 +127,15 @@ test('topnav more panel at the end of the header opens fixed below its trigger a
         }
       })
 
-      assert.equal(metrics.position, 'fixed')
-      assert.ok(metrics.panel.right <= metrics.vw - 4, `panel right ${metrics.panel.right} exceeded viewport ${metrics.vw}`)
-      assert.ok(metrics.panel.top >= metrics.trigger.bottom - 2)
+      expect(metrics.position).toBe('fixed')
+      expect(metrics.panel.right <= metrics.vw - 4, `面板右缘 ${metrics.panel.right} 超出视口 ${metrics.vw}`).toBeTruthy()
+      expect(metrics.panel.top >= metrics.trigger.bottom - 2).toBeTruthy()
     },
     { viewport: { width: 800, height: 500 } },
   )
 })
 
-test('table column toggle details panel floats with end alignment, flips upward near bottom, and cleans up', async () => {
+it('表格列设置面板靠近底部时向上浮出且不超出视口，关闭后清理浮层定位', async () => {
   const rows = Array.from({ length: 6 }, (_, i) => `<div class="kxed-table-column-setting"><label><input type="checkbox" checked> Column ${i + 1}</label></div>`).join('')
   const body = `
     <div style="height:500px"></div>
@@ -163,10 +162,10 @@ test('table column toggle details panel floats with end alignment, flips upward 
           vw: window.innerWidth,
         }))
 
-        assert.equal(metrics.position, 'fixed')
-        assert.ok(metrics.panel.bottom <= metrics.summary.top + 2)
-        assert.ok(metrics.panel.top >= 0)
-        assert.ok(metrics.panel.right <= metrics.vw)
+        expect(metrics.position).toBe('fixed')
+        expect(metrics.panel.bottom <= metrics.summary.top + 2).toBeTruthy()
+        expect(metrics.panel.top >= 0).toBeTruthy()
+        expect(metrics.panel.right <= metrics.vw).toBeTruthy()
 
         await page.click('#col-summary')
         await page.waitForFunction(() => !document.getElementById('col-panel').hasAttribute('data-kxed-floating'))
@@ -176,7 +175,7 @@ test('table column toggle details panel floats with end alignment, flips upward 
   )
 })
 
-test('table filter panel floats without stretching summary or pushing content, and closes on outside click or Escape', async () => {
+it('表格筛选面板浮出时不拉宽标题也不下推内容，点击外部或按 Escape 时关闭', async () => {
   const body = `
     <div style="display:flex;justify-content:flex-start;padding:12px 16px">
       <details id="filter-details" class="kxed-table-filter-panel">
@@ -207,9 +206,9 @@ test('table filter panel floats without stretching summary or pushing content, a
           tableTop: document.getElementById('below-table').getBoundingClientRect().top,
           position: getComputedStyle(document.getElementById('filter-panel')).position,
         }))
-        assert.equal(opened.position, 'fixed')
-        assert.ok(Math.abs(opened.summaryWidth - before.summaryWidth) <= 2, 'summary must stay compact when opened')
-        assert.ok(Math.abs(opened.tableTop - before.tableTop) <= 2, 'table must not be pushed down')
+        expect(opened.position).toBe('fixed')
+        expect(Math.abs(opened.summaryWidth - before.summaryWidth) <= 2, '打开后 summary 必须保持原宽').toBeTruthy()
+        expect(Math.abs(opened.tableTop - before.tableTop) <= 2, '表格不得被下推').toBeTruthy()
 
         if (width === 900) await page.click('#outside-btn')
         else await page.keyboard.press('Escape')
@@ -220,7 +219,7 @@ test('table filter panel floats without stretching summary or pushing content, a
   )
 })
 
-test('kxedSubmenu flips to inline-start near right edge and clamps vertically near bottom', async () => {
+it('kxedSubmenu 靠近右缘时翻到 inline-start 侧，靠近底部时纵向贴边', async () => {
   const subItems = Array.from({ length: 8 }, (_, i) => `<div class="kxed-menu-row" role="none"><button type="button" class="kxed-menu-item" role="menuitem">子项 ${i + 1}</button></div>`).join('')
   const body = `
     <div style="height:360px"></div>
@@ -240,9 +239,9 @@ test('kxedSubmenu flips to inline-start near right edge and clamps vertically ne
     body,
     async (page) => {
       await page.click('#menu-trigger')
-      await reaches(page, '#menu-panel', true)
+      await expectReached(page, '#menu-panel', true)
       await page.click('#sub-trigger')
-      await reaches(page, '#sub-panel', true)
+      await expectReached(page, '#sub-panel', true)
       await page.waitForFunction(() => document.getElementById('sub-panel').getAttribute('data-kxed-placement') === 'start')
       await nextFrame(page)
 
@@ -253,15 +252,15 @@ test('kxedSubmenu flips to inline-start near right edge and clamps vertically ne
         vh: window.innerHeight,
       }))
 
-      assert.ok(metrics.sub.right <= metrics.trigger.left + 2, `expected submenu right ${metrics.sub.right} <= trigger left ${metrics.trigger.left}`)
-      assert.ok(metrics.sub.left >= 0 && metrics.sub.right <= metrics.vw)
-      assert.ok(metrics.sub.top >= 0 && metrics.sub.bottom <= metrics.vh)
+      expect(metrics.sub.right <= metrics.trigger.left + 2, `子菜单右缘 ${metrics.sub.right} 应不超过触发键左缘 ${metrics.trigger.left}`).toBeTruthy()
+      expect(metrics.sub.left >= 0 && metrics.sub.right <= metrics.vw).toBeTruthy()
+      expect(metrics.sub.top >= 0 && metrics.sub.bottom <= metrics.vh).toBeTruthy()
     },
     { viewport: { width: 640, height: 480 } },
   )
 })
 
-test('kxedHover tooltip and disclosure popover flip start/end placements within viewport', async () => {
+it('kxedHover 提示与 disclosure 浮层在视口内于 start 与 end 之间翻转', async () => {
   const body = `
     <div style="display:flex;justify-content:space-between;padding:80px 12px">
       <div class="kxed-overlay-anchor kxed-tooltip" x-data="kxedHover({openDelay:0, closeDelay:0})" x-on:mouseenter="enter()" x-on:mouseleave="leave()" x-on:focusin="focusIn()" x-on:focusout="focusOut($event)">
@@ -280,7 +279,7 @@ test('kxedHover tooltip and disclosure popover flip start/end placements within 
     body,
     async (page) => {
       await page.focus('#tip-btn')
-      await reaches(page, '#tip-panel', true)
+      await expectReached(page, '#tip-panel', true)
       await page.waitForFunction(() => document.getElementById('tip-panel').getAttribute('data-kxed-placement') === 'end')
       await nextFrame(page)
       const tip = await page.evaluate(() => ({
@@ -288,25 +287,25 @@ test('kxedHover tooltip and disclosure popover flip start/end placements within 
         panel: document.getElementById('tip-panel').getBoundingClientRect(),
         vw: window.innerWidth,
       }))
-      assert.ok(tip.panel.left >= tip.btn.right - 2)
-      assert.ok(tip.panel.right <= tip.vw)
+      expect(tip.panel.left >= tip.btn.right - 2).toBeTruthy()
+      expect(tip.panel.right <= tip.vw).toBeTruthy()
 
       await page.click('#pop-btn')
-      await reaches(page, '#pop-panel', true)
+      await expectReached(page, '#pop-panel', true)
       await page.waitForFunction(() => document.getElementById('pop-panel').getAttribute('data-kxed-placement') === 'start')
       await nextFrame(page)
       const pop = await page.evaluate(() => ({
         btn: document.getElementById('pop-btn').getBoundingClientRect(),
         panel: document.getElementById('pop-panel').getBoundingClientRect(),
       }))
-      assert.ok(pop.panel.right <= pop.btn.left + 2)
-      assert.ok(pop.panel.left >= 0)
+      expect(pop.panel.right <= pop.btn.left + 2).toBeTruthy()
+      expect(pop.panel.left >= 0).toBeTruthy()
     },
     { viewport: { width: 640, height: 420 } },
   )
 })
 
-test('desktop AppSwitcher reuses attachFloating and flips upward when near bottom', async () => {
+it('桌面端 AppSwitcher 靠近底部时经 attachFloating 向上翻开', async () => {
   const items = Array.from({ length: 8 }, (_, i) => `<a class="kxed-fly-app-item" data-kxed-app-item data-kxed-app-search="app ${i}" href="#app-${i}">App ${i + 1}</a>`).join('')
   const body = `
     <div class="kxed-fly" style="padding:420px 16px 16px">
@@ -322,7 +321,7 @@ test('desktop AppSwitcher reuses attachFloating and flips upward when near botto
     body,
     async (page) => {
       await page.click('#sw-trigger')
-      await reaches(page, '#sw-panel', true)
+      await expectReached(page, '#sw-panel', true)
       await page.waitForFunction(() => document.getElementById('sw-panel').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
       const metrics = await page.evaluate(() => ({
@@ -330,15 +329,15 @@ test('desktop AppSwitcher reuses attachFloating and flips upward when near botto
         panel: document.getElementById('sw-panel').getBoundingClientRect(),
         floating: document.getElementById('sw-panel').getAttribute('data-kxed-floating'),
       }))
-      assert.equal(metrics.floating, 'true')
-      assert.ok(metrics.panel.bottom <= metrics.trigger.top + 2)
-      assert.ok(metrics.panel.top >= 0)
+      expect(metrics.floating).toBe('true')
+      expect(metrics.panel.bottom <= metrics.trigger.top + 2).toBeTruthy()
+      expect(metrics.panel.top >= 0).toBeTruthy()
     },
     { viewport: { width: 1024, height: 500 } },
   )
 })
 
-test('RTL floating dropdown clamps horizontally inside viewport without clipping', async () => {
+it('RTL 下浮出的下拉水平收在视口内，不被裁切', async () => {
   const body = `
     <div dir="rtl" style="display:flex;justify-content:flex-end;padding:24px 8px">
       <div class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger:'t', panel:'p'})">
@@ -353,21 +352,21 @@ test('RTL floating dropdown clamps horizontally inside viewport without clipping
     body,
     async (page) => {
       await page.click('#rtl-trigger')
-      await reaches(page, '#rtl-panel', true)
+      await expectReached(page, '#rtl-panel', true)
       await page.waitForFunction(() => document.getElementById('rtl-panel').getAttribute('data-kxed-floating') === 'true')
       await nextFrame(page)
       const metrics = await page.evaluate(() => ({
         panel: document.getElementById('rtl-panel').getBoundingClientRect(),
         vw: window.innerWidth,
       }))
-      assert.ok(metrics.panel.left >= 0, `RTL panel clipped on left: ${metrics.panel.left}`)
-      assert.ok(metrics.panel.right <= metrics.vw, `RTL panel clipped on right: ${metrics.panel.right} > ${metrics.vw}`)
+      expect(metrics.panel.left >= 0, `RTL 面板左侧被裁切：${metrics.panel.left}`).toBeTruthy()
+      expect(metrics.panel.right <= metrics.vw, `RTL 面板右侧被裁切：${metrics.panel.right} > ${metrics.vw}`).toBeTruthy()
     },
     { viewport: { width: 640, height: 400 } },
   )
 })
 
-test('sticky fixed-end row menu paints above subsequent sticky action cells in modern Chromium', async () => {
+it('sticky 末列里的行菜单盖在后续行的 sticky 操作格之上', async () => {
   const row = (i) => `
     <tr class="kxed-table-row">
       <td class="kxed-table-cell" style="min-width:640px">Row ${i}</td>
@@ -393,7 +392,7 @@ test('sticky fixed-end row menu paints above subsequent sticky action cells in m
     body,
     async (page) => {
       await page.click('#more-1')
-      await reaches(page, '#menu-1', true)
+      await expectReached(page, '#menu-1', true)
       await page.waitForFunction(() => document.getElementById('menu-1').getAttribute('data-kxed-floating') === 'true')
       await nextFrame(page)
       const hit = await page.evaluate(() => {
@@ -405,8 +404,8 @@ test('sticky fixed-end row menu paints above subsequent sticky action cells in m
         const cell = document.getElementById('more-2').closest('td').getBoundingClientRect()
         return { overCell: x > cell.left && x < cell.right && rect.bottom > cell.bottom, inPanel: hits.every((el) => panel.contains(el)), topTag: hits.map((el) => el?.tagName) }
       })
-      assert.ok(hit.overCell, 'the menu reaches over the next row action cell')
-      assert.ok(hit.inPanel, `menu covered by ${hit.topTag} instead of #menu-1`)
+      expect(hit.overCell, '菜单应伸到下一行的操作格上方').toBeTruthy()
+      expect(hit.inPanel, `菜单被 ${hit.topTag} 盖住，最上层应是 #menu-1`).toBeTruthy()
     },
     { viewport: { width: 800, height: 600 } },
   )

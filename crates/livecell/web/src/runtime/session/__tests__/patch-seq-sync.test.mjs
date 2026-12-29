@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { deferAlpine } from '#tests/alpine-boot'
@@ -136,7 +135,7 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
 const wire = (page, revision, effects, extra = {}) => ({ version: 1, page, revision, assets: [], effects, ...extra })
 const patch = (page, baseSeq, nextSeq, ops = []) => ({ kind: 'patch', target: page, frame: { base_seq: baseSeq, next_seq: nextSeq, templates: [], ops } })
 
-test('overlapping same-field updates keep patch seq continuous so subsequent clicks update both button and notification', async () => {
+it('同一字段的更新重叠时补丁序号保持连续，之后点击仍能更新按钮与通知', async () => {
   const h = createSyncHarness()
   let rev = 0
   let seq = 0
@@ -175,21 +174,21 @@ test('overlapping same-field updates keep patch seq continuous so subsequent cli
   const click1 = window.$kxed.request.call('increment', [], { transport: 'post' })
   await respondNext()
   await click1
-  assert.equal(h.domText, 'Count 1')
-  assert.equal(h.notificationText, '1')
-  assert.equal(h.appliedSeq, 4)
+  expect(h.domText).toBe('Count 1')
+  expect(h.notificationText).toBe('1')
+  expect(h.appliedSeq).toBe(4)
 
   const click2 = window.$kxed.request.call('increment', [], { transport: 'post' })
   await respondNext()
   await click2
-  assert.equal(h.domText, 'Count 2')
-  assert.equal(h.notificationText, '2')
-  assert.equal(h.appliedSeq, 5)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 0)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:error').length, 0)
+  expect(h.domText).toBe('Count 2')
+  expect(h.notificationText).toBe('2')
+  expect(h.appliedSeq).toBe(5)
+  expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(0)
+  expect(h.events.filter((e) => e.type === 'livecell:error').length).toBe(0)
 })
 
-test('superseded non-empty patch frames apply sequentially while suppressing stale validation errors', async () => {
+it('过期命令带的非空补丁帧照常按序应用，过期的校验错误被抑制', async () => {
   const h = createSyncHarness()
   const p1 = window.$kxed.request.update('field:name', 'A', { transport: 'post' })
   const p2 = window.$kxed.request.update('field:name', 'B', { transport: 'post' })
@@ -198,20 +197,20 @@ test('superseded non-empty patch frames apply sequentially while suppressing sta
   const req1 = h.httpRequests.shift()
   req1.reply(wire('page-a', 1, [patch('page-a', 0, 1, [{ SetText: { slot: 0, text: 'A' } }]), { kind: 'validation', errors: { name: ['too short'] } }], { event_id: req1.request.event_id }))
   await p1
-  assert.equal(h.domText, 'A')
-  assert.equal(h.appliedSeq, 1)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:validation').length, 0)
+  expect(h.domText).toBe('A')
+  expect(h.appliedSeq).toBe(1)
+  expect(h.events.filter((e) => e.type === 'livecell:validation').length).toBe(0)
 
   await flush()
   const req2 = h.httpRequests.shift()
   req2.reply(wire('page-a', 2, [patch('page-a', 1, 2, [{ SetText: { slot: 0, text: 'B' } }])], { event_id: req2.request.event_id }))
   await p2
-  assert.equal(h.domText, 'B')
-  assert.equal(h.appliedSeq, 2)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 0)
+  expect(h.domText).toBe('B')
+  expect(h.appliedSeq).toBe(2)
+  expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(0)
 })
 
-test('duplicate command responses and duplicate push patch frames do not desync appliedSeq', async () => {
+it('重复的命令响应与重复推送的补丁帧不会让 appliedSeq 失步', async () => {
   const h = createSyncHarness({ transport: 'websocket' })
   const ws = FakeWebSocket.instances[0]
   ws.readyState = FakeWebSocket.OPEN
@@ -226,24 +225,24 @@ test('duplicate command responses and duplicate push patch frames do not desync 
   ws.emit('message', { data: cmdReply })
   await p1
   await flush()
-  assert.equal(h.domText, 'first')
-  assert.equal(h.appliedSeq, 1)
+  expect(h.domText).toBe('first')
+  expect(h.appliedSeq).toBe(1)
 
   const pushFrame = JSON.stringify(wire('page-a', 1, [patch('page-a', 1, 2, [{ SetText: { slot: 0, text: 'pushed' } }])]))
   ws.emit('message', { data: pushFrame })
   ws.emit('message', { data: pushFrame })
   await flush()
-  assert.equal(h.domText, 'pushed')
-  assert.equal(h.appliedSeq, 2)
+  expect(h.domText).toBe('pushed')
+  expect(h.appliedSeq).toBe(2)
 
   ws.emit('message', { data: JSON.stringify(wire('page-a', 1, [patch('page-a', 2, 3, [{ SetText: { slot: 0, text: 'pushed-2' } }])])) })
   await flush()
-  assert.equal(h.domText, 'pushed-2')
-  assert.equal(h.appliedSeq, 3)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 0)
+  expect(h.domText).toBe('pushed-2')
+  expect(h.appliedSeq).toBe(3)
+  expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(0)
 })
 
-test('disconnect fallback to POST and WS reconnect preserve continuous patch seq across superseded updates', async () => {
+it('断线回退到 POST 再重连 WS 时，过期的更新之间补丁序号仍然连续', async () => {
   const h = createSyncHarness({ transport: 'websocket' })
   const ws1 = FakeWebSocket.instances[0]
   ws1.readyState = FakeWebSocket.OPEN
@@ -254,35 +253,35 @@ test('disconnect fallback to POST and WS reconnect preserve continuous patch seq
   const p1 = window.$kxed.request.update('field:name', 'v1')
   const p2 = window.$kxed.request.update('field:name', 'v2')
   await flush()
-  assert.equal(ws1.sent[1].updates[0].value, 'v1')
+  expect(ws1.sent[1].updates[0].value).toBe('v1')
 
   // WS 断线后 v1 回退 POST，随后 WS 重连但等待 POST 结算再握手。
   ws1.emit('close', { code: 1006, reason: '' })
   await flush()
   const post1 = h.httpRequests.shift()
-  assert.equal(post1.request.event_id, ws1.sent[1].event_id)
+  expect(post1.request.event_id).toBe(ws1.sent[1].event_id)
   post1.reply(wire('page-a', 1, [patch('page-a', 0, 1, [{ SetText: { slot: 0, text: 'v1' } }])], { event_id: post1.request.event_id }))
   await p1
-  assert.equal(h.domText, 'v1')
-  assert.equal(h.appliedSeq, 1)
+  expect(h.domText).toBe('v1')
+  expect(h.appliedSeq).toBe(1)
 
   await flush()
   const post2 = h.httpRequests.shift()
-  assert.equal(post2.request.updates[0].value, 'v2')
+  expect(post2.request.updates[0].value).toBe('v2')
   post2.reply(wire('page-a', 2, [patch('page-a', 1, 2, [{ SetText: { slot: 0, text: 'v2' } }])], { event_id: post2.request.event_id }))
   await p2
-  assert.equal(h.domText, 'v2')
-  assert.equal(h.appliedSeq, 2)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 0)
+  expect(h.domText).toBe('v2')
+  expect(h.appliedSeq).toBe(2)
+  expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(0)
 })
 
-test('unexpected patch desync halts trailing notification morph, rejects sync report, and triggers remount recovery', async () => {
+it('补丁意外失步时不再应用后面的通知 morph，拒绝同步上报并触发重挂载恢复', async () => {
   const h = createSyncHarness({ revision: 1 })
   const received = []
   h.hooks.hook('message.received', (detail) => received.push(detail))
 
   const pending = window.$kxed.request.call('increment', [], { transport: 'post' })
-  const rejected = assert.rejects(pending, /patch desynced/)
+  const rejected = expect(pending).rejects.toThrow(/patch desynced/)
   await flush()
 
   const req = h.httpRequests.shift()
@@ -290,20 +289,20 @@ test('unexpected patch desync halts trailing notification morph, rejects sync re
   await rejected
   await settleFrames()
 
-  assert.equal(h.domText, 'Count 0')
-  assert.equal(h.notificationText, '0')
-  assert.equal(h.root.dataset.livecellRevision, '1')
-  assert.equal(received.length, 0)
-  assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 1)
+  expect(h.domText).toBe('Count 0')
+  expect(h.notificationText).toBe('0')
+  expect(h.root.dataset.livecellRevision).toBe('1')
+  expect(received.length).toBe(0)
+  expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(1)
 
   // 自动触发 remount 恢复，换页后序号归零并可继续正常增量更新。
   const remountReq = h.httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remountReq, 'patch desync must trigger reconcile remount')
+  expect(remountReq, '补丁失步必须触发对账重挂载').toBeTruthy()
   remountReq.reply(wire('page-b', 0, [{ kind: 'morph', target: 'page-a', html: 'Count 1' }], { event_id: remountReq.request.event_id, connection: 'conn-b', csrf: 'csrf-b' }))
   await settleFrames()
-  assert.equal(h.root.dataset.livecellPage, 'page-b')
-  assert.equal(h.domText, 'Count 1')
-  assert.equal(h.appliedSeq, 0)
+  expect(h.root.dataset.livecellPage).toBe('page-b')
+  expect(h.domText).toBe('Count 1')
+  expect(h.appliedSeq).toBe(0)
 
   const clickNext = window.$kxed.request.call('increment', [], { transport: 'post' })
   await flush()
@@ -311,12 +310,12 @@ test('unexpected patch desync halts trailing notification morph, rejects sync re
   req2.reply(wire('page-b', 1, [patch('page-b', 0, 1, [{ SetText: { slot: 0, text: 'Count 2' } }]), { kind: 'morph', target: 'livecell-notifications', html: '2' }], { event_id: req2.request.event_id }))
   await clickNext
   await settleFrames()
-  assert.equal(h.domText, 'Count 2')
-  assert.equal(h.notificationText, '2')
-  assert.equal(h.appliedSeq, 1)
+  expect(h.domText).toBe('Count 2')
+  expect(h.notificationText).toBe('2')
+  expect(h.appliedSeq).toBe(1)
 })
 
-test('#2.1 missing patch target or patchFrame exception halts notification morph, keeps seq/revision, and triggers reconcile', async () => {
+it('#2.1 补丁目标缺失或 patchFrame 抛异常时不应用通知 morph，序号与 revision 不变并触发对账', async () => {
   for (const mode of ['missing-target', 'exception']) {
     const h = createSyncHarness({ revision: 1 })
     const received = []
@@ -331,22 +330,22 @@ test('#2.1 missing patch target or patchFrame exception halts notification morph
     }
 
     const pending = window.$kxed.request.call('increment', [], { transport: 'post' })
-    const rejected = assert.rejects(pending, /patch desynced/)
+    const rejected = expect(pending).rejects.toThrow(/patch desynced/)
     await flush()
     const req = h.httpRequests.shift()
     req.reply(wire('page-a', 2, [patch('page-a', 0, 1, [{ SetText: { slot: 0, text: 'Count 1' } }]), { kind: 'morph', target: 'livecell-notifications', html: '1' }], { event_id: req.request.event_id }))
     await rejected
     await settleFrames()
 
-    assert.equal(h.domText, 'Count 0')
-    assert.equal(h.notificationText, '0')
-    assert.equal(h.appliedSeq, 0)
-    assert.equal(h.root.dataset.livecellRevision, '1')
-    assert.equal(received.length, 0)
-    assert.equal(h.events.filter((e) => e.type === 'livecell:patch-desynced').length, 1)
-    assert.ok(
+    expect(h.domText).toBe('Count 0')
+    expect(h.notificationText).toBe('0')
+    expect(h.appliedSeq).toBe(0)
+    expect(h.root.dataset.livecellRevision).toBe('1')
+    expect(received.length).toBe(0)
+    expect(h.events.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(1)
+    expect(
       h.httpRequests.some((entry) => entry.request.kind === 'remount'),
-      `${mode} must trigger reconcile remount`,
-    )
+      `${mode} 必须触发对账重挂载`,
+    ).toBeTruthy()
   }
 })

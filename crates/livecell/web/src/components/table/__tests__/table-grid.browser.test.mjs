@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -27,7 +26,7 @@ async function within(body, run, options = {}) {
   }
 }
 
-test('wide table enables horizontal scroll, default nowrap cells, [data-wrap="true"] wrapping, and token-based grid styles', async () => {
+it('宽表格横向滚动，单元格默认不换行、[data-wrap="true"] 换行，网格样式取自 token', async () => {
   const body = `
     <div style="width: 480px;">
       <div class="kxed-table-wrap">
@@ -71,21 +70,21 @@ test('wide table enables horizontal scroll, default nowrap cells, [data-wrap="tr
         statsEmptyDisplay: stats.display,
       }
     })
-    assert.equal(metrics.overflowX, 'auto')
-    assert.equal(metrics.maxWidth, '100%')
-    assert.equal(metrics.nowrapWs, 'nowrap')
-    assert.equal(metrics.wrapWs, 'normal')
-    assert.equal(metrics.wrapMinW, 192)
-    assert.equal(metrics.wrapMaxW, 384)
-    assert.equal(metrics.handleCursor, 'col-resize')
-    assert.equal(metrics.handleWidth, '6px')
-    assert.equal(metrics.sortIdxDisplay, 'inline-flex')
-    assert.equal(metrics.statsEmptyDisplay, 'none')
+    expect(metrics.overflowX).toBe('auto')
+    expect(metrics.maxWidth).toBe('100%')
+    expect(metrics.nowrapWs).toBe('nowrap')
+    expect(metrics.wrapWs).toBe('normal')
+    expect(metrics.wrapMinW).toBe(192)
+    expect(metrics.wrapMaxW).toBe(384)
+    expect(metrics.handleCursor).toBe('col-resize')
+    expect(metrics.handleWidth).toBe('6px')
+    expect(metrics.sortIdxDisplay).toBe('inline-flex')
+    expect(metrics.statsEmptyDisplay).toBe('none')
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('multi-column pinning engine computes cumulative --kxed-pin-offset and innermost data-pin-edge across mount and morph', async () => {
+it('多列固定在挂载与 morph 后都算出累加的 --kxed-pin-offset，data-pin-edge 标在最内侧的固定列上', async () => {
   const body = `
     <div id="host" style="width: 420px;">
       <div class="kxed-table-scroll">
@@ -125,18 +124,18 @@ test('multi-column pinning engine computes cumulative --kxed-pin-offset and inne
         return { hs1: inspect('h-s1'), hs2: inspect('h-s2'), he1: inspect('h-e1'), he2: inspect('h-e2'), cs1: inspect('c-s1'), cs2: inspect('c-s2'), ce1: inspect('c-e1'), ce2: inspect('c-e2') }
       })
     const initial = await read()
-    assert.equal(initial.hs1.offset, '')
-    assert.equal(initial.hs1.edge, null)
-    assert.equal(initial.hs2.offset, `${initial.hs1.width}px`)
-    assert.equal(initial.hs2.edge, 'start')
-    assert.equal(initial.cs2.offset, `${initial.cs1.width}px`)
-    assert.equal(initial.cs2.edge, 'start')
-    assert.equal(initial.he2.offset, '')
-    assert.equal(initial.he2.edge, null)
-    assert.equal(initial.he1.offset, `${initial.he2.width}px`)
-    assert.equal(initial.he1.edge, 'end')
-    assert.equal(initial.ce1.offset, `${initial.ce2.width}px`)
-    assert.equal(initial.ce1.edge, 'end')
+    expect(initial.hs1.offset).toBe('')
+    expect(initial.hs1.edge).toBe(null)
+    expect(initial.hs2.offset).toBe(`${initial.hs1.width}px`)
+    expect(initial.hs2.edge).toBe('start')
+    expect(initial.cs2.offset).toBe(`${initial.cs1.width}px`)
+    expect(initial.cs2.edge).toBe('start')
+    expect(initial.he2.offset).toBe('')
+    expect(initial.he2.edge).toBe(null)
+    expect(initial.he1.offset).toBe(`${initial.he2.width}px`)
+    expect(initial.he1.edge).toBe('end')
+    expect(initial.ce1.offset).toBe(`${initial.ce2.width}px`)
+    expect(initial.ce1.edge).toBe('end')
 
     // 取消第二列固定并触发 morph.updated，第一列在下一帧 rAF 接替成为 start 边界（不于同帧同步强排）。
     const syncEdgeBeforeRaf = await page.evaluate(() => {
@@ -145,19 +144,19 @@ test('multi-column pinning engine computes cumulative --kxed-pin-offset and inne
       window.kxedHooks.emit('morph.updated', { element: document.getElementById('host') })
       return document.getElementById('h-s1').getAttribute('data-pin-edge')
     })
-    assert.equal(syncEdgeBeforeRaf, null)
+    expect(syncEdgeBeforeRaf).toBe(null)
     await nextFrame(page)
     const afterMorph = await read()
-    assert.equal(afterMorph.hs1.edge, 'start')
-    assert.equal(afterMorph.hs2.edge, null)
-    assert.equal(afterMorph.hs2.offset, '')
-    assert.equal(afterMorph.cs1.edge, 'start')
-    assert.equal(afterMorph.cs2.edge, null)
+    expect(afterMorph.hs1.edge).toBe('start')
+    expect(afterMorph.hs2.edge).toBe(null)
+    expect(afterMorph.hs2.offset).toBe('')
+    expect(afterMorph.cs1.edge).toBe('start')
+    expect(afterMorph.cs2.edge).toBe(null)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('column resize drag clamps to 72px, double-click auto-fits content, and widths persist in localStorage across morph', async () => {
+it('拖动改列宽最窄停在 72px，双击按内容自适应，列宽存进 localStorage 并在 morph 后恢复', async () => {
   const body = `
     <div id="host" style="width: 600px;">
       <div class="kxed-table-scroll">
@@ -182,10 +181,10 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     </div>`
   const failures = await within(body, async (page) => {
     const handle = page.locator('#resize-code')
-    const checkWidth = async (width) => assert.equal(await handle.getAttribute('aria-valuenow'), String(width))
+    const expectWidth = async (width) => expect(await handle.getAttribute('aria-valuenow')).toBe(String(width))
     const handleBox = await handle.boundingBox()
-    await checkWidth(Math.round((await page.locator('#th-code').boundingBox()).width))
-    assert.ok(handleBox)
+    await expectWidth(Math.round((await page.locator('#th-code').boundingBox()).width))
+    expect(handleBox).toBeTruthy()
     const startX = handleBox.x + handleBox.width / 2
     const startY = handleBox.y + handleBox.height / 2
 
@@ -195,8 +194,8 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     await page.mouse.move(startX + 60, startY)
     await page.mouse.up()
     const widened = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
-    await checkWidth(widened)
-    assert.ok(widened >= 170, `expected widened >= 170, got ${widened}`)
+    await expectWidth(widened)
+    expect(widened >= 170, `加宽后应 >= 170，实际 ${widened}`).toBeTruthy()
 
     // 向左大幅拖动应钳制在最小宽度 72px
     const box2 = await page.locator('#resize-code').boundingBox()
@@ -205,8 +204,8 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     await page.mouse.move(0, box2.y + box2.height / 2)
     await page.mouse.up()
     const clamped = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
-    await checkWidth(clamped)
-    assert.equal(clamped, 72)
+    await expectWidth(clamped)
+    expect(clamped).toBe(72)
 
     // 双击自适应列宽，应展开容纳长编码文本并持久化到 localStorage
     await page.locator('#resize-code').dblclick()
@@ -214,9 +213,9 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
       width: Number.parseInt(document.getElementById('th-code').style.width, 10),
       stored: JSON.parse(localStorage.getItem('kxed:table-col-widths:orders-grid') || '{}'),
     }))
-    assert.ok(fitted.width > 160, `expected auto-fit width > 160, got ${fitted.width}`)
-    await checkWidth(fitted.width)
-    assert.equal(fitted.stored.code, fitted.width)
+    expect(fitted.width > 160, `自适应列宽应 > 160，实际 ${fitted.width}`).toBeTruthy()
+    await expectWidth(fitted.width)
+    expect(fitted.stored.code).toBe(fitted.width)
 
     // 模拟 morph 重建表格后自动恢复已持久化列宽
     await page.evaluate(() => {
@@ -225,13 +224,13 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
       window.kxedHooks.emit('morph.updated', { element: document.getElementById('host') })
     })
     const restored = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
-    await checkWidth(restored)
-    assert.equal(restored, fitted.width)
+    await expectWidth(restored)
+    expect(restored).toBe(fitted.width)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('cell focus supports Arrow key navigation and Ctrl+C copy without overriding native text selection', async () => {
+it('单元格焦点支持方向键移动与 Ctrl+C 复制，有文本选区时不劫持原生复制', async () => {
   const body = `
     <table class="kxed-table">
       <tbody class="kxed-table-body">
@@ -261,32 +260,32 @@ test('cell focus supports Arrow key navigation and Ctrl+C copy without overridin
     async (page) => {
       const focusedId = () => page.evaluate(() => document.querySelector('td[data-kxed-cell-focused="true"]')?.id ?? null)
       await page.click('#c00')
-      assert.equal(await focusedId(), 'c00')
+      expect(await focusedId()).toBe('c00')
 
       await page.keyboard.press('ArrowRight')
-      assert.equal(await focusedId(), 'c01')
+      expect(await focusedId()).toBe('c01')
 
       await page.keyboard.press('ArrowDown')
-      assert.equal(await focusedId(), 'c11')
+      expect(await focusedId()).toBe('c11')
 
       await page.keyboard.press('ArrowLeft')
-      assert.equal(await focusedId(), 'c10')
+      expect(await focusedId()).toBe('c10')
 
       await page.keyboard.press('ArrowUp')
-      assert.equal(await focusedId(), 'c00')
+      expect(await focusedId()).toBe('c00')
 
       await page.keyboard.press('Control+c')
       await page.waitForFunction(() => window.__copied.length === 1)
-      assert.deepEqual(await page.evaluate(() => window.__copied), ['A1-CODE'])
+      expect(await page.evaluate(() => window.__copied)).toStrictEqual(['A1-CODE'])
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
       const feedback = await page.evaluate(() => ({
         copiedAttr: document.getElementById('c00')?.getAttribute('data-kxed-copied'),
         toast: document.querySelector('.kxed-notification[data-level="success"]')?.textContent?.trim() || '',
         live: document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent || '',
       }))
-      assert.equal(feedback.copiedAttr, 'true')
-      assert.match(feedback.toast, /Copied/)
-      assert.match(feedback.live, /Copied/)
+      expect(feedback.copiedAttr).toBe('true')
+      expect(feedback.toast).toMatch(/Copied/)
+      expect(feedback.live).toMatch(/Copied/)
 
       // 有文本选区时不劫持原生复制
       await page.evaluate(() => {
@@ -297,20 +296,20 @@ test('cell focus supports Arrow key navigation and Ctrl+C copy without overridin
         sel.addRange(range)
       })
       await page.keyboard.press('Control+c')
-      assert.deepEqual(await page.evaluate(() => window.__copied), ['A1-CODE'])
+      expect(await page.evaluate(() => window.__copied)).toStrictEqual(['A1-CODE'])
     },
     { init },
   )
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
 const RING_STYLE = ['livecell.css', 'api-tokens.css', 'infolist.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
 
-test.each([
-  ['the table', '<div id="scroll" class="kxed-table-scroll" role="region" tabindex="0" style="width: 300px"><table class="kxed-table"><tbody class="kxed-table-body"><tr class="kxed-table-row"><td id="cell" class="kxed-table-cell">ORDER-0001</td></tr></tbody></table></div>'],
-  ['the API token list', '<div id="scroll" class="kxed-fly-pat-table-wrap" tabindex="0" style="width: 300px"><table class="kxed-fly-pat-table"><tbody><tr><td id="cell">ORDER-0001</td></tr></tbody></table></div>'],
-  ['a code entry', '<pre id="scroll" class="kxed-infolist-code" tabindex="0" style="width: 300px"><code id="cell">ORDER-0001</code></pre>'],
-])('dragging text out of %s then pressing a key draws no ring around it, while Tab still does', async (_name, region) => {
+it.each([
+  ['表格', '<div id="scroll" class="kxed-table-scroll" role="region" tabindex="0" style="width: 300px"><table class="kxed-table"><tbody class="kxed-table-body"><tr class="kxed-table-row"><td id="cell" class="kxed-table-cell">ORDER-0001</td></tr></tbody></table></div>'],
+  ['API token 列表', '<div id="scroll" class="kxed-fly-pat-table-wrap" tabindex="0" style="width: 300px"><table class="kxed-fly-pat-table"><tbody><tr><td id="cell">ORDER-0001</td></tr></tbody></table></div>'],
+  ['代码条目', '<pre id="scroll" class="kxed-infolist-code" tabindex="0" style="width: 300px"><code id="cell">ORDER-0001</code></pre>'],
+])('从%s里拖选文字到外面后按键不画焦点环，用 Tab 聚焦时仍画', async (_name, region) => {
   const body = `
     <button id="before" type="button">before</button>
     ${region}
@@ -323,18 +322,18 @@ test.each([
     await page.mouse.down()
     await page.mouse.move(outside.x + 40, outside.y + 5, { steps: 4 })
     await page.mouse.up()
-    assert.notEqual(await page.evaluate(() => String(window.getSelection())), '', 'dragging still selects text')
+    expect(await page.evaluate(() => String(window.getSelection())), '拖动仍能选中文字').not.toBe('')
     await page.keyboard.press('Shift')
-    assert.deepEqual(await ring(), { focused: 'scroll', visible: true, outline: 'none' })
+    expect(await ring()).toStrictEqual({ focused: 'scroll', visible: true, outline: 'none' })
 
     await page.focus('#before')
     await page.keyboard.press('Tab')
-    assert.deepEqual(await ring(), { focused: 'scroll', visible: true, outline: 'solid' })
+    expect(await ring()).toStrictEqual({ focused: 'scroll', visible: true, outline: 'solid' })
   }
-  assert.deepEqual(await within(body, run, { head: `<style>${RING_STYLE}</style>` }), [])
+  expect(await within(body, run, { head: `<style>${RING_STYLE}</style>` })).toStrictEqual([])
 })
 
-test('selection stats bar updates selected row count and live sums of .kxed-table-number columns', async () => {
+it('勾选行时统计条更新选中行数，并实时汇总 .kxed-table-number 列', async () => {
   const body = `
     <div class="kxed-table-wrap">
       <div class="kxed-table-scroll">
@@ -372,7 +371,7 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
     await page.evaluate(() => {
       document.documentElement.lang = 'zh-CN'
     })
-    assert.equal(await page.textContent('#stats'), '')
+    expect(await page.textContent('#stats')).toBe('')
 
     await page.check('#chk-1')
     await page.check('#chk-2')
@@ -380,22 +379,22 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
       const el = document.getElementById('stats')
       return { count: el.getAttribute('data-selected-count'), text: el.textContent }
     })
-    assert.equal(state.count, '2')
-    assert.doesNotMatch(state.text, /已选/)
-    assert.match(state.text, /1,500\.75/)
-    assert.match(state.text, /5/)
-    assert.doesNotMatch(state.text, /排序/)
+    expect(state.count).toBe('2')
+    expect(state.text).not.toMatch(/已选/)
+    expect(state.text).toMatch(/1,500\.75/)
+    expect(state.text).toMatch(/5/)
+    expect(state.text).not.toMatch(/排序/)
 
     await page.uncheck('#chk-1')
     await page.uncheck('#chk-2')
     // 开关列仍是打开的，不算选中。
-    assert.equal(await page.textContent('#stats'), '')
-    assert.equal(await page.getAttribute('#stats', 'data-selected-count'), null)
+    expect(await page.textContent('#stats')).toBe('')
+    expect(await page.getAttribute('#stats', 'data-selected-count')).toBe(null)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('morph.updated caches table column widths, skips unchanged DOM writes, and avoids row scans when nothing is selected', async () => {
+it('morph.updated 复用缓存的列宽、不写未变化的 DOM，没有选中行时也不逐行扫描', async () => {
   const body = `
     <div id="host" class="kxed-table-wrap" style="width: 560px;">
       <div class="kxed-table-scroll">
@@ -470,13 +469,13 @@ test('morph.updated caches table column widths, skips unchanged DOM writes, and 
         observer.disconnect()
         return { initialWidth, storageReads, rowQueries, syncGcrDuringMorph, styleMutations }
       })
-      assert.equal(metrics.initialWidth, '188px')
-      assert.equal(metrics.storageReads, 0, 'repeated morph.updated should reuse cached widths without reading localStorage')
-      assert.equal(metrics.styleMutations, 0, 'unchanged th.style.width should not trigger redundant DOM style writes')
-      assert.equal(metrics.syncGcrDuringMorph, 0, 'morph.updated should defer pinned column measurement to rAF')
-      assert.equal(metrics.rowQueries, 0, 'updateSelectionStats should skip per-row queries when no row is selected')
+      expect(metrics.initialWidth).toBe('188px')
+      expect(metrics.storageReads, '重复的 morph.updated 应复用缓存的列宽，不读 localStorage').toBe(0)
+      expect(metrics.styleMutations, 'th.style.width 没变时不应重复写 DOM 样式').toBe(0)
+      expect(metrics.syncGcrDuringMorph, 'morph.updated 应把固定列测量推迟到 rAF').toBe(0)
+      expect(metrics.rowQueries, '没有选中行时 updateSelectionStats 不应逐行查询').toBe(0)
     },
     { init },
   )
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })

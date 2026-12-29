@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, settleFrames } from '#tests/remount-harness'
@@ -29,19 +28,19 @@ function setupDeferredAlpine(root) {
   return { ...env, triggerAlpineInit: () => triggerAlpineInit?.() }
 }
 
-test('PageSession starts WebSocket connection immediately when page root is present before alpine:init without duplicating sockets', async () => {
+it('alpine:init 之前页面根节点已存在时，PageSession 立即建立 WebSocket 且不重复建连', async () => {
   const root = makeRoot('{}', [])
   const env = setupDeferredAlpine(root)
 
   new PageSession(new KxedHooks()).start()
-  assert.equal(FakeWebSocket.instances.length, 1, 'WebSocket opens during runtime boot before alpine:init')
+  expect(FakeWebSocket.instances.length, 'runtime 启动时就建连，早于 alpine:init').toBe(1)
 
   // 即便在 alpine:init 之前就收到带 morph 的 connect 响应，morph 也会缓冲到 Alpine 就绪后才提交。
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
-  assert.equal(socket.sent.length, 1)
-  assert.equal(socket.sent[0].kind, 'connect')
+  expect(socket.sent.length).toBe(1)
+  expect(socket.sent[0].kind).toBe('connect')
   socket.emit('message', {
     data: JSON.stringify({
       version: 1,
@@ -54,36 +53,36 @@ test('PageSession starts WebSocket connection immediately when page root is pres
     }),
   })
   await settleFrames()
-  assert.equal(env.morphs.length, 0, 'morph waits until alpine:init marks Alpine ready')
+  expect(env.morphs.length, 'morph 等到 alpine:init 标记 Alpine 就绪').toBe(0)
 
   env.triggerAlpineInit()
-  assert.equal(FakeWebSocket.instances.length, 1, 'alpine:init does not create a second WebSocket')
+  expect(FakeWebSocket.instances.length, 'alpine:init 不再建第二条 WebSocket').toBe(1)
   await settleFrames()
-  assert.equal(env.morphs.length, 1, 'buffered morph commits once Alpine is ready')
+  expect(env.morphs.length, 'Alpine 就绪后提交缓冲的 morph').toBe(1)
   await flush()
-  assert.ok(env.events.some((event) => event.type === 'livecell:connected'))
+  expect(env.events.some((event) => event.type === 'livecell:connected')).toBeTruthy()
 })
 
-test('PageSession defers transport start until alpine:init when page root is not yet parsed at start time', () => {
+it('启动时页面根节点还没解析出来时，PageSession 等到 alpine:init 才启动传输', () => {
   let root = null
   const env = setupDeferredAlpine(null)
   globalThis.document.querySelector = (selector) => (selector === '[data-livecell-page]' ? root : null)
 
   new PageSession(new KxedHooks()).start()
-  assert.equal(FakeWebSocket.instances.length, 0, 'no socket before page root exists')
+  expect(FakeWebSocket.instances.length, '页面根节点出现前不建连').toBe(0)
 
   root = makeRoot('{}', [])
   env.triggerAlpineInit()
-  assert.equal(FakeWebSocket.instances.length, 1, 'socket starts once alpine:init sees page root')
+  expect(FakeWebSocket.instances.length, 'alpine:init 时看到页面根节点才建连').toBe(1)
 })
 
-test('detached cacheable page never opens a WebSocket eagerly on start or alpine:init', () => {
+it('detached 的可缓存页面在启动与 alpine:init 时都不提前建 WebSocket', () => {
   const root = makeRoot('{}', [])
   root.dataset.livecellDetached = ''
   const env = setupDeferredAlpine(root)
 
   new PageSession(new KxedHooks()).start()
-  assert.equal(FakeWebSocket.instances.length, 0)
+  expect(FakeWebSocket.instances.length).toBe(0)
   env.triggerAlpineInit()
-  assert.equal(FakeWebSocket.instances.length, 0)
+  expect(FakeWebSocket.instances.length).toBe(0)
 })

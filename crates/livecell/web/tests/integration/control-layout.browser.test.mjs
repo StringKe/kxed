@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -17,14 +16,14 @@ async function layout(style, body, read, viewport) {
   const { page, close, failures } = await openPage(browser, body, { head, runtime: false, viewport })
   try {
     const result = await page.evaluate(read)
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
     return result
   } finally {
     await close()
   }
 }
 
-test('窄表页签只标记当前项，各项保持单行且可横向滚动', async () => {
+it('窄表页签只标记当前项，各项保持单行且可横向滚动', async () => {
   const tabs = [0, 1, 2]
   const body = tabs.map((active) => `<div class="kxed-table-tabs" style="width:140px">${tabs.map((index) => `<button class="kxed-table-tab" aria-selected="${active === index}">Results ${index}<span class="kxed-table-tab-badge">12</span></button>`).join('')}</div>`).join('')
   const rows = await layout('tables', body, () =>
@@ -35,16 +34,13 @@ test('窄表页签只标记当前项，各项保持单行且可横向滚动', as
     })),
   )
   for (const [active, row] of rows.entries()) {
-    assert.deepEqual(
-      row.selected,
-      tabs.map((index) => index === active),
-    )
-    assert.ok(row.scroll)
-    assert.equal(new Set(row.tops).size, 1)
+    expect(row.selected).toStrictEqual(tabs.map((index) => index === active))
+    expect(row.scroll).toBeTruthy()
+    expect(new Set(row.tops).size).toBe(1)
   }
 })
 
-test('表格使用细滚动条，仅当内容更宽时横向溢出', async () => {
+it('表格使用细滚动条，仅当内容更宽时横向溢出', async () => {
   const widths = [80, 240, 480]
   const body = widths.map((width) => `<div class="kxed-table-scroll" style="width:240px"><table style="width:${width}px"><tr><td>ID</td></tr></table></div>`).join('')
   const rows = await layout('tables', body, () =>
@@ -53,13 +49,10 @@ test('表格使用细滚动条，仅当内容更宽时横向溢出', async () =>
       return [style.overflowX, style.scrollbarWidth, style.scrollbarColor === 'auto', row.scrollWidth > row.clientWidth]
     }),
   )
-  assert.deepEqual(
-    rows,
-    widths.map((width) => ['auto', 'thin', false, width > 240]),
-  )
+  expect(rows).toStrictEqual(widths.map((width) => ['auto', 'thin', false, width > 240]))
 })
 
-test('信息列表里短代码和长代码都铺满值所在的列，长行只在代码框内滚动', async () => {
+it('信息列表里短代码和长代码都铺满值所在的列，长行只在代码框内滚动', async () => {
   const body = ['A', 'x'.repeat(400)].map((code) => `<div class="kxed-infolist-entry-value" style="width:320px"><pre class="kxed-infolist-code">${code}</pre><button data-kxed-copy-button>Copy</button></div>`).join('')
   const rows = await layout('infolist', body, () =>
     Array.from(document.querySelectorAll('pre'), (code) => {
@@ -67,21 +60,21 @@ test('信息列表里短代码和长代码都铺满值所在的列，长行只�
       return [code.offsetWidth, code.scrollWidth > code.clientWidth, outer.scrollWidth > outer.clientWidth]
     }),
   )
-  assert.deepEqual(rows, [
+  expect(rows).toStrictEqual([
     [320, false, false],
     [320, true, false],
   ])
 })
 
-test('双列详情中的代码块在普通条目前后都独占整行', async () => {
+it('双列详情中的代码块在普通条目前后都独占整行', async () => {
   const entry = (value) => `<div class="kxed-infolist-entry"><dd class="kxed-infolist-entry-value">${value}</dd></div>`
   const code = entry('<pre class="kxed-infolist-code">{"key":true}</pre>')
   const body = [code + entry('A'), entry('B') + code].map((items) => `<dl class="kxed-infolist kxed-infolist-columns" style="width:640px;grid-template-columns:repeat(2,minmax(0,1fr))">${items}</dl>`).join('')
   const rows = await layout('infolist', body, () => Array.from(document.querySelectorAll('pre'), (code) => code.closest('.kxed-infolist-entry').offsetWidth))
-  assert.deepEqual(rows, [640, 640])
+  expect(rows).toStrictEqual([640, 640])
 })
 
-test('密码显隐按钮每次切换只留下对应图标', async () => {
+it('密码显隐按钮每次切换只留下对应图标', async () => {
   const body = '<button class="kxed-reveal-toggle"><svg class="kxed-icon-eye"></svg><svg class="kxed-icon-eye-off"></svg></button>'
   const rows = await layout('livecell', body, () => {
     const button = document.querySelector('button')
@@ -90,14 +83,14 @@ test('密码显隐按钮每次切换只留下对应图标', async () => {
       return Array.from(button.children, (icon) => icon.getClientRects().length > 0)
     })
   })
-  assert.deepEqual(rows, [
+  expect(rows).toStrictEqual([
     [true, false],
     [false, true],
     [true, false],
   ])
 })
 
-test('数值框在不同尺寸下都使用等宽数字', async () => {
+it('数值框在不同尺寸下都使用等宽数字', async () => {
   const sizes = ['xs', 'sm', 'md', 'lg', 'xl']
   const body = sizes.map((size) => `<div class="kxed-input-wrap" data-kxed-size="${size}"><input class="kxed-input"></div>`).join('')
   const rows = await layout('number-input', body, () =>
@@ -110,10 +103,10 @@ test('数值框在不同尺寸下都使用等宽数字', async () => {
       })
     }),
   )
-  for (const row of rows) row.forEach((variant, n) => assert.equal(variant === 'tabular-nums', n % 3 !== 0))
+  for (const row of rows) row.forEach((variant, n) => expect(variant === 'tabular-nums').toBe(n % 3 !== 0))
 })
 
-test('两步验证二维码在浅色和深色父级中都保持白底黑码，窄屏不越界', async () => {
+it('两步验证二维码在浅色和深色父级中都保持白底黑码，窄屏不越界', async () => {
   const widths = Array.from({ length: 11 }, (_, n) => 80 + 23 * n)
   const body = widths.map((width, i) => `<div style="color-scheme:${i % 2 ? 'dark' : 'light'};color:rgb(${i * 22},90,100);width:${width}px"><div class="kxed-totp-qr"><svg width="800"></svg></div></div>`).join('')
   const rows = await layout('account-page', body, () =>
@@ -125,13 +118,13 @@ test('两步验证二维码在浅色和深色父级中都保持白底黑码，�
     }),
   )
   for (const [background, ink, width, available] of rows) {
-    assert.equal(background, 'rgb(255, 255, 255)')
-    assert.equal(ink, 'rgb(0, 0, 0)')
-    assert.equal(width, Math.min(available, 11 * 16))
+    expect(background).toBe('rgb(255, 255, 255)')
+    expect(ink).toBe('rgb(0, 0, 0)')
+    expect(width).toBe(Math.min(available, 11 * 16))
   }
 })
 
-test('滑块填充方向服从最近一层文字方向，拇指停在填充条的末端', async () => {
+it('滑块填充方向服从最近一层文字方向，拇指停在填充条的末端', async () => {
   const slider = '<div class="kxed-slider-root kxed-slider-filled" style="--kxed-slider-fill:30%"><div class="kxed-slider-track"><div class="kxed-slider-bar"></div><div class="kxed-slider-thumb"></div></div></div>'
   const body = `<div dir="rtl">${slider}<div dir="ltr">${slider}</div></div><div dir="ltr">${slider}<div dir="rtl">${slider}</div></div>`
   const rows = await layout('slider', body, () =>
@@ -142,7 +135,7 @@ test('滑块填充方向服从最近一层文字方向，拇指停在填充条�
       return [side, Math.abs(thumb.left + thumb.width / 2 - end) < 1]
     }),
   )
-  assert.deepEqual(rows, [
+  expect(rows).toStrictEqual([
     ['right', true],
     ['left', true],
     ['left', true],
@@ -150,7 +143,7 @@ test('滑块填充方向服从最近一层文字方向，拇指停在填充条�
   ])
 })
 
-test('明暗两档中，空闲和已应用的范围筛选值颜色不同', async () => {
+it('明暗两档中，空闲和已应用的范围筛选值颜色不同', async () => {
   const body = ['light', 'dark'].map((scheme) => `<button class="kxed-light-filter-trigger" style="color-scheme:${scheme}"><span class="kxed-light-filter-value"></span></button>`).join('')
   const rows = await layout('filter-light', body, () =>
     Array.from(document.querySelectorAll('button'), (button) =>
@@ -163,16 +156,16 @@ test('明暗两档中，空闲和已应用的范围筛选值颜色不同', async
       }),
     ),
   )
-  for (const row of rows) row.forEach(([actual, label], n) => assert.equal(actual, n % 3 === 1 ? `rgb(12, ${n * 17}, 44)` : label))
+  for (const row of rows) row.forEach(([actual, label], n) => expect(actual).toBe(n % 3 === 1 ? `rgb(12, ${n * 17}, 44)` : label))
 })
 
-test('错误页的请求编号可整段选中，长串按可用宽度折行', async () => {
+it('错误页的请求编号可整段选中，长串按可用宽度折行', async () => {
   const body = [8, 36, 128].map((length) => `<div class="kxed-result-request-id" style="width:160px">ID<code>${'f'.repeat(length)}</code></div>`).join('')
   const rows = await layout('feedback', body, () => Array.from(document.querySelectorAll('code'), (code) => [getComputedStyle(code).userSelect, code.parentElement.scrollWidth]))
-  for (const row of rows) assert.deepEqual(row, ['all', 160])
+  for (const row of rows) expect(row).toStrictEqual(['all', 160])
 })
 
-test('品牌图标不会超出应用切换器给定的方框', async () => {
+it('品牌图标不会超出应用切换器给定的方框', async () => {
   const sizes = [
     [100, 32],
     [32, 100],
@@ -186,23 +179,17 @@ test('品牌图标不会超出应用切换器给定的方框', async () => {
       return inner.width > 0 && inner.height > 0 && inner.width <= outer.width && inner.height <= outer.height
     }),
   )
-  assert.deepEqual(
-    rows,
-    sizes.map(() => true),
-  )
+  expect(rows).toStrictEqual(sizes.map(() => true))
 })
 
-test('账户内容随容器收窄，宽屏限制在 72rem', async () => {
+it('账户内容随容器收窄，宽屏限制在 72rem', async () => {
   const widths = [320, 700, 1600]
   const body = widths.map((width) => `<div style="width:${width}px"><div class="kxed-account-content">Account</div></div>`).join('')
   const rows = await layout('account-form', body, () => Array.from(document.querySelectorAll('.kxed-account-content'), (content) => content.offsetWidth))
-  assert.deepEqual(
-    rows,
-    widths.map((width) => Math.min(width, 72 * 16)),
-  )
+  expect(rows).toStrictEqual(widths.map((width) => Math.min(width, 72 * 16)))
 })
 
-test('登录表单的提交键铺满一行，账户卡片的按钮只占自身宽度', async () => {
+it('登录表单的提交键铺满一行，账户卡片的按钮只占自身宽度', async () => {
   const form = '<form class="kxed-account-form"><button type="submit">Save</button></form>'
   const body = ['simple-page', 'account-card'].flatMap((kind) => [1, 2, 3].map((count) => `<div class="kxed-fly"><div class="kxed-${kind}">${form.repeat(count)}</div></div>`)).join('')
   const rows = await layout(['account-form', 'admin'], body, () =>
@@ -218,13 +205,13 @@ test('登录表单的提交键铺满一行，账户卡片的按钮只占自身�
   )
   for (const { full, sizes } of rows) {
     for (const [available, width] of sizes) {
-      assert.equal(width === available, full)
-      if (!full) assert.equal(width, sizes[0][1])
+      expect(width === available).toBe(full)
+      if (!full) expect(width).toBe(sizes[0][1])
     }
   }
 })
 
-test('账户页正副标题在两种书写方向下均保持居中', async () => {
+it('账户页正副标题在两种书写方向下均保持居中', async () => {
   const body = Array.from({ length: 14 }, (_, n) => `<div dir="${n % 2 ? 'rtl' : 'ltr'}" class="kxed-account-page" style="width:${280 + n * 13}px"><h1 class="kxed-simple-page-heading">Login ${n}</h1><p class="kxed-simple-page-subheading">Continue ${'.'.repeat(n)}</p></div>`).join('')
   const offsets = await layout(['account-page', 'account-form'], body, () =>
     Array.from(document.querySelectorAll('h1,p'), (title) => {
@@ -235,10 +222,10 @@ test('账户页正副标题在两种书写方向下均保持居中', async () =>
       return (text.left + text.right - box.left - box.right) / 2
     }),
   )
-  for (const offset of offsets) assert.ok(Math.abs(offset) <= 1, String(offset))
+  for (const offset of offsets) expect(Math.abs(offset) <= 1, String(offset)).toBeTruthy()
 })
 
-test('窄屏展开搜索框时保留原宽，收起后同排工具不移动', async () => {
+it('窄屏展开搜索框时保留原宽，收起后同排工具不移动', async () => {
   const body = `<div class="kxed-panel-topbar"><div class="kxed-panel-topbar-end" style="display:flex"><div class="kxed-global-search"><input class="kxed-global-search-input"></div><button>Notify</button></div></div>`
   const offsets = await layout(
     'global-search',
@@ -254,10 +241,10 @@ test('窄屏展开搜索框时保留原宽，收起后同排工具不移动', as
     },
     { width: 390, height: 720 },
   )
-  assert.equal(new Set(offsets).size, 1, offsets.join(','))
+  expect(new Set(offsets).size, offsets.join(',')).toBe(1)
 })
 
-test('半星控件在不同窄宽下折行后仍从低分排到高分', async () => {
+it('半星控件在不同窄宽下折行后仍从低分排到高分', async () => {
   const stars = Array.from({ length: 10 }, (_, i) => `<label class="kxed-rating-star${i % 2 ? '' : ' kxed-rating-star-half'}" style="width:20px;height:24px">${i + 1}</label>`).join('')
   const body = [68, 92, 148].map((width) => `<div class="kxed-rating" data-kxed-half style="width:${width}px">${stars}</div>`).join('')
   const rows = await layout('rating', body, () =>
@@ -271,7 +258,7 @@ test('半星控件在不同窄宽下折行后仍从低分排到高分', async ()
       return [inside, ordered.map((star) => Number(star.textContent))]
     }),
   )
-  for (const row of rows) assert.deepEqual(row, [true, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]])
+  for (const row of rows) expect(row).toStrictEqual([true, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]])
 })
 
 async function ratingSizes(sizes) {
@@ -279,20 +266,17 @@ async function ratingSizes(sizes) {
   return layout('rating', body, () => Array.from(document.querySelectorAll('span'), (item) => Number.parseFloat(getComputedStyle(item).fontSize)))
 }
 
-test('评分控件从小号到大号依次增大，中号和大号分别至少为 20 和 24 像素', async () => {
+it('评分控件从小号到大号依次增大，中号和大号分别至少为 20 和 24 像素', async () => {
   const [small, medium, large] = await ratingSizes(['sm', 'md', 'lg'])
-  assert.ok(small < medium && medium < large && medium >= 20 && large >= 24, `${small}/${medium}/${large}`)
+  expect(small < medium && medium < large && medium >= 20 && large >= 24, `${small}/${medium}/${large}`).toBeTruthy()
 })
 
-test('评分控件从中号放到大号和加大号时不缩小', async () => {
+it('评分控件从中号放到大号和加大号时不缩小', async () => {
   const sizes = await ratingSizes(['md', 'lg', 'xl'])
-  assert.deepEqual(
-    sizes,
-    [...sizes].sort((a, b) => a - b),
-  )
+  expect(sizes).toStrictEqual([...sizes].sort((a, b) => a - b))
 })
 
-test('全宽内容区的普通表单和分步表单都随页面铺满', async () => {
+it('全宽内容区的普通表单和分步表单都随页面铺满', async () => {
   const widths = [700, 1280]
   const body = widths
     .map(
@@ -301,13 +285,10 @@ test('全宽内容区的普通表单和分步表单都随页面铺满', async ()
     )
     .join('')
   const rows = await layout('admin', body, () => Array.from(document.forms, (form) => form.offsetWidth))
-  assert.deepEqual(
-    rows,
-    widths.flatMap((width) => [width, width]),
-  )
+  expect(rows).toStrictEqual(widths.flatMap((width) => [width, width]))
 })
 
-test('预设日期在窄屏能折行且当前项不另铺底色', async () => {
+it('预设日期在窄屏能折行且当前项不另铺底色', async () => {
   const presets = ['Last month', 'Last week', 'Today']
   const body = presets.map((picked) => `<div class="kxed-range-presets-sidebar" style="width:145px">${presets.map((preset) => `<button class="kxed-range-preset-item" aria-pressed="${picked === preset}">${preset}</button>`).join('')}</div>`).join('')
   const rows = await layout(
@@ -321,12 +302,12 @@ test('预设日期在窄屏能折行且当前项不另铺底色', async () => {
     { width: 390, height: 720 },
   )
   for (const [inside, wrapped, colors] of rows) {
-    assert.ok(inside && wrapped)
-    assert.equal(new Set(colors).size, 1)
+    expect(inside && wrapped).toBeTruthy()
+    expect(new Set(colors).size).toBe(1)
   }
 })
 
-test('成功与警告实心按钮在明暗配色中都用白字', async () => {
+it('成功与警告实心按钮在明暗配色中都用白字', async () => {
   const body = ['light', 'dark'].map((scheme) => `<div style="color-scheme:${scheme}">${['warning', 'success'].map((tone) => `<button style="background:var(--kxed-${tone});color:var(--kxed-${tone}-fg)">${tone}</button>`).join('')}</div>`).join('')
   const rows = await layout('tokens', body, () =>
     Array.from({ length: 9 }, (_, n) => {
@@ -334,12 +315,12 @@ test('成功与警告实心按钮在明暗配色中都用白字', async () => {
       return Array.from(document.querySelectorAll('button'), (button) => getComputedStyle(button).color)
     }),
   )
-  rows.forEach((colors, n) => assert.deepEqual(colors, Array(4).fill(`rgb(${255 - n}, 255, ${255 - 2 * n})`)))
+  rows.forEach((colors, n) => expect(colors).toStrictEqual(Array(4).fill(`rgb(${255 - n}, 255, ${255 - 2 * n})`)))
 })
 
-test('默认主题从最小到最大五档圆角逐档加倍', async () => {
+it('默认主题从最小到最大五档圆角逐档加倍', async () => {
   const sizes = ['xs', 'sm', 'md', 'lg', 'xl']
   const body = sizes.map((size) => `<span style="border-radius:var(--kxed-radius-${size})"></span>`).join('')
   const corners = await layout('tokens', body, () => Array.from(document.querySelectorAll('span'), (item) => Number.parseFloat(getComputedStyle(item).borderTopLeftRadius)))
-  assert.deepEqual(corners, [2, 4, 8, 16, 32])
+  expect(corners).toStrictEqual([2, 4, 8, 16, 32])
 })

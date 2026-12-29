@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -24,7 +23,7 @@ async function within(body, run, options) {
 
 const focused = (page) => page.evaluate(() => document.activeElement?.id || '')
 
-test('copy, broken images, indeterminate checkboxes and shortcuts work from data attributes alone', async () => {
+it('复制、坏图隐藏、复选框半选态与快捷键只靠 data 属性即可生效', async () => {
   const body = `
     <button id="copy" type="button" data-livecell-copy="token-123">copy</button>
     <img id="early" alt="" src="data:image/png;base64,AAAA" data-livecell-hide-broken>
@@ -37,41 +36,38 @@ test('copy, broken images, indeterminate checkboxes and shortcuts work from data
     body,
     async (page) => {
       await page.click('#copy')
-      assert.equal(await page.evaluate(() => window.__copied), 'token-123')
+      expect(await page.evaluate(() => window.__copied)).toBe('token-123')
       await page.waitForFunction(() => getComputedStyle(document.getElementById('late')).display === 'none')
-      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('early')).display), 'none')
-      assert.notEqual(await page.evaluate(() => getComputedStyle(document.getElementById('plain')).display), 'none')
-      assert.deepEqual(await page.evaluate(() => [document.getElementById('mixed').indeterminate, document.getElementById('clear').indeterminate]), [true, false])
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById('early')).display)).toBe('none')
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById('plain')).display)).not.toBe('none')
+      expect(await page.evaluate(() => [document.getElementById('mixed').indeterminate, document.getElementById('clear').indeterminate])).toStrictEqual([true, false])
       await page.keyboard.press('Control+s')
       await page.keyboard.press('Meta+s')
       await page.keyboard.press('s')
-      assert.equal(await page.textContent('#save'), '2')
+      expect(await page.textContent('#save')).toBe('2')
     },
     { init },
   )
-  assert.deepEqual(
-    failures.filter((failure) => !failure.includes('404')),
-    [],
-  )
+  expect(failures.filter((failure) => !failure.includes('404'))).toStrictEqual([])
 })
 
-test('an icon-only copy button without a tooltip panel swaps its title and keeps its icon', async () => {
+it('没有提示浮层的纯图标复制按钮复制后换 title 并保留图标，随后复原', async () => {
   const body = '<button id="copy" type="button" title="Copy" data-livecell-copy="$.a" data-kxed-copy-done="Copied"><svg aria-hidden="true"></svg></button>'
   await within(
     body,
     async (page) => {
       await page.click('#copy')
       await page.waitForFunction(() => document.getElementById('copy')?.getAttribute('data-kxed-copied') === 'true')
-      assert.equal(await page.getAttribute('#copy', 'title'), 'Copied')
-      assert.equal(await page.evaluate(() => document.querySelectorAll('#copy svg').length), 1)
+      expect(await page.getAttribute('#copy', 'title')).toBe('Copied')
+      expect(await page.evaluate(() => document.querySelectorAll('#copy svg').length)).toBe(1)
       await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
-      assert.equal(await page.getAttribute('#copy', 'title'), 'Copy')
+      expect(await page.getAttribute('#copy', 'title')).toBe('Copy')
     },
     { init: () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } }) },
   )
 })
 
-test('a copy button answers with a toast, brief copied state and polite live announcement', async () => {
+it('点击复制按钮后用通知、短暂的已复制状态与 polite 实时播报回应，剪贴板拒绝时提示失败', async () => {
   const body = '<button id="copy" type="button" data-livecell-copy="token-123" data-kxed-copy-done="Copied!">copy</button>'
   const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
   const denied = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } })
@@ -81,12 +77,12 @@ test('a copy button answers with a toast, brief copied state and polite live ann
     async (page) => {
       await page.click('#copy')
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
-      assert.deepEqual(await toast(page), [['success', 'Copied']])
-      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'true')
-      assert.equal(await page.textContent('#copy'), 'Copied!')
-      assert.equal(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent), 'Copied')
+      expect(await toast(page)).toStrictEqual([['success', 'Copied']])
+      expect(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied'))).toBe('true')
+      expect(await page.textContent('#copy')).toBe('Copied!')
+      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent)).toBe('Copied')
       await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
-      assert.equal(await page.textContent('#copy'), 'copy')
+      expect(await page.textContent('#copy')).toBe('copy')
       await page.waitForFunction(() => !document.querySelector('.kxed-notification'), undefined, { timeout: 8000 })
     },
     { init: granted },
@@ -96,15 +92,15 @@ test('a copy button answers with a toast, brief copied state and polite live ann
     async (page) => {
       await page.click('#copy')
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="danger"]'))
-      assert.match((await toast(page))[0][1], /Could not copy/)
-      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'false')
-      assert.match(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || ''), /Could not copy/)
+      expect((await toast(page))[0][1]).toMatch(/Could not copy/)
+      expect(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied'))).toBe('false')
+      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || '')).toMatch(/Could not copy/)
     },
     { init: denied },
   )
 }, 20_000)
 
-test('an icon copy button swaps its tooltip text to the done label and restores it', async () => {
+it('图标复制按钮复制后把提示文字换成完成文案，随后复原', async () => {
   const body = `<button id="copy" type="button" aria-label="Copy" aria-describedby="tip" data-livecell-copy="token-123" data-kxed-copy-done="Copied">i</button>
     <span id="tip" role="tooltip" hidden>Copy</span>`
   const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
@@ -113,16 +109,16 @@ test('an icon copy button swaps its tooltip text to the done label and restores 
     async (page) => {
       await page.click('#copy')
       await page.waitForFunction(() => document.getElementById('copy')?.getAttribute('data-kxed-copied') === 'true')
-      assert.equal(await page.textContent('#tip'), 'Copied')
-      assert.equal(await page.textContent('#copy'), 'i')
+      expect(await page.textContent('#tip')).toBe('Copied')
+      expect(await page.textContent('#copy')).toBe('i')
       await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
-      assert.equal(await page.textContent('#tip'), 'Copy')
+      expect(await page.textContent('#tip')).toBe('Copy')
     },
     { init: granted },
   )
 }, 20_000)
 
-test('an icon-only copy button keeps its icons and shows the done label as a notification', async () => {
+it('纯图标复制按钮复制后保留图标，用通知显示完成文案', async () => {
   const body = '<button id="copy" type="button" aria-label="Copy" data-livecell-copy="token-123" data-kxed-copy-done="Copied!"><svg></svg></button>'
   const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
   await within(
@@ -130,15 +126,15 @@ test('an icon-only copy button keeps its icons and shows the done label as a not
     async (page) => {
       await page.click('#copy')
       await page.waitForFunction(() => document.querySelector('.kxed-notification')?.textContent?.includes('Copied!'))
-      assert.equal(await page.locator('#copy > svg').count(), 1)
-      assert.equal(await page.getAttribute('#copy', 'aria-label'), 'Copy')
-      assert.equal(await page.getAttribute('#copy', 'title'), null)
+      expect(await page.locator('#copy > svg').count()).toBe(1)
+      expect(await page.getAttribute('#copy', 'aria-label')).toBe('Copy')
+      expect(await page.getAttribute('#copy', 'title')).toBe(null)
     },
     { init: granted },
   )
 }, 20_000)
 
-test('copy falls back to execCommand in non-secure contexts where navigator.clipboard is unavailable', async () => {
+it('非安全上下文没有 navigator.clipboard 时，复制回退到 execCommand', async () => {
   const body = '<button id="copy" type="button" data-livecell-copy="lan-http-token" data-kxed-copy-done="Copied!">copy</button>'
   const init = () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
@@ -173,8 +169,8 @@ test('copy falls back to execCommand in non-secure contexts where navigator.clip
             remaining: document.querySelectorAll('textarea').length,
           }))
           const success = result === 'success'
-          assert.deepEqual(actual, { level: success ? 'success' : 'danger', copied: value, feedback: String(success), remaining: 0 }, JSON.stringify({ value, result }))
-          assert.equal(await focused(page), 'copy')
+          expect(actual, JSON.stringify({ value, result })).toStrictEqual({ level: success ? 'success' : 'danger', copied: value, feedback: String(success), remaining: 0 })
+          expect(await focused(page)).toBe('copy')
         }
       }
     },
@@ -182,7 +178,7 @@ test('copy falls back to execCommand in non-secure contexts where navigator.clip
   )
 }, 20_000)
 
-test('tabs directive roams focus with arrow keys, Home and End and Delete clicks the close control', async () => {
+it('tabs 指令用方向键、Home、End 移动焦点，按 Delete 点击关闭控件', async () => {
   const body = `
     <div role="tablist" data-livecell-tabs>
       <button id="a" role="tab" type="button">a</button>
@@ -194,30 +190,30 @@ test('tabs directive roams focus with arrow keys, Home and End and Delete clicks
   const failures = await within(body, async (page) => {
     await page.focus('#a')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(page), 'b')
+    expect(await focused(page)).toBe('b')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(page), 'd')
+    expect(await focused(page)).toBe('d')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(page), 'a')
+    expect(await focused(page)).toBe('a')
     await page.keyboard.press('End')
-    assert.equal(await focused(page), 'd')
+    expect(await focused(page)).toBe('d')
     await page.keyboard.press('Home')
-    assert.equal(await focused(page), 'a')
+    expect(await focused(page)).toBe('a')
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await focused(page), 'd')
+    expect(await focused(page)).toBe('d')
     await page.focus('#b')
     await page.keyboard.press('Delete')
-    assert.equal(await page.textContent('#close-b'), 'closed')
+    expect(await page.textContent('#close-b')).toBe('closed')
     await page.focus('#v1')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await focused(page), 'v1')
+    expect(await focused(page)).toBe('v1')
     await page.keyboard.press('ArrowDown')
-    assert.equal(await focused(page), 'v2')
+    expect(await focused(page)).toBe('v2')
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('shortcut ignores editable controls without modifiers and scopes to the topmost modal', async () => {
+it('不带修饰键的快捷键在可编辑控件内忽略，弹窗打开时只作用于最上层弹窗', async () => {
   const body = `
     <input id="field" type="text" />
     <button id="bg-btn" type="button" data-livecell-shortcut='["s"]'>bg</button>
@@ -232,18 +228,18 @@ test('shortcut ignores editable controls without modifiers and scopes to the top
     })
     await page.focus('#field')
     await page.keyboard.press('s')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 0, modal: 0 })
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual({ bg: 0, modal: 0 })
     await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined))
     await page.keyboard.press('s')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 1, modal: 0 })
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual({ bg: 1, modal: 0 })
     await page.evaluate(() => document.getElementById('modal')?.removeAttribute('hidden'))
     await page.keyboard.press('s')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 1, modal: 1 })
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual({ bg: 1, modal: 1 })
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('shortcut strictly checks undeclared modifiers and supports safe symbol keys like / and ?', async () => {
+it('按了未声明的修饰键时快捷键不触发，/ 与 ? 这类符号键只在输入框外生效', async () => {
   const body = `
     <input id="search" type="text" />
     <button id="create" type="button" data-livecell-shortcut='["c"]'>create</button>
@@ -261,32 +257,32 @@ test('shortcut strictly checks undeclared modifiers and supports safe symbol key
     await page.keyboard.press('Meta+c')
     await page.keyboard.press('Control+c')
     await page.keyboard.press('Shift+C')
-    assert.equal(await page.evaluate(() => window.__hits.create), 0)
+    expect(await page.evaluate(() => window.__hits.create)).toBe(0)
     await page.keyboard.press('c')
-    assert.equal(await page.evaluate(() => window.__hits.create), 1)
+    expect(await page.evaluate(() => window.__hits.create)).toBe(1)
 
     // Cmd+Shift+K must NOT trigger "mod+k"
     await page.keyboard.press('Meta+Shift+K')
     await page.keyboard.press('Control+Shift+K')
-    assert.equal(await page.evaluate(() => window.__hits.cmdk), 0)
+    expect(await page.evaluate(() => window.__hits.cmdk)).toBe(0)
     await page.keyboard.press('Control+k')
-    assert.equal(await page.evaluate(() => window.__hits.cmdk), 1)
+    expect(await page.evaluate(() => window.__hits.cmdk)).toBe(1)
 
     // Safe symbol keys "/" and "?" trigger when outside editable inputs
     await page.keyboard.press('/')
     await page.keyboard.press('?')
-    assert.deepEqual(await page.evaluate(() => [window.__hits.slash, window.__hits.help]), [1, 1])
+    expect(await page.evaluate(() => [window.__hits.slash, window.__hits.help])).toStrictEqual([1, 1])
 
     // Inside editable inputs, "/" and "?" are not hijacked
     await page.focus('#search')
     await page.keyboard.press('/')
     await page.keyboard.press('?')
-    assert.deepEqual(await page.evaluate(() => [window.__hits.slash, window.__hits.help]), [1, 1])
+    expect(await page.evaluate(() => [window.__hits.slash, window.__hits.help])).toStrictEqual([1, 1])
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('native account form submit guard sets aria-busy on first submit, blocks duplicate submits and resets on bfcache pageshow', async () => {
+it('原生账户表单首次提交后置 aria-busy 并拦截重复提交，bfcache 的 pageshow 之后复位', async () => {
   const body = `
     <form id="acct" class="kxed-account-form" action="#submitted">
       <input name="email" value="ada@example.test" />
@@ -325,16 +321,16 @@ test('native account form submit guard sets aria-busy on first submit, blocks du
 
       return { acctAllowed, guardedAllowed, busyAfterFirst, busyAfterPageshow, guardedBusy: guardedBtn.getAttribute('aria-busy') }
     })
-    assert.equal(result.acctAllowed, 2)
-    assert.equal(result.guardedAllowed, 1)
-    assert.equal(result.busyAfterFirst, 'true')
-    assert.equal(result.busyAfterPageshow, null)
-    assert.equal(result.guardedBusy, null)
+    expect(result.acctAllowed).toBe(2)
+    expect(result.guardedAllowed).toBe(1)
+    expect(result.busyAfterFirst).toBe('true')
+    expect(result.busyAfterPageshow).toBe(null)
+    expect(result.guardedBusy).toBe(null)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('pat ability group toggle selects and deselects checkboxes within its group and syncs label', async () => {
+it('点击 PAT 能力分组开关时只全选或取消本组复选框，并同步按钮文字', async () => {
   const body = `
     <div class="kxed-fly-pat-ability-group" id="g1">
       <button id="toggle-g1" type="button" data-kxed-pat-group-toggle="true" data-label-select-all="全选" data-label-deselect-all="取消全选">全选</button>
@@ -354,13 +350,13 @@ test('pat ability group toggle selects and deselects checkboxes within its group
       label1: document.getElementById('toggle-g1').textContent,
       label2: document.getElementById('toggle-g2').textContent,
     }))
-    assert.deepEqual(afterSelect, { a1: true, a2: true, b1: false, label1: '取消全选', label2: '全选' })
+    expect(afterSelect).toStrictEqual({ a1: true, a2: true, b1: false, label1: '取消全选', label2: '全选' })
 
     await page.click('#a1')
-    assert.equal(await page.evaluate(() => document.getElementById('toggle-g1').textContent), '全选')
+    expect(await page.evaluate(() => document.getElementById('toggle-g1').textContent)).toBe('全选')
 
     await page.click('#toggle-g1')
-    assert.equal(await page.evaluate(() => document.getElementById('toggle-g1').textContent), '取消全选')
+    expect(await page.evaluate(() => document.getElementById('toggle-g1').textContent)).toBe('取消全选')
 
     await page.click('#toggle-g1')
     const afterClear = await page.evaluate(() => ({
@@ -368,12 +364,12 @@ test('pat ability group toggle selects and deselects checkboxes within its group
       a2: document.getElementById('a2').checked,
       label1: document.getElementById('toggle-g1').textContent,
     }))
-    assert.deepEqual(afterClear, { a1: false, a2: false, label1: '全选' })
+    expect(afterClear).toStrictEqual({ a1: false, a2: false, label1: '全选' })
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('dismiss-target removes the closest matching container without inline scripts', async () => {
+it('点击 dismiss-target 按钮移除最近的匹配容器，禁用的按钮不移除', async () => {
   const body = `
     <section id="reveal-1" class="kxed-fly-pat-reveal">
       <code>pat_secret_123</code>
@@ -384,15 +380,15 @@ test('dismiss-target removes the closest matching container without inline scrip
     </section>`
   const failures = await within(body, async (page) => {
     await page.click('#dismiss-1')
-    assert.equal(await page.evaluate(() => document.getElementById('reveal-1')), null)
-    assert.notEqual(await page.evaluate(() => document.getElementById('reveal-2')), null)
+    expect(await page.evaluate(() => document.getElementById('reveal-1'))).toBe(null)
+    expect(await page.evaluate(() => document.getElementById('reveal-2'))).not.toBe(null)
     await page.evaluate(() => document.getElementById('dismiss-disabled')?.click())
-    assert.notEqual(await page.evaluate(() => document.getElementById('reveal-2')), null)
+    expect(await page.evaluate(() => document.getElementById('reveal-2'))).not.toBe(null)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('focusing a control under the sticky end column scrolls it clear, and focusing inside the pinned cell does not scroll', async () => {
+it('聚焦被 sticky 末列挡住的控件时滚动露出，聚焦固定列内的控件时不滚动', async () => {
   const body = `
     <div id="pin-scroll" class="kxed-table-scroll" style="width:300px;overflow-x:auto">
       <table style="width:800px;border-collapse:separate;border-spacing:0"><tbody><tr>
@@ -417,14 +413,14 @@ test('focusing a control under the sticky end column scrolls it clear, and focus
       document.getElementById('pinned').focus()
       return { afterUnder, afterPinned: scroll.scrollLeft }
     })
-    assert.equal(state.afterUnder.overlap, false)
-    assert.ok(state.afterUnder.scrolled > 0)
-    assert.equal(state.afterPinned, 0)
+    expect(state.afterUnder.overlap).toBe(false)
+    expect(state.afterUnder.scrolled > 0).toBeTruthy()
+    expect(state.afterPinned).toBe(0)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('shortcut handler caches parsed bindings and skips visibility/modal queries on non-matching keys', async () => {
+it('快捷键解析结果按元素缓存，按键不匹配时不查可见性与弹窗', async () => {
   const body = `
     <button id="save" type="button" data-livecell-shortcut='["mod+s"]'>save</button>
     <div id="modal" role="dialog" aria-modal="true" hidden></div>`
@@ -454,10 +450,10 @@ test('shortcut handler caches parsed bindings and skips visibility/modal queries
       window.getComputedStyle = origStyle
       return { afterMisses, parseCalls, clicked }
     })
-    assert.equal(counts.afterMisses.parseCalls, 1, 'bindings should be parsed once and cached in WeakMap')
-    assert.equal(counts.afterMisses.styleCalls, 0, 'non-matching keydowns must not trigger getComputedStyle')
-    assert.equal(counts.parseCalls, 2, 'mutating data-livecell-shortcut should invalidate cache')
-    assert.equal(counts.clicked, 1)
+    expect(counts.afterMisses.parseCalls, '绑定应只解析一次并缓存在 WeakMap 里').toBe(1)
+    expect(counts.afterMisses.styleCalls, '不匹配的 keydown 不得触发 getComputedStyle').toBe(0)
+    expect(counts.parseCalls, '改动 data-livecell-shortcut 应让缓存失效').toBe(2)
+    expect(counts.clicked).toBe(1)
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })

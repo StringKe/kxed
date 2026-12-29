@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { decodeKeyComment, encodeKeyComment } from '../patch-guards'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
@@ -11,21 +10,21 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('#5.1 encodeKeyComment/decodeKeyComment round-trips control chars, HTML comment delimiters, and multibyte UTF-8', () => {
+it('#5.1 控制字符、HTML 注释定界符与多字节 UTF-8 经 encodeKeyComment、decodeKeyComment 往返不变', () => {
   const keys = ['plain', 'a\nb', 'a\rb', 'a\r\nb', 'a\0b', 'a\uFFFDb', '100%--><', '中文🚀%2D\x1f\x7f']
   const encoded = new Set()
   for (const key of keys) {
     const enc = encodeKeyComment(key)
-    assert.equal(enc.includes('--'), false)
-    assert.equal(enc.includes('<'), false)
-    assert.equal(enc.includes('>'), false)
-    assert.equal(decodeKeyComment(enc), key)
+    expect(enc.includes('--')).toBe(false)
+    expect(enc.includes('<')).toBe(false)
+    expect(enc.includes('>')).toBe(false)
+    expect(decodeKeyComment(enc)).toBe(key)
     encoded.add(enc)
   }
-  assert.equal(encoded.size, keys.length)
+  expect(encoded.size).toBe(keys.length)
 })
 
-test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Chromium', async () => {
+it('真实 Chromium 中 #5.1/#5.3/#5.6/#5.7/#5.8/#6 的不变量与 key 访问次数 O(1) 成立', async () => {
   const opened = await openPage(browser, '<div id="stage"></div>')
   try {
     const result = await opened.page.evaluate(() => {
@@ -264,41 +263,41 @@ test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Ch
     })
 
     await nextFrame(opened.page)
-    assert.equal(result.dupDesynced, true)
-    assert.deepEqual(result.dupRes, { ok: false, reason: 'desynced' })
-    assert.deepEqual(result.crlfRes, { ok: true, seq: 1 })
-    assert.deepEqual(result.crlfTexts, ['LF-1', 'cr', 'NUL-1', 'rep'])
-    assert.equal(result.mixedAfterMount, result.mixedBefore)
-    assert.equal(result.emSame, true)
-    assert.equal(result.mixedAfterFullSync, '<p><!--kx:t-->C<em>Y</em>D<!--/kx:t--></p>')
-    assert.equal(result.mixedAfterSetText, 'plain-now')
-    assert.deepEqual(result.tpl1, { title: 'new', text: 'v2' })
-    assert.deepEqual(result.tpl2, { title: 'v3', text: 'v3' })
-    assert.deepEqual(result.svgCheck, {
+    expect(result.dupDesynced).toBe(true)
+    expect(result.dupRes).toStrictEqual({ ok: false, reason: 'desynced' })
+    expect(result.crlfRes).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.crlfTexts).toStrictEqual(['LF-1', 'cr', 'NUL-1', 'rep'])
+    expect(result.mixedAfterMount).toBe(result.mixedBefore)
+    expect(result.emSame).toBe(true)
+    expect(result.mixedAfterFullSync).toBe('<p><!--kx:t-->C<em>Y</em>D<!--/kx:t--></p>')
+    expect(result.mixedAfterSetText).toBe('plain-now')
+    expect(result.tpl1).toStrictEqual({ title: 'new', text: 'v2' })
+    expect(result.tpl2).toStrictEqual({ title: 'v3', text: 'v3' })
+    expect(result.svgCheck).toStrictEqual({
       circleIsSvg: true,
       circleNs: 'http://www.w3.org/2000/svg',
       foIsHtml: true,
       foNs: 'http://www.w3.org/1999/xhtml',
       tdIsCell: true,
     })
-    assert.deepEqual(result.inputClear, {
+    expect(result.inputClear).toStrictEqual({
       cleanValue: '',
       cleanHasAttr: false,
       dirtyValue: 'user-typed',
       morphValue: '',
       morphHasAttr: false,
     })
-    assert.deepEqual(result.repCheck, { ok: false, seq: 0, desynced: true, unchanged: true })
-    assert.deepEqual(result.insCheck, { ok: false, seq: 0, desynced: true, unchanged: true })
-    assert.deepEqual(result.fileCheck, { ok: false, nextReason: 'desynced', seq: 0, desynced: true, unchanged: true })
-    assert.deepEqual(result.perf, { ok: true, visits: 0, requests: 0, text: 'row-500-updated' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.repCheck).toStrictEqual({ ok: false, seq: 0, desynced: true, unchanged: true })
+    expect(result.insCheck).toStrictEqual({ ok: false, seq: 0, desynced: true, unchanged: true })
+    expect(result.fileCheck).toStrictEqual({ ok: false, nextReason: 'desynced', seq: 0, desynced: true, unchanged: true })
+    expect(result.perf).toStrictEqual({ ok: true, visits: 0, requests: 0, text: 'row-500-updated' })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated input type atomically', async () => {
+it('#5.1/#5.2 跨 op 预校验共用 keyed 叠加层与模拟的 input type，整帧原子生效', async () => {
   const opened = await openPage(browser, '<div id="stage"></div>')
   try {
     const result = await opened.page.evaluate(() => {
@@ -390,10 +389,10 @@ test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated inpu
     })
 
     await nextFrame(opened.page)
-    assert.equal(result.removals.length, 28)
-    for (const removal of result.removals) assert.deepEqual(removal, { ok: false, blockedReason: 'desynced', unchanged: true, recovered: true })
-    assert.deepEqual(result.genCheck, { genOk: true, dupInsOk: false, desynced: true, unchangedAfterDupIns: true })
-    assert.deepEqual(result.typeCheck, {
+    expect(result.removals.length).toBe(28)
+    for (const removal of result.removals) expect(removal).toStrictEqual({ ok: false, blockedReason: 'desynced', unchanged: true, recovered: true })
+    expect(result.genCheck).toStrictEqual({ genOk: true, dupInsOk: false, desynced: true, unchangedAfterDupIns: true })
+    expect(result.typeCheck).toStrictEqual({
       ok: false,
       seq: 0,
       desynced: true,
@@ -403,8 +402,8 @@ test('#5.1/#5.2 cross-op pre-validation shares keyed overlays and simulated inpu
       htmlUnchanged: true,
       recovered: true,
     })
-    assert.deepEqual(result.okTypeCheck, { ok: true, t0: 'text', v0: 'from-remove', t1: 'text', v1: 'from-set' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.okTypeCheck).toStrictEqual({ ok: true, t0: 'text', v0: 'from-remove', t1: 'text', v1: 'from-set' })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

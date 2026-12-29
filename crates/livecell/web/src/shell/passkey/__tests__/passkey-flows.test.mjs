@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { abortConditionalPasskey, applyPasskeySupport, loginPasskey, passkeyPlugin, registerPasskey, startConditionalPasskey } from '../passkey'
 import { isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError } from '../passkey-codec'
@@ -11,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('conditional UI starts with mediation: conditional and aborts cleanly when explicit login is clicked', async () => {
+it('条件式 UI 以 mediation: conditional 发起，点击显式登录时干净地中止', async () => {
   const conditionalButton = new FakeElement('button', {
     'data-kxed-passkey-login': '',
     'data-kxed-passkey-conditional': '',
@@ -42,14 +41,14 @@ test('conditional UI starts with mediation: conditional and aborts cleanly when 
   })
 
   env.credentials.get.mockImplementationOnce(async (opts) => {
-    assert.equal(opts.mediation, 'conditional')
-    assert.ok(opts.signal instanceof AbortSignal)
+    expect(opts.mediation).toBe('conditional')
+    expect(opts.signal instanceof AbortSignal).toBeTruthy()
     return fakeCredential('cred-cond')
   })
 
-  assert.equal(await isConditionalMediationAvailable(), true)
-  assert.equal(await startConditionalPasskey(conditionalButton), true)
-  assert.deepEqual(env.assignedUrls, ['/dashboard'])
+  expect(await isConditionalMediationAvailable()).toBe(true)
+  expect(await startConditionalPasskey(conditionalButton)).toBe(true)
+  expect(env.assignedUrls).toStrictEqual(['/dashboard'])
 
   env.credentials.get.mockImplementationOnce(
     (opts) =>
@@ -66,15 +65,15 @@ test('conditional UI starts with mediation: conditional and aborts cleanly when 
 
   const pendingConditional = startConditionalPasskey(conditionalButton)
   await new Promise((r) => setTimeout(r, 10))
-  assert.ok(capturedSignal)
-  assert.equal(capturedSignal.aborted, false)
+  expect(capturedSignal).toBeTruthy()
+  expect(capturedSignal.aborted).toBe(false)
 
   await loginPasskey(conditionalButton)
-  assert.equal(capturedSignal.aborted, true)
-  assert.equal(await pendingConditional, false)
+  expect(capturedSignal.aborted).toBe(true)
+  expect(await pendingConditional).toBe(false)
 })
 
-test('user cancellation (AbortError / NotAllowedError) silently restores button state without reporting errors', async () => {
+it('用户取消（AbortError、NotAllowedError）时静默恢复按钮状态，不上报错误', async () => {
   const errorBox = new FakeElement('p')
   errorBox.hidden = true
   const button = new FakeElement('button', {
@@ -96,20 +95,20 @@ test('user cancellation (AbortError / NotAllowedError) silently restores button 
   for (const name of ['AbortError', 'NotAllowedError']) {
     const cancelErr = new Error('cancelled')
     cancelErr.name = name
-    assert.equal(isUserCancelledError(cancelErr), true)
+    expect(isUserCancelledError(cancelErr)).toBe(true)
     env.credentials.get.mockRejectedValueOnce(cancelErr)
 
     const ok = await loginPasskey(button)
-    assert.equal(ok, false)
-    assert.equal(button.disabled, false)
-    assert.equal(button.hasAttribute('data-kxed-passkey-busy'), false)
-    assert.equal(errorBox.textContent, '')
-    assert.equal(errorBox.hidden, true)
-    assert.equal(env.reportedErrors.length, 0)
+    expect(ok).toBe(false)
+    expect(button.disabled).toBe(false)
+    expect(button.hasAttribute('data-kxed-passkey-busy')).toBe(false)
+    expect(errorBox.textContent).toBe('')
+    expect(errorBox.hidden).toBe(true)
+    expect(env.reportedErrors.length).toBe(0)
   }
 })
 
-test('server failure displays error message in target and reports error while restoring button state', async () => {
+it('服务端失败时在目标元素显示错误信息、上报错误并恢复按钮状态', async () => {
   const errorBox = new FakeElement('p')
   errorBox.hidden = true
   const button = new FakeElement('button', {
@@ -129,14 +128,14 @@ test('server failure displays error message in target and reports error while re
   })
 
   const ok = await registerPasskey(button)
-  assert.equal(ok, false)
-  assert.equal(errorBox.textContent, 'Challenge expired')
-  assert.equal(errorBox.hidden, false)
-  assert.equal(button.disabled, false)
-  assert.equal(env.reportedErrors.length, 1)
+  expect(ok).toBe(false)
+  expect(errorBox.textContent).toBe('Challenge expired')
+  expect(errorBox.hidden).toBe(false)
+  expect(button.disabled).toBe(false)
+  expect(env.reportedErrors.length).toBe(1)
 })
 
-test('unsupported environment hides passkey buttons, shows fallback and disables registration inputs', () => {
+it('环境不支持时隐藏 passkey 按钮、显示回退内容并禁用注册用输入框', () => {
   const nameInput = new FakeElement('input', { id: 'kxed-passkey-name', name: 'name' })
   const usernameInput = new FakeElement('input', { name: 'username' })
   const regBtn = new FakeElement('button', { 'data-kxed-passkey-register': '', 'data-kxed-passkey-name-input': '#kxed-passkey-name' })
@@ -156,29 +155,29 @@ test('unsupported environment hides passkey buttons, shows fallback and disables
     },
   })
 
-  assert.equal(isPasskeySupported(), false)
+  expect(isPasskeySupported()).toBe(false)
   const hooks = new KxedHooks()
   const dispose = passkeyPlugin.setup(hooks)
-  assert.equal(regBtn.hidden, true)
-  assert.equal(regBtn.getAttribute('aria-hidden'), 'true')
-  assert.equal(loginBtn.hidden, true)
-  assert.equal(section.hidden, true)
-  assert.equal(fallback.hidden, false)
-  assert.equal(fallback.hasAttribute('hidden'), false)
-  assert.equal(fallback.hasAttribute('aria-hidden'), false)
-  assert.equal(nameInput.disabled, true, 'registration name input should be disabled when WebAuthn is unsupported')
-  assert.equal(nameInput.getAttribute('aria-disabled'), 'true')
-  assert.equal(usernameInput.disabled, false, 'login username input must stay enabled for password fallback')
-  assert.equal(env.reportedErrors.length, 0)
+  expect(regBtn.hidden).toBe(true)
+  expect(regBtn.getAttribute('aria-hidden')).toBe('true')
+  expect(loginBtn.hidden).toBe(true)
+  expect(section.hidden).toBe(true)
+  expect(fallback.hidden).toBe(false)
+  expect(fallback.hasAttribute('hidden')).toBe(false)
+  expect(fallback.hasAttribute('aria-hidden')).toBe(false)
+  expect(nameInput.disabled, '不支持 WebAuthn 时注册名称输入框应禁用').toBe(true)
+  expect(nameInput.getAttribute('aria-disabled')).toBe('true')
+  expect(usernameInput.disabled, '登录用户名输入框必须保持可用，供密码登录回退').toBe(false)
+  expect(env.reportedErrors.length).toBe(0)
 
   const click = env.listeners.get('click')
-  assert.equal(typeof click, 'function')
+  expect(typeof click).toBe('function')
   click({ defaultPrevented: false, target: loginBtn, preventDefault() {} })
   applyPasskeySupport(regBtn)
   dispose()
 })
 
-test('passkey errors localize InvalidStateError, network failure, and non-JSON 5xx responses without leaking raw DOMException in Chinese', async () => {
+it('InvalidStateError、网络失败与非 JSON 的 5xx 响应按页面语言提示，中文页面不露出原始 DOMException', async () => {
   const errorBox = new FakeElement('p')
   errorBox.hidden = true
   const button = new FakeElement('button', {
@@ -207,33 +206,33 @@ test('passkey errors localize InvalidStateError, network failure, and non-JSON 5
   const dupErr = new Error('The authenticator was previously registered')
   dupErr.name = 'InvalidStateError'
   env.credentials.create.mockRejectedValueOnce(dupErr)
-  assert.equal(await registerPasskey(button), false)
-  assert.match(errorBox.textContent, /已绑定/)
-  assert.doesNotMatch(errorBox.textContent, /authenticator|InvalidStateError/i)
+  expect(await registerPasskey(button)).toBe(false)
+  expect(errorBox.textContent).toMatch(/已绑定/)
+  expect(errorBox.textContent).not.toMatch(/authenticator|InvalidStateError/i)
 
   vi.stubGlobal('fetch', async () => {
     throw new TypeError('Failed to fetch')
   })
-  assert.equal(await registerPasskey(button), false)
-  assert.match(errorBox.textContent, /网络/)
-  assert.doesNotMatch(errorBox.textContent, /Failed to fetch/i)
+  expect(await registerPasskey(button)).toBe(false)
+  expect(errorBox.textContent).toMatch(/网络/)
+  expect(errorBox.textContent).not.toMatch(/Failed to fetch/i)
 
   vi.stubGlobal('fetch', async () => ({
     ok: false,
     status: 502,
     text: async () => '<html><body>502 Bad Gateway</body></html>',
   }))
-  assert.equal(await registerPasskey(button), false)
-  assert.match(errorBox.textContent, /502/)
-  assert.match(errorBox.textContent, /服务暂时不可用/)
-  assert.doesNotMatch(errorBox.textContent, /Passkey request failed/i)
+  expect(await registerPasskey(button)).toBe(false)
+  expect(errorBox.textContent).toMatch(/502/)
+  expect(errorBox.textContent).toMatch(/服务暂时不可用/)
+  expect(errorBox.textContent).not.toMatch(/Passkey request failed/i)
 
   env.fakeDocument.documentElement = { lang: 'en' }
-  assert.equal(await registerPasskey(button), false)
-  assert.match(errorBox.textContent, /Service temporarily unavailable \(502\)/)
+  expect(await registerPasskey(button)).toBe(false)
+  expect(errorBox.textContent).toMatch(/Service temporarily unavailable \(502\)/)
 })
 
-test('page.changed aborts in-flight conditional passkey request without scanning old DOM and morph.updated syncs new scope', async () => {
+it('page.changed 中止进行中的条件式请求且不扫描旧 DOM，morph.updated 按新内容重新发起', async () => {
   const loginTrigger = new FakeElement('div', {
     'data-kxed-passkey-conditional': '',
     'data-kxed-passkey-start': '/auth/passkey/start',
@@ -253,14 +252,14 @@ test('page.changed aborts in-flight conditional passkey request without scanning
 
   const hooks = new KxedHooks()
   const dispose = passkeyPlugin.setup(hooks)
-  await vi.waitFor(() => assert.equal(signals.length, 1))
-  assert.equal(signals[0].aborted, false)
+  await vi.waitFor(() => expect(signals.length).toBe(1))
+  expect(signals[0].aborted).toBe(false)
 
   hooks.emit('page.changed', {})
-  assert.equal(signals[0].aborted, true)
+  expect(signals[0].aborted).toBe(true)
   // page.changed must not re-scan the old DOM even when a trigger still exists before morph.
   await Promise.resolve()
-  assert.equal(signals.length, 1)
+  expect(signals.length).toBe(1)
 
   activeTrigger = new FakeElement('div', {
     'data-kxed-passkey-conditional': '',
@@ -268,9 +267,9 @@ test('page.changed aborts in-flight conditional passkey request without scanning
     'data-kxed-passkey-finish': '/auth/passkey/finish',
   })
   hooks.emit('morph.updated', {})
-  await vi.waitFor(() => assert.equal(signals.length, 2))
-  assert.equal(signals[1].aborted, false)
+  await vi.waitFor(() => expect(signals.length).toBe(2))
+  expect(signals[1].aborted).toBe(false)
 
   dispose()
-  assert.equal(signals[1].aborted, true)
+  expect(signals[1].aborted).toBe(true)
 })

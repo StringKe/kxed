@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { WebSocketTransport } from '../websocket'
 
-test('websocket transport owns reconnect and framing', () => {
+it('websocket 传输层自己负责重连与分帧', () => {
   const timers = []
   const received = []
   const malformed = []
@@ -66,36 +65,36 @@ test('websocket transport owns reconnect and framing', () => {
 
   transport.start()
   const first = FakeWebSocket.instances[0]
-  assert.equal(String(first.url), 'wss://example.test/_livecell')
+  expect(String(first.url)).toBe('wss://example.test/_livecell')
   first.readyState = FakeWebSocket.OPEN
   first.emit('open')
-  assert.equal(opened, 1)
-  assert.equal(transport.currentState(), 'handshaking')
-  assert.equal(transport.ready(), false)
-  assert.equal(transport.send({ kind: 'event', event_id: 'blocked' }), false)
-  assert.equal(transport.send({ kind: 'remount', event_id: 'blocked' }), false)
-  assert.equal(transport.send({ kind: 'connect', event_id: 'connect' }), true)
-  assert.equal(transport.markReady(), true)
-  assert.equal(transport.currentState(), 'ready')
-  assert.equal(transport.send({ kind: 'event', event_id: 'one' }), true)
-  assert.deepEqual(first.sent, [
+  expect(opened).toBe(1)
+  expect(transport.currentState()).toBe('handshaking')
+  expect(transport.ready()).toBe(false)
+  expect(transport.send({ kind: 'event', event_id: 'blocked' })).toBe(false)
+  expect(transport.send({ kind: 'remount', event_id: 'blocked' })).toBe(false)
+  expect(transport.send({ kind: 'connect', event_id: 'connect' })).toBe(true)
+  expect(transport.markReady()).toBe(true)
+  expect(transport.currentState()).toBe('ready')
+  expect(transport.send({ kind: 'event', event_id: 'one' })).toBe(true)
+  expect(first.sent).toStrictEqual([
     { kind: 'connect', event_id: 'connect' },
     { kind: 'event', event_id: 'one' },
   ])
   first.emit('message', { data: '{"version":1}' })
   first.emit('message', { data: '{' })
-  assert.deepEqual(received, [{ version: 1 }])
-  assert.equal(malformed.length, 1)
+  expect(received).toStrictEqual([{ version: 1 }])
+  expect(malformed.length).toBe(1)
 
   first.emit('close')
-  assert.equal(disconnected, 1)
-  assert.equal(transport.currentState(), 'backoff')
+  expect(disconnected).toBe(1)
+  expect(transport.currentState()).toBe('backoff')
   // 建连与握手期限计时器（10s）之外只有一条重连退避。
   const backoffs = timers.filter((timer) => timer.delay !== 10000)
-  assert.equal(backoffs.length, 1)
+  expect(backoffs.length).toBe(1)
   backoffs[0].callback()
-  assert.equal(FakeWebSocket.instances.length, 2)
+  expect(FakeWebSocket.instances.length).toBe(2)
 
   transport.stop()
-  assert.equal(transport.currentState(), 'stopped')
+  expect(transport.currentState()).toBe('stopped')
 })

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'layouts', 'surface', 'buttons', 'tables', 'table-view', 'widget', 'app-switcher'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
@@ -18,13 +17,13 @@ async function measure(body, run) {
   const opened = await openPage(browser, body, { runtime: false, head: `<style>${styles}</style>` })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当前列数', async () => {
+it('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当前列数', async () => {
   const grids = []
   for (const columns of [
     [1, 2, 3, 4],
@@ -52,14 +51,14 @@ test('固定列数仪表盘跨断点缩放时，卡片实际跨度不超过当�
         const count = box.columns[tier]
         const expected = ((box.width + box.gap) * Math.min(box.span, count)) / count - box.gap
         const label = JSON.stringify({ width, count, expected, box })
-        assert.equal(box.tracks, count, label)
-        assert.ok(Math.abs(box.item - expected) < 1, label)
+        expect(box.tracks, label).toBe(count)
+        expect(Math.abs(box.item - expected) < 1, label).toBeTruthy()
       }
     }
   })
 })
 
-test('应用切换面板和仪表盘在同一宽度结束窄屏布局', async () => {
+it('应用切换面板和仪表盘在同一宽度结束窄屏布局', async () => {
   const body = `<div class="kxed-fly"><div class="kxed-fly-app-switcher-panel"></div>
     <div class="kxed-widgets" data-kxed-columns="true"
       style="--kxed-widgets-cols:1;--kxed-widgets-cols-sm:2;--kxed-widgets-cols-md:3;--kxed-widgets-cols-lg:4"></div></div>`
@@ -69,7 +68,7 @@ test('应用切换面板和仪表盘在同一宽度结束窄屏布局', async ()
       await page.setViewportSize({ width, height: 800 })
       actual.push(await page.evaluate(() => [getComputedStyle(document.querySelector('.kxed-fly-app-switcher-panel')).position, getComputedStyle(document.querySelector('.kxed-widgets')).gridTemplateColumns.split(' ').length]))
     }
-    assert.deepEqual(actual, [
+    expect(actual).toStrictEqual([
       ['static', 1],
       ['fixed', 2],
       ['fixed', 2],
@@ -79,7 +78,7 @@ test('应用切换面板和仪表盘在同一宽度结束窄屏布局', async ()
   })
 })
 
-test('操作列随按钮增减而变宽，表格多出的宽度留给数据列', async () => {
+it('操作列随按钮增减而变宽，表格多出的宽度留给数据列', async () => {
   const cases = []
   for (const dir of ['ltr', 'rtl']) {
     for (const density of ['compact', 'default']) {
@@ -111,15 +110,15 @@ test('操作列随按钮增减而变宽，表格多出的宽度留给数据列',
         const key = [box.direction, box.density, box.count].join('/')
         const label = JSON.stringify({ width, box })
         if (!initial.has(key)) initial.set(key, box.width)
-        assert.ok(Math.abs(box.gap - box.padding) <= 1, label)
-        assert.ok(Math.abs(box.width - initial.get(key)) <= 1, label)
-        if (box.count > 1) assert.ok(box.width > initial.get([box.direction, box.density, box.count - 1].join('/')), label)
+        expect(Math.abs(box.gap - box.padding) <= 1, label).toBeTruthy()
+        expect(Math.abs(box.width - initial.get(key)) <= 1, label).toBeTruthy()
+        if (box.count > 1) expect(box.width > initial.get([box.direction, box.density, box.count - 1].join('/')), label).toBeTruthy()
       }
     }
   })
 })
 
-test('有无外层边框时表格都保留自己的圆角外框', async () => {
+it('有无外层边框时表格都保留自己的圆角外框', async () => {
   const widgets = []
   for (const bare of [true, false]) {
     for (const rows of [1, 2, 5]) {
@@ -143,8 +142,8 @@ test('有无外层边框时表格都保留自己的圆角外框', async () => {
         }),
       )
       for (const box of metrics) {
-        assert.equal(box.outer === 0, box.bare)
-        assert.ok(box.inner > 0 && box.radius > 0 && box.background !== 'rgba(0, 0, 0, 0)', JSON.stringify({ theme, box }))
+        expect(box.outer === 0).toBe(box.bare)
+        expect(box.inner > 0 && box.radius > 0 && box.background !== 'rgba(0, 0, 0, 0)', JSON.stringify({ theme, box })).toBeTruthy()
       }
     }
   })

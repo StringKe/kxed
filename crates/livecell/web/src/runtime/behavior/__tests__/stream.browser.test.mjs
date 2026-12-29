@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -21,7 +20,7 @@ async function within(body, run) {
   try {
     await opened.page.waitForFunction(() => typeof window.kxedApplyEffects === 'function')
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -31,55 +30,55 @@ const apply = (page, effects) => page.evaluate((list) => window.kxedApplyEffects
 const keys = (page, name) => page.evaluate((stream) => Array.from(document.querySelector(`[data-kxed-stream="${stream}"]`).children, (item) => `${item.getAttribute('data-kxed-stream-key')}:${item.textContent}`), name)
 const insert = (key, text, at = 'end', limit) => ({ kind: 'stream_insert', name: 'messages', key, html: `<li>${text}</li>`, at, ...(limit === undefined ? {} : { limit }) })
 
-test('stream inserts place, replace in place, trim from the far end and delete by key', async () => {
+it('流式插入按位置放置、原地替换、超限时从另一端裁掉，并按 key 删除', async () => {
   await within('<ul data-kxed-stream="messages"></ul>', async (page) => {
     await apply(page, [insert('a', 'A'), insert('b', 'B'), insert('c', 'C')])
-    assert.deepEqual(await keys(page, 'messages'), ['a:A', 'b:B', 'c:C'])
+    expect(await keys(page, 'messages')).toStrictEqual(['a:A', 'b:B', 'c:C'])
 
     await apply(page, [insert('b', 'B2', 'start')])
-    assert.deepEqual(await keys(page, 'messages'), ['a:A', 'b:B2', 'c:C'], 'an existing key is replaced where it stands')
+    expect(await keys(page, 'messages'), '已有的 key 在原位置替换').toStrictEqual(['a:A', 'b:B2', 'c:C'])
 
     await apply(page, [insert('z', 'Z', 'start', 2)])
-    assert.deepEqual(await keys(page, 'messages'), ['z:Z', 'a:A'], 'inserting at the start trims the end')
+    expect(await keys(page, 'messages'), '从开头插入时裁掉末尾').toStrictEqual(['z:Z', 'a:A'])
 
     await apply(page, [insert('y', 'Y', 'end', 2)])
-    assert.deepEqual(await keys(page, 'messages'), ['a:A', 'y:Y'], 'inserting at the end trims the start')
+    expect(await keys(page, 'messages'), '从末尾插入时裁掉开头').toStrictEqual(['a:A', 'y:Y'])
 
     await apply(page, [
       { kind: 'stream_delete', name: 'messages', key: 'a' },
       { kind: 'stream_delete', name: 'absent', key: 'y' },
     ])
-    assert.deepEqual(await keys(page, 'messages'), ['y:Y'])
+    expect(await keys(page, 'messages')).toStrictEqual(['y:Y'])
   })
 })
 
-test('a page morph keeps streamed items and merges rendered ones by key without duplicates', async () => {
+it('页面 morph 保留流式条目，并按 key 合并已渲染的条目、不重复', async () => {
   const region = (items) => `<section id="lc-page" data-livecell-id="page"><h1>Chat</h1><ul data-kxed-stream="messages">${items}</ul></section>`
   await within(region('<li data-kxed-stream-key="seed">Seed</li>'), async (page) => {
     await apply(page, [insert('live', 'Live')])
     const rendered = region('<li data-kxed-stream-key="seed">Seed v2</li>')
     await apply(page, [{ kind: 'morph', target: 'page', html: rendered }])
-    assert.deepEqual(await keys(page, 'messages'), ['seed:Seed v2', 'live:Live'])
+    expect(await keys(page, 'messages')).toStrictEqual(['seed:Seed v2', 'live:Live'])
 
     await apply(page, [{ kind: 'morph', target: 'page', html: rendered }, insert('next', 'Next')])
-    assert.deepEqual(await keys(page, 'messages'), ['seed:Seed v2', 'live:Live', 'next:Next'], 'the insert after the morph lands on the merged list once')
+    expect(await keys(page, 'messages'), 'morph 之后的插入在合并后的列表上只落一次').toStrictEqual(['seed:Seed v2', 'live:Live', 'next:Next'])
   })
 })
 
-test('append_html frames append in order and the receipt morph that follows replaces them', async () => {
+it('append_html 帧按顺序追加，随后的回执 morph 替换掉它们', async () => {
   const region = (lines) => `<section id="lc-page" data-livecell-id="page"><ol id="lc-log" data-livecell-id="log">${lines}</ol></section>`
   const lines = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#lc-log li'), (line) => line.textContent))
   const append = (text) => ({ kind: 'append', target: 'log', html: `<li>${text}</li>` })
   await within(region('<li>start</li>'), async (page) => {
     for (const token of ['a', 'b', 'c']) await apply(page, [append(token)])
-    assert.deepEqual(await lines(page), ['start', 'a', 'b', 'c'])
+    expect(await lines(page)).toStrictEqual(['start', 'a', 'b', 'c'])
 
     await apply(page, [append('d'), { kind: 'morph', target: 'page', html: region('<li>start</li><li>abcd</li>') }])
-    assert.deepEqual(await lines(page), ['start', 'abcd'], 'fragments carried on the receipt land before its page morph')
+    expect(await lines(page), '回执带的片段先于它的页面 morph 落地').toStrictEqual(['start', 'abcd'])
   })
 })
 
-test('a broken append or stream item is reported and the rest of the response still applies', async () => {
+it('某条 append 或流条目有问题时上报错误，响应的其余部分照常应用', async () => {
   const body = '<ol id="lc-log" data-livecell-id="log"></ol><ul data-kxed-stream="messages"></ul>'
   await within(body, async (page) => {
     const outcome = await page.evaluate(async () => {
@@ -101,7 +100,7 @@ test('a broken append or stream item is reported and the rest of the response st
         messages: Array.from(document.querySelectorAll('[data-kxed-stream] > *'), (item) => item.getAttribute('data-kxed-stream-key')),
       }
     })
-    assert.deepEqual(outcome, {
+    expect(outcome).toStrictEqual({
       errors: ['Missing append target absent', 'Stream item bad has no element'],
       events: ['after-broken'],
       log: ['kept'],

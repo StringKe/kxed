@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -28,7 +27,7 @@ const page = `
     </dl>
   </section>`
 
-test('a read-only account group spaces its title from the list like a form group does', async () => {
+it('只读账户分组的标题与列表间距和表单分组一致', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -49,11 +48,11 @@ test('a read-only account group spaces its title from the list like a form group
           groupFont: font('group-title'),
         }
       }, width)
-      assert.ok(box.group > 0, `title touches the list: ${box.group}`)
-      assert.ok(Math.abs(box.group - box.form) <= 1, `group gap ${box.group} vs form gap ${box.form}`)
-      assert.equal(box.groupFont, box.formFont)
+      expect(box.group > 0, `标题贴住了列表: ${box.group}`).toBeTruthy()
+      expect(Math.abs(box.group - box.form) <= 1, `分组间距 ${box.group}，表单间距 ${box.form}`).toBeTruthy()
+      expect(box.groupFont).toBe(box.formFont)
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

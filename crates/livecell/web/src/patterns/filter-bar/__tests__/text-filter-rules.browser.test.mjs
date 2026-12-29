@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -20,7 +19,7 @@ const body = `
     <p id="$table.items.f_code-error" class="kxed-error" data-livecell-error-for="$table.items.f_code" role="alert" hidden></p>
   </div>`
 
-test('a rule on a text filter shows its error in a panel without a form shell', async () => {
+it('页面里没有 form 外壳时，文本筛选的规则不通过也显示错误', async () => {
   const opened = await openPage(browser, body)
   const { page } = opened
   try {
@@ -29,11 +28,11 @@ test('a rule on a text filter shows its error in a panel without a form shell', 
     await input.fill('ab')
     await input.blur()
     await error.waitFor({ state: 'visible' })
-    assert.equal(await error.textContent(), 'The Code field must be at least 3 characters')
-    assert.equal(await input.getAttribute('aria-invalid'), 'true')
+    expect(await error.textContent()).toBe('The Code field must be at least 3 characters')
+    expect(await input.getAttribute('aria-invalid')).toBe('true')
     await input.fill('abc')
     await error.waitFor({ state: 'hidden' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

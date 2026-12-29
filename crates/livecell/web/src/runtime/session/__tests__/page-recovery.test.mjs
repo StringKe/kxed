@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from '#tests/remount-harness'
@@ -20,106 +19,97 @@ function startSession() {
 
 const named = (events, type) => events.filter((event) => event.type === type)
 
-test('an event rejected with 403 fails closed and reloads the page through the HTTP pipeline', async () => {
+it('事件被 403 拒绝时失败关闭，并经 HTTP 管线重新加载页面', async () => {
   const { httpRequests, events, assigned } = startSession()
   const pending = window.$kxed.send('save')
-  const failure = assert.rejects(pending, /Livecell HTTP 403/)
+  const failure = expect(pending).rejects.toThrow(/Livecell HTTP 403/)
   httpRequests[0].resolve(httpError(403))
   await failure
   await flush()
 
-  assert.equal(named(events, 'livecell:unauthorized').length, 1)
-  assert.deepEqual(assigned, ['http://example.test/a'])
-  assert.equal(FakeWebSocket.instances[0].readyState, FakeWebSocket.CLOSING, 'the socket is stopped')
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
-  assert.equal(httpRequests.length, 1, 'nothing more is sent for a rejected viewer')
+  expect(named(events, 'livecell:unauthorized').length).toBe(1)
+  expect(assigned).toStrictEqual(['http://example.test/a'])
+  expect(FakeWebSocket.instances[0].readyState, 'socket 已停止').toBe(FakeWebSocket.CLOSING)
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
+  expect(httpRequests.length, '访问者被拒绝后不再发送任何请求').toBe(1)
 })
 
-test('a reload that is rejected again within the window only reports instead of looping', async () => {
+it('时间窗内重新加载后又被拒绝时，只上报，不循环重新加载', async () => {
   const { httpRequests, events, assigned } = startSession()
   const stored = new Map([['kxed:livecell:reauthenticate', String(Date.now())]])
   window.sessionStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) }
-  const failure = assert.rejects(window.$kxed.send('save'))
+  const failure = expect(window.$kxed.send('save')).rejects.toThrow()
   httpRequests[0].resolve(httpError(401))
   await failure
   await flush()
 
-  assert.deepEqual(assigned, [])
-  assert.deepEqual(
-    named(events, 'livecell:expired').map((event) => event.detail),
-    [{ reason: 'unauthorized' }],
-  )
+  expect(assigned).toStrictEqual([])
+  expect(named(events, 'livecell:expired').map((event) => event.detail)).toStrictEqual([{ reason: 'unauthorized' }])
 })
 
-test('an event answered with page_gone expires the page without reloading', async () => {
+it('事件收到 page_gone 时页面过期，不重新加载', async () => {
   const { httpRequests, events, assigned } = startSession()
-  const failure = assert.rejects(window.$kxed.send('save'))
+  const failure = expect(window.$kxed.send('save')).rejects.toThrow()
   httpRequests[0].resolve(httpError(404, { error: 'page_gone', message: 'the livecell page is no longer live on this process', status: 404 }))
   await failure
   await flush()
 
-  assert.deepEqual(
-    named(events, 'livecell:expired').map((event) => event.detail),
-    [{ reason: 'gone' }],
-  )
-  assert.deepEqual(assigned, [])
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  expect(named(events, 'livecell:expired').map((event) => event.detail)).toStrictEqual([{ reason: 'gone' }])
+  expect(assigned).toStrictEqual([])
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
 })
 
-test('a 404 without the page_gone code stays an ordinary command failure', async () => {
+it('不带 page_gone 错误码的 404 只算普通的命令失败', async () => {
   const { httpRequests, events } = startSession()
-  const failure = assert.rejects(window.$kxed.send('$notifications.close'))
+  const failure = expect(window.$kxed.send('$notifications.close')).rejects.toThrow()
   httpRequests[0].resolve(httpError(404, { error: 'app_error', message: 'the livecell notification is unknown or has already been consumed', status: 404 }))
   await failure
   await flush()
 
-  assert.equal(named(events, 'livecell:expired').length, 0)
+  expect(named(events, 'livecell:expired').length).toBe(0)
   void window.$kxed.send('later').catch(() => undefined)
-  assert.equal(httpRequests.length, 2, 'the page keeps working')
+  expect(httpRequests.length, '页面照常可用').toBe(2)
 })
 
-test('a 403 on navigation keeps the current page', async () => {
+it('切页收到 403 时停留在当前页面', async () => {
   const { httpRequests, events, assigned } = startSession()
-  const failure = assert.rejects(window.$kxed.navigate('/forbidden'))
+  const failure = expect(window.$kxed.navigate('/forbidden')).rejects.toThrow()
   httpRequests[0].resolve(httpError(403))
   await failure
   await flush()
 
-  assert.equal(named(events, 'livecell:unauthorized').length, 0)
-  assert.deepEqual(assigned, [])
+  expect(named(events, 'livecell:unauthorized').length).toBe(0)
+  expect(assigned).toStrictEqual([])
 })
 
-test('a revision conflict remounts to realign with the server page', async () => {
+it('revision 冲突时重挂载，与服务端页面重新对齐', async () => {
   const { httpRequests } = startSession()
-  const failure = assert.rejects(window.$kxed.send('save'))
+  const failure = expect(window.$kxed.send('save')).rejects.toThrow()
   httpRequests[0].resolve(httpError(409))
   await failure
   await flush()
   await flush()
 
   const remount = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remount, 'the diverged page is replaced through a remount')
+  expect(remount, '分叉的页面通过重挂载替换').toBeTruthy()
 })
 
-test('a websocket connect answered with page_gone stops reconnecting and expires the page', async () => {
+it('websocket 的 connect 收到 page_gone 时停止重连，页面过期', async () => {
   const { events } = startSession()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
   const connect = socket.sent[0]
-  assert.equal(connect.kind, 'connect')
+  expect(connect.kind).toBe('connect')
   socket.emit('message', {
     data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect.event_id, revision: 3, assets: [], effects: [], error: { code: 'page_gone', message: 'the livecell page is no longer live', operation_index: 0, target: '$runtime' } }),
   })
   await flush()
 
-  assert.equal(named(events, 'livecell:connected').length, 0, 'the handshake must not complete')
-  assert.deepEqual(
-    named(events, 'livecell:expired').map((event) => event.detail),
-    [{ reason: 'gone' }],
-  )
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
-  assert.equal(FakeWebSocket.instances.length, 1, 'no reconnect is scheduled for a dead page')
+  expect(named(events, 'livecell:connected').length, '握手不能完成').toBe(0)
+  expect(named(events, 'livecell:expired').map((event) => event.detail)).toStrictEqual([{ reason: 'gone' }])
+  expect(socket.readyState).toBe(FakeWebSocket.CLOSING)
+  expect(FakeWebSocket.instances.length, '已失效的页面不安排重连').toBe(1)
 })
 
 function commandError(page, eventId, revision, code) {
@@ -133,7 +123,7 @@ function openSocket() {
   return socket
 }
 
-test('a websocket connect answered with unauthorized reloads through the HTTP pipeline instead of reconnecting', async () => {
+it('websocket 的 connect 收到 unauthorized 时经 HTTP 管线重新加载，不重连', async () => {
   const { events, assigned } = startSession()
   const socket = openSocket()
   socket.emit('message', { data: commandError('page-a', socket.sent[0].event_id, 3, 'unauthorized') })
@@ -141,13 +131,13 @@ test('a websocket connect answered with unauthorized reloads through the HTTP pi
   socket.emit('close')
   await flush()
 
-  assert.equal(named(events, 'livecell:connected').length, 0, 'the handshake must not complete')
-  assert.equal(named(events, 'livecell:unauthorized').length, 1)
-  assert.deepEqual(assigned, ['http://example.test/a'])
-  assert.equal(FakeWebSocket.instances.length, 1, 'a revoked session is not retried as a network failure')
+  expect(named(events, 'livecell:connected').length, '握手不能完成').toBe(0)
+  expect(named(events, 'livecell:unauthorized').length).toBe(1)
+  expect(assigned).toStrictEqual(['http://example.test/a'])
+  expect(FakeWebSocket.instances.length, '会话被吊销时不按网络故障重试').toBe(1)
 })
 
-test('an unauthorized answer on an attached socket closes the page even though its event_id already settled', async () => {
+it('已接入的 socket 收到 unauthorized 时关闭页面，即使它的 event_id 早已结束', async () => {
   const { events, assigned } = startSession()
   const socket = openSocket()
   const connect = socket.sent[0].event_id
@@ -156,27 +146,27 @@ test('an unauthorized answer on an attached socket closes the page even though i
   socket.emit('message', { data: commandError('page-a', connect, 3, 'unauthorized') })
   await flush()
 
-  assert.equal(named(events, 'livecell:unauthorized').length, 1)
-  assert.deepEqual(assigned, ['http://example.test/a'])
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  expect(named(events, 'livecell:unauthorized').length).toBe(1)
+  expect(assigned).toStrictEqual(['http://example.test/a'])
+  expect(socket.readyState).toBe(FakeWebSocket.CLOSING)
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
 })
 
-test('a websocket connect answered with revision_conflict remounts instead of completing the handshake', async () => {
+it('websocket 的 connect 收到 revision_conflict 时重挂载，不完成握手', async () => {
   const { events, httpRequests } = startSession()
   const socket = openSocket()
   socket.emit('message', { data: commandError('page-a', socket.sent[0].event_id, 3, 'revision_conflict') })
   await flush()
   await flush()
 
-  assert.equal(named(events, 'livecell:connected').length, 0)
-  assert.ok(
+  expect(named(events, 'livecell:connected').length).toBe(0)
+  expect(
     httpRequests.find((entry) => entry.request.kind === 'remount'),
-    'the diverged page is replaced through a remount',
-  )
+    '分叉的页面通过重挂载替换',
+  ).toBeTruthy()
 })
 
-test('a websocket command without an answer is posted again under the same event_id', async () => {
+it('websocket 命令没有应答时，用同一个 event_id 改走 POST', async () => {
   const root = makeRoot('{}', [])
   root.dataset.livecellCommandTransport = 'websocket'
   const browser = bootBrowser(root)
@@ -190,56 +180,56 @@ test('a websocket command without an answer is posted again under the same event
 
   const pending = window.$kxed.send('save')
   const sent = socket.sent.at(-1)
-  assert.equal(sent.calls[0].method, 'save')
-  assert.equal(browser.httpRequests.length, 0)
+  expect(sent.calls[0].method).toBe('save')
+  expect(browser.httpRequests.length).toBe(0)
   // 网络切换留下的半开 socket 既不回包也不触发 close。
   timers.fire(8000)
-  assert.equal(browser.httpRequests.length, 1)
-  assert.equal(browser.httpRequests[0].request.event_id, sent.event_id)
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING, 'the half-open socket is abandoned')
-  assert.equal(named(browser.events, 'livecell:disconnected').length, 1)
+  expect(browser.httpRequests.length).toBe(1)
+  expect(browser.httpRequests[0].request.event_id).toBe(sent.event_id)
+  expect(socket.readyState, '半开的 socket 被弃用').toBe(FakeWebSocket.CLOSING)
+  expect(named(browser.events, 'livecell:disconnected').length).toBe(1)
 
   browser.httpRequests[0].resolve(wireResponse(browser.httpRequests[0].request, 4))
-  assert.equal((await pending).value, 'save')
-  assert.equal(named(browser.events, 'livecell:error').length, 0)
+  expect((await pending).value).toBe('save')
+  expect(named(browser.events, 'livecell:error').length).toBe(0)
 
   // 弃掉半开 socket 后按首档退避重连，握手回执里的整页 HTML 追平推送缺口。
   timers.fire(125)
-  assert.equal(FakeWebSocket.instances.length, 2)
+  expect(FakeWebSocket.instances.length).toBe(2)
   const fresh = FakeWebSocket.instances[1]
   fresh.readyState = FakeWebSocket.OPEN
   fresh.emit('open')
   await flush()
-  assert.equal(fresh.sent[0].kind, 'connect')
-  assert.equal(fresh.sent[0].revision, 4)
+  expect(fresh.sent[0].kind).toBe('connect')
+  expect(fresh.sent[0].revision).toBe(4)
   fresh.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: fresh.sent[0].event_id, revision: 4, assets: [], effects: [] }) })
   await flush()
-  assert.equal(named(browser.events, 'livecell:connected').length, 2)
-  assert.equal(named(browser.events, 'livecell:realtime-lagged').length, 0)
+  expect(named(browser.events, 'livecell:connected').length).toBe(2)
+  expect(named(browser.events, 'livecell:realtime-lagged').length).toBe(0)
 })
 
-test('a websocket stuck before its handshake answer is abandoned at the client deadline', async () => {
+it('websocket 握手应答迟迟不来时，到客户端期限后弃用', async () => {
   const browser = bootBrowser(makeRoot('{}', []))
   const timers = manualTimers()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
-  assert.equal(socket.sent[0].kind, 'connect')
+  expect(socket.sent[0].kind).toBe('connect')
 
   timers.fire(10000)
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
-  assert.equal(named(browser.events, 'livecell:disconnected').length, 1)
+  expect(socket.readyState).toBe(FakeWebSocket.CLOSING)
+  expect(named(browser.events, 'livecell:disconnected').length).toBe(1)
   timers.fire(125)
-  assert.equal(FakeWebSocket.instances.length, 2)
+  expect(FakeWebSocket.instances.length).toBe(2)
 
   // 建连阶段同样有期限：黑洞网络上 open 永远不来。
   timers.fire(10000)
-  assert.equal(FakeWebSocket.instances[1].readyState, FakeWebSocket.CLOSING)
-  assert.equal(named(browser.events, 'livecell:disconnected').length, 2)
+  expect(FakeWebSocket.instances[1].readyState).toBe(FakeWebSocket.CLOSING)
+  expect(named(browser.events, 'livecell:disconnected').length).toBe(2)
 })
 
-test('401/403 reauthenticate saves dirty form draft to sessionStorage before reloading', async () => {
+it('401 或 403 触发重新认证时，先把有改动的表单草稿存进 sessionStorage 再重新加载', async () => {
   const { httpRequests, assigned } = startSession()
   const store = new Map()
   window.sessionStorage = {
@@ -266,15 +256,15 @@ test('401/403 reauthenticate saves dirty form draft to sessionStorage before rel
   const draftInput = new FakeInput()
   document.body = { querySelectorAll: () => [draftInput] }
   try {
-    const failure = assert.rejects(window.$kxed.send('save'), /Livecell HTTP 401/)
+    const failure = expect(window.$kxed.send('save')).rejects.toThrow(/Livecell HTTP 401/)
     httpRequests[0].resolve(httpError(401))
     await failure
     await flush()
 
-    assert.deepEqual(assigned, ['http://example.test/a'])
+    expect(assigned).toStrictEqual(['http://example.test/a'])
     const saved = store.get('kxed:form-draft:/a')
-    assert.ok(saved, 'dirty form draft must be saved before reauthenticate reload')
-    assert.equal(JSON.parse(saved).entries['name:title'].value, 'Unsaved 401 draft')
+    expect(saved, '重新认证跳转前必须保存有改动的表单草稿').toBeTruthy()
+    expect(JSON.parse(saved).entries['name:title'].value).toBe('Unsaved 401 draft')
   } finally {
     globalThis.HTMLInputElement = prevInput
   }

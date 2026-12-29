@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -31,7 +30,7 @@ const page = `
     </div>
   </form>`
 
-test('a toggle beside a titled input shares its control row and keeps the field gap', async () => {
+it('带标题输入框旁的开关与它的控件同一行，并保持字段间距', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -54,9 +53,9 @@ test('a toggle beside a titled input shares its control row and keeps the field 
         gap: parseFloat(getComputedStyle(document.querySelector('.kxed-grid')).rowGap),
       }
     })
-    assert.ok(Math.abs(box.inputMiddle - box.toggleMiddle) <= 1, `toggle middle ${box.toggleMiddle} vs input middle ${box.inputMiddle}`)
-    assert.ok(box.secondRowTop - box.firstRowBottom <= box.gap + 1, `rows are ${box.secondRowTop - box.firstRowBottom} apart, grid gap is ${box.gap}`)
-    assert.deepEqual(await opened.failures(), [])
+    expect(Math.abs(box.inputMiddle - box.toggleMiddle) <= 1, `开关中线 ${box.toggleMiddle}，输入框中线 ${box.inputMiddle}`).toBeTruthy()
+    expect(box.secondRowTop - box.firstRowBottom <= box.gap + 1, `两行相距 ${box.secondRowTop - box.firstRowBottom}，网格间距 ${box.gap}`).toBeTruthy()
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

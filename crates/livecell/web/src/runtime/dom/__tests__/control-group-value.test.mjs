@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { controlGroupValue, fieldValue } from '../field-value'
 import { writeFieldValue } from '../field-write'
 
@@ -21,7 +20,7 @@ const options = [
   { selected: true, value: 'c' },
 ]
 
-test('controlGroupValue reads each control kind with its declared shape', () => {
+it('controlGroupValue 按声明的形状读取每一类控件', () => {
   globalThis.HTMLInputElement = FakeInput
   globalThis.HTMLSelectElement = FakeSelect
   const cases = [
@@ -36,10 +35,10 @@ test('controlGroupValue reads each control kind with its declared shape', () => 
     ['tags unique', [new FakeInput('text', 'a,b,a', false, { livecellValue: 'tags', livecellUnique: '' })], ['a', 'b']],
     ['multiple select', [new FakeSelect(options, {}, true)], ['a', 'c']],
   ]
-  for (const [name, controls, expected] of cases) assert.deepEqual(controlGroupValue(controls), expected, name)
+  for (const [name, controls, expected] of cases) expect(controlGroupValue(controls), name).toStrictEqual(expected)
 })
 
-test('writeFieldValue selects options of a plain multiple select and round-trips through fieldValue', () => {
+it('writeFieldValue 选中普通多选下拉的选项，经 fieldValue 读回一致', () => {
   globalThis.HTMLInputElement = FakeInput
   globalThis.HTMLSelectElement = FakeSelect
   const select = new FakeSelect(
@@ -49,21 +48,21 @@ test('writeFieldValue selects options of a plain multiple select and round-trips
   )
   const selected = () => select.options.filter((option) => option.selected).map((option) => option.value)
   writeFieldValue([select], ['a', 'b', 'c'])
-  assert.deepEqual(selected(), ['a', 'b', 'c'])
-  assert.deepEqual(fieldValue(select), ['a', 'b', 'c'])
+  expect(selected()).toStrictEqual(['a', 'b', 'c'])
+  expect(fieldValue(select)).toStrictEqual(['a', 'b', 'c'])
   writeFieldValue([select], 'b')
-  assert.deepEqual(selected(), ['b'])
+  expect(selected()).toStrictEqual(['b'])
   writeFieldValue([select], [])
-  assert.deepEqual(selected(), [])
+  expect(selected()).toStrictEqual([])
   writeFieldValue([select], null)
-  assert.deepEqual(fieldValue(select), [])
+  expect(fieldValue(select)).toStrictEqual([])
 })
 
-test('fieldValue reads a plain multiple select as all selected values', () => {
+it('fieldValue 把普通多选下拉读成全部选中值', () => {
   globalThis.HTMLInputElement = FakeInput
   globalThis.HTMLSelectElement = FakeSelect
   const three = options.map((option) => ({ ...option, selected: true }))
   const none = options.map((option) => ({ ...option, selected: false }))
-  assert.deepEqual(fieldValue(new FakeSelect(three, {}, true)), ['a', 'b', 'c'])
-  assert.deepEqual(fieldValue(new FakeSelect(none, {}, true)), [])
+  expect(fieldValue(new FakeSelect(three, {}, true))).toStrictEqual(['a', 'b', 'c'])
+  expect(fieldValue(new FakeSelect(none, {}, true))).toStrictEqual([])
 })

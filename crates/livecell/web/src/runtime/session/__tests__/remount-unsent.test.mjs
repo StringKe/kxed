@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { CommandPump } from '../command-pump'
 import { LivecellRemountError } from '#runtime/protocol/errors'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -34,21 +33,21 @@ function harness() {
 
 const save = (kind = 'event') => ({ scope: 'page-a', target: 'save', payload: {}, kind, loading: null, replace: false, operation: 'batch', preferredTransport: 'post' })
 
-test('a command queued while the page is remounting is rejected as not sent and reported to the failure notice', async () => {
+it('页面重挂载期间进队的命令按未发送拒绝，并上报给失败提示', async () => {
   const { pump, sent, failed } = harness()
   pump.pauseForRemount()
   const command = save()
-  await assert.rejects(pump.enqueue(command), (error) => error instanceof LivecellRemountError && error.sent === false)
-  assert.equal(sent.length, 0, 'nothing reaches the server')
-  assert.equal(failed.length, 1)
-  assert.equal(failed[0].command, command)
-  assert.ok(failed[0].error instanceof LivecellRemountError && failed[0].error.sent === false)
+  await expect(pump.enqueue(command)).rejects.toSatisfy((error) => error instanceof LivecellRemountError && error.sent === false)
+  expect(sent.length, '没有任何请求到达服务端').toBe(0)
+  expect(failed.length).toBe(1)
+  expect(failed[0].command).toBe(command)
+  expect(failed[0].error instanceof LivecellRemountError && failed[0].error.sent === false).toBeTruthy()
 })
 
-test('the remount command itself still goes out while the pump is paused for remount', () => {
+it('命令泵为重挂载暂停时，重挂载命令本身照常发出', () => {
   const { pump, sent, failed } = harness()
   pump.pauseForRemount()
   void pump.enqueue(save('remount')).catch(() => {})
-  assert.equal(sent.length, 1)
-  assert.deepEqual(failed, [])
+  expect(sent.length).toBe(1)
+  expect(failed).toStrictEqual([])
 })

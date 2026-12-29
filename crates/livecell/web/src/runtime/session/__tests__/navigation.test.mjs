@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { fakeBrowser } from './navigation-browser.mjs'
 
-test('navigation replaces the inner page and notifications without replaying stale work', async () => {
+it('切页时替换内层页面与通知区，不重放过期的操作', async () => {
   const browser = fakeBrowser()
   new PageSession(new KxedHooks()).start()
 
@@ -13,19 +12,16 @@ test('navigation replaces the inner page and notifications without replaying sta
   const connect = socket.sent[0]
   socket.respond(reply(connect, 'page-a-1', []))
   await browser.until(() => browser.connected === 1)
-  assert.equal(Object.hasOwn(browser.outer.dataset, 'kxedEntering'), false)
+  expect(Object.hasOwn(browser.outer.dataset, 'kxedEntering')).toBe(false)
 
   browser.input.value = 'stale'
   browser.documentEvent('input', browser.input)
   const firstLink = browser.link
   browser.click(firstLink)
   browser.click(firstLink)
-  assert.deepEqual(
-    socket.sent.map((message) => message.kind),
-    ['connect', 'navigate'],
-  )
-  assert.equal(browser.outer.dataset.kxedBusy, 'true')
-  assert.equal(browser.outer.dataset.kxedLeaving, '')
+  expect(socket.sent.map((message) => message.kind)).toStrictEqual(['connect', 'navigate'])
+  expect(browser.outer.dataset.kxedBusy).toBe('true')
+  expect(browser.outer.dataset.kxedLeaving).toBe('')
 
   await new Promise((resolve) => setTimeout(resolve, 8))
   const toB = socket.sent[1]
@@ -33,14 +29,14 @@ test('navigation replaces the inner page and notifications without replaying sta
   await browser.until(() => browser.outer.dataset.livecellPage === 'page-b-1')
 
   browser.click(firstLink)
-  assert.equal(socket.sent.length, 2)
+  expect(socket.sent.length).toBe(2)
   await browser.flushFrames()
   await browser.until(() => browser.historyUrls.length === 1)
-  assert.equal(browser.outer.dataset.kxedEntering, '')
+  expect(browser.outer.dataset.kxedEntering).toBe('')
   await browser.until(() => !Object.hasOwn(browser.outer.dataset, 'kxedLeaving'))
-  browser.assertSinglePage('page-b-1')
-  assert.equal(browser.notifications.html, '<div id="lc-livecell-notifications" data-livecell-id="livecell-notifications"></div>')
-  assert.equal(socket.sent.length, 2)
+  browser.expectSinglePage('page-b-1')
+  expect(browser.notifications.html).toBe('<div id="lc-livecell-notifications" data-livecell-id="livecell-notifications"></div>')
+  expect(socket.sent.length).toBe(2)
 
   browser.click(browser.link)
   const toA = socket.sent[2]
@@ -48,8 +44,8 @@ test('navigation replaces the inner page and notifications without replaying sta
   await browser.until(() => browser.outer.dataset.livecellPage === 'page-a-2')
   await browser.flushFrames()
   await browser.until(() => browser.historyUrls.length === 2)
-  browser.assertSinglePage('page-a-2')
-  assert.equal(browser.notifications.html.match(/data-notification-id/g)?.length, 1)
+  browser.expectSinglePage('page-a-2')
+  expect(browser.notifications.html.match(/data-notification-id/g)?.length).toBe(1)
 
   const pushesBeforePopstate = browser.historyUrls.length
   browser.setLocation('/b')
@@ -60,22 +56,16 @@ test('navigation replaces the inner page and notifications without replaying sta
   await browser.flushFrames()
   await browser.until(() => browser.notifications.morphCount === 3)
 
-  browser.assertSinglePage('page-b-2')
-  assert.equal(browser.historyUrls.length, pushesBeforePopstate)
-  assert.equal(browser.notifications.html.includes('data-notification-id'), false)
-  assert.equal(browser.notifications.morphCount, 3)
-  assert.deepEqual(
-    socket.sent.map((message) => message.kind),
-    ['connect', 'navigate', 'navigate', 'navigate'],
-  )
-  assert.equal(
-    socket.sent.some((message) => message.updates.length > 0),
-    false,
-  )
-  assert.equal(browser.errors.length, 0)
+  browser.expectSinglePage('page-b-2')
+  expect(browser.historyUrls.length).toBe(pushesBeforePopstate)
+  expect(browser.notifications.html.includes('data-notification-id')).toBe(false)
+  expect(browser.notifications.morphCount).toBe(3)
+  expect(socket.sent.map((message) => message.kind)).toStrictEqual(['connect', 'navigate', 'navigate', 'navigate'])
+  expect(socket.sent.some((message) => message.updates.length > 0)).toBe(false)
+  expect(browser.errors.length).toBe(0)
 })
 
-test('a query-only link refreshes in place: the link is busy, the page does not leave or replay its entrance', async () => {
+it('只改查询参数的链接原地刷新：链接标记忙碌，页面不离场也不重放入场动画', async () => {
   const browser = fakeBrowser()
   new PageSession(new KxedHooks()).start()
   const socket = browser.socket()
@@ -87,24 +77,21 @@ test('a query-only link refreshes in place: the link is busy, the page does not 
   sort.href = 'http://example.test/a?sort=name'
   browser.click(sort)
   browser.click(sort)
-  assert.deepEqual(
-    socket.sent.map((message) => [message.kind, message.target]),
-    [
-      ['connect', 'connect'],
-      ['navigate', '/a?sort=name'],
-    ],
-  )
-  assert.equal(sort.dataset.kxedBusy, 'true')
-  assert.notEqual(browser.outer.dataset.kxedBusy, 'true')
-  assert.equal(Object.hasOwn(browser.outer.dataset, 'kxedLeaving'), false)
+  expect(socket.sent.map((message) => [message.kind, message.target])).toStrictEqual([
+    ['connect', 'connect'],
+    ['navigate', '/a?sort=name'],
+  ])
+  expect(sort.dataset.kxedBusy).toBe('true')
+  expect(browser.outer.dataset.kxedBusy).not.toBe('true')
+  expect(Object.hasOwn(browser.outer.dataset, 'kxedLeaving')).toBe(false)
 
   const request = socket.sent[1]
   socket.respond({ ...reply(request, 'page-a-1', [pageMorph(request.page, 'page-a-1', 'a'), { kind: 'navigate', url: '/a?sort=name' }]), revision: 1 })
   await browser.until(() => browser.outer.dataset.livecellRevision === '1')
   await browser.flushFrames()
   await browser.until(() => browser.historyUrls.length === 1)
-  assert.equal(Object.hasOwn(browser.outer.dataset, 'kxedEntering'), false)
-  assert.equal(browser.errors.length, 0)
+  expect(Object.hasOwn(browser.outer.dataset, 'kxedEntering')).toBe(false)
+  expect(browser.errors.length).toBe(0)
 })
 
 function pageMorph(target, page, route) {

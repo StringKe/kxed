@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 锚点浮层与通知显示期间在浏览器顶层：祖先裁不掉、页面里 z-index 再大也盖不住，morph 移动节点后仍在原来的叠放顺序上。
 const SHEETS = ['tokens', 'tokens-components', 'motion', 'livecell', 'buttons', 'overlay', 'menu', 'datetime', 'actions', 'notification', 'notification-theme']
@@ -37,7 +36,7 @@ async function within(body, run, options = {}) {
       }
     })
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -67,30 +66,30 @@ const calendar = `
     </div>
   </div>`
 
-test('祖先带 transform 与 overflow: hidden 时，浮层不被裁切且仍贴着触发键', async () => {
+it('祖先带 transform 与 overflow: hidden 时，浮层不被裁切且仍贴着触发键', async () => {
   const items = Array.from({ length: 5 }, (_, index) => item(`m${index}`, `Long menu entry ${index}`)).join('')
   const body = `<div style="padding: 120px 200px"><div style="transform: translateX(10px); overflow: hidden; width: 90px; height: 40px">${menu('clip', items)}</div></div>`
   await within(body, async (page) => {
     await page.click('#clip-trigger')
-    await reaches(page, '#clip-panel', true)
+    await expectReached(page, '#clip-panel', true)
     await openedOverTop(page, 'clip-panel')
     const { trigger, panel, border } = await page.evaluate(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON()
       return { trigger: box('clip-trigger'), panel: box('clip-panel'), border: getComputedStyle(document.getElementById('clip-panel')).borderTopWidth }
     })
-    assert.equal(border, '1px', 'the browser default popover frame does not show')
-    assert.ok(panel.height > 100 && panel.width > 90, JSON.stringify(panel))
-    assert.ok(Math.abs(panel.top - trigger.bottom - 8) <= 1 && Math.abs(panel.left - trigger.left) <= 1, JSON.stringify({ trigger, panel }))
+    expect(border, '不显示浏览器默认的 popover 边框').toBe('1px')
+    expect(panel.height > 100 && panel.width > 90, JSON.stringify(panel)).toBeTruthy()
+    expect(Math.abs(panel.top - trigger.bottom - 8) <= 1 && Math.abs(panel.left - trigger.left) <= 1, JSON.stringify({ trigger, panel })).toBeTruthy()
     await page.click('#m4')
-    await reaches(page, '#clip-panel', false)
+    await expectReached(page, '#clip-panel', false)
     await page.waitForFunction(() => !document.getElementById('clip-panel').hasAttribute('popover'))
   })
 })
 
 // 没有 moveBefore 的浏览器（Safari、Firefox、旧版 Chrome）移动节点时会关掉 popover，两条路都要走到。
 const MOVES = {
-  'atomic move': undefined,
-  'plain insert': () => {
+  '有 moveBefore': undefined,
+  '没有 moveBefore': () => {
     for (const { prototype } of [Element, Document, DocumentFragment]) delete prototype.moveBefore
   },
 }
@@ -98,7 +97,7 @@ for (const [name, init] of Object.entries(MOVES)) {
   const list = (...rows) => `<div id="lc-demo" data-livecell-id="demo" style="padding: 40px">${rows.join('')}</div>`
   const plain = '<p id="plain" data-livecell-key="plain">row</p>'
 
-  test(`morph 移动节点后父子菜单仍在最上面，子菜单盖着父菜单（${name}）`, async () => {
+  it(`morph 移动节点后父子菜单仍在最上面，子菜单盖着父菜单（${name}）`, async () => {
     const sub = `
       <div class="kxed-menu-row" role="none" x-data="kxedSubmenu()">
         <button id="more" type="button" class="kxed-menu-item" role="menuitem" aria-haspopup="menu" x-on:click="expand($event)">More</button>
@@ -112,7 +111,7 @@ for (const [name, init] of Object.entries(MOVES)) {
         await openedOverTop(page, 'root-panel')
         await page.click('#more')
         await openedOverTop(page, 'sub-panel')
-        await reaches(page, '', 'leaf')
+        await expectReached(page, '', 'leaf')
         await covering(page)
         // 子菜单挪到父菜单身上，叠放顺序反了就会被父菜单盖住。
         await page.evaluate(() => {
@@ -126,47 +125,47 @@ for (const [name, init] of Object.entries(MOVES)) {
             return { first: document.getElementById('lc-demo').firstElementChild.id, sub: window.onTop('sub-panel'), root: parent.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 6)), focus: document.activeElement.id }
           })
         await morph(page, list(root, plain))
-        assert.deepEqual(await layers(), { first: 'root', sub: true, root: true, focus: 'leaf' })
+        expect(await layers()).toStrictEqual({ first: 'root', sub: true, root: true, focus: 'leaf' })
         await morph(page, list(plain, root))
-        assert.deepEqual(await layers(), { first: 'plain', sub: true, root: true, focus: 'leaf' })
+        expect(await layers()).toStrictEqual({ first: 'plain', sub: true, root: true, focus: 'leaf' })
         // 焦点不在菜单里时没有补焦点那一步，叠放顺序同样要恢复。
         await page.evaluate(() => document.activeElement.blur())
         await morph(page, list(root, plain))
-        assert.deepEqual(await layers(), { first: 'root', sub: true, root: true, focus: '' })
+        expect(await layers()).toStrictEqual({ first: 'root', sub: true, root: true, focus: '' })
       },
       { init },
     )
   })
 
-  test(`没写 display 的面板被 morph 移动后仍显示，焦点留在里面（${name}）`, async () => {
+  it(`没写 display 的面板被 morph 移动后仍显示，焦点留在里面（${name}）`, async () => {
     await within(
       list(plain, calendar) + COVER,
       async (page) => {
         await page.click('#date-trigger')
         await openedOverTop(page, 'date-panel')
-        await reaches(page, '', 'd2')
+        await expectReached(page, '', 'd2')
         await covering(page)
         for (const rows of [
           [calendar, plain],
           [plain, calendar],
         ]) {
           await morph(page, list(...rows))
-          assert.deepEqual([await onTop(page, 'date-panel'), await page.evaluate(() => document.activeElement?.id)], [true, 'd2'])
+          expect([await onTop(page, 'date-panel'), await page.evaluate(() => document.activeElement?.id)]).toStrictEqual([true, 'd2'])
         }
         await page.keyboard.press('Escape')
-        await reaches(page, '#date-panel', false)
+        await expectReached(page, '#date-panel', false)
       },
       { init },
     )
   })
 }
 
-test('服务端不再写 popover 的普通元素，morph 后不留这个属性', async () => {
+it('服务端不再写 popover 的普通元素，morph 后不留这个属性', async () => {
   const region = (attrs) => `<div id="lc-demo" data-livecell-id="demo"><p id="hint"${attrs}>hint</p></div>`
   await within(region(' popover="manual"'), async (page) => {
-    await reaches(page, '#hint', false)
+    await expectReached(page, '#hint', false)
     await morph(page, region(''))
-    await reaches(page, '#hint', true)
+    await expectReached(page, '#hint', true)
   })
 })
 
@@ -176,7 +175,7 @@ const notices = (...keys) => `<div id="lc-livecell-notifications" data-livecell-
 // 复制结果由 runtime 自建提示，不经服务端 morph，直接挂进通知栈。
 const COPY = '<button id="copy" type="button" data-kxed-copy="text" data-kxed-copy-done="copied">copy</button>'
 
-test('弹窗里打开的下拉可以操作，通知盖在弹窗之上且点得到', async () => {
+it('弹窗里打开的下拉可以操作，通知盖在弹窗之上且点得到', async () => {
   const body = `<main data-livecell-page="p"><button id="behind" type="button">behind</button>
       <div x-data="kxedDisclosure()"><button id="open" type="button" x-ref="trigger" x-on:click="show('first')">open</button>
         <div id="modal" class="kxed-modal" x-show="open" x-cloak x-bind:data-kxed-open="open" x-on:keydown.escape.window="escape($event)">
@@ -186,21 +185,21 @@ test('弹窗里打开的下拉可以操作，通知盖在弹窗之上且点得�
       </div></main>${notices()}`
   await within(body, async (page) => {
     await page.click('#open')
-    await reaches(page, '#modal', true)
-    assert.equal(await page.evaluate(() => document.querySelector('main').inert), true)
+    await expectReached(page, '#modal', true)
+    expect(await page.evaluate(() => document.querySelector('main').inert)).toBe(true)
 
     await page.click('#inside-trigger')
     await openedOverTop(page, 'inside-panel')
     await page.click('#pick')
-    await reaches(page, '#inside-panel', false)
-    await reaches(page, '', 'inside-trigger')
+    await expectReached(page, '#inside-panel', false)
+    await expectReached(page, '', 'inside-trigger')
 
     await page.click('#date-trigger')
     await openedOverTop(page, 'date-panel')
-    await reaches(page, '', 'd2')
+    await expectReached(page, '', 'd2')
     await page.keyboard.press('Escape')
-    await reaches(page, '#date-panel', false)
-    await reaches(page, '#modal', true)
+    await expectReached(page, '#date-panel', false)
+    await expectReached(page, '#modal', true)
 
     // 通知靠顶层盖住弹窗，不靠比弹窗大的 z-index。
     await page.addStyleTag({ content: '#modal { z-index: 2147483647 !important }' })
@@ -214,7 +213,7 @@ test('弹窗里打开的下拉可以操作，通知盖在弹窗之上且点得�
     await page.click('#copy')
     await page.click('.kxed-notification .kxed-notification-close', { timeout: 5_000 })
     await page.waitForFunction(() => !document.querySelector('.kxed-notification') && !document.querySelector('.kxed-notifications').hasAttribute('popover'))
-    await reaches(page, '#modal', true)
+    await expectReached(page, '#modal', true)
   })
 })
 
@@ -223,7 +222,7 @@ const bubble = (id, content) => `
     <div id="${id}-panel" class="kxed-overlay-panel" data-placement="bottom" role="dialog" tabindex="-1" x-ref="panel" x-show="open" x-cloak x-transition:leave="kxed-motion-pop-leave">${content}</div></div>`
 
 // 没有 moveBefore 时，每次更新都要把弹窗搬出再搬回，里面的浮层随之关掉再补开。
-test('没有 moveBefore 时更新弹窗里开着的气泡，焦点不被 autofocus 字段抢走，新通知盖在气泡之上', async () => {
+it('没有 moveBefore 时更新弹窗里开着的气泡，焦点不被 autofocus 字段抢走，新通知盖在气泡之上', async () => {
   const region = (count) => `<div id="lc-demo" data-livecell-id="demo"><p id="count" data-livecell-key="count">${count}</p>
       <div data-livecell-key="dialog" x-data="kxedDisclosure()"><button id="open" type="button" x-ref="trigger" x-on:click="show('first')">open</button>
         <div id="modal" class="kxed-modal" x-show="open" x-cloak x-bind:data-kxed-open="open"><div class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="panel" style="position: fixed; top: 0; right: 0; width: 420px; height: 90px">
@@ -232,25 +231,25 @@ test('没有 moveBefore 时更新弹窗里开着的气泡，焦点不被 autofoc
     `<main data-livecell-page="p">${region(0)}</main>${notices()}`,
     async (page) => {
       await page.click('#open')
-      await reaches(page, '#modal', true)
+      await expectReached(page, '#modal', true)
       await page.click('#form-trigger')
       await openedOverTop(page, 'form-panel')
       await page.click('#second')
       await morph(page, region(1))
-      assert.equal(await page.textContent('#count'), '1')
-      await reaches(page, '', 'second')
-      assert.equal(await onTop(page, 'form-panel'), true)
+      expect(await page.textContent('#count')).toBe('1')
+      await expectReached(page, '', 'second')
+      expect(await onTop(page, 'form-panel')).toBe(true)
 
       await notify(page, notices('arrived'))
       await page.waitForFunction(() => document.getElementById('arrived').getAnimations().length === 0)
-      assert.equal(await onTop(page, 'arrived'), true)
-      assert.equal(await onTop(page, 'form-panel'), false, 'the notification really overlaps the bubble')
+      expect(await onTop(page, 'arrived')).toBe(true)
+      expect(await onTop(page, 'form-panel'), '通知确实压在气泡上').toBe(false)
     },
-    { init: MOVES['plain insert'] },
+    { init: MOVES['没有 moveBefore'] },
   )
 })
 
-test('收起动画没播完就重开的浮层，盖住这期间打开的另一个', async () => {
+it('收起动画没播完就重开的浮层，盖住这期间打开的另一个', async () => {
   const content = '<p style="margin: 0; width: 200px; height: 60px">text</p>'
   await within(
     `<div style="display: flex; gap: 4px; padding: 40px">${bubble('one', content)}${bubble('two', content)}</div>`,
@@ -264,48 +263,48 @@ test('收起动画没播完就重开的浮层，盖住这期间打开的另一�
       await placed(page, 'two-panel')
       await press('one')
       await openedOverTop(page, 'one-panel')
-      assert.equal(await onTop(page, 'two-panel'), false, 'the two bubbles overlap')
+      expect(await onTop(page, 'two-panel'), '两个气泡有重叠').toBe(false)
     },
     { head: `${HEAD}<style>:root{--kxed-duration-fast:300ms;--kxed-duration-mid:300ms;--kxed-duration-popover:300ms}</style>` },
   )
 })
 
-test('原生模态对话框里打开的浮层盖在对话框之上且可操作', async () => {
+it('原生模态对话框里打开的浮层盖在对话框之上且可操作', async () => {
   await within(`<dialog id="native" style="padding: 0; width: 200px; height: 36px; overflow: hidden; transform: translateX(10px)">${menu('inside', item('pick', 'Pick'))}</dialog>`, async (page) => {
     await page.evaluate(() => document.getElementById('native').showModal())
     await page.click('#inside-trigger')
     await openedOverTop(page, 'inside-panel')
     await page.click('#pick')
-    await reaches(page, '#inside-panel', false)
+    await expectReached(page, '#inside-panel', false)
   })
 })
 
-test('通知栈空了就退出顶层并保留播报区，下一条通知盖在已打开的浮层之上', async () => {
+it('通知栈空了就退出顶层并保留播报区，下一条通知盖在已打开的浮层之上', async () => {
   // 菜单放在通知弹出的位置，叠放顺序直接体现为谁被点中。
   const body = `<div style="position: fixed; top: 0; right: 10px">${menu('corner', Array.from({ length: 6 }, (_, index) => item(`c${index}`, `Entry with a long label ${index}`)).join(''))}</div>${COPY}${notices('first')}`
   const inTopLayer = (page) => page.evaluate(() => document.getElementById('stack').matches(':popover-open'))
   const displayed = (page) => page.evaluate(() => getComputedStyle(document.getElementById('stack')).display)
   await within(body, async (page) => {
     await notify(page, notices('first'))
-    assert.equal(await inTopLayer(page), true)
+    expect(await inTopLayer(page)).toBe(true)
     await notify(page, notices())
     await page.waitForFunction(() => !document.getElementById('first'))
     await page.waitForFunction(() => !document.getElementById('stack').matches(':popover-open'))
-    assert.equal(await displayed(page), 'flex', 'an empty stack is still rendered for screen readers')
+    expect(await displayed(page), '空的通知栈仍然渲染，供读屏软件播报').toBe('flex')
 
     await page.click('#corner-trigger')
     await placed(page, 'corner-panel')
     await notify(page, notices('second'))
     await page.waitForFunction(() => document.getElementById('second').getAnimations().length === 0)
-    assert.equal(await onTop(page, 'second'), true, 'the new notification is above the open menu')
+    expect(await onTop(page, 'second'), '新通知在已打开的菜单之上').toBe(true)
 
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.getElementById('corner-panel').hasAttribute('data-kxed-placement'))
     await page.evaluate(() => document.getElementById('corner-trigger').click())
     await placed(page, 'corner-panel')
-    assert.equal(await onTop(page, 'second'), false, 'the menu opened later covers it')
+    expect(await onTop(page, 'second'), '后打开的菜单盖住它').toBe(false)
     await page.evaluate(() => document.getElementById('copy').click())
     await page.waitForSelector('[data-livecell-runtime]')
-    assert.equal(await onTop(page, 'second'), true, 'a notification added to a visible stack raises it again')
+    expect(await onTop(page, 'second'), '向可见的通知栈新增通知时整栈重新置顶').toBe(true)
   })
 })

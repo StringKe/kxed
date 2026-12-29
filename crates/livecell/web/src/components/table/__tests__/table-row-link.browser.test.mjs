@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLE = ['tokens.css', 'tokens-components.css', 'input.css', 'components.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('')
@@ -60,17 +59,17 @@ async function within(run) {
       action.addEventListener('click', () => (action.dataset.opened = String(Number(action.dataset.opened) + 1)))
     })
     await run(page, () => page.evaluate(() => location.hash))
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('点行内非交互区域触发标题列的链接或动作一次，控件、带控件的格子、选择格、展开格与操作格不触发', async () => {
+it('点行内非交互区域触发标题列的链接或动作一次，控件、带控件的格子、选择格、展开格与操作格不触发', async () => {
   await within(async (page, hash) => {
     for (const target of ['#edit-1', '#check-1', '#switch-1 .kxed-toggle-off', '#action .kxed-action-toggle-label', '#locked .kxed-badge']) {
       await page.click(target)
-      assert.equal(await hash(), '', target)
+      expect(await hash(), target).toBe('')
     }
     // 滑块与状态文字之间的空隙，以及各格内容之外的留白。
     const gap = await page.evaluate(() => {
@@ -89,11 +88,11 @@ test('点行内非交互区域触发标题列的链接或动作一次，控件�
       ['#expand', 90],
     ]) {
       await page.click(target, { position: { x, y: 10 } })
-      assert.equal(await hash(), '', target)
+      expect(await hash(), target).toBe('')
     }
 
     // 有选中行时进详情不受影响。
-    assert.equal(await page.isChecked('#check-1'), true)
+    expect(await page.isChecked('#check-1')).toBe(true)
     for (const [target, options] of [
       ['#text-1', {}],
       ['#name-1', { position: { x: 190, y: 10 } }],
@@ -101,64 +100,64 @@ test('点行内非交互区域触发标题列的链接或动作一次，控件�
     ]) {
       await page.evaluate(() => history.replaceState(null, '', location.pathname))
       await page.click(target, options)
-      assert.equal(await hash(), '#detail-1', target)
+      expect(await hash(), target).toBe('#detail-1')
     }
-    assert.equal(await page.locator('#contact-1[data-kxed-cell-focused], #name-1[data-kxed-cell-focused]').count(), 0)
+    expect(await page.locator('#contact-1[data-kxed-cell-focused], #name-1[data-kxed-cell-focused]').count()).toBe(0)
 
     await page.click('#text-2')
-    assert.equal(await page.getAttribute('#link-2', 'data-opened'), '1')
+    expect(await page.getAttribute('#link-2', 'data-opened')).toBe('1')
   })
 })
 
-test('点勾选框旁的留白不画单元格焦点框，键盘移动与 Tab 到勾选框时焦点可见', async () => {
+it('点勾选框旁的留白不画单元格焦点框，键盘移动与 Tab 到勾选框时焦点可见', async () => {
   await within(async (page) => {
     const outline = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).outlineStyle)
     await page.click('#pick-3', { position: { x: 70, y: 10 } })
-    assert.equal(await page.getAttribute('#pick-3', 'data-kxed-cell-focused'), 'true')
-    assert.equal(await outline('#pick-3'), 'none')
-    assert.equal(await page.isChecked('#check-3'), false)
+    expect(await page.getAttribute('#pick-3', 'data-kxed-cell-focused')).toBe('true')
+    expect(await outline('#pick-3')).toBe('none')
+    expect(await page.isChecked('#check-3')).toBe(false)
 
     await page.keyboard.press('ArrowRight')
-    assert.equal(await outline('#name-3'), 'solid')
+    expect(await outline('#name-3')).toBe('solid')
     await page.focus('.kxed-table-scroll:has(#plain)')
     await page.keyboard.press('Tab')
-    assert.equal(await outline('#check-3'), 'solid')
-    assert.equal(await outline('#pick-3'), 'none')
-    assert.equal(await outline('#name-3'), 'none')
+    expect(await outline('#check-3')).toBe('solid')
+    expect(await outline('#pick-3')).toBe('none')
+    expect(await outline('#name-3')).toBe('none')
   })
 })
 
-test('拖选文字与点行收起下拉都不触发跳转', async () => {
+it('拖选文字与点行收起下拉都不触发跳转', async () => {
   await within(async (page, hash) => {
     const box = await page.locator('#text-1').boundingBox()
     await page.mouse.move(box.x + 2, box.y + box.height / 2)
     await page.mouse.down()
     await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 4 })
     await page.mouse.up()
-    assert.notEqual(await page.evaluate(() => getSelection().toString()), '')
-    assert.equal(await hash(), '')
+    expect(await page.evaluate(() => getSelection().toString())).not.toBe('')
+    expect(await hash()).toBe('')
 
     await page.click('#outside')
     await page.click('#filter')
     await page.locator('#filter-panel[data-kxed-placement]').waitFor()
     await page.click('#text-1')
     await page.locator('#filter-panel').waitFor({ state: 'hidden' })
-    assert.equal(await hash(), '')
+    expect(await hash()).toBe('')
     await page.waitForFunction(() => !document.getElementById('filter-panel').hasAttribute('data-kxed-floating'))
     await page.click('#text-1')
-    assert.equal(await hash(), '#detail-1')
+    expect(await hash()).toBe('#detail-1')
   })
 })
 
-test('只有可点的行显示手型，没有记录链接的表点单元格仍是聚焦与高亮', async () => {
+it('只有可点的行显示手型，没有记录链接的表点单元格仍是聚焦与高亮', async () => {
   await within(async (page, hash) => {
     const expected = { 'contact-1': 'pointer', 'name-2': 'pointer', 'pick-1': 'auto', 'actions-1': 'auto', 'toggle-1': 'auto', input: 'auto', action: 'auto', locked: 'auto', expand: 'auto', 'contact-3': 'auto', 'name-3': 'auto' }
     const cursors = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => [id, getComputedStyle(document.getElementById(id)).cursor])), Object.keys(expected))
-    assert.deepEqual(cursors, expected)
+    expect(cursors).toStrictEqual(expected)
 
     await page.click('#text-3')
-    assert.equal(await hash(), '')
-    assert.equal(await page.getAttribute('#contact-3', 'data-kxed-cell-focused'), 'true')
-    assert.equal(await page.getAttribute('#row-3', 'data-kxed-highlighted'), 'true')
+    expect(await hash()).toBe('')
+    expect(await page.getAttribute('#contact-3', 'data-kxed-cell-focused')).toBe('true')
+    expect(await page.getAttribute('#row-3', 'data-kxed-highlighted')).toBe('true')
   })
 })

@@ -1,3 +1,5 @@
+import { expect } from 'vite-plus/test'
+
 function nestedListCases() {
   const edgeCases = []
   for (let depth = 1; depth <= 3; depth++) {
@@ -255,37 +257,37 @@ export function evalReportBoundaries({ edgeCases, fullSyncCases }) {
   }
 }
 
-export function assertReportBoundaries(assert, res) {
+export function expectReportBoundaries(res) {
   for (const item of res.edgeResults) {
-    assert.deepEqual(item.outcome, { ok: true, seq: 1 }, `${item.name} outcome`)
-    assert.equal(item.got, item.expected, `${item.name} dom`)
-    if (item.expectedTextarea !== null) assert.equal(item.textareaValue, item.expectedTextarea, `${item.name} value`)
+    expect(item.outcome, `${item.name}：应用补丁的结果`).toStrictEqual({ ok: true, seq: 1 })
+    expect(item.got, `${item.name}：补丁后的 DOM`).toBe(item.expected)
+    if (item.expectedTextarea !== null) expect(item.textareaValue, `${item.name}：textarea 的值`).toBe(item.expectedTextarea)
   }
   for (const item of res.emptySyncResults) {
-    assert.deepEqual(item.emptyRes, { ok: false, reason: 'empty_full_sync' }, `${item.name} rejects empty FullSync`)
-    assert.equal(item.afterEmpty, item.beforeClean, `${item.name} preserves DOM on empty FullSync`)
-    assert.equal(item.seqAfterEmpty, 0)
-    assert.equal(item.desyncedAfterEmpty, true)
-    assert.deepEqual(item.fullRes, { ok: true, seq: 2 })
-    assert.equal(item.afterFull, item.expected)
+    expect(item.emptyRes, `${item.name}：空的 FullSync 应被拒绝`).toStrictEqual({ ok: false, reason: 'empty_full_sync' })
+    expect(item.afterEmpty, `${item.name}：空的 FullSync 不应改动 DOM`).toBe(item.beforeClean)
+    expect(item.seqAfterEmpty).toBe(0)
+    expect(item.desyncedAfterEmpty).toBe(true)
+    expect(item.fullRes).toStrictEqual({ ok: true, seq: 2 })
+    expect(item.afterFull).toBe(item.expected)
   }
   for (const rec of res.recovery) {
-    assert.deepEqual(rec.s1, { ok: false, reason: 'op_failed' }, `${rec.mode} step 1 fails`)
-    assert.equal(rec.html1.includes('partial'), false, `${rec.mode} atomic pre-validation prevents partial write`)
-    assert.deepEqual(rec.s2, { ok: false, reason: 'desynced' }, `${rec.mode} step 2 stays desynced`)
-    assert.equal(rec.html2, rec.html1)
-    assert.deepEqual(rec.s3, { ok: true, seq: 4 })
-    assert.deepEqual(rec.s4, { ok: true, seq: 5 })
-    assert.equal(rec.html4, '<div><p>restored-edited</p></div>')
-    assert.equal(rec.desyncedEnd, false)
+    expect(rec.s1, `${rec.mode}：第 1 步应失败`).toStrictEqual({ ok: false, reason: 'op_failed' })
+    expect(rec.html1.includes('partial'), `${rec.mode}：预先校验不通过时不应写入一部分`).toBe(false)
+    expect(rec.s2, `${rec.mode}：第 2 步应保持失步`).toStrictEqual({ ok: false, reason: 'desynced' })
+    expect(rec.html2).toBe(rec.html1)
+    expect(rec.s3).toStrictEqual({ ok: true, seq: 4 })
+    expect(rec.s4).toStrictEqual({ ok: true, seq: 5 })
+    expect(rec.html4).toBe('<div><p>restored-edited</p></div>')
+    expect(rec.desyncedEnd).toBe(false)
   }
-  assert.deepEqual(res.ext.r1, { ok: true, seq: 1 })
-  assert.deepEqual(res.ext.r2, { ok: true, seq: 2 })
-  assert.equal(res.ext.tag, 'v3')
-  assert.equal(res.ext.disabled, false)
-  assert.equal(res.ext.hasDisabledAttr, false)
-  assert.equal(res.ext.checked, true)
-  assert.equal(res.ext.focusKept, true)
-  assert.equal(res.ext.selStart, 1)
-  assert.equal(res.ext.firstLi, '<em>b2</em><input id="mv-b" value="kb">')
+  expect(res.ext.r1).toStrictEqual({ ok: true, seq: 1 })
+  expect(res.ext.r2).toStrictEqual({ ok: true, seq: 2 })
+  expect(res.ext.tag).toBe('v3')
+  expect(res.ext.disabled).toBe(false)
+  expect(res.ext.hasDisabledAttr).toBe(false)
+  expect(res.ext.checked).toBe(true)
+  expect(res.ext.focusKept).toBe(true)
+  expect(res.ext.selStart).toBe(1)
+  expect(res.ext.firstLi).toBe('<em>b2</em><input id="mv-b" value="kb">')
 }

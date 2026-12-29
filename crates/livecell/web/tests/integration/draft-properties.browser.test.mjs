@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -17,13 +16,13 @@ async function within(content, run) {
   const opened = await openPage(browser, root, { files: { '/events': { type: 'application/json', body: JSON.stringify(capabilities) } } })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('切页替换搜索框后，按字段路径恢复焦点并将选区收至新值长度', async () => {
+it('切页替换搜索框后，按字段路径恢复焦点并将选区收至新值长度', async () => {
   const input = '<input type="search" data-livecell-model="field:users.search" value="中文🚀abc">'
   await within(input, async (page) => {
     const cases = await page.evaluate(async () => {
@@ -61,13 +60,13 @@ test('切页替换搜索框后，按字段路径恢复焦点并将选区收至�
       return results
     })
     for (const { value, start, end, replaced, focused, actual } of cases) {
-      assert.ok(replaced && focused, JSON.stringify({ value, start, end, replaced, focused }))
-      assert.deepEqual(actual, [value, Math.min(start, value.length), Math.min(end, value.length)])
+      expect(replaced && focused, JSON.stringify({ value, start, end, replaced, focused })).toBeTruthy()
+      expect(actual).toStrictEqual([value, Math.min(start, value.length), Math.min(end, value.length)])
     }
   })
 })
 
-test('不同表单中的同名单选组各自保留草稿，局部重绘和重置都不会串组', async () => {
+it('不同表单中的同名单选组各自保留草稿，局部重绘和重置都不会串组', async () => {
   await within('<div id="forms"></div>', async (page) => {
     const cases = await page.evaluate(() => {
       const host = document.getElementById('forms')
@@ -97,14 +96,14 @@ test('不同表单中的同名单选组各自保留草稿，局部重绘和重�
       return results
     })
     for (const { count, i, current, reset, label } of cases) {
-      assert.equal(label, 'new')
-      assert.deepEqual(current, [[i], [count - i]], JSON.stringify({ count, i }))
-      assert.deepEqual(reset, [[0], [count - i]], JSON.stringify({ count, i }))
+      expect(label).toBe('new')
+      expect(current, JSON.stringify({ count, i })).toStrictEqual([[i], [count - i]])
+      expect(reset, JSON.stringify({ count, i })).toStrictEqual([[0], [count - i]])
     }
   })
 })
 
-test('排队或等待回执期间再次输入，只有最新版本的回执能解除草稿保护', async () => {
+it('排队或等待回执期间再次输入，只有最新版本的回执能解除草稿保护', async () => {
   await within('<form id="edit"><textarea data-livecell-bind="field:body"></textarea></form>', async (page) => {
     const results = await page.evaluate(async () => {
       const responses = []
@@ -147,8 +146,8 @@ test('排队或等待回执期间再次输入，只有最新版本的回执能�
       return results
     })
     for (const item of results) {
-      assert.equal(item.kept, item.edits.at(-1), JSON.stringify(item))
-      assert.equal(item.confirmed, 'server', JSON.stringify(item))
+      expect(item.kept, JSON.stringify(item)).toBe(item.edits.at(-1))
+      expect(item.confirmed, JSON.stringify(item)).toBe('server')
     }
   })
 })

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { announceExpired } from '../expired-notice'
 import { TOAST_DURATION_MS } from '#runtime/ui/form-draft-toast'
 import { restoreFormDraft, saveFormDraft } from '../form-draft'
@@ -8,21 +7,18 @@ import { bootDocument, FakeElement, focusedElement } from './expired-harness.mjs
 const notices = (body) => body.children.filter((child) => child.getAttribute('role') === 'alertdialog')
 const banners = (body) => body.children.filter((child) => child.className === 'kxed-expired-banner')
 
-test('a clean expired page silently auto-reloads instead of showing a blocking modal', () => {
+it('过期页面没有改动时静默自动重载，不弹阻塞对话框', () => {
   const { events, reloads, root, body } = bootDocument()
   announceExpired('gone')
 
-  assert.deepEqual(
-    events.map((event) => [event.type, event.detail, event.cancelable]),
-    [['livecell:expired', { reason: 'gone' }, true]],
-  )
-  assert.equal(reloads.length, 1, 'clean page reloads silently on server restart')
-  assert.equal(notices(body).length, 0, 'never renders blocking alertdialog overlay')
-  assert.equal(banners(body).length, 0, 'no banner needed when silently reloading')
-  assert.equal(root.getAttribute('inert'), null, 'page is never locked inert')
+  expect(events.map((event) => [event.type, event.detail, event.cancelable])).toStrictEqual([['livecell:expired', { reason: 'gone' }, true]])
+  expect(reloads.length, '服务端重启后干净页面静默重载').toBe(1)
+  expect(notices(body).length, '从不渲染阻塞的 alertdialog 遮罩').toBe(0)
+  expect(banners(body).length, '静默重载时不需要横幅').toBe(0)
+  expect(root.getAttribute('inert'), '页面从不锁成 inert').toBe(null)
 })
 
-test('repeated expiry within cooldown falls back to a non-blocking banner instead of reload looping', () => {
+it('冷却期内再次过期时改用非阻塞横幅，不循环重载', () => {
   const { reloads, root, body } = bootDocument()
   const store = new Map([['kxed:livecell:auto-reload', String(Date.now())]])
   globalThis.window.sessionStorage = {
@@ -32,60 +28,57 @@ test('repeated expiry within cooldown falls back to a non-blocking banner instea
 
   announceExpired('remount')
 
-  assert.equal(reloads.length, 0, 'cooldown prevents reload loop')
-  assert.equal(notices(body).length, 0, 'never locks screen with blocking modal')
-  assert.equal(root.getAttribute('inert'), null)
+  expect(reloads.length, '冷却期阻止循环重载').toBe(0)
+  expect(notices(body).length, '从不用阻塞弹窗锁住屏幕').toBe(0)
+  expect(root.getAttribute('inert')).toBe(null)
   const [banner] = banners(body)
-  assert.ok(banner, 'falls back to non-blocking banner')
-  assert.equal(banner.getAttribute('role'), 'status')
+  expect(banner, '退回到非阻塞横幅').toBeTruthy()
+  expect(banner.getAttribute('role')).toBe('status')
   const title = banner.find('kxed-expired-title')
   const message = banner.find('kxed-expired-message')
-  assert.equal(banner.getAttribute('aria-labelledby'), title.id)
-  assert.equal(banner.getAttribute('aria-describedby'), message.id)
-  assert.equal(title.textContent, 'This page has expired')
+  expect(banner.getAttribute('aria-labelledby')).toBe(title.id)
+  expect(banner.getAttribute('aria-describedby')).toBe(message.id)
+  expect(title.textContent).toBe('This page has expired')
   const reload = banner.find('kxed-expired-reload')
-  assert.equal(reload.textContent, 'Reload')
-  assert.equal(reload.className, 'kxed-button kxed-color-primary kxed-expired-reload')
+  expect(reload.textContent).toBe('Reload')
+  expect(reload.className).toBe('kxed-button kxed-color-primary kxed-expired-reload')
   reload.listeners.get('click')()
-  assert.equal(reloads.length, 1)
+  expect(reloads.length).toBe(1)
 })
 
-test('text on the page root overrides the built-in copy on the fallback banner', () => {
+it('页面根节点上的文案覆盖兜底横幅的内置文案', () => {
   const { body } = bootDocument({ livecellExpiredTitle: '页面已失效', livecellExpiredMessage: '请重新加载页面。', livecellExpiredAction: '重新加载' })
   announceExpired('unauthorized')
   const [banner] = banners(body)
 
-  assert.ok(banner)
-  assert.equal(banner.find('kxed-expired-title').textContent, '页面已失效')
-  assert.equal(banner.find('kxed-expired-message').textContent, '请重新加载页面。')
-  assert.equal(banner.find('kxed-expired-reload').textContent, '重新加载')
+  expect(banner).toBeTruthy()
+  expect(banner.find('kxed-expired-title').textContent).toBe('页面已失效')
+  expect(banner.find('kxed-expired-message').textContent).toBe('请重新加载页面。')
+  expect(banner.find('kxed-expired-reload').textContent).toBe('重新加载')
 })
 
-test('an application that prevents the default keeps its own UI without auto-reloading', () => {
+it('应用阻止默认行为时保留自己的界面，不自动重载', () => {
   const { events, reloads, root, body } = bootDocument()
   window.addEventListener('livecell:expired', (event) => event.preventDefault())
   announceExpired('gone')
 
-  assert.equal(events.length, 1)
-  assert.equal(reloads.length, 0)
-  assert.equal(notices(body).length, 0)
-  assert.equal(banners(body).length, 0)
-  assert.equal(root.getAttribute('inert'), null)
+  expect(events.length).toBe(1)
+  expect(reloads.length).toBe(0)
+  expect(notices(body).length).toBe(0)
+  expect(banners(body).length).toBe(0)
+  expect(root.getAttribute('inert')).toBe(null)
 })
 
-test('repeated expiry reports every event but shows at most a single banner', () => {
+it('重复过期时每次都派发事件，但最多显示一条横幅', () => {
   const { events, body } = bootDocument()
   announceExpired('unauthorized')
   announceExpired('gone')
 
-  assert.deepEqual(
-    events.map((event) => event.detail),
-    [{ reason: 'unauthorized' }, { reason: 'gone' }],
-  )
-  assert.equal(banners(body).length, 1)
+  expect(events.map((event) => event.detail)).toStrictEqual([{ reason: 'unauthorized' }, { reason: 'gone' }])
+  expect(banners(body).length).toBe(1)
 })
 
-test('a page with a dirty form shows a non-blocking banner instead of locking the page', () => {
+it('表单有未保存改动时显示非阻塞横幅，不锁页面', () => {
   const { reloads, root, body } = bootDocument()
   const dirtyFlag = new FakeElement('div')
   globalThis.document.querySelector = (selector) => {
@@ -96,32 +89,32 @@ test('a page with a dirty form shows a non-blocking banner instead of locking th
 
   announceExpired('gone')
 
-  assert.equal(notices(body).length, 0, 'must not render blocking alertdialog overlay')
-  assert.equal(root.getAttribute('inert'), null, 'dirty page must remain interactive for copying drafts')
-  assert.equal(focusedElement(), null, 'must not steal focus away from user input')
+  expect(notices(body).length, '不能渲染阻塞的 alertdialog 遮罩').toBe(0)
+  expect(root.getAttribute('inert'), '有改动的页面必须保持可操作，方便复制草稿').toBe(null)
+  expect(focusedElement(), '不能从用户输入处抢走焦点').toBe(null)
 
   const banner = body.children.find((child) => child.className === 'kxed-expired-banner')
-  assert.ok(banner, 'non-blocking banner is attached')
-  assert.equal(banner.getAttribute('role'), 'status')
-  assert.equal(banner.getAttribute('aria-modal'), null)
-  assert.equal(banner.style.position, undefined, 'CSS controls banner positioning')
-  assert.equal(banner.style.right, undefined, 'CSS controls banner horizontal alignment')
-  assert.equal(banner.style.bottom, undefined, 'CSS controls banner vertical offset')
-  assert.equal(banner.style.zIndex, undefined, 'CSS token controls banner z-index')
-  assert.equal(banner.style.maxWidth, undefined, 'CSS controls banner max-width')
+  expect(banner, '挂上非阻塞横幅').toBeTruthy()
+  expect(banner.getAttribute('role')).toBe('status')
+  expect(banner.getAttribute('aria-modal')).toBe(null)
+  expect(banner.style.position, '横幅定位由 CSS 控制').toBe(undefined)
+  expect(banner.style.right, '横幅水平对齐由 CSS 控制').toBe(undefined)
+  expect(banner.style.bottom, '横幅垂直偏移由 CSS 控制').toBe(undefined)
+  expect(banner.style.zIndex, 'z-index 由 CSS token 控制').toBe(undefined)
+  expect(banner.style.maxWidth, 'max-width 由 CSS 控制').toBe(undefined)
 
   const reload = banner.find('kxed-expired-reload')
   const dismiss = banner.find('kxed-expired-dismiss')
-  assert.ok(reload && dismiss, 'banner provides reload and dismiss buttons')
+  expect(reload && dismiss, '横幅提供重新加载与关闭按钮').toBeTruthy()
 
   reload.listeners.get('click')()
-  assert.equal(reloads.length, 1)
+  expect(reloads.length).toBe(1)
 
   dismiss.listeners.get('click')()
-  assert.equal(body.children.includes(banner), false, 'dismiss removes the banner')
+  expect(body.children.includes(banner), '关闭按钮移除横幅').toBe(false)
 })
 
-test('a page with an edited textarea or focused input shows the non-blocking banner without stealing focus', () => {
+it('页面有编辑过的 textarea 或聚焦中的输入框时显示非阻塞横幅，不抢焦点', () => {
   const { root, body } = bootDocument()
   class FakeTextArea extends FakeElement {
     constructor() {
@@ -140,16 +133,16 @@ test('a page with an edited textarea or focused input shows the non-blocking ban
   globalThis.document.activeElement = draft
   try {
     announceExpired('gone')
-    assert.equal(notices(body).length, 0)
-    assert.equal(root.getAttribute('inert'), null)
-    assert.equal(focusedElement(), null)
-    assert.ok(body.children.some((child) => child.className === 'kxed-expired-banner'))
+    expect(notices(body).length).toBe(0)
+    expect(root.getAttribute('inert')).toBe(null)
+    expect(focusedElement()).toBe(null)
+    expect(body.children.some((child) => child.className === 'kxed-expired-banner')).toBeTruthy()
   } finally {
     globalThis.HTMLTextAreaElement = prevTextArea
   }
 })
 
-test('custom Select hidden carrier change triggers non-blocking banner, saves draft on reload, and restores draft with toast', () => {
+it('自定义 Select 的隐藏载体有改动时显示非阻塞横幅，重载前存草稿，重载后恢复并弹通知', () => {
   const store = new Map()
   const storage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -227,17 +220,17 @@ test('custom Select hidden carrier change triggers non-blocking banner, saves dr
     toggle.checked = false
     ev2.checked = true
     announceExpired('gone')
-    assert.equal(notices(body).length, 0, 'custom hidden carrier change must not show blocking modal')
+    expect(notices(body).length, '自定义隐藏载体的改动不能弹阻塞弹窗').toBe(0)
     const banner = body.children.find((child) => child.className === 'kxed-expired-banner')
-    assert.ok(banner, 'non-blocking banner shown for dirty custom Select')
+    expect(banner, '改过的自定义 Select 显示非阻塞横幅').toBeTruthy()
 
     // 填入更多草稿并点击「重新加载」，草稿写入 sessionStorage。
     codeInput.value = 'promo-01'
     toggle.checked = true
     ev2.checked = false
     banner.find('kxed-expired-reload').listeners.get('click')()
-    assert.equal(reloads.length, 1)
-    assert.equal(store.has('kxed:form-draft:/admin/targets/create'), true)
+    expect(reloads.length).toBe(1)
+    expect(store.has('kxed:form-draft:/admin/targets/create')).toBe(true)
 
     // 模拟刷新后全新表单 DOM，调用 restoreFormDraft 自动恢复并弹出提示条，且草稿一次性消费。
     const fresh = bootDocument()
@@ -260,43 +253,43 @@ test('custom Select hidden carrier change triggers non-blocking banner, saves dr
     fresh.body.querySelectorAll = (selector) => (selector.includes('input') ? [freshSelect, freshCode, freshToggle, freshEv1, freshEv2] : [])
 
     const restored = restoreFormDraft(globalThis.document)
-    assert.equal(restored, 4)
-    assert.equal(freshSelect.value, '9nice')
-    assert.equal(freshCode.value, 'promo-01')
-    assert.equal(freshToggle.checked, true)
-    assert.equal(freshEv1.checked, true)
-    assert.equal(freshEv2.checked, false)
-    assert.equal(fresh.root.getAttribute('data-kxed-form-dirty'), 'true')
-    assert.equal(store.has('kxed:form-draft:/admin/targets/create'), false, 'draft must be consumed once')
+    expect(restored).toBe(4)
+    expect(freshSelect.value).toBe('9nice')
+    expect(freshCode.value).toBe('promo-01')
+    expect(freshToggle.checked).toBe(true)
+    expect(freshEv1.checked).toBe(true)
+    expect(freshEv2.checked).toBe(false)
+    expect(fresh.root.getAttribute('data-kxed-form-dirty')).toBe('true')
+    expect(store.has('kxed:form-draft:/admin/targets/create'), '草稿只能消费一次').toBe(false)
     const stack = fresh.body.find('kxed-notifications')
-    assert.ok(stack, 'draft restored toast is mounted in notificationStack')
+    expect(stack, '草稿恢复通知挂在 notificationStack').toBeTruthy()
     const toast = stack.find('kxed-draft-restored-toast')
-    assert.ok(toast, 'draft restored toast is shown')
-    assert.equal(toast.style.zIndex, undefined, 'must not override z-index inline')
-    assert.equal(toast.find('kxed-command-notice-title').textContent, '已恢复刷新前填写的草稿')
+    expect(toast, '显示草稿恢复通知').toBeTruthy()
+    expect(toast.style.zIndex, '不能用内联样式覆盖 z-index').toBe(undefined)
+    expect(toast.find('kxed-command-notice-title').textContent).toBe('已恢复刷新前填写的草稿')
     const closeBtn = toast.find('kxed-close-button')
-    assert.equal(closeBtn.getAttribute('aria-label'), '关闭')
-    assert.equal(saveFormDraft(globalThis.document), true)
+    expect(closeBtn.getAttribute('aria-label')).toBe('关闭')
+    expect(saveFormDraft(globalThis.document)).toBe(true)
 
     // Clicking the undo/discard draft button restores original pre-draft values and clears dirty marker
     const discardBtn = toast.find('kxed-button')
-    assert.equal(discardBtn.textContent, '撤销草稿')
+    expect(discardBtn.textContent).toBe('撤销草稿')
     fresh.root.querySelectorAll = () => []
     globalThis.document.querySelectorAll = (sel) => (sel.includes('data-kxed-form-dirty') ? [fresh.root] : [])
     discardBtn.listeners.get('click')()
-    assert.equal(freshSelect.value, '')
-    assert.equal(freshCode.value, '')
-    assert.equal(freshToggle.checked, false)
-    assert.equal(freshEv2.checked, true)
-    assert.equal(fresh.root.getAttribute('data-kxed-form-dirty'), null)
-    assert.equal(stack.find('kxed-draft-restored-toast'), null)
+    expect(freshSelect.value).toBe('')
+    expect(freshCode.value).toBe('')
+    expect(freshToggle.checked).toBe(false)
+    expect(freshEv2.checked).toBe(true)
+    expect(fresh.root.getAttribute('data-kxed-form-dirty')).toBe(null)
+    expect(stack.find('kxed-draft-restored-toast')).toBe(null)
   } finally {
     globalThis.HTMLInputElement = prevInput
     globalThis.Event = prevEvent
   }
 })
 
-test('draft restored toast waits 8000ms and pauses countdown while hovered or focused', () => {
+it('草稿恢复通知停留 8000ms，悬停或聚焦时暂停倒计时', () => {
   vi.useFakeTimers()
   const store = new Map()
   const storage = {
@@ -345,10 +338,10 @@ test('draft restored toast waits 8000ms and pauses countdown while hovered or fo
       globalThis.window.sessionStorage = storage
       const input = new FakeInput('title', '')
       env.body.querySelectorAll = (sel) => (sel.includes('input') ? [input] : [])
-      assert.equal(restoreFormDraft(globalThis.document), 1)
+      expect(restoreFormDraft(globalThis.document)).toBe(1)
       const stack = env.body.find('kxed-notifications')
       const toast = stack.find('kxed-draft-restored-toast')
-      assert.ok(toast)
+      expect(toast).toBeTruthy()
       return { stack, toast }
     }
 
@@ -372,13 +365,13 @@ test('draft restored toast waits 8000ms and pauses countdown while hovered or fo
             emit(resume)
           }
           vi.advanceTimersByTime(7999 - elapsed)
-          assert.equal(stack.find('kxed-draft-restored-toast'), toast, JSON.stringify({ elapsed, enter, overlap }))
+          expect(stack.find('kxed-draft-restored-toast'), JSON.stringify({ elapsed, enter, overlap })).toBe(toast)
           vi.advanceTimersByTime(1)
-          assert.equal(stack.find('kxed-draft-restored-toast'), null)
+          expect(stack.find('kxed-draft-restored-toast')).toBe(null)
         }
       }
     }
-    assert.equal(TOAST_DURATION_MS, 8000)
+    expect(TOAST_DURATION_MS).toBe(8000)
   } finally {
     vi.useRealTimers()
     globalThis.HTMLInputElement = prevInput

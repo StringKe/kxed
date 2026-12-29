@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser } from '#tests/real-browser'
 import { field, formPage, toHtml, toolButton, toRich, within } from './richtext-page.mjs'
 
@@ -50,7 +49,7 @@ function geometry(page) {
   })
 }
 
-async function filled(page, label) {
+async function expectFilled(page, label) {
   const off = (result) => Object.values(result.gaps).some((gap) => Math.abs(gap) > 1.5)
   const deadline = Date.now() + 3_000
   let result = await geometry(page)
@@ -58,40 +57,40 @@ async function filled(page, label) {
     await page.waitForTimeout(50)
     result = await geometry(page)
   }
-  assert.ok(!off(result), `${label}: ${JSON.stringify(result)}`)
+  expect(!off(result), `${label}: ${JSON.stringify(result)}`).toBeTruthy()
   return result
 }
 
-test('a field built inside a hidden panel fills its height once shown, in both modes', async () => {
+it('在隐藏面板里建好的字段显示后，两种模式都撑满高度', async () => {
   await within(browser, form(), async (page) => {
     await reveal(page)
-    const rich = await filled(page, 'rich')
-    assert.equal(rich.height, 480)
+    const rich = await expectFilled(page, 'rich')
+    expect(rich.height).toBe(480)
     await toHtml(page)
-    assert.equal((await filled(page, 'html')).height, 480)
+    expect((await expectFilled(page, 'html')).height).toBe(480)
     await conceal(page)
     // 藏着的时候窗口尺寸变化会让编辑器按零高重算一次。
     await page.setViewportSize({ width: 700, height: 800 })
     await page.waitForTimeout(400)
     await reveal(page)
-    await filled(page, 'html after a hidden resize')
+    await expectFilled(page, 'html after a hidden resize')
     await toRich(page)
-    await filled(page, 'back to rich')
+    await expectFilled(page, 'back to rich')
   })
 })
 
-test('a short editor built hidden keeps its editing area inside the set height', async () => {
+it('隐藏状态下建好的矮编辑器，编辑区不超出设定高度', async () => {
   await within(browser, form({ options: { height: 260 } }, LONG), async (page) => {
     await reveal(page)
-    assert.equal((await filled(page, 'rich')).height, 260)
+    expect((await expectFilled(page, 'rich')).height).toBe(260)
     await toHtml(page)
-    assert.equal((await filled(page, 'html')).height, 260)
+    expect((await expectFilled(page, 'html')).height).toBe(260)
   })
 })
 
 // 同一份配置的两个字段，一个建好时可见，一个建好时藏着。
 for (const height of ['auto', 220]) {
-  test(`height ${height}: a field built hidden ends up the same size as one built visible`, async () => {
+  it(`height 为 ${height} 时，隐藏状态下建好的字段与可见时建好的尺寸一致`, async () => {
     const config = { options: { height } }
     await within(browser, formPage(field('first', { value: VALUE, config }) + panel(field('body', { value: VALUE, config }))), async (page) => {
       await reveal(page)
@@ -104,58 +103,58 @@ for (const height of ['auto', 220]) {
         )
       await page.waitForTimeout(600)
       const [visible, built] = await sizes()
-      assert.deepEqual(built, visible)
-      assert.equal(built[2], built[1], 'the empty editing area must not scroll')
+      expect(built).toStrictEqual(visible)
+      expect(built[2], '空编辑区不得出现滚动').toBe(built[1])
     })
   })
 }
 
-test('height auto built hidden grows with the content and leaves no gap', async () => {
+it('height 为 auto 且隐藏状态下建好时，随内容增高且不留空隙', async () => {
   await within(browser, form({ options: { height: 'auto' } }), async (page) => {
     await reveal(page)
-    const short = await filled(page, 'short')
-    assert.ok(short.height >= 200 && short.height < 320, `short content: ${short.height}`)
+    const short = await expectFilled(page, 'short')
+    expect(short.height >= 200 && short.height < 320, `内容少时的高度：${short.height}`).toBeTruthy()
     await page.frameLocator('iframe.jodit-wysiwyg_iframe').locator('p').click()
     await page.keyboard.press('End')
     for (let line = 0; line < 20; line += 1) await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector('.jodit-container').offsetHeight > 500)
-    await filled(page, 'long')
+    await expectFilled(page, 'long')
     await toHtml(page)
-    await filled(page, 'html')
+    await expectFilled(page, 'html')
   })
 })
 
-test('height auto with a maximum stops there and scrolls inside the editing area', async () => {
+it('height 为 auto 且设了上限时，长到上限为止，之后在编辑区内滚动', async () => {
   await within(browser, form({ options: { height: 'auto', maxHeight: 320 } }, LONG), async (page) => {
     await reveal(page)
     await page.waitForFunction(() => document.querySelector('.jodit-container').offsetHeight === 320)
-    await filled(page, 'rich')
+    await expectFilled(page, 'rich')
     await toHtml(page)
-    assert.ok((await geometry(page)).height <= 320)
+    expect((await geometry(page)).height <= 320).toBeTruthy()
   })
 })
 
-test('the resize handle, a hidden status bar, no toolbar and full screen keep the editor filled', async () => {
+it('拖动缩放手柄、隐藏状态栏、无工具栏与全屏时，编辑器都保持撑满', async () => {
   await within(browser, form({ tools: ['bold', 'fullsize'] }), async (page) => {
     await reveal(page)
-    await filled(page, 'shown')
+    await expectFilled(page, 'shown')
     const handle = await page.locator('.jodit-editor__resize svg').boundingBox()
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
     await page.mouse.down()
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 120, { steps: 4 })
     await page.mouse.up()
-    const dragged = await filled(page, 'dragged')
-    assert.ok(dragged.height > 560, `dragged height: ${dragged.height}`)
+    const dragged = await expectFilled(page, 'dragged')
+    expect(dragged.height > 560, `拖动后的高度：${dragged.height}`).toBeTruthy()
     await toolButton(page, 'fullsize').click()
-    const full = await filled(page, 'full screen')
-    assert.equal(full.height, page.viewportSize().height)
+    const full = await expectFilled(page, 'full screen')
+    expect(full.height).toBe(page.viewportSize().height)
     await toolButton(page, 'fullsize').click()
-    assert.equal((await filled(page, 'restored')).height, dragged.height)
+    expect((await expectFilled(page, 'restored')).height).toBe(dragged.height)
   })
   await within(browser, form({ tools: [], options: { statusbar: false, allowResizeY: false } }), async (page) => {
     await reveal(page)
-    const bare = await filled(page, 'bare')
-    assert.deepEqual([bare.toolbar, bare.status, bare.workplace], [0, 0, 480])
+    const bare = await expectFilled(page, 'bare')
+    expect([bare.toolbar, bare.status, bare.workplace]).toStrictEqual([0, 0, 480])
   })
 })
 
@@ -218,7 +217,7 @@ const closePopups = async (page) => {
 for (const mode of ['light', 'dark']) {
   const dark = mode === 'dark'
 
-  test(`${mode} theme: the editor shell takes the theme surface and leaves no corner or gap of its own`, async () => {
+  it(`${mode} 主题下编辑器外壳用主题底色，自身不带圆角与缝隙`, async () => {
     await within(browser, form(), async (page) => {
       await theme(page, mode)
       await reveal(page)
@@ -234,46 +233,46 @@ for (const mode of ['light', 'dark']) {
           radii: ['.jodit-container', '.jodit-toolbar__box', '.jodit-status-bar'].map((selector) => style(selector).borderRadius),
         }
       })
-      assert.deepEqual(shell.fills, [shell.surface, shell.surface, shell.surface])
-      assert.deepEqual(shell.radii, ['0px', '0px', '0px'])
+      expect(shell.fills).toStrictEqual([shell.surface, shell.surface, shell.surface])
+      expect(shell.radii).toStrictEqual(['0px', '0px', '0px'])
     })
   })
 
-  test(`${mode} theme: toolbar, popups, dialog and code box stay readable`, async () => {
+  it(`${mode} 主题下工具栏、浮层、对话框与代码框保持可读`, async () => {
     const tools = ['heading2', 'bold', 'textColor', 'link', 'image', 'table', 'undo']
     await within(browser, form({ tools, options: { sourceEditorNativeOptions: { showGutter: true } } }, CODE), async (page) => {
       await theme(page, mode)
       await reveal(page)
-      await filled(page, mode)
-      const audit = async (label) => assert.deepEqual(await unreadable(page, dark), [], label)
-      await audit('toolbar')
+      await expectFilled(page, mode)
+      const expectReadable = async (label) => expect(await unreadable(page, dark), label).toStrictEqual([])
+      await expectReadable('toolbar')
       for (const tool of ['paragraph', 'brush', 'link', 'image', 'table']) {
         await toolButton(page, tool).click()
         await page.locator('.jodit-popup').waitFor()
         if (tool === 'table') await page.locator('.jodit-form__table-creator-box span').nth(12).hover()
-        await audit(tool)
+        await expectReadable(tool)
         await closePopups(page)
       }
       await page.evaluate(() => void Object.values(window.Jodit.instances)[0].confirm('message', 'title', () => {}))
       await page.locator('.jodit-dialog__panel').waitFor()
-      await audit('dialog')
+      await expectReadable('dialog')
       await page.keyboard.press('Escape')
       const content = page.frameLocator('iframe.jodit-wysiwyg_iframe')
       await content.locator('td').click()
       await page.locator('.jodit-popup').waitFor()
-      await audit('table cell')
+      await expectReadable('table cell')
       await closePopups(page)
       await content.locator('img').dblclick()
       await page.locator('.jodit-dialog__panel:visible').waitFor()
-      await audit('image properties')
+      await expectReadable('image properties')
       await page.locator('.jodit-dialog__panel:visible').getByText('Advanced', { exact: true }).click()
       const locked = await page.evaluate(() => [...document.querySelectorAll('.jodit-dialog input[disabled]')].filter((input) => input.offsetWidth).map((input) => getComputedStyle(input).backgroundColor))
-      assert.ok(locked.length > 0 && locked.every((color) => color !== 'rgb(240, 240, 240)'), JSON.stringify(locked))
+      expect(locked.length > 0 && locked.every((color) => color !== 'rgb(240, 240, 240)'), JSON.stringify(locked)).toBeTruthy()
       await page.keyboard.press('Escape')
       await content.locator('.card').click()
       await page.keyboard.press('ControlOrMeta+f')
       await page.locator('.jodit-ui-search input').first().waitFor()
-      await audit('search')
+      await expectReadable('search')
       await page.keyboard.press('Escape')
       await page.evaluate(() => {
         const { message } = Object.values(window.Jodit.instances)[0]
@@ -282,28 +281,28 @@ for (const mode of ['light', 'dark']) {
         message.success('success')
       })
       await page.locator('.jodit-ui-message').nth(2).waitFor()
-      await audit('messages')
+      await expectReadable('messages')
       await toHtml(page)
       await page.locator('.ace_line .ace_comment').first().waitFor()
-      await audit('code box')
+      await expectReadable('code box')
       await page.locator('.ace_editor textarea').focus()
       await page.keyboard.press('ControlOrMeta+f')
       await page.locator('.ace_search').waitFor()
-      await audit('code search')
+      await expectReadable('code search')
     })
   })
 }
 
-test('the placeholder starts where the phone width text starts', async () => {
+it('占位文字与手机宽度下的正文起点一致', async () => {
   await within(browser, formPage(field('body', { value: '' })), async (page) => {
     const placeholder = page.locator('.jodit-placeholder')
     await placeholder.waitFor()
     const [text, frame] = await Promise.all([placeholder.boundingBox(), page.locator('iframe.jodit-wysiwyg_iframe').boundingBox()])
-    assert.ok(text.x >= frame.x && text.x + text.width <= frame.x + frame.width + 1, JSON.stringify({ text, frame }))
+    expect(text.x >= frame.x && text.x + text.width <= frame.x + frame.width + 1, JSON.stringify({ text, frame })).toBeTruthy()
   })
 })
 
-test('the stuck toolbar sits below the panel top bar and at the edge inside a dialog', async () => {
+it('吸顶的工具栏在面板里停在顶栏下方，在对话框里贴边', async () => {
   const editor = field('body', { value: LONG, config: { options: { height: 1500 } } })
   for (const [wrap, expected] of [
     [(html) => `<div class="kxed-panel">${html}</div>`, 56],
@@ -313,12 +312,12 @@ test('the stuck toolbar sits below the panel top bar and at the edge inside a di
       await page.evaluate(() => window.scrollTo(0, 400))
       await page.locator('.jodit_sticky').waitFor()
       const top = await page.evaluate(() => document.querySelector('.jodit-toolbar__box').getBoundingClientRect().top)
-      assert.ok(Math.abs(top - expected) < 2, String(top))
+      expect(Math.abs(top - expected) < 2, String(top)).toBeTruthy()
     })
   }
 })
 
-test('a long image name leaves the image list and its buttons inside a narrow field', async () => {
+it('图片名很长时，图片列表及其按钮仍在窄字段之内', async () => {
   const editor = field('body', { value: `<p><img src="/media/${'a'.repeat(120)}"></p>` })
   await within(browser, formPage(`<div style="width: 300px">${editor}</div>`), async (page) => {
     await page.locator('.kxed-richtext-image').waitFor()
@@ -327,6 +326,6 @@ test('a long image name leaves the image list and its buttons inside a narrow fi
       const right = Math.max(...Array.from(list.querySelectorAll('button'), (button) => button.getBoundingClientRect().right))
       return { scroll: list.scrollWidth, client: list.clientWidth, right, edge: list.getBoundingClientRect().right }
     })
-    assert.ok(size.scroll <= size.client && size.right <= size.edge, JSON.stringify(size))
+    expect(size.scroll <= size.client && size.right <= size.edge, JSON.stringify(size)).toBeTruthy()
   })
 })

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { isLocalChoiceField } from '#runtime/dom/local-fields'
 import { OptimisticFields } from '../optimistic'
@@ -14,7 +13,7 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('RegionPatch / RegionInsert / RegionRemove / RegionMove update minimal regions and fail closed on missing or duplicate keys', () => {
+it('RegionPatch、RegionInsert、RegionRemove、RegionMove 只更新最小区域，key 缺失或重复时拒绝应用', () => {
   const created = []
   function makeEl(tag, attrs = {}, children = []) {
     const attrMap = new Map(Object.entries(attrs))
@@ -120,8 +119,8 @@ test('RegionPatch / RegionInsert / RegionRemove / RegionMove update minimal regi
     templates: [],
     ops: [{ RegionRemove: { target: 'key:dup' } }],
   })
-  assert.equal(dupRes.ok, false)
-  assert.equal(globalThis.window.__kxedPatchDesyncCount, 1)
+  expect(dupRes.ok).toBe(false)
+  expect(globalThis.window.__kxedPatchDesyncCount).toBe(1)
 
   // Reset patcher and verify unique RegionRemove succeeds with 0 additional desyncs
   const patcher2 = new KxedViewPatcher(root, { initialSeq: 0 })
@@ -131,12 +130,12 @@ test('RegionPatch / RegionInsert / RegionRemove / RegionMove update minimal regi
     templates: [],
     ops: [{ RegionRemove: { target: 'key:field:a' } }],
   })
-  assert.equal(okRes.ok, true)
-  assert.equal(root.children.includes(fieldA), false)
-  assert.equal(globalThis.window.__kxedPatchDesyncCount, 1)
+  expect(okRes.ok).toBe(true)
+  expect(root.children.includes(fieldA)).toBe(false)
+  expect(globalThis.window.__kxedPatchDesyncCount).toBe(1)
 })
 
-test('isLocalChoiceField reads data-livecell-local script and matches exact paths only', () => {
+it('isLocalChoiceField 读取 data-livecell-local 脚本，只匹配完全相同的路径', () => {
   const script = { textContent: JSON.stringify(['role_ids', '$modal:foo.bar']) }
   const root = {
     querySelector(sel) {
@@ -148,10 +147,10 @@ test('isLocalChoiceField reads data-livecell-local script and matches exact path
       return sel === '[data-livecell-page]' ? root : null
     },
   }
-  assert.equal(isLocalChoiceField(anchor, 'role_ids'), true)
-  assert.equal(isLocalChoiceField(anchor, '$modal:foo.bar'), true)
-  assert.equal(isLocalChoiceField(anchor, 'role_ids_other'), false)
-  assert.equal(isLocalChoiceField(anchor, ''), false)
+  expect(isLocalChoiceField(anchor, 'role_ids')).toBe(true)
+  expect(isLocalChoiceField(anchor, '$modal:foo.bar')).toBe(true)
+  expect(isLocalChoiceField(anchor, 'role_ids_other')).toBe(false)
+  expect(isLocalChoiceField(anchor, '')).toBe(false)
 })
 
 function makeLocalHarness(initial = {}) {
@@ -191,7 +190,7 @@ function makeLocalHarness(initial = {}) {
   return { values, carriersByPath, makeCarrier, makeScope, hooks, optimistic, trigger }
 }
 
-test('local choice values yield to server response on reset, save-and-new, and modal close/reopen for record 2', () => {
+it('重置、保存并新建、关闭弹窗后打开第二条记录时，本地选中值让位于服务端响应', () => {
   const { values, carriersByPath, makeCarrier, hooks, optimistic, trigger } = makeLocalHarness({
     role: 'init',
     '$modal:edit.role': 'r1_init',
@@ -209,11 +208,8 @@ test('local choice values yield to server response on reset, save-and-new, and m
   values.set('role', 'server_reset')
   roleCarrier.value = 'server_reset'
   hooks.emit('morph.updated', { el: roleCarrier })
-  assert.equal(roleCarrier.value, 'server_reset', 'server reset/save-and-new value must not be overwritten by stale local choice')
-  assert.equal(
-    optimistic.pendingLocalUpdates().some((u) => u.path === 'field:role'),
-    false,
-  )
+  expect(roleCarrier.value, '服务端重置或保存并新建后的值不能被过期的本地选择覆盖').toBe('server_reset')
+  expect(optimistic.pendingLocalUpdates().some((u) => u.path === 'field:role')).toBe(false)
 
   // 2) Record 1 modal selection -> modal closed (Cancel/X/Esc/backdrop removes modal carrier) -> Record 2 opens with same path
   optimistic.applyLocalField(trigger, '$field.select', ['$modal:edit.role', 'r1_picked'])
@@ -226,14 +222,11 @@ test('local choice values yield to server response on reset, save-and-new, and m
   values.set('$modal:edit.role', 'r2_server')
   carriersByPath.set('$modal:edit.role', [modalCarrier])
   hooks.emit('morph.updated', { el: modalCarrier })
-  assert.equal(modalCarrier.value, 'r2_server', 'record 2 modal must show its own value, not record 1 stale local choice')
-  assert.equal(
-    optimistic.pendingLocalUpdates().some((u) => u.path === 'field:$modal:edit.role'),
-    false,
-  )
+  expect(modalCarrier.value, '第二条记录的弹窗显示自己的值，不是第一条过期的本地选择').toBe('r2_server')
+  expect(optimistic.pendingLocalUpdates().some((u) => u.path === 'field:$modal:edit.role')).toBe(false)
 })
 
-test('in-flight local re-selection is preserved while earlier command responds, and pendingLocalUpdates respects form scope', () => {
+it('先前命令返回时保留在途的本地重新选择，pendingLocalUpdates 按表单范围收集', () => {
   const { values, makeCarrier, makeScope, hooks, optimistic, trigger } = makeLocalHarness({
     a: 'init',
     b: 'init',
@@ -251,7 +244,7 @@ test('in-flight local re-selection is preserved while earlier command responds, 
 
   // Scope isolation: formA only collects 'field:a', never 'field:b'
   const scopedA = optimistic.pendingLocalUpdates(formA)
-  assert.deepEqual(scopedA, [{ path: 'field:a', value: 'A1' }])
+  expect(scopedA).toStrictEqual([{ path: 'field:a', value: 'A1' }])
 
   // Send batch with A1; BEFORE response arrives, user re-selects A2
   const tag = optimistic.attachLocalBatch(scopedA)
@@ -265,11 +258,11 @@ test('in-flight local re-selection is preserved while earlier command responds, 
   optimistic.confirmLocal(scopedA)
 
   // A2 must be preserved, NOT wiped back to A1!
-  assert.equal(carrierA.value, 'A2', 'in-flight re-selection A2 must survive response for A1')
-  assert.deepEqual(optimistic.pendingLocalUpdates(formA), [{ path: 'field:a', value: 'A2' }])
+  expect(carrierA.value, '在途的重新选择 A2 不能被 A1 的响应冲掉').toBe('A2')
+  expect(optimistic.pendingLocalUpdates(formA)).toStrictEqual([{ path: 'field:a', value: 'A2' }])
 })
 
-test('real Chromium: RegionRemove + RegionMove + RegionInsert in same frame applies with desync === 0', async () => {
+it('真实 Chromium 中同一帧的 RegionRemove、RegionMove、RegionInsert 全部应用，desync 为 0', async () => {
   const { page, close } = await openPage(browser, `<div id="lc-p1"><table id="tbl"><tbody id="tb"><tr data-livecell-key="r1"><td>1</td></tr><tr data-livecell-key="r2"><td>2</td></tr><tr data-livecell-key="r3"><td>3</td></tr></tbody></table></div>`)
   try {
     const res = await page.evaluate(() => {
@@ -291,15 +284,15 @@ test('real Chromium: RegionRemove + RegionMove + RegionInsert in same frame appl
       const order = [...document.querySelectorAll('#tb tr')].map((tr) => tr.getAttribute('data-livecell-key'))
       return { ok: result.ok, order, desync: window.__kxedPatchDesyncCount }
     })
-    assert.equal(res.ok, true)
-    assert.deepEqual(res.order, ['r3', 'r4', 'r1', 'r5'])
-    assert.equal(res.desync, 0)
+    expect(res.ok).toBe(true)
+    expect(res.order).toStrictEqual(['r3', 'r4', 'r1', 'r5'])
+    expect(res.desync).toBe(0)
   } finally {
     await close()
   }
 })
 
-test('real Chromium: unknown PatchOp decode failure shows visible reload notice without wiping unsaved input', async () => {
+it('真实 Chromium 中遇到无法解码的未知 PatchOp 时显示可见的重载提示，未保存的输入不清空', async () => {
   const { page, close } = await openPage(
     browser,
     `<div id="lc-p1" data-livecell-page="p1" data-livecell-connection="c1" data-livecell-csrf="csrf1" data-livecell-revision="0" data-livecell-endpoint="/_livecell">
@@ -358,11 +351,11 @@ test('real Chromium: unknown PatchOp decode failure shows visible reload notice 
         window.fetch = origFetch
       }
     })
-    assert.ok(res.seenHeaders.includes('region-patch'), `HTTP request must send x-kxed-livecell-caps: region-patch, got ${JSON.stringify(res.seenHeaders)}`)
-    assert.equal(res.noticeVisible, true, 'unknown PatchOp must show visible version-mismatch notice')
-    assert.equal(res.hasReloadBtn, true, 'version-mismatch notice must offer Reload button')
-    assert.equal(res.inputVal, 'unsaved draft', 'unsaved input must NOT be wiped')
-    assert.equal(res.busy, false, 'button busy state must be cleared')
+    expect(res.seenHeaders.includes('region-patch'), `HTTP 请求要带 x-kxed-livecell-caps: region-patch，实际 ${JSON.stringify(res.seenHeaders)}`).toBeTruthy()
+    expect(res.noticeVisible, '未知 PatchOp 要显示版本不匹配提示').toBe(true)
+    expect(res.hasReloadBtn, '版本不匹配提示要提供重新加载按钮').toBe(true)
+    expect(res.inputVal, '未保存的输入不能清空').toBe('unsaved draft')
+    expect(res.busy, '按钮的忙碌状态要清除').toBe(false)
   } finally {
     await close()
   }

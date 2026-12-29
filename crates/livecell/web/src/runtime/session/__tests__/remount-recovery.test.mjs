@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { RemountController } from '../page-remount'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -10,7 +9,7 @@ function goneSignal(page, revision) {
   return { version: 1, page, revision, assets: [], effects: [{ kind: 'remount', reason: 'gone' }] }
 }
 
-test('a gone signal without event_id still issues the remount POST and recovers the page', async () => {
+it('不带 event_id 的 gone 信号仍发出重挂载 POST 并恢复页面', async () => {
   const root = makeRoot('{"name":"alice"}', [])
   const { httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
@@ -23,20 +22,20 @@ test('a gone signal without event_id still issues the remount POST and recovers 
   await flush()
 
   const pending = window.$kxed.send('save')
-  const rejected = assert.rejects(pending, /remounting/)
+  const rejected = expect(pending).rejects.toThrow(/remounting/)
   await flush()
   socket.emit('message', { data: JSON.stringify(goneSignal('page-a', 3)) })
   await flush()
   await rejected
 
   const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remountPost, 'remount POST must be issued for a gone signal without event_id')
+  expect(remountPost, '不带 event_id 的 gone 信号必须发出重挂载 POST').toBeTruthy()
   remountPost.resolve(remountResponse(remountPost.request))
   await settleFrames()
-  assert.equal(root.dataset.livecellPage, 'page-b')
+  expect(root.dataset.livecellPage).toBe('page-b')
 })
 
-test('request() settles true through the real command pump instead of hanging', async () => {
+it('request() 经真实的命令泵以 true 结束，不会挂住', async () => {
   const root = makeRoot('{"name":"alice"}', [])
   const { httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
@@ -51,14 +50,14 @@ test('request() settles true through the real command pump instead of hanging', 
   const settled = session.remount()
   await flush()
   const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remountPost, 'remount POST must be issued')
+  expect(remountPost, '必须发出重挂载 POST').toBeTruthy()
   remountPost.resolve(remountResponse(remountPost.request))
   await settleFrames()
   const timeout = new Promise((resolve) => setTimeout(() => resolve('pending'), 50))
-  assert.equal(await Promise.race([settled, timeout]), true)
+  expect(await Promise.race([settled, timeout])).toBe(true)
 })
 
-test('a remount requested outside a response fails the in-flight WebSocket command and sends the remount at once', async () => {
+it('响应之外请求重挂载时，在途的 WebSocket 命令失败，重挂载立即发出', async () => {
   const root = makeRoot('{"name":"alice"}', [])
   root.dataset.livecellCommandTransport = 'websocket'
   const { httpRequests } = bootBrowser(root)
@@ -72,21 +71,21 @@ test('a remount requested outside a response fails the in-flight WebSocket comma
   await flush()
 
   const pending = window.$kxed.send('save')
-  const rejected = assert.rejects(pending, /remounting/)
+  const rejected = expect(pending).rejects.toThrow(/remounting/)
   await flush()
-  assert.equal(socket.sent.at(-1).kind, 'event')
+  expect(socket.sent.at(-1).kind).toBe('event')
 
   const settled = session.remount()
   await flush()
   const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remountPost, 'the remount POST must not wait behind the aborted command')
+  expect(remountPost, '重挂载 POST 不能排在被中止的命令后面').toBeTruthy()
   await rejected
   remountPost.resolve(remountResponse(remountPost.request))
   await settleFrames()
-  assert.equal(await settled, true)
+  expect(await settled).toBe(true)
 })
 
-test('a remount requested while another is in flight waits for the same outcome', async () => {
+it('一次重挂载在途时再次请求，两者等到同一个结果', async () => {
   const root = makeRoot('{"name":"alice"}', [])
   const { httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
@@ -96,11 +95,11 @@ test('a remount requested while another is in flight waits for the same outcome'
   const second = session.remount()
   await flush()
   const remounts = httpRequests.filter((entry) => entry.request.kind === 'remount')
-  assert.equal(remounts.length, 1, 'a concurrent request joins instead of starting another remount')
+  expect(remounts.length, '并发请求并入已有的重挂载，不另起一次').toBe(1)
   remounts[0].resolve(remountResponse(remounts[0].request))
   await settleFrames()
-  assert.equal(await first, true)
-  assert.equal(await second, true)
+  expect(await first).toBe(true)
+  expect(await second).toBe(true)
 })
 
 function isolatedWindow(events, scheduled) {
@@ -125,7 +124,7 @@ function isolatedWindow(events, scheduled) {
   }
 }
 
-test('a remount whose capture throws resumes the page and frees the controller', async () => {
+it('重挂载的捕获阶段抛错时，页面恢复运行，控制器释放', async () => {
   const events = []
   isolatedWindow(events, [])
   let flushes = 0
@@ -146,16 +145,16 @@ test('a remount whose capture throws resumes the page and frees the controller',
     abortUploads() {},
   })
 
-  assert.equal(await controller.request(), false)
-  assert.equal(resumed.length, 1, 'the command pump leaves the remount pause')
-  assert.equal(started.length, 1)
-  assert.ok(events.some((event) => event.type === 'livecell:error' && /pending timer failed/.test(event.detail?.message || '')))
+  expect(await controller.request()).toBe(false)
+  expect(resumed.length, '命令泵退出重挂载暂停').toBe(1)
+  expect(started.length).toBe(1)
+  expect(events.some((event) => event.type === 'livecell:error' && /pending timer failed/.test(event.detail?.message || ''))).toBeTruthy()
   void controller.request()
   await flush()
-  assert.equal(enqueued, 1, 'the controller accepts the next remount')
+  expect(enqueued, '控制器接受下一次重挂载').toBe(1)
 })
 
-test('a remount command rejected before it is sent returns false and frees the controller', async () => {
+it('重挂载命令发出前就被拒绝时返回 false，控制器释放', async () => {
   const events = []
   const scheduled = []
   let enqueued = 0
@@ -185,19 +184,19 @@ test('a remount command rejected before it is sent returns false and frees the c
     abortUploads() {},
   })
 
-  assert.equal(await controller.request(), false)
-  assert.equal(enqueued, 1)
-  assert.equal(started.length, 1, 'a rejected remount must put the transport back on the reconnect path')
+  expect(await controller.request()).toBe(false)
+  expect(enqueued).toBe(1)
+  expect(started.length, '重挂载被拒绝后传输必须回到重连路径').toBe(1)
   // active 必须复位：不复位时下一次 request() 恒返回 false 且不再 enqueue。
-  assert.equal(await controller.request(), false)
-  assert.equal(enqueued, 2)
+  expect(await controller.request()).toBe(false)
+  expect(enqueued).toBe(2)
 })
 
 function httpError(status, body = { error: 'app_error', message: 'rejected', status }) {
   return { ok: false, status, headers: new Headers(), json: async () => body }
 }
 
-test('#2.2 transient 502 on first reconcile remount retries on backoff without closing the page and keeps draft', async () => {
+it('#2.2 首次对账重挂载遇到瞬时 502 时按退避重试，页面不关闭、草稿保留', async () => {
   const dirty = new FakeInput()
   dirty.type = 'text'
   dirty.disabled = false
@@ -209,46 +208,46 @@ test('#2.2 transient 502 on first reconcile remount retries on backoff without c
   document.activeElement = dirty
   new PageSession(new KxedHooks()).start()
 
-  const failure = assert.rejects(window.$kxed.send('increment'), /Livecell HTTP 409/)
+  const failure = expect(window.$kxed.send('increment')).rejects.toThrow(/Livecell HTTP 409/)
   httpRequests[0].resolve(httpError(409))
   await failure
   await flush()
   await flush()
 
   const remounts = () => httpRequests.filter((entry) => entry.request.kind === 'remount')
-  assert.equal(remounts().length, 1)
-  assert.deepEqual(remounts()[0].request.updates, [{ path: 'field:name', value: 'draft' }])
+  expect(remounts().length).toBe(1)
+  expect(remounts()[0].request.updates).toStrictEqual([{ path: 'field:name', value: 'draft' }])
 
   // 首笔重挂遇到瞬时 502：不得误关页或触发重载，必须等待退避重试。
   remounts()[0].resolve(httpError(502, { error: 'bad_gateway', message: 'temporarily unavailable', status: 502 }))
   await flush()
   await flush()
-  assert.equal(events.filter((e) => e.type === 'livecell:expired').length, 0, 'transient 502 must not expire the page')
-  assert.deepEqual(assigned, [], 'transient 502 must not reload the page')
+  expect(events.filter((e) => e.type === 'livecell:expired').length, '瞬时 502 不能让页面过期').toBe(0)
+  expect(assigned, '瞬时 502 不能重新加载页面').toStrictEqual([])
 
   // 退避到期后以同一 event_id 与草稿重试，服务恢复返回 200。
   timers.fire(250)
   await flush()
   await flush()
-  assert.equal(remounts().length, 2)
-  assert.equal(remounts()[1].request.event_id, remounts()[0].request.event_id)
-  assert.deepEqual(remounts()[1].request.updates, [{ path: 'field:name', value: 'draft' }])
+  expect(remounts().length).toBe(2)
+  expect(remounts()[1].request.event_id).toBe(remounts()[0].request.event_id)
+  expect(remounts()[1].request.updates).toStrictEqual([{ path: 'field:name', value: 'draft' }])
 
   remounts()[1].resolve(remountResponse(remounts()[1].request))
   await settleFrames()
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(dirty.value, 'draft')
+  expect(root.dataset.livecellPage).toBe('page-b')
+  expect(dirty.value).toBe('draft')
 
   const next = window.$kxed.send('increment')
   await flush()
   const cmd = httpRequests.at(-1)
-  assert.equal(cmd.request.kind, 'event')
-  assert.equal(cmd.request.page, 'page-b')
+  expect(cmd.request.kind).toBe('event')
+  expect(cmd.request.page).toBe('page-b')
   cmd.resolve({ ok: true, json: async () => ({ version: 1, page: 'page-b', event_id: cmd.request.event_id, revision: 1, returns: ['increment'], assets: [], effects: [] }) })
-  assert.equal((await next).value, 'increment')
+  expect((await next).value).toBe('increment')
 })
 
-test('#2.2 terminal 409 after transient 502 remount still expires a dirty page', async () => {
+it('#2.2 重挂载先遇瞬时 502 再收到终局 409 时，有改动的页面仍过期', async () => {
   const dirty = new FakeInput()
   dirty.type = 'text'
   dirty.disabled = false
@@ -260,7 +259,7 @@ test('#2.2 terminal 409 after transient 502 remount still expires a dirty page',
   document.activeElement = dirty
   new PageSession(new KxedHooks()).start()
 
-  const failure = assert.rejects(window.$kxed.send('increment'), /Livecell HTTP 409/)
+  const failure = expect(window.$kxed.send('increment')).rejects.toThrow(/Livecell HTTP 409/)
   httpRequests[0].resolve(httpError(409))
   await failure
   await flush()
@@ -270,19 +269,16 @@ test('#2.2 terminal 409 after transient 502 remount still expires a dirty page',
   remounts()[0].resolve(httpError(502))
   await flush()
   await flush()
-  assert.equal(events.filter((e) => e.type === 'livecell:expired').length, 0)
+  expect(events.filter((e) => e.type === 'livecell:expired').length).toBe(0)
 
   timers.fire(250)
   await flush()
   await flush()
-  assert.equal(remounts().length, 2)
+  expect(remounts().length).toBe(2)
   remounts()[1].resolve(httpError(409))
   await flush()
   await flush()
 
-  assert.deepEqual(
-    events.filter((e) => e.type === 'livecell:expired').map((event) => event.detail),
-    [{ reason: 'remount' }],
-  )
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  expect(events.filter((e) => e.type === 'livecell:expired').map((event) => event.detail)).toStrictEqual([{ reason: 'remount' }])
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
 })

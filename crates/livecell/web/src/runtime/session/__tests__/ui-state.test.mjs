@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { KxedUiState, OFFLINE_DELAY_MS } from '../ui-state'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FIELD, guardedPage } from './guarded-page.mjs'
 
-test('UI state coalesces DOM writes into animation frames', () => {
+it('UI 状态把 DOM 写入合并到动画帧里', () => {
   const documentListeners = new Map()
   const windowListeners = new Map()
   const frames = []
@@ -86,121 +85,118 @@ test('UI state coalesces DOM writes into animation frames', () => {
 
   emitHook('message.sent', { event_id: 'one', target: 'save' })
   emitHook('message.sent', { event_id: 'two', target: 'save' })
-  assert.equal(frames.length, 1)
+  expect(frames.length).toBe(1)
   frames.shift()(0)
-  assert.equal(loading.hidden, false)
-  assert.equal(loading.classes.has('active'), true)
-  assert.equal(offline.hidden, true, 'before the first handshake the page is not offline')
+  expect(loading.hidden).toBe(false)
+  expect(loading.classes.has('active')).toBe(true)
+  expect(offline.hidden, '首次握手之前页面不算离线').toBe(true)
 
   documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:name' }) })
-  assert.equal(frames.length, 1)
+  expect(frames.length).toBe(1)
   frames.shift()(0)
-  assert.equal(dirty.hidden, false)
+  expect(dirty.hidden).toBe(false)
 
   // Repeated inputs on an already-dirty field must not schedule redundant animation frames.
   documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:name' }) })
   documentListeners.get('change')({ target: new FakeElement({ livecellModel: 'field:name' }) })
-  assert.equal(frames.length, 0)
+  expect(frames.length).toBe(0)
 
   // Input on a distinct field schedules a frame.
   documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:email' }) })
-  assert.equal(frames.length, 1)
+  expect(frames.length).toBe(1)
   frames.shift()(0)
 
   emitHook('message.received', { event_id: 'one' })
   emitHook('message.received', { event_id: 'two' })
-  assert.equal(frames.length, 1)
+  expect(frames.length).toBe(1)
   frames.shift()(0)
-  assert.equal(loading.hidden, true)
+  expect(loading.hidden).toBe(true)
 
   windowListeners.get('livecell:disconnected')()
-  assert.equal(frames.length, 0, 'a disconnect shorter than the delay changes nothing')
+  expect(frames.length, '短于延迟的断线不改变任何东西').toBe(0)
   windowListeners.get('livecell:connected')()
   frames.shift()(0)
   elapse()
-  assert.equal(offline.hidden, true)
+  expect(offline.hidden).toBe(true)
 
   windowListeners.get('livecell:disconnected')()
-  assert.deepEqual(
-    [...timers.values()].map(({ ms }) => ms),
-    [OFFLINE_DELAY_MS],
-  )
+  expect([...timers.values()].map(({ ms }) => ms)).toStrictEqual([OFFLINE_DELAY_MS])
   elapse()
   frames.shift()(0)
-  assert.equal(offline.hidden, false)
+  expect(offline.hidden).toBe(false)
   windowListeners.get('livecell:connected')()
   frames.shift()(0)
-  assert.equal(offline.hidden, true)
+  expect(offline.hidden).toBe(true)
 })
 
-test('a declared leave guard registers beforeunload only while input is unsaved', () => {
+it('声明了离开守卫时，只在输入未保存期间注册 beforeunload', () => {
   const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field } = guardedPage()
   documentListeners.get('input')({ target: field(null) })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
 
   page.guard = new FakeElement({ livecellConfirmLeave: '' })
   documentListeners.get('input')({ target: field(page.guard) })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), true)
+  expect(windowListeners.has('beforeunload')).toBe(true)
 
   hooks.emit('message.sent', { event_id: 'one', target: 'field:title' })
   hooks.emit('message.received', { event_id: 'one' })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
 
   page.guard.setAttribute('data-kxed-unsaved', '')
   windowListeners.get('livecell:connected')()
   flush()
-  assert.equal(windowListeners.has('beforeunload'), true)
+  expect(windowListeners.has('beforeunload')).toBe(true)
 
   hooks.emit('page.changed', { from: 'a', to: 'b' })
   page.guard = null
   flush()
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
 })
 
-test('a non-live field in a guarded form stays unsaved until the action batch carrying it is answered', () => {
+it('守卫表单里的非 live 字段，要等带着它的操作批次收到应答才算已保存', () => {
   const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field } = guardedPage()
   page.guard = new FakeElement({ livecellConfirmLeave: '' })
   documentListeners.get('input')({ target: field(page.guard, { livecellBind: 'field:amount' }) })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), true)
+  expect(windowListeners.has('beforeunload')).toBe(true)
 
   hooks.emit('message.sent', { event_id: 'other', target: 'field:title', updates: [] })
   hooks.emit('message.received', { event_id: 'other' })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), true)
+  expect(windowListeners.has('beforeunload')).toBe(true)
 
   hooks.emit('message.sent', { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] })
   hooks.emit('message.received', { event_id: 'save' })
   flush()
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
 })
 
 // 超时与断线不是回执：服务端没收到值，守卫留到同一路径的后续批次回执。
 for (const [kind, dataset, outgoing] of /** @type {Array<[string, object, object]>} */ ([
-  ['a non-live field carried by a batch', { livecellBind: 'field:amount' }, { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] }],
-  ['a live field update', { livecellModel: 'field:title' }, { event_id: 'save', target: 'field:title', updates: [{ path: 'field:title', value: 'Desk' }] }],
+  ['批次携带的非 live 字段', { livecellBind: 'field:amount' }, { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] }],
+  ['live 字段更新', { livecellModel: 'field:title' }, { event_id: 'save', target: 'field:title', updates: [{ path: 'field:title', value: 'Desk' }] }],
 ])) {
-  test(`${kind} that fails keeps the leave guard until a later batch for the same path is answered`, () => {
+  it(`${kind}失败时保留离开守卫，直到同一路径的后续批次收到应答`, () => {
     const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click } = guardedPage()
     page.guard = new FakeElement({ livecellConfirmLeave: '' })
     documentListeners.get('input')({ target: field(page.guard, dataset) })
     hooks.emit('message.sent', outgoing)
     hooks.emit('message.failed', { eventId: 'save', target: outgoing.target, error: new Error('Livecell command timed out') })
     flush()
-    assert.equal(windowListeners.has('beforeunload'), true)
+    expect(windowListeners.has('beforeunload')).toBe(true)
     const link = new FakeElement()
     link.href = 'http://localhost/notes'
-    assert.equal(click(link).defaultPrevented, true)
-    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-leave'))
+    expect(click(link).defaultPrevented).toBe(true)
+    expect(page.body.children.find((child) => child.id === 'lc-livecell-leave')).toBeTruthy()
     page.body.children[0].find('kxed-color-primary').listeners.get('click')()
 
     hooks.emit('message.sent', { ...outgoing, event_id: 'retry' })
     hooks.emit('message.received', { event_id: 'retry' })
     flush()
-    assert.equal(windowListeners.has('beforeunload'), false)
+    expect(windowListeners.has('beforeunload')).toBe(false)
   })
 }
 
@@ -223,52 +219,49 @@ function unsavedForm() {
   return { ...harness, link, dialog }
 }
 
-test('leaving a guarded form by link opens a modal with the leave copy and focus on stay', () => {
+it('经链接离开守卫表单时弹出带离开文案的弹窗，焦点落在留下按钮', () => {
   const { FakeElement, page, click, link, dialog } = unsavedForm()
   const anchor = new FakeElement()
   anchor.href = 'http://localhost/notes/create#body'
-  assert.equal(click(anchor).defaultPrevented, false)
-  assert.equal(dialog(), null)
+  expect(click(anchor).defaultPrevented).toBe(false)
+  expect(dialog()).toBe(null)
 
   const blocked = click(link)
-  assert.equal(blocked.defaultPrevented, true)
-  assert.equal(blocked.stopped, true)
+  expect(blocked.defaultPrevented).toBe(true)
+  expect(blocked.stopped).toBe(true)
   const root = dialog()
-  assert.ok(root)
-  assert.deepEqual([root.tagName, root.attributes.get('role')], ['DIALOG', 'alertdialog'])
+  expect(root).toBeTruthy()
+  expect([root.tagName, root.attributes.get('role')]).toStrictEqual(['DIALOG', 'alertdialog'])
   const named = (part, attribute) => (root.attributes.get(attribute) === root.find(part).id ? root.find(part).textContent : null)
-  assert.equal(named('kxed-modal-heading', 'aria-labelledby'), 'Unsaved changes')
-  assert.equal(named('kxed-modal-description', 'aria-describedby'), 'Your changes will be lost.')
+  expect(named('kxed-modal-heading', 'aria-labelledby')).toBe('Unsaved changes')
+  expect(named('kxed-modal-description', 'aria-describedby')).toBe('Your changes will be lost.')
   const footer = root.find('kxed-modal-footer')
-  assert.deepEqual(
-    footer.children.map((button) => [button.textContent, button.className]),
-    [
-      ['Leave', 'kxed-button kxed-button-default'],
-      ['Stay', 'kxed-button kxed-color-primary'],
-    ],
-  )
-  assert.equal(globalThis.document.activeElement, footer.children[1])
-  assert.equal(page.root.attributes.has('inert'), true)
+  expect(footer.children.map((button) => [button.textContent, button.className])).toStrictEqual([
+    ['Leave', 'kxed-button kxed-button-default'],
+    ['Stay', 'kxed-button kxed-color-primary'],
+  ])
+  expect(globalThis.document.activeElement).toBe(footer.children[1])
+  expect(page.root.attributes.has('inert')).toBe(true)
 
   click(link)
-  assert.equal(page.body.children.length, 1)
+  expect(page.body.children.length).toBe(1)
 })
 
-test('stay, Escape and the backdrop close the modal and keep the page guarded', () => {
+it('点留下、按 Escape 或点遮罩时关闭弹窗，页面继续受守卫保护', () => {
   const { windowListeners, page, click, link, dialog } = unsavedForm()
   const dismissals = [(root) => root.find('kxed-color-primary').listeners.get('click')(), (root) => root.listeners.get('cancel')({ preventDefault() {} }), (root) => root.find('kxed-modal-backdrop').listeners.get('click')()]
   for (const dismiss of dismissals) {
-    assert.equal(click(link).defaultPrevented, true)
+    expect(click(link).defaultPrevented).toBe(true)
     dismiss(dialog())
-    assert.equal(dialog(), null)
-    assert.equal(page.root.attributes.has('inert'), false)
-    assert.equal(globalThis.document.activeElement, link)
-    assert.equal(windowListeners.has('beforeunload'), true)
+    expect(dialog()).toBe(null)
+    expect(page.root.attributes.has('inert')).toBe(false)
+    expect(globalThis.document.activeElement).toBe(link)
+    expect(windowListeners.has('beforeunload')).toBe(true)
   }
-  assert.deepEqual(page.followed, [])
+  expect(page.followed).toStrictEqual([])
 })
 
-test('Tab and Shift+Tab cycle between the close button and the modal buttons in both directions', () => {
+it('Tab 与 Shift+Tab 在关闭按钮和弹窗按钮之间正反两个方向循环', () => {
   const { click, link, dialog } = unsavedForm()
   click(link)
   const root = dialog()
@@ -276,76 +269,76 @@ test('Tab and Shift+Tab cycle between the close button and the modal buttons in 
   const [leave, stay] = root.find('kxed-modal-footer').children
   const tab = { key: 'Tab', shiftKey: false, defaultPrevented: false, preventDefault: () => (tab.defaultPrevented = true) }
   root.listeners.get('keydown')(tab)
-  assert.equal(tab.defaultPrevented, true)
-  assert.equal(globalThis.document.activeElement, close)
+  expect(tab.defaultPrevented).toBe(true)
+  expect(globalThis.document.activeElement).toBe(close)
   root.listeners.get('keydown')(tab)
-  assert.equal(globalThis.document.activeElement, leave)
+  expect(globalThis.document.activeElement).toBe(leave)
   root.listeners.get('keydown')(tab)
-  assert.equal(globalThis.document.activeElement, stay)
+  expect(globalThis.document.activeElement).toBe(stay)
   const back = { key: 'Tab', shiftKey: true, defaultPrevented: false, preventDefault: () => (back.defaultPrevented = true) }
   root.listeners.get('keydown')(back)
-  assert.equal(globalThis.document.activeElement, leave)
+  expect(globalThis.document.activeElement).toBe(leave)
   root.listeners.get('keydown')(back)
-  assert.equal(globalThis.document.activeElement, close)
+  expect(globalThis.document.activeElement).toBe(close)
   root.listeners.get('keydown')(back)
-  assert.equal(globalThis.document.activeElement, stay)
+  expect(globalThis.document.activeElement).toBe(stay)
 })
 
-test('the close button dismisses the leave modal like Escape and keeps the page guarded', () => {
+it('关闭按钮像 Escape 一样关掉离开弹窗，页面继续受守卫保护', () => {
   const { windowListeners, page, click, link, dialog } = unsavedForm()
   click(link)
   dialog().find('kxed-modal-close').listeners.get('click')()
-  assert.equal(dialog(), null)
-  assert.equal(globalThis.document.activeElement, link)
-  assert.equal(windowListeners.has('beforeunload'), true)
-  assert.deepEqual(page.followed, [])
+  expect(dialog()).toBe(null)
+  expect(globalThis.document.activeElement).toBe(link)
+  expect(windowListeners.has('beforeunload')).toBe(true)
+  expect(page.followed).toStrictEqual([])
 })
 
-test('choosing leave replays the link without the guard and drops beforeunload', () => {
+it('选择离开时绕过守卫重放链接点击，并撤掉 beforeunload', () => {
   const { windowListeners, page, flush, click, link, dialog } = unsavedForm()
   click(link)
   dialog().find('kxed-button-default').listeners.get('click')()
-  assert.equal(dialog(), null)
-  assert.equal(page.followed.length, 1)
-  assert.equal(page.followed[0].defaultPrevented, false)
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(dialog()).toBe(null)
+  expect(page.followed.length).toBe(1)
+  expect(page.followed[0].defaultPrevented).toBe(false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
   flush()
-  assert.equal(windowListeners.has('beforeunload'), false)
+  expect(windowListeners.has('beforeunload')).toBe(false)
 
   const detached = unsavedForm()
   detached.click(detached.link)
   detached.link.isConnected = false
   detached.dialog().find('kxed-button-default').listeners.get('click')()
-  assert.deepEqual(detached.page.assigned, ['http://localhost/notes'])
+  expect(detached.page.assigned).toStrictEqual(['http://localhost/notes'])
 })
 
-test('Shift+click and Shift+Enter on multi-sort links still trigger confirmLeave on unsaved forms', () => {
+it('多列排序链接上 Shift+click 与 Shift+Enter 在未保存表单里仍触发 confirmLeave', () => {
   const { FakeElement, page, click, keydown, link, dialog } = unsavedForm()
-  assert.equal(click(link, { shiftKey: true }).defaultPrevented, false)
-  assert.equal(keydown(link, { key: 'Enter', shiftKey: true }).defaultPrevented, false)
-  assert.equal(dialog(), null)
+  expect(click(link, { shiftKey: true }).defaultPrevented).toBe(false)
+  expect(keydown(link, { key: 'Enter', shiftKey: true }).defaultPrevented).toBe(false)
+  expect(dialog()).toBe(null)
 
   const sortLink = new FakeElement({ kxedMultiSortUrl: '/notes?sort=created_at:desc,title:asc' })
   sortLink.href = 'http://localhost/notes?sort=title&dir=asc'
   sortLink.parent = page.guard
 
   const shiftClicked = click(sortLink, { shiftKey: true })
-  assert.equal(shiftClicked.defaultPrevented, true)
-  assert.equal(shiftClicked.stopped, true)
-  assert.ok(dialog())
+  expect(shiftClicked.defaultPrevented).toBe(true)
+  expect(shiftClicked.stopped).toBe(true)
+  expect(dialog()).toBeTruthy()
   dialog().find('kxed-color-primary').listeners.get('click')()
-  assert.equal(dialog(), null)
+  expect(dialog()).toBe(null)
 
   const shiftEntered = keydown(sortLink, { key: 'Enter', shiftKey: true })
-  assert.equal(shiftEntered.defaultPrevented, true)
-  assert.equal(shiftEntered.stopped, true)
-  assert.ok(dialog())
+  expect(shiftEntered.defaultPrevented).toBe(true)
+  expect(shiftEntered.stopped).toBe(true)
+  expect(dialog()).toBeTruthy()
   dialog().find('kxed-button-default').listeners.get('click')()
-  assert.equal(dialog(), null)
-  assert.deepEqual(page.assigned, ['http://localhost/notes?sort=created_at:desc,title:asc'])
+  expect(dialog()).toBe(null)
+  expect(page.assigned).toStrictEqual(['http://localhost/notes?sort=created_at:desc,title:asc'])
 })
 
-test('the leave modal enters and leaves through the Modal stage classes and is removed when the fade ends', async () => {
+it('离开弹窗按弹窗的阶段类名进出场，淡出结束后移除', async () => {
   const { page, click, link, dialog } = unsavedForm()
   let fade
   let cancel
@@ -354,26 +347,26 @@ test('the leave modal enters and leaves through the Modal stage classes and is r
   page.animations = [{ finished }, { finished: cancelled }]
   click(link)
   const root = dialog()
-  assert.equal(root.className, 'kxed-modal kxed-modal-enter')
+  expect(root.className).toBe('kxed-modal kxed-modal-enter')
   root.find('kxed-color-primary').listeners.get('click')()
-  assert.equal(root.className, 'kxed-modal kxed-modal-leave kxed-modal-hidden')
-  assert.equal(root.inert, true)
-  assert.equal(page.root.attributes.has('inert'), false)
-  assert.notEqual(globalThis.document.activeElement, link, 'the page behind a modal dialog cannot take focus until it is gone')
+  expect(root.className).toBe('kxed-modal kxed-modal-leave kxed-modal-hidden')
+  expect(root.inert).toBe(true)
+  expect(page.root.attributes.has('inert')).toBe(false)
+  expect(globalThis.document.activeElement, '弹窗消失之前，它背后的页面拿不到焦点').not.toBe(link)
   cancel(new Error('cancelled'))
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(dialog(), root, 'a cancelled transition alone does not end the fade')
+  expect(dialog(), '单是过渡被取消不会结束淡出').toBe(root)
   fade()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(dialog(), null)
-  assert.equal(globalThis.document.activeElement, link)
+  expect(dialog()).toBe(null)
+  expect(globalThis.document.activeElement).toBe(link)
 
   click(link)
   dialog().find('kxed-color-primary').listeners.get('click')()
   click(link)
-  assert.equal(page.body.children.length, 1, 'reopening drops the copy that is still fading out')
+  expect(page.body.children.length, '重新打开时丢掉还在淡出的那一份').toBe(1)
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(globalThis.document.activeElement, dialog().find('kxed-color-primary'), 'the dropped copy does not pull focus out of the new one')
+  expect(globalThis.document.activeElement, '被丢掉的那一份不会把焦点从新弹窗里拉走').toBe(dialog().find('kxed-color-primary'))
 })
 
 function installOfflineHarness(docEl, offline, createElement) {
@@ -407,7 +400,7 @@ function installOfflineHarness(docEl, offline, createElement) {
   return { windowListeners, flush, elapse }
 }
 
-test('disconnect detail populates diagnostic dataset attributes and clears on reconnect', () => {
+it('断线详情写进诊断 dataset 属性，重连后清掉', () => {
   class FakeElement {
     constructor(dataset = {}) {
       this.dataset = dataset
@@ -428,32 +421,32 @@ test('disconnect detail populates diagnostic dataset attributes and clears on re
   const { windowListeners, flush, elapse } = installOfflineHarness(docEl, offline)
 
   windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts: 0 } })
-  assert.equal(docEl.dataset.kxedDisconnectReason, undefined, 'not populated before offline delay')
+  expect(docEl.dataset.kxedDisconnectReason, '离线延迟到期前不写入').toBe(undefined)
 
   elapse()
-  assert.equal(offline.hidden, false)
-  assert.equal(docEl.dataset.kxedDisconnectReason, 'handshake_failed')
-  assert.equal(docEl.dataset.kxedDisconnectCode, '1006')
-  assert.equal(docEl.dataset.kxedDisconnectStage, 'connecting')
-  assert.equal(offline.dataset.kxedDisconnectReason, 'handshake_failed')
-  assert.equal(offline.dataset.kxedDisconnectCode, '1006')
-  assert.equal(offline.dataset.kxedDisconnectStage, 'connecting')
+  expect(offline.hidden).toBe(false)
+  expect(docEl.dataset.kxedDisconnectReason).toBe('handshake_failed')
+  expect(docEl.dataset.kxedDisconnectCode).toBe('1006')
+  expect(docEl.dataset.kxedDisconnectStage).toBe('connecting')
+  expect(offline.dataset.kxedDisconnectReason).toBe('handshake_failed')
+  expect(offline.dataset.kxedDisconnectCode).toBe('1006')
+  expect(offline.dataset.kxedDisconnectStage).toBe('connecting')
 
   windowListeners.get('livecell:offline')({ detail: { attempts: 8, reason: 'exhausted', code: 1006, stage: 'connecting' } })
   flush()
-  assert.equal(docEl.dataset.kxedDisconnectReason, 'exhausted')
-  assert.equal(offline.dataset.kxedDisconnectReason, 'exhausted')
+  expect(docEl.dataset.kxedDisconnectReason).toBe('exhausted')
+  expect(offline.dataset.kxedDisconnectReason).toBe('exhausted')
 
   windowListeners.get('livecell:connected')()
   flush()
   for (const el of [docEl, offline]) {
-    assert.equal(el.dataset.kxedDisconnectReason, undefined)
-    assert.equal(el.dataset.kxedDisconnectCode, undefined)
-    assert.equal(el.dataset.kxedDisconnectStage, undefined)
+    expect(el.dataset.kxedDisconnectReason).toBe(undefined)
+    expect(el.dataset.kxedDisconnectCode).toBe(undefined)
+    expect(el.dataset.kxedDisconnectStage).toBe(undefined)
   }
 })
 
-test('offline scent appends inside .kxed-alert-body instead of flexing beside it in .kxed-alert', () => {
+it('离线提示补充文字追加在 .kxed-alert-body 里面，不在 .kxed-alert 里与它并排', () => {
   class FakeElement {
     constructor(className = '') {
       this.className = className
@@ -489,12 +482,11 @@ test('offline scent appends inside .kxed-alert-body instead of flexing beside it
       windowListeners.get('livecell:disconnected')({ detail: { reason: 'handshake_failed', code: 1006, stage: 'connecting', attempts } })
       elapse()
       const target = offline[host] ?? offline
-      assert.deepEqual(
+      expect(
         target.children.map((item) => item.className),
-        ['kxed-offline-scent'],
         host,
-      )
-      if (offline.alertBody) assert.equal(offline.alert.children.length, 0)
+      ).toStrictEqual(['kxed-offline-scent'])
+      if (offline.alertBody) expect(offline.alert.children.length).toBe(0)
     }
   }
 })

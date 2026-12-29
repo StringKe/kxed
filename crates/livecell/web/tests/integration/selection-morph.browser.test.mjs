@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -42,7 +41,7 @@ async function selectionPage(group) {
     const route = await arrival.promise
     arrival = Promise.withResolvers()
     const request = route.request().postDataJSON()
-    assert.deepEqual(request.updates, expected === undefined ? [] : [{ path, value: expected }])
+    expect(request.updates).toStrictEqual(expected === undefined ? [] : [{ path, value: expected }])
     if (selected === null) {
       await route.fulfill({ json: { event_id: request.event_id } })
       await page.locator('input[data-kxed-busy="false"]').waitFor()
@@ -56,42 +55,42 @@ async function selectionPage(group) {
   return { ...opened, reply, selected }
 }
 
-test.each(['table', 'list', 'tree'])('%s 手动勾选再全选、清空时只同步已确认的行', async (group) => {
+it.each(['table', 'list', 'tree'])('%s 手动勾选再全选、清空时只同步已确认的行', async (group) => {
   const { page, failures, close, reply, selected } = await selectionPage(group)
   try {
     await page.click('#draft')
     await page.click('input[value="1"]')
     await reply(group === 'tree' ? { $toggle: '1' } : ['1'], ['1'])
-    assert.deepEqual(await selected(), ['1'])
+    expect(await selected()).toStrictEqual(['1'])
     await page.click('#all')
     await reply(group === 'list' ? ['1', '2'] : { $page: true }, ['1', '2'])
-    assert.deepEqual(await selected(), ['1', '2'])
+    expect(await selected()).toStrictEqual(['1', '2'])
     await page.click('#clear')
     await reply([], [])
-    assert.deepEqual(await selected(), [])
-    assert.equal(await page.isChecked('#draft'), true)
-    assert.deepEqual(await failures(), [])
+    expect(await selected()).toStrictEqual([])
+    expect(await page.isChecked('#draft')).toBe(true)
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test.each(['table', 'list', 'tree'])('%s 旧回执保留后续勾选，本次回执采用服务端实际选中的行', async (group) => {
+it.each(['table', 'list', 'tree'])('%s 旧回执保留后续勾选，本次回执采用服务端实际选中的行', async (group) => {
   const { page, failures, close, reply, selected } = await selectionPage(group)
   try {
     await page.click('input[value="1"]')
     await page.click('input[value="2"]')
     await reply(group === 'tree' ? { $toggle: '1' } : ['1'], ['1'])
-    assert.deepEqual(await selected(), ['1', '2'])
+    expect(await selected()).toStrictEqual(['1', '2'])
     await reply(group === 'tree' ? { $toggle: '2' } : ['1', '2'], ['1'])
-    assert.deepEqual(await selected(), ['1'])
-    assert.deepEqual(await failures(), [])
+    expect(await selected()).toStrictEqual(['1'])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test.each(['table', 'list'])('%s 刷新不覆盖暂存的选择，随下一次操作提交后按回执清空', async (group) => {
+it.each(['table', 'list'])('%s 刷新不覆盖暂存的选择，随下一次操作提交后按回执清空', async (group) => {
   const { page, failures, close, reply, selected } = await selectionPage(group)
   try {
     await page.evaluate((name) => {
@@ -99,32 +98,32 @@ test.each(['table', 'list'])('%s 刷新不覆盖暂存的选择，随下一次�
       window.$kxed.fields.set(`$${name}.users.selected`, ['2'])
     }, group)
     await reply(undefined, ['1'])
-    assert.deepEqual(await selected(), ['2'])
+    expect(await selected()).toStrictEqual(['2'])
     await page.click('#save')
     await reply(['2'], [])
-    assert.deepEqual(await selected(), [])
-    assert.deepEqual(await failures(), [])
+    expect(await selected()).toStrictEqual([])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('表格在全选回执之前手动勾选一行，按自己提交的集合显示', async () => {
+it('表格在全选回执之前手动勾选一行，按自己提交的集合显示', async () => {
   const { page, failures, close, reply, selected } = await selectionPage('table')
   try {
     await page.click('#all')
     await page.click('input[value="1"]')
     await reply({ $page: true }, ['1', '2'])
-    assert.deepEqual(await selected(), ['1'])
+    expect(await selected()).toStrictEqual(['1'])
     await reply(['1'], ['1'])
-    assert.deepEqual(await selected(), ['1'])
-    assert.deepEqual(await failures(), [])
+    expect(await selected()).toStrictEqual(['1'])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test.each(['table', 'list'])('%s 回执无效时保留手动选择，下一次操作重发后才能清空', async (group) => {
+it.each(['table', 'list'])('%s 回执无效时保留手动选择，下一次操作重发后才能清空', async (group) => {
   const { page, failures, close, reply, selected } = await selectionPage(group)
   try {
     await page.click('input[value="1"]')
@@ -133,11 +132,11 @@ test.each(['table', 'list'])('%s 回执无效时保留手动选择，下一次�
       void window.$kxed.send('refresh')
     })
     await reply(undefined, [])
-    assert.deepEqual(await selected(), ['1'])
+    expect(await selected()).toStrictEqual(['1'])
     await page.click('#save')
     await reply(['1'], [])
-    assert.deepEqual(await selected(), [])
-    assert.deepEqual(await failures(), [])
+    expect(await selected()).toStrictEqual([])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }

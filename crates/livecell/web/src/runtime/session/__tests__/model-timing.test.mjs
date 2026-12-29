@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { KxedCommandError } from '#runtime/protocol/errors'
 import { binding, Element, Input, setup } from './interaction-support.mjs'
 
@@ -8,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('live input debounces while blur change focus and enter can update immediately', () => {
+it('live 输入按防抖发送，blur、change、focus 与回车可以立即更新', () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:name' })
   input.value = 'A'
@@ -17,24 +16,24 @@ test('live input debounces while blur change focus and enter can update immediat
   input.value = 'AB'
   host.fire('input', input)
   vi.advanceTimersByTime(149)
-  assert.equal(host.updates.length, 0)
+  expect(host.updates.length).toBe(0)
   vi.advanceTimersByTime(1)
-  assert.equal(host.updates[0][2], 'AB')
+  expect(host.updates[0][2]).toBe('AB')
   input.dataset.livecellEvents = 'blur,focus,change,enter'
   for (const event of ['input', 'keyup']) host.fire(event, input, { key: 'Enter' })
   host.fire('keydown', input, { key: 'Escape' })
-  assert.equal(host.updates.length, 1)
+  expect(host.updates.length).toBe(1)
   for (const event of ['focusin', 'focusout', 'change', 'keydown']) host.fire(event, input, { key: 'Enter' })
-  assert.equal(host.updates.length, 5)
-  assert.equal(vi.getTimerCount(), 0)
+  expect(host.updates.length).toBe(5)
+  expect(vi.getTimerCount()).toBe(0)
   input.disabled = true
   host.fire('change', input)
-  assert.equal(host.updates.length, 5)
+  expect(host.updates.length).toBe(5)
   host.fire('input', new Input({}, new Element({ livecellModel: 'field:container' })))
-  assert.equal(vi.getTimerCount(), 0)
+  expect(vi.getTimerCount()).toBe(0)
 })
 
-test('throttle sends the leading value and latest trailing value without extending the interval', () => {
+it('节流时发送首个值与最后的尾值，不延长间隔', () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:search', livecellThrottle: '100' })
   for (const [wait, value] of [
@@ -46,43 +45,37 @@ test('throttle sends the leading value and latest trailing value without extendi
     input.value = value
     host.fire('input', input)
   }
-  assert.deepEqual(
-    host.updates.map((update) => update[2]),
-    ['A'],
-  )
+  expect(host.updates.map((update) => update[2])).toStrictEqual(['A'])
   vi.advanceTimersByTime(50)
-  assert.deepEqual(
-    host.updates.map((update) => update[2]),
-    ['A', 'ABC'],
-  )
+  expect(host.updates.map((update) => update[2])).toStrictEqual(['A', 'ABC'])
   input.value = 'ABCD'
   host.fire('input', input)
   host.fire('click', new Element({ livecellClick: 'save' }))
-  assert.deepEqual(host.calls[0][4], [{ path: 'field:search', value: 'ABCD' }])
+  expect(host.calls[0][4]).toStrictEqual([{ path: 'field:search', value: 'ABCD' }])
   vi.advanceTimersByTime(100)
-  assert.equal(host.updates.length, 2)
+  expect(host.updates.length).toBe(2)
 })
 
-test('pending model work is discarded after disconnection page changes or clear', () => {
+it('断开连接、页面切换或 clear 之后丢弃待发的 model 任务', () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:name' })
   host.fire('input', input)
   input.isConnected = false
   vi.advanceTimersByTime(150)
-  assert.equal(host.updates.length, 0)
+  expect(host.updates.length).toBe(0)
   input.isConnected = true
   host.fire('input', input)
   host.page('page-b')
   host.fire('click', new Element({ livecellClick: 'save' }))
-  assert.deepEqual(host.calls[0][4], [])
+  expect(host.calls[0][4]).toStrictEqual([])
   host.fire('input', input)
   host.interactions.clear()
   vi.advanceTimersByTime(150)
-  assert.equal(host.updates.length, 0)
-  assert.equal(vi.getTimerCount(), 0)
+  expect(host.updates.length).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
 })
 
-test('a live update lost to a transport failure rides the next command batch', async () => {
+it('因传输失败丢失的 live 更新随下一个命令批次带上', async () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:name' })
   host.rejectUpdates(new Error('Livecell command timed out'))
@@ -91,10 +84,10 @@ test('a live update lost to a transport failure rides the next command batch', a
   vi.advanceTimersByTime(150)
   await Promise.resolve()
   host.fire('click', new Element({ livecellClick: 'save' }))
-  assert.deepEqual(host.calls[0][4], [{ path: 'field:name', value: 'offline' }])
+  expect(host.calls[0][4]).toStrictEqual([{ path: 'field:name', value: 'offline' }])
 })
 
-test('a live update the server rejected is not resent with the next command batch', async () => {
+it('被服务端拒绝的 live 更新不随下一个命令批次重发', async () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:name' })
   host.rejectUpdates(new KxedCommandError({ code: 'invalid', message: 'bad', operation_index: 0, target: 'field:name' }, [], 1))
@@ -103,10 +96,10 @@ test('a live update the server rejected is not resent with the next command batc
   vi.advanceTimersByTime(150)
   await Promise.resolve()
   host.fire('click', new Element({ livecellClick: 'save' }))
-  assert.deepEqual(host.calls[0][4], [])
+  expect(host.calls[0][4]).toStrictEqual([])
 })
 
-test('IME composition suppresses partial input and Enter actions and commits one final value', async () => {
+it('IME 组词期间不发送半成品、不触发回车动作，结束后只提交一次最终值', async () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:query', livecellDebounce: '0', livecellOnKeydown: binding('search', { key: 'Enter', value: true }) })
   host.fire('compositionstart', input)
@@ -114,36 +107,30 @@ test('IME composition suppresses partial input and Enter actions and commits one
   host.fire('input', input, { isComposing: true })
   host.fire('keydown', input, { key: 'Enter', isComposing: true })
   host.fire('keydown', input, { key: 'Enter', keyCode: 229 })
-  assert.equal(host.updates.length, 0)
-  assert.equal(host.calls.length, 0)
+  expect(host.updates.length).toBe(0)
+  expect(host.calls.length).toBe(0)
   input.value = '中文'
   host.fire('compositionend', input)
   host.fire('input', input, { isComposing: false })
   await Promise.resolve()
-  assert.deepEqual(
-    host.updates.map((update) => update[2]),
-    ['中文'],
-  )
+  expect(host.updates.map((update) => update[2])).toStrictEqual(['中文'])
   input.value = '中文输入'
   host.fire('compositionend', input)
   await Promise.resolve()
-  assert.deepEqual(
-    host.updates.map((update) => update[2]),
-    ['中文', '中文输入'],
-  )
+  expect(host.updates.map((update) => update[2])).toStrictEqual(['中文', '中文输入'])
 })
 
-test('starting composition cancels pending model and input action timers', async () => {
+it('开始组词时取消待触发的 model 与输入动作计时器', async () => {
   const host = setup()
   const input = new Input({ livecellModel: 'field:query', livecellOnInput: binding('search', { debounce: 150, value: true }) })
   host.fire('input', input)
   host.fire('compositionstart', input)
   vi.advanceTimersByTime(150)
-  assert.equal(host.calls.length, 0)
+  expect(host.calls.length).toBe(0)
   input.value = '输入'
   host.fire('compositionend', input)
   host.interactions.clear()
   await Promise.resolve()
   vi.advanceTimersByTime(150)
-  assert.equal(host.calls.length, 0)
+  expect(host.calls.length).toBe(0)
 })

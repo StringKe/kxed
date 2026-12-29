@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -16,7 +15,7 @@ afterAll(async () => {
 
 const asset = (name) => readFileSync(ASSETS + name, 'utf8')
 
-test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', async () => {
+it('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', async () => {
   const body = (topbar, anchor) => `
     ${topbar ? `<header class="kxed-panel-topbar" style="position:fixed;inset:0 0 auto 0;height:${topbar}px"></header>` : ''}
     <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:${anchor}px;--kxed-delay-tooltip-open:0ms">
@@ -33,7 +32,7 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
         const box = panel.getBoundingClientRect()
         return { placement: panel.getAttribute('data-kxed-placement'), maxHeight: panel.style.maxHeight, overflowY: panel.style.overflowY, top: Math.round(box.top), bottom: Math.round(box.bottom) }
       })
-      assert.deepEqual(await opened.failures(), [])
+      expect(await opened.failures()).toStrictEqual([])
       return result
     } finally {
       await opened.close()
@@ -44,11 +43,11 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
     const anchor = 300 + (i % 3) * 20
     const top = topbar + 8
     const bottom = anchor - 5
-    assert.deepEqual(await measure(topbar, anchor), { placement: 'top', maxHeight: `${bottom - top}px`, overflowY: 'auto', top, bottom })
+    expect(await measure(topbar, anchor)).toStrictEqual({ placement: 'top', maxHeight: `${bottom - top}px`, overflowY: 'auto', top, bottom })
   }
 })
 
-test('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹窗下沿', async () => {
+it('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹窗下沿', async () => {
   const head = `<style>html,body{margin:0}${asset('tokens.css')}${asset('tokens-components.css')}${asset('filter-advanced.css')}</style>`
   const body = `<div class="kxed-filter-modal" role="dialog" style="height:200px"><div style="height:400px"></div></div>`
   const opened = await openPage(browser, body, { head, viewport: { width: 800, height: 600 } })
@@ -59,8 +58,8 @@ test('高级筛选弹窗不再是 fixed 后代的定位块，下拉能越过弹�
       const rect = modal.getBoundingClientRect()
       return { transform: style.transform, centered: Math.abs(rect.left + rect.width / 2 - 400) < 1 && Math.abs(rect.top + rect.height / 2 - 300) < 1 }
     })
-    assert.equal(result.transform, 'none')
-    assert.ok(result.centered)
+    expect(result.transform).toBe('none')
+    expect(result.centered).toBeTruthy()
   } finally {
     await opened.close()
   }

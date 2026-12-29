@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
 import { useBrowser } from '#tests/within'
 
@@ -23,16 +22,16 @@ const layout = (page, id) =>
     return { besidePanel: rect('section').left >= rect('.kxed-wizard-list').right, stacked: second.top >= first.bottom }
   })
 
-test('a wizard follows the width of the drawer it sits in, not the window', async () => {
+it('向导按所在抽屉的宽度布局，而不是按窗口', async () => {
   const body = `${wizard('page', 'kxed-wizard-vertical')}${wizard('page-row')}
     <div class="kxed-drawer-body" style="width:400px">${wizard('drawer', 'kxed-wizard-vertical')}${wizard('drawer-row')}</div>`
   await within(
     body,
     async (page) => {
-      assert.deepEqual(await layout(page, 'page'), { besidePanel: true, stacked: true })
-      assert.deepEqual(await layout(page, 'page-row'), { besidePanel: false, stacked: false })
-      assert.deepEqual(await layout(page, 'drawer'), { besidePanel: false, stacked: true })
-      assert.deepEqual(await layout(page, 'drawer-row'), { besidePanel: false, stacked: true })
+      expect(await layout(page, 'page')).toStrictEqual({ besidePanel: true, stacked: true })
+      expect(await layout(page, 'page-row')).toStrictEqual({ besidePanel: false, stacked: false })
+      expect(await layout(page, 'drawer')).toStrictEqual({ besidePanel: false, stacked: true })
+      expect(await layout(page, 'drawer-row')).toStrictEqual({ besidePanel: false, stacked: true })
     },
     { head: HEAD, viewport: { width: 1280, height: 900 } },
   )

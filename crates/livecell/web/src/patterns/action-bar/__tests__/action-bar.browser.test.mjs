@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { bundle, launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { bundle, expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 const css = ['tokens', 'tokens-components', 'motion', 'livecell', 'buttons', 'actions', 'tables', 'overlay', 'action-bar'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
 let browser
@@ -31,7 +30,7 @@ const countClicks = () => {
   document.querySelector('.kxed-action-bar-close').addEventListener('click', () => (window.clicks += 1))
 }
 
-test('Escape clears the selection only when the bar asks for it and no popup is open', async () => {
+it('只有操作条声明了 Escape 关闭且没有浮层打开时，Escape 才清除选择', async () => {
   for (const [attrs, popup, expected] of [
     ['data-kxed-close-on-escape="true"', '', 1],
     ['', '', 0],
@@ -43,7 +42,7 @@ test('Escape clears the selection only when the bar asks for it and no popup is 
       // 弹层自己在冒泡途中收起：操作条仍要按按键那一刻它还开着处理。
       await opened.page.evaluate(() => document.addEventListener('keydown', () => document.querySelector('[data-kxed-floating]')?.remove()))
       await opened.page.keyboard.press('Escape')
-      assert.equal(await opened.page.evaluate(() => window.clicks), expected, attrs + popup)
+      expect(await opened.page.evaluate(() => window.clicks), attrs + popup).toBe(expected)
     } finally {
       await opened.close()
     }
@@ -53,26 +52,26 @@ test('Escape clears the selection only when the bar asks for it and no popup is 
 const EMPTY = '<div id="root"><div class="kxed-table-action-bar-slot" data-livecell-key="slot"></div></div>'
 const drop = () => window.kxedMorph(document.getElementById('root'), '<div id="root"><div class="kxed-table-action-bar-slot" data-livecell-key="slot"></div></div>')
 
-test('a leaving bar takes no open dialog or popup back with it, and an inline bar just goes', async () => {
+it('离场中的操作条不带回打开的对话框与浮层，内嵌操作条直接移除', async () => {
   const layers = '<div class="kxed-modal"><div class="kxed-modal-panel" role="dialog">Sure?</div></div><div data-kxed-floating="true">menu</div>'
   const opened = await open(`<div id="root">${bar().replace('</span>', `</span>${layers}`)}</div>`)
   try {
     await opened.page.evaluate(drop)
-    assert.equal(await opened.page.evaluate(() => document.querySelector('.kxed-action-bar')?.dataset.state), 'leaving')
-    assert.equal(await opened.page.locator('.kxed-modal, [data-kxed-floating="true"]').count(), 0)
+    expect(await opened.page.evaluate(() => document.querySelector('.kxed-action-bar')?.dataset.state)).toBe('leaving')
+    expect(await opened.page.locator('.kxed-modal, [data-kxed-floating="true"]').count()).toBe(0)
   } finally {
     await opened.close()
   }
   const inline = await open(`<div id="root">${bar().replace('kxed-action-bar-bottom', 'kxed-action-bar-top')}</div>`)
   try {
     await inline.page.evaluate(drop)
-    assert.equal(await inline.page.locator('.kxed-action-bar').count(), 0, EMPTY)
+    expect(await inline.page.locator('.kxed-action-bar').count(), EMPTY).toBe(0)
   } finally {
     await inline.close()
   }
 })
 
-test('one Escape clears only the bar painted on top', async () => {
+it('多条操作条时按一次 Escape 只清除画在最上层的那条', async () => {
   const attrs = 'data-kxed-close-on-escape="true"'
   const opened = await open(bar(attrs) + bar(attrs))
   try {
@@ -81,7 +80,7 @@ test('one Escape clears only the bar painted on top', async () => {
       document.querySelectorAll('.kxed-action-bar-close').forEach((close, index) => close.addEventListener('click', () => window.clicked.push(index)))
     })
     await opened.page.keyboard.press('Escape')
-    assert.deepEqual(await opened.page.evaluate(() => window.clicked), [1])
+    expect(await opened.page.evaluate(() => window.clicked)).toStrictEqual([1])
   } finally {
     await opened.close()
   }
@@ -91,22 +90,22 @@ const confirm = `<div class="kxed-overlay-anchor kxed-popconfirm" x-data="kxedDi
     <button id="stop" type="button" x-ref="kxedPopconfirmTrigger" x-on:click="toggle('kxedPopconfirmCancel')">Stop</button>
     <div id="bubble" class="kxed-overlay-panel kxed-popconfirm-panel" data-placement="top" role="alertdialog" tabindex="-1" x-ref="kxedPopconfirmPanel" x-show="open" x-cloak=""><button type="button" x-ref="kxedPopconfirmCancel">Cancel</button></div></div>`
 
-test('the first Escape closes an open popconfirm and only the second clears the selection', async () => {
+it('确认气泡打开时第一次 Escape 只关闭气泡，第二次才清除选择', async () => {
   const opened = await openPage(browser, `<div data-livecell-page>${bar('data-kxed-close-on-escape="true"').replace('</span>', `</span>${confirm}`)}</div>`, {
     head: `<style>[x-cloak]{display:none!important}${css}</style>`,
   })
   try {
     await opened.page.evaluate(countClicks)
     await opened.page.click('#stop')
-    await reaches(opened.page, '#bubble', true)
+    await expectReached(opened.page, '#bubble', true)
     await opened.page.waitForSelector('#bubble[data-kxed-floating="true"]')
     await opened.page.keyboard.press('Escape')
-    await reaches(opened.page, '#bubble', false)
+    await expectReached(opened.page, '#bubble', false)
     // 浮层标记在面板隐藏后的下一帧才摘掉，操作条按这个标记判断有没有弹层开着。
     await opened.page.waitForSelector('#bubble:not([data-kxed-floating])', { state: 'attached' })
-    assert.equal(await opened.page.evaluate(() => window.clicks), 0)
+    expect(await opened.page.evaluate(() => window.clicks)).toBe(0)
     await opened.page.keyboard.press('Escape')
-    assert.equal(await opened.page.evaluate(() => window.clicks), 1)
+    expect(await opened.page.evaluate(() => window.clicks)).toBe(1)
   } finally {
     await opened.close()
   }
@@ -115,7 +114,7 @@ test('the first Escape closes an open popconfirm and only the second clears the 
 // 进场动画带缩放，量位置前等它结束。
 const settled = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)).then(() => {}))
 
-test('the page makes room for the floating bar and hides an empty action area', async () => {
+it('浮动操作条出现时页面为它让出空间，并隐藏空的操作区', async () => {
   const actions = (buttons) => `<div class="kxed-action-bar-divider"></div><div class="kxed-action-bar-actions">${buttons}</div>`
   const floating = (buttons) => bar().replace('</span>', `</span>${actions(buttons)}`)
   const opened = await openPage(browser, `<div style="height: 60rem"></div><p id="last">pagination</p>${floating('')}`, {
@@ -135,14 +134,14 @@ test('the page makes room for the floating bar and hides an empty action area', 
         hidden: ['.kxed-action-bar-divider', '.kxed-action-bar-actions'].map((selector) => getComputedStyle(document.querySelector(selector)).display),
       }
     })
-    assert.ok(layout.gap >= 0, JSON.stringify(layout))
-    assert.deepEqual([layout.offset, layout.position, layout.hidden], [30, 'fixed', ['none', 'none']])
+    expect(layout.gap >= 0, JSON.stringify(layout)).toBeTruthy()
+    expect([layout.offset, layout.position, layout.hidden]).toStrictEqual([30, 'fixed', ['none', 'none']])
   } finally {
     await opened.close()
   }
 })
 
-test('floating bars from two tables stack upwards, keep the page end clear and drop back when one goes', async () => {
+it('两张表格的浮动操作条向上堆叠、不挡页面末尾，移除一条后另一条落回原位', async () => {
   const page = (bars) => `<div id="root"><div style="height: 60rem"></div><p id="last">pagination</p>${bars}</div>`
   const second = bar().replace('kxed-action-bar kxed', 'kxed-action-bar second kxed')
   const opened = await open(page(bar() + second))
@@ -156,18 +155,18 @@ test('floating bars from two tables stack upwards, keep the page end clear and d
         return { offset: window.innerHeight - boxes[0].bottom, gap: boxes[1] && boxes[0].top - boxes[1].bottom, room: boxes.at(-1).top - document.getElementById('last').getBoundingClientRect().bottom }
       })
     const both = await read()
-    assert.deepEqual([both.offset, both.gap], [30, 8])
-    assert.ok(both.room >= 0, JSON.stringify(both))
+    expect([both.offset, both.gap]).toStrictEqual([30, 8])
+    expect(both.room >= 0, JSON.stringify(both)).toBeTruthy()
     await opened.page.evaluate((html) => window.kxedMorph(document.getElementById('root'), html), page('<div class="kxed-table-action-bar-slot" data-livecell-key="slot"></div>' + second))
     await opened.page.waitForFunction(() => document.querySelectorAll('.kxed-action-bar').length === 1)
-    assert.equal((await read()).offset, 30)
-    assert.deepEqual(await opened.failures(), [])
+    expect((await read()).offset).toBe(30)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('a popconfirm from the lower of two stacked bars covers the upper bar', async () => {
+it('两条操作条堆叠时，下面那条弹出的确认气泡盖过上面那条', async () => {
   const opened = await openPage(browser, bar().replace('</span>', `</span>${confirm}`) + bar().replace('kxed-action-bar kxed', 'kxed-action-bar second kxed'), {
     head: `<style>[x-cloak]{display:none!important}#bubble{height:6rem}${css}</style>`,
   })
@@ -181,14 +180,14 @@ test('a popconfirm from the lower of two stacked bars covers the upper bar', asy
       const [left, right, top, bottom] = [Math.max(over.left, under.left), Math.min(over.right, under.right), Math.max(over.top, under.top), Math.min(over.bottom, under.bottom)]
       return { overlaps: right - left > 10 && bottom - top > 10, covers: bubble.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }
     })
-    assert.deepEqual(seen, { overlaps: true, covers: true })
-    assert.deepEqual(await opened.failures(), [])
+    expect(seen).toStrictEqual({ overlaps: true, covers: true })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('inside a dialog body the floating bar stays clear of the footer', async () => {
+it('在对话框正文里时浮动操作条不压住页脚', async () => {
   const body = `<div class="kxed-modal"><div class="kxed-modal-panel" role="dialog"><div class="kxed-modal-body"><div class="kxed-table-wrap"><div style="height: 60rem"></div>${bar()}</div></div><div class="kxed-modal-footer"><button type="button" id="save">Save</button></div></div></div>`
   const opened = await openPage(browser, body, { runtime: false, head: `<style>${css}</style>`, viewport: { width: 800, height: 600 } })
   try {
@@ -197,13 +196,13 @@ test('inside a dialog body the floating bar stays clear of the footer', async ()
       const box = (selector) => document.querySelector(selector).getBoundingClientRect()
       return { bar: box('.kxed-action-bar').bottom, body: box('.kxed-modal-body').bottom, footer: box('#save').top }
     })
-    assert.ok(layout.bar <= layout.body + 1 && layout.body <= layout.footer, JSON.stringify(layout))
+    expect(layout.bar <= layout.body + 1 && layout.body <= layout.footer, JSON.stringify(layout)).toBeTruthy()
   } finally {
     await opened.close()
   }
 })
 
-test('a bar dropped by the server plays its leave transition before it goes', async () => {
+it('服务端移除操作条时先播完离场过渡再移除', async () => {
   const opened = await open(`<div id="root">${bar()}</div>`)
   try {
     const during = await opened.page.evaluate(() => {
@@ -211,9 +210,9 @@ test('a bar dropped by the server plays its leave transition before it goes', as
       const node = document.querySelector('.kxed-action-bar')
       return node && { state: node.dataset.state, inert: node.inert }
     })
-    assert.deepEqual(during, { state: 'leaving', inert: true })
+    expect(during).toStrictEqual({ state: 'leaving', inert: true })
     await opened.page.waitForSelector('.kxed-action-bar', { state: 'detached' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

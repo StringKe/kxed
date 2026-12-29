@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const STYLES = [readFileSync(ASSETS + 'tokens.css', 'utf8'), readFileSync(ASSETS + 'tokens-components.css', 'utf8'), readFileSync(ASSETS + 'panel-navigation.css', 'utf8'), readFileSync(ASSETS + 'panel-navigation-groups.css', 'utf8')].join('\n')
@@ -21,7 +20,7 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { ...options, head })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -65,7 +64,7 @@ const NESTED_NAV = `
     </aside>
   </div>`
 
-test('kxedNavGroup smoothly animates height and opacity in sync without snapping on open or close', async () => {
+it('kxedNavGroup 展开与收起时高度和透明度同步平滑过渡，不瞬间跳变', async () => {
   const slow = '<style>:root { --kxed-duration-mid: 0.35s; }</style>'
   await within(
     NESTED_NAV,
@@ -84,13 +83,13 @@ test('kxedNavGroup smoothly animates height and opacity in sync without snapping
         })
 
       const initial = await read()
-      assert.equal(initial.height, 0)
-      assert.equal(initial.opacity, 0)
-      assert.equal(initial.inert, true)
-      assert.equal(initial.open, 'false')
-      assert.equal(initial.expanded, 'false')
+      expect(initial.height).toBe(0)
+      expect(initial.opacity).toBe(0)
+      expect(initial.inert).toBe(true)
+      expect(initial.open).toBe('false')
+      expect(initial.expanded).toBe('false')
       const chevron = () => page.evaluate(() => getComputedStyle(document.getElementById('outer-btn'), '::after').rotate)
-      assert.equal(await chevron(), '-45deg')
+      expect(await chevron()).toBe('-45deg')
 
       // 展开过程采样：高度与透明度应处于中间态，而非瞬间撑满。
       await page.click('#outer-btn')
@@ -99,14 +98,14 @@ test('kxedNavGroup smoothly animates height and opacity in sync without snapping
       await page.waitForTimeout(380)
       const opened = await read()
 
-      assert.ok(opened.height > 80, `expected expanded height > 80, got ${opened.height}`)
-      assert.ok(opening.height > 0 && opening.height < opened.height, `expected smooth intermediate height while opening, got ${opening.height} of ${opened.height}`)
-      assert.ok(opening.opacity > 0 && opening.opacity < 1, `expected smooth opacity while opening, got ${opening.opacity}`)
-      assert.equal(opened.opacity, 1)
-      assert.equal(opened.inert, false)
-      assert.equal(opened.open, 'true')
-      assert.equal(opened.expanded, 'true')
-      assert.equal(await chevron(), '45deg')
+      expect(opened.height > 80, `展开后高度应大于 80，实际 ${opened.height}`).toBeTruthy()
+      expect(opening.height > 0 && opening.height < opened.height, `展开中应是中间高度，实际 ${opening.height} / ${opened.height}`).toBeTruthy()
+      expect(opening.opacity > 0 && opening.opacity < 1, `展开中应是中间透明度，实际 ${opening.opacity}`).toBeTruthy()
+      expect(opened.opacity).toBe(1)
+      expect(opened.inert).toBe(false)
+      expect(opened.open).toBe('true')
+      expect(opened.expanded).toBe('true')
+      expect(await chevron()).toBe('45deg')
 
       // 收起过程采样：高度与透明度应同步平滑回落，而非瞬间坍塌为 0。
       await page.click('#outer-btn')
@@ -115,44 +114,44 @@ test('kxedNavGroup smoothly animates height and opacity in sync without snapping
       await page.waitForTimeout(380)
       const closed = await read()
 
-      assert.ok(closing.height > 0 && closing.height < opened.height, `expected smooth intermediate height while closing, got ${closing.height} of ${opened.height}`)
-      assert.ok(closing.opacity > 0 && closing.opacity < 1, `expected smooth opacity while closing, got ${closing.opacity}`)
-      assert.equal(closed.height, 0)
-      assert.equal(closed.opacity, 0)
-      assert.equal(closed.inert, true)
-      assert.equal(closed.open, 'false')
-      assert.equal(closed.expanded, 'false')
+      expect(closing.height > 0 && closing.height < opened.height, `收起中应是中间高度，实际 ${closing.height} / ${opened.height}`).toBeTruthy()
+      expect(closing.opacity > 0 && closing.opacity < 1, `收起中应是中间透明度，实际 ${closing.opacity}`).toBeTruthy()
+      expect(closed.height).toBe(0)
+      expect(closed.opacity).toBe(0)
+      expect(closed.inert).toBe(true)
+      expect(closed.open).toBe('false')
+      expect(closed.expanded).toBe('false')
     },
     { head: slow, viewport: { width: 1280, height: 800 } },
   )
 })
 
-test('nested kxedNavGroup scopes stay isolated, persist independently, and expand cleanly in collapsed rail', async () => {
+it('嵌套的 kxedNavGroup 状态互不串改、各自保留，折叠的窄栏里正常露出', async () => {
   await within(
     NESTED_NAV,
     async (page) => {
       await page.click('#outer-btn')
       await page.waitForTimeout(260)
       const outerOnlyHeight = await page.evaluate(() => document.getElementById('outer-body').getBoundingClientRect().height)
-      assert.equal(await page.getAttribute('#outer', 'data-kxed-group-open'), 'true')
-      assert.equal(await page.getAttribute('#inner', 'data-kxed-group-open'), 'false')
-      assert.equal(await page.evaluate(() => document.getElementById('inner-body').getBoundingClientRect().height), 0)
+      expect(await page.getAttribute('#outer', 'data-kxed-group-open')).toBe('true')
+      expect(await page.getAttribute('#inner', 'data-kxed-group-open')).toBe('false')
+      expect(await page.evaluate(() => document.getElementById('inner-body').getBoundingClientRect().height)).toBe(0)
 
       // 展开内嵌子组：外层高度随之增长，外层状态不被串改。
       await page.click('#inner-btn')
       await page.waitForTimeout(260)
       const bothOpenHeight = await page.evaluate(() => document.getElementById('outer-body').getBoundingClientRect().height)
       const innerOpenHeight = await page.evaluate(() => document.getElementById('inner-body').getBoundingClientRect().height)
-      assert.ok(innerOpenHeight > 40, `expected inner group height > 40, got ${innerOpenHeight}`)
-      assert.ok(bothOpenHeight > outerOnlyHeight + 30, `expected outer height (${bothOpenHeight}) to grow beyond ${outerOnlyHeight}`)
-      assert.equal(await page.getAttribute('#outer', 'data-kxed-group-open'), 'true')
-      assert.equal(await page.getAttribute('#inner', 'data-kxed-group-open'), 'true')
+      expect(innerOpenHeight > 40, `内层分组高度应大于 40，实际 ${innerOpenHeight}`).toBeTruthy()
+      expect(bothOpenHeight > outerOnlyHeight + 30, `外层高度 ${bothOpenHeight} 应超过 ${outerOnlyHeight}`).toBeTruthy()
+      expect(await page.getAttribute('#outer', 'data-kxed-group-open')).toBe('true')
+      expect(await page.getAttribute('#inner', 'data-kxed-group-open')).toBe('true')
 
       // 收起外层组：整体收成 0px，内层展开状态保留。
       await page.click('#outer-btn')
       await page.waitForTimeout(260)
-      assert.equal(await page.evaluate(() => document.getElementById('outer-body').getBoundingClientRect().height), 0)
-      assert.equal(await page.getAttribute('#inner', 'data-kxed-group-open'), 'true')
+      expect(await page.evaluate(() => document.getElementById('outer-body').getBoundingClientRect().height)).toBe(0)
+      expect(await page.getAttribute('#inner', 'data-kxed-group-open')).toBe('true')
 
       // 桌面折叠态（collapsed rail）：收起的外层组与嵌套子组都正常露出且缩进归零。
       await page.evaluate(() => document.getElementById('panel').setAttribute('data-kxed-sidebar', 'collapsed'))
@@ -161,21 +160,21 @@ test('nested kxedNavGroup scopes stay isolated, persist independently, and expan
         outerHeight: document.getElementById('outer-body').getBoundingClientRect().height,
         innerPadding: parseFloat(getComputedStyle(document.getElementById('inner')).paddingInlineStart),
       }))
-      assert.ok(rail.outerHeight > 80, `collapsed rail must reveal items, got ${rail.outerHeight}`)
-      assert.equal(rail.innerPadding, 0)
+      expect(rail.outerHeight > 80, `折叠的窄栏必须露出菜单项，实际高度 ${rail.outerHeight}`).toBeTruthy()
+      expect(rail.innerPadding).toBe(0)
     },
     { viewport: { width: 1280, height: 800 } },
   )
 })
 
-test('kxedNavGroup respects prefers-reduced-motion', async () => {
+it('prefers-reduced-motion 下 kxedNavGroup 不带过渡地展开与收起', async () => {
   await within(
     NESTED_NAV,
     async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await nextFrame(page)
       const duration = await page.evaluate(() => getComputedStyle(document.getElementById('outer-body')).transitionDuration)
-      assert.equal(duration, '0s')
+      expect(duration).toBe('0s')
       const open = { outer: false, inner: false }
       for (let n = 0; n < 12; n++) {
         const target = open.outer && n % 3 !== 2 ? 'inner' : 'outer'
@@ -187,7 +186,7 @@ test('kxedNavGroup respects prefers-reduced-motion', async () => {
             const body = document.getElementById(name + '-body')
             return [document.getElementById(name + '-btn').getAttribute('aria-expanded'), body.inert, body.getBoundingClientRect().height > 0]
           }, name)
-          assert.deepEqual(state, [String(open[name]), !open[name], open[name]], JSON.stringify({ n, name, open }))
+          expect(state, JSON.stringify({ n, name, open })).toStrictEqual([String(open[name]), !open[name], open[name]])
         }
       }
     },

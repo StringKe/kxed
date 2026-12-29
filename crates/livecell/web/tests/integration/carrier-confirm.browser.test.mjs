@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -54,30 +53,30 @@ async function carrierPage({ shape, initial }) {
 }
 
 for (const carrier of CARRIERS) {
-  test.each([
-    ['clears', ''],
-    ['replaces', carrier.replaced],
-  ])(`a delivered ${carrier.shape} carrier takes the value the action %s in the same response`, async (_, rendered) => {
+  it.each([
+    ['清空', ''],
+    ['替换', carrier.replaced],
+  ])(`${carrier.shape} 载体提交后，动作在同一响应里%s值时载体跟着取新值`, async (_, rendered) => {
     const { failures, close, edit, sent, save, value } = await carrierPage(carrier)
     try {
       await edit(carrier.edited)
       await save()
       const first = await sent()
-      assert.deepEqual(first.updates, [{ path: 'field:body', value: carrier.sent }])
+      expect(first.updates).toStrictEqual([{ path: 'field:body', value: carrier.sent }])
       await first.reply(rendered)
-      assert.equal(await value(), rendered)
+      expect(await value()).toBe(rendered)
 
       await save()
       const second = await sent()
-      assert.deepEqual(second.updates, [], 'the value belongs to the server now and is not sent back')
+      expect(second.updates, '值已归服务端所有，不再回传').toStrictEqual([])
       await second.reply(rendered)
-      assert.deepEqual(await failures(), [])
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 
-  test(`a ${carrier.shape} carrier edited while the action is in flight keeps the edit and sends it next`, async () => {
+  it(`动作在途中修改 ${carrier.shape} 载体时保留改动，并在下一次提交送出`, async () => {
     const { failures, close, edit, sent, save, value } = await carrierPage(carrier)
     try {
       await edit(carrier.edited)
@@ -85,24 +84,24 @@ for (const carrier of CARRIERS) {
       const first = await sent()
       await edit(carrier.later)
       await first.reply('')
-      assert.equal(await value(), carrier.later)
+      expect(await value()).toBe(carrier.later)
 
       await save()
       const second = await sent()
-      assert.deepEqual(second.updates, [{ path: 'field:body', value: carrier.laterSent }])
+      expect(second.updates).toStrictEqual([{ path: 'field:body', value: carrier.laterSent }])
       await second.reply('')
-      assert.equal(await value(), '')
-      assert.deepEqual(await failures(), [])
+      expect(await value()).toBe('')
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 }
 
-test.each([
-  ['validation errors', { effects: [{ kind: 'validation', errors: { body: ['too short'] } }] }],
-  ['a command error', { error: { code: 'component_error', message: 'rejected', operation_index: 1, target: 'save' } }],
-])('a response carrying %s leaves the submitted carrier as the user wrote it', async (_, failure) => {
+it.each([
+  ['校验错误', { effects: [{ kind: 'validation', errors: { body: ['too short'] } }] }],
+  ['命令错误', { error: { code: 'component_error', message: 'rejected', operation_index: 1, target: 'save' } }],
+])('响应带%s时，已提交的载体保持用户写的值', async (_, failure) => {
   const [text] = CARRIERS
   const { close, edit, sent, save, value } = await carrierPage(text)
   try {
@@ -110,7 +109,7 @@ test.each([
     await save()
     const first = await sent()
     await first.reply(text.initial, failure)
-    assert.equal(await value(), text.edited)
+    expect(await value()).toBe(text.edited)
   } finally {
     await close()
   }

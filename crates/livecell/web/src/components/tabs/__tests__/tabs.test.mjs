@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { tabsPlugin } from '../tabs'
 
 class FakeElement {
@@ -40,7 +39,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('arrow keys move focus without switching tabs and skip disabled tabs', () => {
+it('方向键只移动焦点不切换页签，并跳过禁用页签', () => {
   const list = new FakeElement({ role: 'tablist', 'data-livecell-tabs': '' })
   const tabs = [0, 1, 2].map((index) => list.append(new FakeElement({ role: 'tab', 'aria-selected': String(index === 0) })))
   tabs[1].attributes.disabled = ''
@@ -51,8 +50,8 @@ test('arrow keys move focus without switching tabs and skip disabled tabs', () =
   let directive
   tabsPlugin.setup({
     directive(name, events, handler) {
-      assert.equal(name, 'tabs')
-      assert.deepEqual(events, ['keydown'])
+      expect(name).toBe('tabs')
+      expect(events).toStrictEqual(['keydown'])
       directive = handler
       return () => {}
     },
@@ -61,7 +60,7 @@ test('arrow keys move focus without switching tabs and skip disabled tabs', () =
   globalThis.document.activeElement = tabs[0]
   const event = { type: 'keydown', key: 'ArrowRight', target: tabs[0], preventDefault: vi.fn() }
   directive(list, event, '')
-  assert.equal(globalThis.document.activeElement, tabs[2])
-  assert.equal(event.preventDefault.mock.calls.length, 1)
-  assert.equal(tabs[0].getAttribute('aria-selected'), 'true')
+  expect(globalThis.document.activeElement).toBe(tabs[2])
+  expect(event.preventDefault.mock.calls.length).toBe(1)
+  expect(tabs[0].getAttribute('aria-selected')).toBe('true')
 })

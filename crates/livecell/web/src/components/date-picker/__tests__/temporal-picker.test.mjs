@@ -1,14 +1,13 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { registerPlugin, TestNode } from '#tests/test-node'
 import { composeDateTime, formatTimeValue, isTimeOutOfBounds, temporalPickerPlugin } from '../temporal-picker'
 
-test('temporalPickerPlugin handles TimePicker bounds, presets and DateTimePicker merging', () => {
-  assert.equal(formatTimeValue(9, 5, 3, false), '09:05')
-  assert.equal(formatTimeValue(9, 5, 3, true), '09:05:03')
-  assert.equal(composeDateTime('2026-09-05T08:00', '2026-01-01', '14:30'), '2026-09-05T14:30')
-  assert.equal(composeDateTime('', '2026-09-05', '14:30'), '2026-09-05T14:30')
-  assert.equal(isTimeOutOfBounds(7 * 3600, '08:00', '18:00'), true)
+it('temporalPickerPlugin 处理时间选择的上下限与预设，日期时间模式下拼接日期与时间', () => {
+  expect(formatTimeValue(9, 5, 3, false)).toBe('09:05')
+  expect(formatTimeValue(9, 5, 3, true)).toBe('09:05:03')
+  expect(composeDateTime('2026-09-05T08:00', '2026-01-01', '14:30')).toBe('2026-09-05T14:30')
+  expect(composeDateTime('', '2026-09-05', '14:30')).toBe('2026-09-05T14:30')
+  expect(isTimeOutOfBounds(7 * 3600, '08:00', '18:00')).toBe(true)
 
   const dirs = registerPlugin(temporalPickerPlugin)
   const root = new TestNode('div', ['kxed-time-picker'], {
@@ -35,22 +34,22 @@ test('temporalPickerPlugin handles TimePicker bounds, presets and DateTimePicker
 
   // 选 08 时，原本 00 分早于 min=08:30，自动夹紧到 08:30 且 15 分按钮禁用；值进载体，按钮文字同步重画。
   dirs['time-picker'].callback(root, { type: 'click', target: h08 }, '')
-  assert.equal(input.value, '08:30')
-  assert.equal(text.textContent, '08:30')
-  assert.equal(m15.disabled, true)
-  assert.equal(m45.disabled, false)
-  assert.equal(h08.tabIndex, 0)
-  assert.equal(m45.tabIndex, 0, 'no selected minute: the first enabled cell is the column tab stop')
-  assert.equal(m15.tabIndex, -1)
+  expect(input.value).toBe('08:30')
+  expect(text.textContent).toBe('08:30')
+  expect(m15.disabled).toBe(true)
+  expect(m45.disabled).toBe(false)
+  expect(h08.tabIndex).toBe(0)
+  expect(m45.tabIndex, '没有选中的分钟时，第一个可用格子是该列的停靠点').toBe(0)
+  expect(m15.tabIndex).toBe(-1)
 
   dirs['time-picker'].callback(root, { type: 'click', target: m45 }, '')
-  assert.equal(input.value, '08:45')
-  assert.equal(m45.getAttribute('aria-selected'), 'true')
-  assert.equal(m45.tabIndex, 0)
+  expect(input.value).toBe('08:45')
+  expect(m45.getAttribute('aria-selected')).toBe('true')
+  expect(m45.tabIndex).toBe(0)
 
   dirs['time-picker'].callback(root, { type: 'click', target: chip }, '')
-  assert.equal(input.value, '13:30')
-  assert.equal(text.textContent, '13:30')
+  expect(input.value).toBe('13:30')
+  expect(text.textContent).toBe('13:30')
 
   // DateTimePicker 模式保留日期部分并拼接时分秒。
   const dtRoot = new TestNode('div', ['kxed-date-picker'], {
@@ -67,6 +66,6 @@ test('temporalPickerPlugin handles TimePicker bounds, presets and DateTimePicker
   const s30 = new TestNode('button', ['kxed-time-cell'], { kxedTimePart: 'second', kxedTimeValue: '30' })
   dtRoot.append(dtWrap, s30)
   dirs['time-picker'].callback(dtRoot, { type: 'click', target: s30 }, '')
-  assert.equal(dtInput.value, '2026-09-05T10:15:30')
-  assert.equal(dtText.textContent, '2026-09-05 10:15:30', 'datetime text uses the server display form')
+  expect(dtInput.value).toBe('2026-09-05T10:15:30')
+  expect(dtText.textContent, '日期时间的文字用服务端的显示格式').toBe('2026-09-05 10:15:30')
 })

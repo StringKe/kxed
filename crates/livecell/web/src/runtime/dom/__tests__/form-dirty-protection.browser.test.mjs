@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, isControlUnconfirmed, markControlDirty, snapshotDirtyFields } from '../form-dirty'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
@@ -11,7 +10,7 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('#1 form-dirty API tracks monotonic versions per form scope and confirms only up to snapshot version', () => {
+it('#1 form-dirty 按表单作用域记录递增版本，只确认到快照版本为止', () => {
   const formA = { tagName: 'FORM', closest: () => formA }
   const formB = { tagName: 'FORM', closest: () => formB }
   const makeControl = (form, path) => ({
@@ -26,24 +25,24 @@ test('#1 form-dirty API tracks monotonic versions per form scope and confirms on
   clearDirtyFields()
 
   const v1 = markControlDirty(bodyA)
-  assert.equal(isControlUnconfirmed(bodyA), true)
-  assert.equal(isControlUnconfirmed(bodyB), false)
+  expect(isControlUnconfirmed(bodyA)).toBe(true)
+  expect(isControlUnconfirmed(bodyB)).toBe(false)
 
   const snap1 = snapshotDirtyFields(formA, ['field:body'])
-  assert.equal(snap1.length, 1)
-  assert.equal(snap1[0].version, v1)
+  expect(snap1.length).toBe(1)
+  expect(snap1[0].version).toBe(v1)
 
   const v2 = markControlDirty(bodyA)
-  assert.ok(v2 > v1)
+  expect(v2 > v1).toBeTruthy()
   confirmDirtyFields(snap1)
-  assert.equal(isControlUnconfirmed(bodyA), true, 'newer in-flight input must stay protected')
+  expect(isControlUnconfirmed(bodyA), '在途中的更新输入必须继续受保护').toBe(true)
 
   confirmDirtyPaths(formA, ['field:body'], v2)
-  assert.equal(isControlUnconfirmed(bodyA), false)
+  expect(isControlUnconfirmed(bodyA)).toBe(false)
   clearDirtyFields()
 })
 
-test('#1 real Chromium protects blurred unconfirmed form inputs across Morph, Patch, FullSync, reset, and record switch', async () => {
+it('#1 真实 Chromium 中，失焦且未确认的表单输入在 Morph、Patch、FullSync 后保留，reset 与换记录时清掉', async () => {
   const body = `
     <div id="host">
       <form id="note-form" action="/notes/create" data-livecell-record="new">
@@ -170,19 +169,19 @@ test('#1 real Chromium protects blurred unconfirmed form inputs across Morph, Pa
     })
 
     await nextFrame(opened.page)
-    assert.deepEqual(result.history, ['', '第一条', '<draft> & 😃', '第二条\n正文', 'Preserve me'])
-    assert.deepEqual(result.afterMorph, { body: 'Preserve me', cat: 'b', pin: true, other: 'other-updated' })
-    assert.deepEqual(result.afterPatch, { body: 'Preserve me', pin: true })
-    assert.deepEqual(result.afterFullSync, { body: 'Preserve me', cat: 'b', pin: true })
-    assert.equal(result.afterReset, 'server-after-reset')
-    assert.equal(result.afterSwitch, 'Record 42 Body')
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.history).toStrictEqual(['', '第一条', '<draft> & 😃', '第二条\n正文', 'Preserve me'])
+    expect(result.afterMorph).toStrictEqual({ body: 'Preserve me', cat: 'b', pin: true, other: 'other-updated' })
+    expect(result.afterPatch).toStrictEqual({ body: 'Preserve me', pin: true })
+    expect(result.afterFullSync).toStrictEqual({ body: 'Preserve me', cat: 'b', pin: true })
+    expect(result.afterReset).toBe('server-after-reset')
+    expect(result.afterSwitch).toBe('Record 42 Body')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('#1.2a ReplaceBlock and keyed Replace preserve unconfirmed drafts without leaking across records or rows', async () => {
+it('#1.2a ReplaceBlock 与按 key 的 Replace 保留未确认草稿，不串到别的记录或行', async () => {
   const opened = await openPage(browser, '<div id="stage"></div>')
   try {
     const result = await opened.page.evaluate(() => {
@@ -264,19 +263,19 @@ test('#1.2a ReplaceBlock and keyed Replace preserve unconfirmed drafts without l
     })
 
     await nextFrame(opened.page)
-    assert.deepEqual(result.afterBlockReplace, { ok: true, value: 'draft', hint: 'next' })
-    assert.equal(result.afterSubsequentSetText, 'draft')
-    assert.equal(result.afterRecordSwitch, 'r2-server')
-    assert.equal(result.rowRes.ok, true)
-    assert.deepEqual(result.rowValues, ['row1-draft', 'row2-server'])
-    assert.deepEqual(result.rowBadges, ['v2', 'v2'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.afterBlockReplace).toStrictEqual({ ok: true, value: 'draft', hint: 'next' })
+    expect(result.afterSubsequentSetText).toBe('draft')
+    expect(result.afterRecordSwitch).toBe('r2-server')
+    expect(result.rowRes.ok).toBe(true)
+    expect(result.rowValues).toStrictEqual(['row1-draft', 'row2-server'])
+    expect(result.rowBadges).toStrictEqual(['v2', 'v2'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('#1.2b FullSync isolates sibling forms by id, data-livecell-form, name, ordinal, and refuses ambiguous targets', async () => {
+it('#1.2b FullSync 按 id、data-livecell-form、name、序号区分兄弟表单，目标有歧义时不回填', async () => {
   const opened = await openPage(browser, '<div id="stage"></div>')
   try {
     const result = await opened.page.evaluate(() => {
@@ -309,19 +308,19 @@ test('#1.2b FullSync isolates sibling forms by id, data-livecell-form, name, ord
     })
 
     await nextFrame(opened.page)
-    assert.deepEqual(result.byId, ['draft', 'B0'])
-    assert.deepEqual(result.byFormAttr, ['draft', 'B0'])
-    assert.deepEqual(result.byName, ['draft', 'B0'])
-    assert.deepEqual(result.byOrdinal, ['draft', 'B0'])
-    assert.deepEqual(result.ambiguousDupId, ['A0', 'B0'])
-    assert.deepEqual(result.ambiguousSameForm, ['A0', 'B0'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.byId).toStrictEqual(['draft', 'B0'])
+    expect(result.byFormAttr).toStrictEqual(['draft', 'B0'])
+    expect(result.byName).toStrictEqual(['draft', 'B0'])
+    expect(result.byOrdinal).toStrictEqual(['draft', 'B0'])
+    expect(result.ambiguousDupId).toStrictEqual(['A0', 'B0'])
+    expect(result.ambiguousSameForm).toStrictEqual(['A0', 'B0'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('同组单选项有独立键时，更新其他字段不会选回原值', async () => {
+it('同组单选项有独立键时，更新其他字段不会选回原值', async () => {
   const body = `<div id="host"><form id="customer">
     <div data-livecell-field="level">
       <label data-livecell-key="option:level:normal"><input type="radio" name="level" data-livecell-bind="field:level" value="normal" checked></label>
@@ -341,8 +340,8 @@ test('同组单选项有独立键时，更新其他字段不会选回原值', as
       host.querySelector('form').reset()
       return [selected, host.querySelector('button').textContent, host.querySelector('input:checked')?.value]
     }, body)
-    assert.deepEqual(result, ['silver', '广东', 'normal'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(result).toStrictEqual(['silver', '广东', 'normal'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

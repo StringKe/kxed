@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -31,7 +30,7 @@ async function within(style, run) {
   })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -43,26 +42,26 @@ const measure = (page) =>
     return { height: area.getBoundingClientRect().height, line: parseFloat(getComputedStyle(area).lineHeight), scrolls: area.scrollHeight > area.clientHeight + 1 }
   })
 
-test('autosize grows with each line between its row limits and scrolls past the upper one', async () => {
+it('autosize 在行数上下限之间逐行长高，超过上限后滚动', async () => {
   await within('--kxed-textarea-min-rows: 2; --kxed-textarea-max-rows: 4', async (page) => {
     const empty = await measure(page)
     await page.fill('#bio', 'a\nb\nc')
     const three = await measure(page)
-    assert.ok(Math.abs(three.height - empty.height - three.line) < 1, `two lines hold the minimum, the third adds one line: ${JSON.stringify({ empty, three })}`)
+    expect(Math.abs(three.height - empty.height - three.line) < 1, `两行保持最小高度，第三行加一行高：${JSON.stringify({ empty, three })}`).toBeTruthy()
     await page.fill('#bio', 'a\nb\nc\nd\ne\nf\ng')
     const many = await measure(page)
-    assert.ok(Math.abs(many.height - three.height - many.line) < 1, `growth stops at four lines: ${JSON.stringify({ three, many })}`)
-    assert.equal(many.scrolls, true)
+    expect(Math.abs(many.height - three.height - many.line) < 1, `长到四行为止：${JSON.stringify({ three, many })}`).toBeTruthy()
+    expect(many.scrolls).toBe(true)
   })
 })
 
-test('autosize without limits starts at one control height and keeps growing', async () => {
+it('没有行数限制的 autosize 从一个控件高度起持续长高', async () => {
   await within('', async (page) => {
     const empty = await measure(page)
-    assert.equal(Math.round(empty.height), 34, 'one sm control height inside the 1px wrap border')
+    expect(Math.round(empty.height), '1px 外框内是一个 sm 控件高度').toBe(34)
     await page.fill('#bio', Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n'))
     const grown = await measure(page)
-    assert.equal(grown.scrolls, false)
-    assert.ok(grown.height > empty.height + 10 * grown.line, JSON.stringify({ empty, grown }))
+    expect(grown.scrolls).toBe(false)
+    expect(grown.height > empty.height + 10 * grown.line, JSON.stringify({ empty, grown })).toBeTruthy()
   })
 })

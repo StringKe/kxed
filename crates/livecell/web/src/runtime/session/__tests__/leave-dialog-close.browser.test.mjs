@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 beforeAll(async () => {
@@ -22,7 +21,7 @@ async function within(html, run) {
   try {
     await opened.page.locator('#name').fill('draft')
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -33,21 +32,21 @@ async function ask(page) {
   await page.locator(dialog).waitFor()
 }
 
-test('未保存确认弹窗右上角有关闭键，点它关闭弹窗并留在原页', async () => {
+it('未保存确认弹窗右上角有关闭键，点它关闭弹窗并留在原页', async () => {
   await within(body, async (page) => {
     await ask(page)
     const close = page.locator(`${dialog} .kxed-modal-header > .kxed-close-button`)
-    assert.equal(await close.count(), 1)
-    assert.ok((await close.getAttribute('aria-label'))?.length > 0)
+    expect(await close.count()).toBe(1)
+    expect((await close.getAttribute('aria-label'))?.length > 0).toBeTruthy()
     await close.click()
     await page.locator(dialog).waitFor({ state: 'detached' })
-    await reaches(page, '', 'out')
-    assert.equal(new URL(page.url()).pathname, '/')
-    assert.equal(await page.locator('#name').inputValue(), 'draft')
+    await expectReached(page, '', 'out')
+    expect(new URL(page.url()).pathname).toBe('/')
+    expect(await page.locator('#name').inputValue()).toBe('draft')
   })
 })
 
-test('确认弹窗打开时背景不能聚焦也不能滚动，Escape 与点遮罩关闭后恢复并还焦点', async () => {
+it('确认弹窗打开时背景不能聚焦也不能滚动，Escape 与点遮罩关闭后恢复并还焦点', async () => {
   await within(body, async (page) => {
     const state = () =>
       page.evaluate(() => {
@@ -61,17 +60,17 @@ test('确认弹窗打开时背景不能聚焦也不能滚动，Escape 与点遮�
       })
     for (const dismiss of [() => page.keyboard.press('Escape'), () => page.locator(`${dialog} .kxed-modal-backdrop`).click({ position: { x: 5, y: 5 } })]) {
       await ask(page)
-      assert.equal(await page.evaluate(() => document.activeElement.classList.contains('kxed-color-primary')), true)
-      assert.deepEqual(await state(), { reached: [], scrolls: false })
+      expect(await page.evaluate(() => document.activeElement.classList.contains('kxed-color-primary'))).toBe(true)
+      expect(await state()).toStrictEqual({ reached: [], scrolls: false })
       await dismiss()
       await page.locator(dialog).waitFor({ state: 'detached' })
-      await reaches(page, '', 'out')
-      assert.deepEqual(await state(), { reached: ['name', 'out', 'notice'], scrolls: true })
+      await expectReached(page, '', 'out')
+      expect(await state()).toStrictEqual({ reached: ['name', 'out', 'notice'], scrolls: true })
     }
   })
 })
 
-test('确认弹窗铺满视口、面板居中，从透明淡入，淡出播完才移除', async () => {
+it('确认弹窗铺满视口、面板居中，从透明淡入，淡出播完才移除', async () => {
   await within(body, async (page) => {
     await page.addStyleTag({ content: ':root{--kxed-duration-mid:400ms}' })
     const entering = await page.evaluate((selector) => {
@@ -81,37 +80,37 @@ test('确认弹窗铺满视口、面板居中，从透明淡入，淡出播完�
       const panel = root.querySelector('.kxed-modal-panel')
       return { opacity: Number(getComputedStyle(root).opacity), translate: getComputedStyle(panel).translate, box: [box.x, box.y, box.width, box.height], width: panel.offsetWidth }
     }, dialog)
-    assert.ok(entering.opacity < 0.1, JSON.stringify(entering))
-    assert.notEqual(entering.translate, 'none')
-    assert.deepEqual(entering.box, [0, 0, 1000, 800])
-    assert.equal(entering.width, 380)
+    expect(entering.opacity < 0.1, JSON.stringify(entering)).toBeTruthy()
+    expect(entering.translate).not.toBe('none')
+    expect(entering.box).toStrictEqual([0, 0, 1000, 800])
+    expect(entering.width).toBe(380)
     await page.locator(dialog).evaluate((root) => Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished)))
     const shown = await page.locator(`${dialog} .kxed-modal-panel`).boundingBox()
-    assert.equal(shown.x, 310)
-    assert.ok(Math.abs(shown.y + shown.height / 2 - 400) <= 1, JSON.stringify(shown))
+    expect(shown.x).toBe(310)
+    expect(Math.abs(shown.y + shown.height / 2 - 400) <= 1, JSON.stringify(shown)).toBeTruthy()
 
     await page.keyboard.press('Escape')
     const leaving = await page.evaluate((selector) => document.querySelector(selector).getAnimations().length, dialog)
-    assert.equal(leaving, 1)
+    expect(leaving).toBe(1)
     await page.locator(dialog).waitFor({ state: 'detached' })
   })
 })
 
-test('确认弹窗盖在另一个弹窗上时，Escape 只关确认弹窗', async () => {
+it('确认弹窗盖在另一个弹窗上时，Escape 只关确认弹窗', async () => {
   const modal = `<div x-data="kxedDisclosure()"><button id="open" type="button" x-ref="trigger" x-on:click="show('first')">open</button>
     <div id="modal" class="kxed-modal" x-show="open" x-cloak x-bind:data-kxed-open="open" x-on:keydown.escape.window="escape($event)">
       <div class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="panel"><a id="out" href="/elsewhere">Out</a></div>
     </div></div>`
   await within(`<main data-livecell-page="p">${form}${modal}</main>`, async (page) => {
     await page.click('#open')
-    await reaches(page, '', 'out')
+    await expectReached(page, '', 'out')
     await ask(page)
     await page.keyboard.press('Escape')
     await page.locator(dialog).waitFor({ state: 'detached' })
-    await reaches(page, '', 'out')
-    assert.equal(await page.locator('#modal').isVisible(), true)
+    await expectReached(page, '', 'out')
+    expect(await page.locator('#modal').isVisible()).toBe(true)
     await page.keyboard.press('Escape')
-    await reaches(page, '#modal', false)
-    await reaches(page, '', 'open')
+    await expectReached(page, '#modal', false)
+    await expectReached(page, '', 'open')
   })
 })

@@ -1,16 +1,15 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { insertMention, mentionToken } from '../mentions'
 
-test('mention token only starts at a configured prefix after whitespace', () => {
-  assert.deepEqual(mentionToken('hi @al', 6, '@#'), { start: 3, query: '@al' })
-  assert.deepEqual(mentionToken('#to', 3, '@#'), { start: 0, query: '#to' })
-  assert.equal(mentionToken('mail a@b', 8, '@'), null)
-  assert.equal(mentionToken('hi @al ', 7, '@'), null)
-  assert.equal(mentionToken('hi @al', 6, '#'), null)
+it('提及只在空白后的配置前缀处开始', () => {
+  expect(mentionToken('hi @al', 6, '@#')).toStrictEqual({ start: 3, query: '@al' })
+  expect(mentionToken('#to', 3, '@#')).toStrictEqual({ start: 0, query: '#to' })
+  expect(mentionToken('mail a@b', 8, '@')).toBe(null)
+  expect(mentionToken('hi @al ', 7, '@')).toBe(null)
+  expect(mentionToken('hi @al', 6, '#')).toBe(null)
 })
 
-test('inserting a mention replaces the query at the caret and keeps the tail', () => {
+it('插入提及时替换光标处的查询串，保留后面的文字', () => {
   const token = mentionToken('hi @al tail', 6, '@')
-  assert.deepEqual(insertMention('hi @al tail', token, 6, 'alice'), { text: 'hi @alice  tail', caret: 10 })
+  expect(insertMention('hi @al tail', token, 6, 'alice')).toStrictEqual({ text: 'hi @alice  tail', caret: 10 })
 })

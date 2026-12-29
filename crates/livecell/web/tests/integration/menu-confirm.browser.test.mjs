@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 菜单项打开弹窗或确认气泡：菜单收起、焦点回触发键、点遮罩关闭、危险项着色。标记照服务端渲染的属性写。
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
@@ -20,7 +19,7 @@ async function within(run) {
   const opened = await openPage(browser, MENU, { head: HEAD, viewport: { width: 1000, height: 700 } })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -57,41 +56,41 @@ const MENU = `
 </div>
 </div>`
 
-const hidden = (page, selector) => reaches(page, selector, false)
-const shown = (page, selector) => reaches(page, selector, true)
+const expectHidden = (page, selector) => expectReached(page, selector, false)
+const expectShown = (page, selector) => expectReached(page, selector, true)
 
-test('opening by click leaves focus on the panel and no item is highlighted; arrow keys then enter the items', async () => {
+it('点击打开菜单时焦点停在面板上且没有高亮项，按方向键才进入菜单项', async () => {
   await within(async (page) => {
     await page.click('#more')
-    await shown(page, '#panel')
-    await reaches(page, '', 'panel')
+    await expectShown(page, '#panel')
+    await expectReached(page, '', 'panel')
     const bg = await page.evaluate(() => getComputedStyle(document.getElementById('rotate')).backgroundColor)
-    assert.equal(bg, 'rgba(0, 0, 0, 0)', 'the first item carries no focus highlight')
+    expect(bg, '第一项没有聚焦高亮').toBe('rgba(0, 0, 0, 0)')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'rotate')
+    await expectReached(page, '', 'rotate')
     await page.keyboard.press('ArrowUp')
-    await reaches(page, '', 'delete')
+    await expectReached(page, '', 'delete')
   })
 })
 
-test('delete items in the menu use the danger text color', async () => {
+it('菜单里的删除项使用危险色文字', async () => {
   await within(async (page) => {
     await page.click('#more')
-    await shown(page, '#panel')
+    await expectShown(page, '#panel')
     const [danger, regular] = await page.evaluate(() => ['delete', 'rotate'].map((id) => getComputedStyle(document.getElementById(id)).color))
-    assert.notEqual(danger, regular)
+    expect(danger).not.toBe(regular)
     const red = await page.evaluate(() => {
       const probe = document.createElement('span')
       probe.style.color = 'var(--kxed-danger-text)'
       document.body.append(probe)
       return getComputedStyle(probe).color
     })
-    assert.equal(danger, red)
+    expect(danger).toBe(red)
   })
 })
 
 for (const opener of ['click', 'ArrowDown']) {
-  test(`a menu item that opens a modal returns focus to the menu button after ${opener}`, async () => {
+  it(`经 ${opener} 打开菜单再从菜单项打开弹窗，关闭后焦点回到菜单按钮`, async () => {
     await within(async (page) => {
       for (const closer of ['Escape', '#mclose', '#backdrop', '#mcancel']) {
         if (opener === 'click') await page.click('#more')
@@ -99,42 +98,42 @@ for (const opener of ['click', 'ArrowDown']) {
           await page.focus('#more')
           await page.keyboard.press(opener)
         }
-        await shown(page, '#panel')
+        await expectShown(page, '#panel')
         if (opener === 'click') await page.click('#rotate')
         else {
-          await reaches(page, '', 'rotate')
+          await expectReached(page, '', 'rotate')
           await page.keyboard.press('Enter')
         }
-        await shown(page, '#modal')
-        await hidden(page, '#panel')
-        await reaches(page, '', 'mcancel')
+        await expectShown(page, '#modal')
+        await expectHidden(page, '#panel')
+        await expectReached(page, '', 'mcancel')
         if (closer === 'Escape') await page.keyboard.press('Escape')
         else if (closer === '#backdrop') await page.mouse.click(5, 5)
         else await page.click(closer)
-        await hidden(page, '#modal')
-        await reaches(page, '', 'more')
-        assert.equal(await page.getAttribute('#more', 'aria-expanded'), 'false')
+        await expectHidden(page, '#modal')
+        await expectReached(page, '', 'more')
+        expect(await page.getAttribute('#more', 'aria-expanded')).toBe('false')
       }
     })
   }, 15_000)
 }
 
-test('a menu item that opens a confirm bubble hides the menu body, and Escape closes bubble and menu together', async () => {
+it('从菜单项打开确认气泡时菜单本体隐藏，按 Escape 同时关闭气泡与菜单', async () => {
   await within(async (page) => {
     await page.click('#more')
-    await shown(page, '#panel')
+    await expectShown(page, '#panel')
     await page.click('#delete')
-    await shown(page, '#bubble')
-    await reaches(page, '', 'bcancel')
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('rotate')).visibility), 'hidden')
+    await expectShown(page, '#bubble')
+    await expectReached(page, '', 'bcancel')
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('rotate')).visibility)).toBe('hidden')
     await page.keyboard.press('Escape')
-    await hidden(page, '#bubble')
-    await hidden(page, '#panel')
-    await reaches(page, '', 'more')
+    await expectHidden(page, '#bubble')
+    await expectHidden(page, '#panel')
+    await expectReached(page, '', 'more')
   })
 })
 
-test.each([
+it.each([
   [1000, 700],
   [1280, 810],
   [800, 650],
@@ -149,31 +148,31 @@ test.each([
       panel.style.animationDuration = '1s'
     })
     await page.click('#more')
-    await shown(page, '#panel')
+    await expectShown(page, '#panel')
     await page.waitForFunction(() => document.getElementById('panel').getAnimations().length > 0)
     await page.click('#delete', { force: true })
-    await shown(page, '#bubble')
-    await reaches(page, '', 'bcancel')
+    await expectShown(page, '#bubble')
+    await expectReached(page, '', 'bcancel')
     await page.waitForFunction(() => document.getElementById('panel').getAnimations({ subtree: true }).length === 0)
     const item = await page.locator('#delete').boundingBox()
     const bubble = await page.locator('#bubble').boundingBox()
-    assert.ok(bubble.x >= 0 && bubble.x + bubble.width <= page.viewportSize().width, JSON.stringify(bubble))
-    assert.ok(bubble.y >= 0 && bubble.y + bubble.height <= page.viewportSize().height, JSON.stringify(bubble))
-    assert.ok(bubble.x < item.x + item.width && bubble.x + bubble.width > item.x, JSON.stringify({ item, bubble }))
+    expect(bubble.x >= 0 && bubble.x + bubble.width <= page.viewportSize().width, JSON.stringify(bubble)).toBeTruthy()
+    expect(bubble.y >= 0 && bubble.y + bubble.height <= page.viewportSize().height, JSON.stringify(bubble)).toBeTruthy()
+    expect(bubble.x < item.x + item.width && bubble.x + bubble.width > item.x, JSON.stringify({ item, bubble })).toBeTruthy()
     await page.click('#bcancel')
-    await hidden(page, '#panel')
+    await expectHidden(page, '#panel')
   })
 })
 
-test('cancelling the confirm bubble also closes the menu', async () => {
+it('取消确认气泡时菜单一起关闭', async () => {
   await within(async (page) => {
     await page.click('#more')
-    await shown(page, '#panel')
+    await expectShown(page, '#panel')
     await page.click('#delete')
-    await shown(page, '#bubble')
+    await expectShown(page, '#bubble')
     await page.click('#bcancel')
-    await hidden(page, '#bubble')
-    await hidden(page, '#panel')
-    await reaches(page, '', 'more')
+    await expectHidden(page, '#bubble')
+    await expectHidden(page, '#panel')
+    await expectReached(page, '', 'more')
   })
 })

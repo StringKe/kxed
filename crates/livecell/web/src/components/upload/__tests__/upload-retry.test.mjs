@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { KxedRequests } from '#runtime/session/requests'
 import { uploadStatus } from '../upload-status'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -63,7 +62,7 @@ function outcome(pending) {
 const textFile = (name = 'a.txt') => ({ name, type: 'text/plain', size: 1 })
 const stored = (name = 'a.txt') => ({ token: 'stored/' + name, name, content_type: 'text/plain', size: 1 })
 
-test('a 503 with Retry-After is sent again no earlier than the advertised delay', async () => {
+it('带 Retry-After 的 503 在声明的延迟到达后才重发', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const pending = new UploadTransport(undefined, () => 0).upload('field:file', textFile(), undefined, () => {})
@@ -71,25 +70,25 @@ test('a 503 with Retry-After is sent again no earlier than the advertised delay'
   await settle()
   await vi.advanceTimersByTimeAsync(999)
   await settle()
-  assert.equal(sent.length, 1)
+  expect(sent.length).toBe(1)
   await vi.advanceTimersByTimeAsync(1)
   await settle()
-  assert.equal(sent.length, 2)
+  expect(sent.length).toBe(2)
   reply(sent[1], 200, stored())
-  assert.deepEqual(await pending, stored())
+  expect(await pending).toStrictEqual(stored())
 })
 
-test('a 503 without Retry-After may have run the handler and is not sent again', async () => {
+it('不带 Retry-After 的 503 可能已执行过处理函数，不重发', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const pending = new UploadTransport(undefined, () => 0).upload('field:file', textFile(), undefined, () => {})
   reply(sent[0], 503, { error: 'app_error', message: 'request timed out' })
-  await assert.rejects(pending, /request timed out/)
+  await expect(pending).rejects.toThrow(/request timed out/)
   await vi.advanceTimersByTimeAsync(60_000)
-  assert.equal(sent.length, 1)
+  expect(sent.length).toBe(1)
 })
 
-test('a revision conflict is sent once more after the page revision moves, and a second conflict fails', async () => {
+it('版本冲突在页面版本推进后补发一次，再次冲突则失败', async () => {
   vi.useFakeTimers()
   const { sent, reply, root } = scriptedUploads()
   const transport = new UploadTransport(undefined, () => 0)
@@ -97,27 +96,24 @@ test('a revision conflict is sent once more after the page revision moves, and a
   const resent = transport.upload('field:file', textFile(), undefined, () => {})
   reply(sent[0], 409, conflict)
   await vi.advanceTimersByTimeAsync(500)
-  assert.equal(sent.length, 1, 'the conflicting revision is not sent again')
+  expect(sent.length, '冲突的版本不重发').toBe(1)
   root.dataset.livecellRevision = '1'
   await vi.advanceTimersByTimeAsync(100)
-  assert.equal(sent.length, 2)
-  assert.equal(sent[1].headers['X-Kxed-Revision'], '1')
+  expect(sent.length).toBe(2)
+  expect(sent[1].headers['X-Kxed-Revision']).toBe('1')
   reply(sent[1], 200, stored())
-  assert.deepEqual(await resent, stored())
+  expect(await resent).toStrictEqual(stored())
 
-  const twice = assert.rejects(
-    transport.upload('field:file', textFile(), undefined, () => {}),
-    /revision mismatch/,
-  )
+  const twice = expect(transport.upload('field:file', textFile(), undefined, () => {})).rejects.toThrow(/revision mismatch/)
   reply(sent[2], 409, conflict)
   root.dataset.livecellRevision = '2'
   await vi.advanceTimersByTimeAsync(100)
   reply(sent[3], 409, conflict)
   await twice
-  assert.equal(sent.length, 4)
+  expect(sent.length).toBe(4)
 })
 
-test('a revision conflict that never moves the page revision, or a conflict without that code, is not sent again', async () => {
+it('页面版本一直不推进的版本冲突，以及不带该错误码的冲突，都不重发', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const transport = new UploadTransport(undefined, () => 0)
@@ -125,23 +121,20 @@ test('a revision conflict that never moves the page revision, or a conflict with
   reply(sent[0], 409, { error: 'revision_conflict', message: 'livecell revision mismatch' })
   await vi.advanceTimersByTimeAsync(10_000)
   await settle()
-  assert.match(stuck.error?.message ?? '', /revision mismatch/)
+  expect(stuck.error?.message ?? '').toMatch(/revision mismatch/)
 
   const raced = transport.upload('field:file', textFile(), undefined, () => {})
   reply(sent[1], 409, { error: 'app_error', message: 'the livecell page was replaced during the upload' })
-  await assert.rejects(raced, /replaced/)
+  await expect(raced).rejects.toThrow(/replaced/)
   await vi.advanceTimersByTimeAsync(10_000)
-  assert.equal(sent.length, 2)
+  expect(sent.length).toBe(2)
 })
 
-test('retries stop at the attempt cap and a remount ends a pending backoff as gone', async () => {
+it('重试到次数上限即停止，remount 时退避中的上传按页面已失效结束', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const transport = new UploadTransport(undefined, () => 0)
-  const capped = assert.rejects(
-    transport.upload('field:file', textFile(), undefined, () => {}),
-    /slow down/,
-  )
+  const capped = expect(transport.upload('field:file', textFile(), undefined, () => {})).rejects.toThrow(/slow down/)
   for (let attempt = 0; attempt < 4; attempt += 1) {
     reply(sent[attempt], 429, { error: 'app_error', message: 'slow down' })
     await settle()
@@ -149,18 +142,18 @@ test('retries stop at the attempt cap and a remount ends a pending backoff as go
     await settle()
   }
   await capped
-  assert.equal(sent.length, 4)
+  expect(sent.length).toBe(4)
 
   const parked = transport.upload('field:file', textFile(), undefined, () => {})
   reply(sent[4], 503, { error: 'app_error', message: 'busy' }, { 'retry-after': '2' })
   await settle()
   transport.stop()
-  await assert.rejects(parked, (error) => error.name === 'LivecellUploadGoneError')
+  await expect(parked).rejects.toSatisfy((error) => error.name === 'LivecellUploadGoneError')
   await vi.advanceTimersByTimeAsync(5_000)
-  assert.equal(sent.length, 5)
+  expect(sent.length).toBe(5)
 })
 
-test('an upload that keeps making progress outlives any fixed total and fails only after going idle', async () => {
+it('持续有进度的上传不受总时长限制，只在停滞超时后失败', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const transport = new UploadTransport(() => ({ idleMs: 1_000, responseMs: 5_000 }))
@@ -170,22 +163,22 @@ test('an upload that keeps making progress outlives any fixed total and fails on
     sent[0].uploadListeners.progress({ lengthComputable: true, loaded: tick, total: 1_000 })
   }
   await settle()
-  assert.equal(slow.settled, false)
+  expect(slow.settled).toBe(false)
   await vi.advanceTimersByTimeAsync(1_000)
   await settle()
-  assert.match(slow.error?.message ?? '', /timed out/)
+  expect(slow.error?.message ?? '').toMatch(/timed out/)
 
   const sentBody = outcome(transport.upload('field:file', textFile(), undefined, () => {}))
   sent[1].uploadListeners.load()
   await vi.advanceTimersByTimeAsync(4_000)
   await settle()
-  assert.equal(sentBody.settled, false)
+  expect(sentBody.settled).toBe(false)
   reply(sent[1], 200, stored())
   await settle()
-  assert.deepEqual(sentBody.value, stored())
+  expect(sentBody.value).toStrictEqual(stored())
 })
 
-test('request.upload uses 40 s idle and 330 s response defaults while capabilities are pending or unavailable, and can retry', async () => {
+it('capabilities 未返回或不可用时，request.upload 用默认的 40 s 停滞与 330 s 响应超时，之后仍可重试', async () => {
   vi.useFakeTimers()
   const { sent, reply } = scriptedUploads()
   const dispatched = []
@@ -206,34 +199,31 @@ test('request.upload uses 40 s idle and 330 s response defaults while capabiliti
   const upload = () => requests.upload('field:docs', [textFile()])
   const idle = outcome(upload())
   await vi.advanceTimersByTimeAsync(39_999)
-  assert.equal(idle.settled, false)
+  expect(idle.settled).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
-  assert.match(idle.error?.message ?? '', /timed out/)
+  expect(idle.error?.message ?? '').toMatch(/timed out/)
 
   const response = outcome(upload())
   sent[1].uploadListeners.load()
   await vi.advanceTimersByTimeAsync(329_999)
-  assert.equal(response.settled, false)
+  expect(response.settled).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
-  assert.match(response.error?.message ?? '', /timed out/)
-  assert.equal(dispatched.length, 0)
+  expect(response.error?.message ?? '').toMatch(/timed out/)
+  expect(dispatched.length).toBe(0)
 
   const limited = outcome(upload())
   await settle()
   sent[2].uploadListeners.load()
   await vi.advanceTimersByTimeAsync(13_000)
-  assert.match(limited.error?.message ?? '', /timed out/)
+  expect(limited.error?.message ?? '').toMatch(/timed out/)
 
   const retried = upload()
   reply(sent[3], 200, stored())
   await retried
-  assert.deepEqual(
-    dispatched.map((item) => item.updates),
-    [[{ path: 'field:docs', value: { ...stored(), url: null } }]],
-  )
+  expect(dispatched.map((item) => item.updates)).toStrictEqual([[{ path: 'field:docs', value: { ...stored(), url: null } }]])
 })
 
-test('files that were stored before a later file failed are written to the field and reported', async () => {
+it('后面的文件失败时，之前已存好的文件照样写入字段并上报', async () => {
   globalThis.CustomEvent = class {
     constructor(type, options = {}) {
       this.type = type
@@ -260,12 +250,12 @@ test('files that were stored before a later file failed are written to the field
   reply(sent[0], 200, stored('a.txt'))
   await settle()
   reply(sent[1], 422, { error: 'app_error', message: 'rejected' })
-  await assert.rejects(pending, /rejected/)
+  await expect(pending).rejects.toThrow(/rejected/)
 
-  assert.deepEqual(dispatched[0].updates, [{ path: 'field:docs', value: [stored('a.txt')] }])
+  expect(dispatched[0].updates).toStrictEqual([{ path: 'field:docs', value: [stored('a.txt')] }])
   const failed = events.find((event) => event.type === 'kxed:upload.failed')
-  assert.deepEqual(failed.detail.files, [stored('a.txt')])
-  assert.equal(failed.detail.committed, true)
+  expect(failed.detail.files).toStrictEqual([stored('a.txt')])
+  expect(failed.detail.committed).toBe(true)
 })
 
 function navigatingRequests(root, dispatched, remounts) {
@@ -287,7 +277,7 @@ function navigatingRequests(root, dispatched, remounts) {
   )
 }
 
-test('a file stored after the user navigated to another page is not written into that page', async () => {
+it('用户已跳到另一页后才存好的文件，不写入那个页面', async () => {
   const { sent, reply, root } = scriptedUploads()
   const dispatched = []
   const remounts = []
@@ -295,19 +285,19 @@ test('a file stored after the user navigated to another page is not written into
   const single = requests.upload('field:docs', [textFile('a.txt')])
   root.dataset.livecellPage = 'q'
   reply(sent[0], 200, stored('a.txt'))
-  await assert.rejects(single, /page changed/)
+  await expect(single).rejects.toThrow(/page changed/)
 
   root.dataset.livecellPage = 'p'
   const several = requests.upload('field:docs', [textFile('a.txt'), textFile('b.txt')], { multiple: true })
   reply(sent[1], 200, stored('a.txt'))
   root.dataset.livecellPage = 'q'
-  await assert.rejects(several, /page changed/)
+  await expect(several).rejects.toThrow(/page changed/)
 
-  assert.equal(sent.length, 2, 'the second file is not sent with the new page credentials')
-  assert.deepEqual(dispatched, [])
+  expect(sent.length, '第二个文件不带新页面的凭据发送').toBe(2)
+  expect(dispatched).toStrictEqual([])
 })
 
-test('an upload whose old page is gone after a navigation is not retried on the new page', async () => {
+it('跳页后旧页面已失效的上传，不在新页面上重试', async () => {
   const { sent, reply, root } = scriptedUploads()
   const dispatched = []
   const remounts = []
@@ -315,14 +305,14 @@ test('an upload whose old page is gone after a navigation is not retried on the 
   const pending = requests.upload('field:docs', [textFile('a.txt')])
   root.dataset.livecellPage = 'q'
   reply(sent[0], 404, { error: 'page_gone', message: 'the livecell page is no longer live on this process', status: 404 })
-  await assert.rejects(pending, (error) => error.name === 'LivecellUploadGoneError')
+  await expect(pending).rejects.toSatisfy((error) => error.name === 'LivecellUploadGoneError')
 
-  assert.deepEqual(remounts, [])
-  assert.equal(sent.length, 1)
-  assert.deepEqual(dispatched, [])
+  expect(remounts).toStrictEqual([])
+  expect(sent.length).toBe(1)
+  expect(dispatched).toStrictEqual([])
 })
 
-test('版本推进的时机和错误类型共同决定上传是否重试，最多补发一次', async () => {
+it('版本推进的时机和错误类型共同决定上传是否重试，最多补发一次', async () => {
   vi.useFakeTimers()
   for (const delay of [0, 1, 49, 50, 51, 4999, 9999, 10000, 10001]) {
     for (const code of ['revision_conflict', 'upload_raced']) {
@@ -332,25 +322,25 @@ test('版本推进的时机和错误类型共同决定上传是否重试，最�
         const state = outcome(new UploadTransport().upload('field:file', textFile(), undefined, () => {}))
         reply(sent[0], 409, body)
         await vi.advanceTimersByTimeAsync(delay)
-        assert.equal(sent.length, 1)
+        expect(sent.length).toBe(1)
         root.dataset.livecellRevision = '1'
         await vi.advanceTimersByTimeAsync(50)
         const retry = delay < 10000 && code === 'revision_conflict'
-        assert.equal(sent.length, retry ? 2 : 1, JSON.stringify({ delay, code, nested }))
+        expect(sent.length, JSON.stringify({ delay, code, nested })).toBe(retry ? 2 : 1)
         if (retry) {
-          assert.equal(sent[1].headers['X-Kxed-Revision'], '1')
+          expect(sent[1].headers['X-Kxed-Revision']).toBe('1')
           reply(sent[1], 409, body)
           root.dataset.livecellRevision = '2'
           await vi.advanceTimersByTimeAsync(50)
-          assert.equal(sent.length, 2)
+          expect(sent.length).toBe(2)
         }
-        assert.equal(state.error?.message, 'conflict')
+        expect(state.error?.message).toBe('conflict')
       }
     }
   }
 })
 
-test('只有中转上传的 422 拒绝消息进入控件，其他失败不写入字段', async () => {
+it('只有中转上传的 422 拒绝消息进入控件，其他失败不写入字段', async () => {
   globalThis.window = { Kxed: { createUploadTransport: (deadlines) => new UploadTransport(deadlines) } }
   const { sent, reply } = scriptedUploads()
   const field = uploadStatus({ field: 'field:file', failedLabel: '上传失败' })
@@ -364,13 +354,13 @@ test('只有中转上传的 422 拒绝消息进入控件，其他失败不写入
           const pending = requests.upload('field:file', [textFile()], { direct })
           const code = 'component_invalid'
           reply(sent.at(-1), status, nested ? { error: { code, message } } : { error: code, message })
-          await assert.rejects(pending)
-          assert.equal(field.failed, true)
+          await expect(pending).rejects.toThrow()
+          expect(field.failed).toBe(true)
           const show = status === 422 && !direct && typeof message === 'string' && message
-          assert.equal(field.errorMessage, show ? message : '上传失败', JSON.stringify({ status, direct, message, nested }))
+          expect(field.errorMessage, JSON.stringify({ status, direct, message, nested })).toBe(show ? message : '上传失败')
         }
       }
     }
   }
-  assert.equal(dispatch.mock.calls.length, 0)
+  expect(dispatch.mock.calls.length).toBe(0)
 })

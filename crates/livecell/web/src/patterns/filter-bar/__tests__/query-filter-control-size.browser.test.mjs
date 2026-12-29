@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -20,7 +19,7 @@ const body = `<div style="width:70rem"><div class="kxed-query-filter"><div class
   ${cell('Joined', '<div class="kxed-date-picker kxed-range-picker kxed-filter-date-range"><div class="kxed-input-wrap"><button id="date" class="kxed-input kxed-date-input" type="button"><span class="kxed-date-input-text kxed-date-range">Start - End</span></button></div></div>')}
 </div></div></div></div>`
 
-test('查询区的文本输入与日期区间触发键同宽同高，内部控件不超出外框', async () => {
+it('查询区的文本输入与日期区间触发键同宽同高，内部控件不超出外框', async () => {
   const opened = await openPage(browser, body, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -43,10 +42,10 @@ test('查询区的文本输入与日期区间触发键同宽同高，内部控�
       })
     })
     for (const [text, date] of measurements) {
-      assert.deepEqual(text, date)
-      assert.ok(text[2] > 0 && text[2] <= text[1] - 2, String(text))
+      expect(text).toStrictEqual(date)
+      expect(text[2] > 0 && text[2] <= text[1] - 2, String(text)).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

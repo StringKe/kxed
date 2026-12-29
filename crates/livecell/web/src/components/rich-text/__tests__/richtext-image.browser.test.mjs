@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser } from '#tests/real-browser'
-import { aceValue, alertLine, carrier, carries, caret, editable, field, formPage, IMAGE_FILE, PNG, rows, tab, toHtml, toolButton, toRich, transfer, uploaded, within } from './richtext-page.mjs'
+import { aceValue, alertLine, carrier, caret, editable, expectCarrier, field, formPage, IMAGE_FILE, PNG, rows, tab, toHtml, toolButton, toRich, transfer, uploaded, within } from './richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -35,23 +34,23 @@ const insert = (page, text) =>
   }, text)
 
 const ENTRIES = {
-  'paste in the editor': async (page) => {
+  在编辑区粘贴: async (page) => {
     await caret(page, 'p')
     await page.evaluate(() => document.querySelector('iframe').contentDocument.getSelection().collapseToEnd())
     await transfer(page, 'paste', { files: [file] })
   },
-  'drop in the editor': async (page) => transfer(page, 'drop', { files: [file] }),
-  'choose in the image dialog': async (page) => {
+  往编辑区拖放: async (page) => transfer(page, 'drop', { files: [file] }),
+  在图片对话框里选择: async (page) => {
     await caret(page, 'p')
     await toolButton(page, 'image').click()
     await page.locator('.jodit-popup input[type="file"]').setInputFiles({ name: file.name, mimeType: file.type, buffer: PNG })
   },
-  'paste in the code box': async (page) => {
+  在代码框粘贴: async (page) => {
     await toHtml(page)
     await insert(page, '')
     await transfer(page, 'paste', { files: [file] }, 'body', true)
   },
-  'drop in the code box': async (page) => {
+  往代码框拖放: async (page) => {
     await toHtml(page)
     await insert(page, '')
     await transfer(page, 'drop', { files: [file] }, 'body', true)
@@ -59,45 +58,45 @@ const ENTRIES = {
 }
 
 for (const [entry, add] of Object.entries(ENTRIES)) {
-  test(`${entry}: the file is uploaded once and stored as media:<key>`, async () => {
+  it(`${entry}图片时，文件只上传一次并存为 media:<key>`, async () => {
     await within(
       browser,
       formPage(field('body', { value: '<p>text</p>' })),
       async (page, { uploads, writes }) => {
         await add(page)
-        await carries(page, new RegExp(`<img src="media:${KEY}" alt="">`))
-        assert.equal(uploads.length, 1)
-        assert.equal(decodeURIComponent(uploads[0]['x-kxed-upload-field']), 'field:body')
-        assert.ok(!(await carrier(page)).includes('data:'))
-        assert.equal(await rows(page).getAttribute('data-state'), 'ready')
+        await expectCarrier(page, new RegExp(`<img src="media:${KEY}" alt="">`))
+        expect(uploads.length).toBe(1)
+        expect(decodeURIComponent(uploads[0]['x-kxed-upload-field'])).toBe('field:body')
+        expect(!(await carrier(page)).includes('data:')).toBeTruthy()
+        expect(await rows(page).getAttribute('data-state')).toBe('ready')
         await save(page)
-        assert.equal(submitted(writes).length, 1)
+        expect(submitted(writes).length).toBe(1)
       },
       ok,
     )
   })
 }
 
-test('an image moves between media:<key> in storage and the real address in both editors without drift', async () => {
+it('图片在存储里是 media:<key>、在两种编辑器里是真实地址，来回切换不走样', async () => {
   const stored = `<div style="background: url('media:${KEY}')"><img src="media:${KEY}" srcset="media:${KEY} 1x, media:${KEY} 2x" alt=""></div><p><a href="https://other.example/media/${KEY}">out</a></p>`
   await within(browser, formPage(field('body', { value: stored })), async (page) => {
-    assert.equal(await editable(page).locator('img').getAttribute('src'), SHOWN)
+    expect(await editable(page).locator('img').getAttribute('src')).toBe(SHOWN)
     await toHtml(page)
     const shown = await aceValue(page)
-    assert.equal(shown, stored.replaceAll(`media:${KEY}`, SHOWN).replace(`https://other.example${SHOWN}`, `https://other.example/media/${KEY}`))
+    expect(shown).toBe(stored.replaceAll(`media:${KEY}`, SHOWN).replace(`https://other.example${SHOWN}`, `https://other.example/media/${KEY}`))
     await insert(page, '<p>more</p>')
-    await carries(page, stored + '<p>more</p>')
+    await expectCarrier(page, stored + '<p>more</p>')
     await toRich(page)
     await caret(page, 'div + p + p')
     await page.keyboard.type('!')
-    await carries(page, /<p>more!<\/p>$/)
+    await expectCarrier(page, /<p>more!<\/p>$/)
     const value = await carrier(page)
-    assert.equal(value.split(`media:${KEY}`).length, 5)
-    assert.ok(value.includes(`https://other.example/media/${KEY}`))
+    expect(value.split(`media:${KEY}`).length).toBe(5)
+    expect(value.includes(`https://other.example/media/${KEY}`)).toBeTruthy()
   })
 })
 
-test('data: images pasted as markup or typed into the code box are uploaded', async () => {
+it('以标记形式粘贴或在代码框里敲入的 data: 图片会被上传', async () => {
   for (const enter of [
     async (page) => {
       await caret(page, 'p')
@@ -119,16 +118,16 @@ test('data: images pasted as markup or typed into the code box are uploaded', as
       formPage(field('body', { value: '<p>a</p>' })),
       async (page, { uploads }) => {
         await enter(page)
-        await carries(page, new RegExp(`src="media:${KEY}"`))
-        assert.equal(uploads.length, 1)
-        assert.ok(!(await carrier(page)).includes('data:'))
+        await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
+        expect(uploads.length).toBe(1)
+        expect(!(await carrier(page)).includes('data:')).toBeTruthy()
       },
       ok,
     )
   }
 })
 
-test('external images are imported by address from either mode', async () => {
+it('两种模式下加入的外站图片都按地址导入', async () => {
   const markup = `<img src="${EXTERNAL.replaceAll('&', '&amp;')}" alt="">`
   for (const enter of [
     async (page) => {
@@ -143,7 +142,7 @@ test('external images are imported by address from either mode', async () => {
       await toHtml(page)
       await insert(page, markup)
       await page.waitForTimeout(400)
-      assert.equal(imported.length, 0, 'a half typed address is left alone')
+      expect(imported.length, '敲到一半的地址不处理').toBe(0)
       await toRich(page)
     },
   ]) {
@@ -152,19 +151,16 @@ test('external images are imported by address from either mode', async () => {
       formPage(field('body', { value: '<p>a</p>' })),
       async (page, { imported }) => {
         await enter(page, imported)
-        await carries(page, new RegExp(`src="media:${KEY}"`))
-        assert.deepEqual(
-          imported.map((request) => request.url),
-          [EXTERNAL],
-        )
-        assert.equal(decodeURIComponent(imported[0].headers['x-kxed-upload-field']), 'field:body')
+        await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
+        expect(imported.map((request) => request.url)).toStrictEqual([EXTERNAL])
+        expect(decodeURIComponent(imported[0].headers['x-kxed-upload-field'])).toBe('field:body')
       },
       ok,
     )
   }
 })
 
-test('an external image that was already stored is only imported when the form is saved', async () => {
+it('已经存进字段的外站图片，到保存表单时才导入', async () => {
   const stored = `<p>a</p><img src="${EXTERNAL.replaceAll('&', '&amp;')}" alt="">`
   await within(
     browser,
@@ -173,20 +169,20 @@ test('an external image that was already stored is only imported when the form i
       await toHtml(page)
       await toRich(page)
       await page.waitForTimeout(300)
-      assert.equal(imported.length, 0)
-      assert.equal(await carrier(page), stored)
+      expect(imported.length).toBe(0)
+      expect(await carrier(page)).toBe(stored)
       await save(page)
-      await carries(page, new RegExp(`src="media:${KEY}"`))
-      assert.equal(imported.length, 1)
-      assert.equal(submitted(writes).length, 0, 'the blocked save did not go out')
+      await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
+      expect(imported.length).toBe(1)
+      expect(submitted(writes).length, '被拦下的保存没有发出').toBe(0)
       await save(page)
-      assert.equal(submitted(writes).length, 1)
+      expect(submitted(writes).length).toBe(1)
     },
     ok,
   )
 })
 
-test('a running upload holds the submit until it lands', async () => {
+it('上传进行中时拦住提交，传完才放行', async () => {
   const gate = Promise.withResolvers()
   await within(
     browser,
@@ -195,11 +191,11 @@ test('a running upload holds the submit until it lands', async () => {
       await transfer(page, 'drop', { files: [file] })
       await page.locator('.kxed-richtext-status [role="status"]', { hasText: 'imageUploading' }).waitFor()
       await save(page)
-      assert.equal(submitted(writes).length, 0)
+      expect(submitted(writes).length).toBe(0)
       gate.resolve()
-      await carries(page, new RegExp(`src="media:${KEY}"`))
+      await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
       await save(page)
-      assert.equal(submitted(writes).length, 1)
+      expect(submitted(writes).length).toBe(1)
     },
     {
       upload: async (route) => {
@@ -211,7 +207,7 @@ test('a running upload holds the submit until it lands', async () => {
 })
 
 for (const mode of ['rich', 'html']) {
-  test(`${mode} mode: a failed upload holds the submit, shows the reason and can be retried`, async () => {
+  it(`${mode} 模式下上传失败时拦住提交、显示原因，并可重试`, async () => {
     await within(
       browser,
       formPage(field('body', { value: '<p>a</p>' })),
@@ -219,20 +215,20 @@ for (const mode of ['rich', 'html']) {
         if (mode === 'html') await toHtml(page)
         await transfer(page, 'drop', { files: [file] }, 'body', mode === 'html')
         await alertLine(page).filter({ hasText: 'unfinishedImages' }).waitFor()
-        assert.match(await rows(page).textContent(), /imageFailed.*quota full/)
+        expect(await rows(page).textContent()).toMatch(/imageFailed.*quota full/)
         await save(page)
-        assert.equal(submitted(writes).length, 0)
+        expect(submitted(writes).length).toBe(0)
         await rows(page).locator('button', { hasText: 'retry' }).click()
-        await carries(page, new RegExp(`src="media:${KEY}"`))
-        assert.equal(uploads.length, 2)
+        await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
+        expect(uploads.length).toBe(2)
         await save(page)
-        assert.equal(submitted(writes).length, 1)
+        expect(submitted(writes).length).toBe(1)
       },
       { upload: (route, count) => (count === 1 ? rejected('quota full')(route) : uploaded(KEY)(route)), expected: /422/ },
     )
   })
 
-  test(`${mode} mode: a failed import can be retried or its image removed`, async () => {
+  it(`${mode} 模式下导入失败后可以重试，也可以删掉那张图片`, async () => {
     const stored = `<p>a</p>`
     await within(
       browser,
@@ -242,12 +238,12 @@ for (const mode of ['rich', 'html']) {
         await insert(page, `<img src="https://cdn.example.com/broken.png" alt="">`)
         await (mode === 'html' ? page.locator('#save').focus() : toRich(page))
         await alertLine(page).filter({ hasText: 'unfinishedImages' }).waitFor()
-        assert.match(await rows(page).textContent(), /imageFailed.*cannot reach/)
+        expect(await rows(page).textContent()).toMatch(/imageFailed.*cannot reach/)
         await save(page)
-        assert.equal(submitted(writes).length, 0)
+        expect(submitted(writes).length).toBe(0)
         await rows(page).locator('button', { hasText: 'retry' }).click()
         await page.waitForFunction(() => document.querySelector('.kxed-richtext-image')?.dataset.state === 'failed')
-        assert.equal(imported.length, 2)
+        expect(imported.length).toBe(2)
         // 刚打过字时 Jodit 的同步还在节流，删掉的图片不能被当成新的外部图片再下载一次。
         if (mode === 'rich') await caret(page, 'p')
         await page.evaluate(
@@ -259,28 +255,28 @@ for (const mode of ['rich', 'html']) {
           mode === 'rich' ? 'bc' : '',
         )
         await page.waitForFunction(() => !document.querySelector('.kxed-richtext-image'))
-        await carries(page, mode === 'rich' ? '<p>abc</p>' : '<p>a</p>')
+        await expectCarrier(page, mode === 'rich' ? '<p>abc</p>' : '<p>a</p>')
         await page.waitForTimeout(300)
-        assert.equal(imported.length, 2)
-        assert.equal(submitted(writes).length, 1)
+        expect(imported.length).toBe(2)
+        expect(submitted(writes).length).toBe(1)
       },
       { imports: rejected('cannot reach'), expected: /422/ },
     )
   })
 }
 
-test('files of the wrong type or size are refused before any request', async () => {
+it('类型或大小不符的文件，在发出任何请求前就被拒绝', async () => {
   await within(browser, formPage(field('body', { value: '<p>a</p>', config: { imageMaxBytes: 8 } })), async (page, { uploads }) => {
     await transfer(page, 'drop', { files: [file] })
     await alertLine(page).filter({ hasText: 'tooLarge' }).waitFor()
     await transfer(page, 'drop', { files: [{ name: 'a.txt', type: 'text/plain', body: Buffer.from('a') }] })
     await alertLine(page).filter({ hasText: 'unsupported' }).waitFor()
-    assert.equal(uploads.length, 0)
-    assert.equal(await carrier(page), '<p>a</p>')
+    expect(uploads.length).toBe(0)
+    expect(await carrier(page)).toBe('<p>a</p>')
   })
 })
 
-test('replacing an image uploads the chosen file in its place', async () => {
+it('替换图片时，上传所选文件并换到原图的位置', async () => {
   const other = 'dev/articles/image/2.png'
   await within(
     browser,
@@ -289,13 +285,13 @@ test('replacing an image uploads the chosen file in its place', async () => {
       await tab(page, 'rich').focus()
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rows(page).locator('button', { hasText: 'replace' }).click()])
       await chooser.setFiles({ name: file.name, mimeType: file.type, buffer: PNG })
-      await carries(page, `<p>a</p><img src="media:${other}" alt="keep">`)
+      await expectCarrier(page, `<p>a</p><img src="media:${other}" alt="keep">`)
     },
     { upload: uploaded(other), files: { [`/media/${other}`]: IMAGE_FILE } },
   )
 })
 
-test('a submit right after an address is typed into the code box is held', async () => {
+it('在代码框敲完图片地址后立即提交，会被拦住', async () => {
   await within(
     browser,
     formPage(field('body', { value: '<p>a</p>' })),
@@ -304,8 +300,8 @@ test('a submit right after an address is typed into the code box is held', async
       await insert(page, `<img src="${EXTERNAL}">`)
       await page.evaluate(() => document.getElementById('save').click())
       await page.waitForTimeout(250)
-      assert.equal(submitted(writes).length, 0)
-      await carries(page, new RegExp(`src="media:${KEY}"`))
+      expect(submitted(writes).length).toBe(0)
+      await expectCarrier(page, new RegExp(`src="media:${KEY}"`))
     },
     ok,
   )

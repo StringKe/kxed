@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -22,7 +21,7 @@ async function within(html, run) {
   const opened = await openPage(browser, html, { head })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -69,36 +68,36 @@ function appearance(page, selector) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`${theme} picker keeps the input focus ring while the search box has focus`, async () => {
+  it(`${theme} 主题下搜索框聚焦时，选择器保持与输入框一致的聚焦描边`, async () => {
     await within(pair, async (page) => {
       await page.evaluate((value) => (document.documentElement.dataset.kxedTheme = value), theme)
       const rest = await appearance(page, '#text')
-      assert.deepEqual(await appearance(page, '#select'), rest)
+      expect(await appearance(page, '#select')).toStrictEqual(rest)
       await page.hover('#text input')
       // Mantine 的 Input 悬停不改边框，只有聚焦和错误态改色
       const hover = await appearance(page, '#text')
-      assert.deepEqual(hover, rest)
+      expect(hover).toStrictEqual(rest)
       await page.hover('#select')
-      assert.deepEqual(await appearance(page, '#select'), hover)
+      expect(await appearance(page, '#select')).toStrictEqual(hover)
       await page.focus('#text input')
       const focus = await appearance(page, '#text')
-      assert.notEqual(focus[0], rest[0])
+      expect(focus[0]).not.toBe(rest[0])
       await page.focus('#select')
-      assert.deepEqual(await appearance(page, '#select'), focus)
+      expect(await appearance(page, '#select')).toStrictEqual(focus)
       await page.evaluate(() => document.querySelector('#select').setAttribute('aria-expanded', 'true'))
       await page.focus('#search')
-      assert.deepEqual(await appearance(page, '#select'), focus)
+      expect(await appearance(page, '#select')).toStrictEqual(focus)
       await page.evaluate(() => (document.getElementById('pair-error').hidden = false))
       await page.focus('#text input')
       const invalid = await appearance(page, '#text')
-      assert.notEqual(invalid[0], focus[0])
+      expect(invalid[0]).not.toBe(focus[0])
       await page.focus('#search')
-      assert.deepEqual(await appearance(page, '#select'), invalid)
+      expect(await appearance(page, '#select')).toStrictEqual(invalid)
     })
   })
 }
 
-test('locked controls keep their border on hover', async () => {
+it('锁定的控件悬停时边框不变', async () => {
   await within(pair, async (page) => {
     for (const state of ['disabled', 'readonly', 'both']) {
       await page.evaluate((state) => {
@@ -111,41 +110,41 @@ test('locked controls keep their border on hover', async () => {
       await page.mouse.move(0, 0)
       const rest = await appearance(page, '#text')
       await page.hover('#text input')
-      assert.deepEqual(await appearance(page, '#text'), rest)
+      expect(await appearance(page, '#text')).toStrictEqual(rest)
       await page.hover('#select')
-      assert.deepEqual(await appearance(page, '#select'), rest)
+      expect(await appearance(page, '#select')).toStrictEqual(rest)
     }
   })
 })
 
-test('text controls, search fields and editors share control borders', async () => {
+it('文本控件、搜索框与编辑器共用同一套控件边框', async () => {
   await within(pair + controls(), async (page) => {
     const rest = await appearance(page, '#text')
     await page.focus('#text input')
     const focus = await appearance(page, '#text')
     for (const field of ['#search', ...lookups, ...values]) {
-      assert.equal((await appearance(page, field))[0], rest[0], field)
+      expect((await appearance(page, field))[0], field).toBe(rest[0])
       await focusInside(page, field)
-      assert.deepEqual((await appearance(page, field)).slice(0, 2), focus.slice(0, 2), field)
+      expect((await appearance(page, field)).slice(0, 2), field).toStrictEqual(focus.slice(0, 2))
     }
   })
 })
 
-test('a failing field turns every control holding its value red, focused or not, and leaves lookups alone', async () => {
+it('字段校验失败时承载其值的控件无论是否聚焦都变红，查找框不变', async () => {
   await within(pair + controls('<p class="kxed-error">必填</p>'), async (page) => {
     const rest = (await appearance(page, '#text'))[0]
     const error = await page.locator('.kxed-error:not([hidden])').evaluate((node) => getComputedStyle(node).color)
-    assert.notEqual(error, rest)
+    expect(error).not.toBe(rest)
     for (const field of values) {
-      assert.equal((await appearance(page, field))[0], error, field)
+      expect((await appearance(page, field))[0], field).toBe(error)
       await focusInside(page, field)
-      assert.equal((await appearance(page, field))[0], error, `${field} focused`)
+      expect((await appearance(page, field))[0], `${field} 聚焦时`).toBe(error)
     }
-    for (const field of lookups) assert.equal((await appearance(page, field))[0], rest, field)
+    for (const field of lookups) expect((await appearance(page, field))[0], field).toBe(rest)
   })
 })
 
-test('an error on an outer field does not reach the valid fields inside it', async () => {
+it('外层字段的错误不影响内部校验通过的字段', async () => {
   const inner = '<div class="kxed-field"><div id="valid" class="kxed-input-wrap"><span class="kxed-affix">¥</span><input class="kxed-input"></div><p class="kxed-error" hidden></p></div>'
   const own = '<div class="kxed-field"><div id="failing" class="kxed-input-wrap"><span class="kxed-affix">¥</span><input class="kxed-input"></div><p class="kxed-error">必填</p></div>'
   await within(`${pair}<div class="kxed-field"><div class="kxed-repeater">${inner}${own}</div><p class="kxed-error">至少三条</p></div>`, async (page) => {
@@ -153,17 +152,17 @@ test('an error on an outer field does not reach the valid fields inside it', asy
     const rest = await appearance(page, '#text')
     const valid = await colors('#valid')
     const failing = await colors('#failing')
-    assert.equal(valid[3], rest[0], 'the border of a valid field stays neutral')
-    assert.equal(valid[2], valid[0], 'its text keeps the page colour')
-    for (const part of [1, 2, 3]) assert.notEqual(failing[part], valid[part])
+    expect(valid[3], '校验通过的字段边框保持中性').toBe(rest[0])
+    expect(valid[2], '它的文字保持页面颜色').toBe(valid[0])
+    for (const part of [1, 2, 3]) expect(failing[part]).not.toBe(valid[part])
     await page.focus('#text input')
     const focus = await appearance(page, '#text')
     await page.focus('#valid input')
-    assert.equal((await appearance(page, '#valid'))[0], focus[0], 'and so does its focus border')
+    expect((await appearance(page, '#valid'))[0], '聚焦边框同样如此').toBe(focus[0])
   })
 })
 
-test('a server patch that shows or hides the error row turns the focused control red and back', async () => {
+it('服务端补丁显示或隐藏错误行时，聚焦中的控件随之变红或复原', async () => {
   const view = (error) =>
     `<div id="lc-page" data-livecell-id="page"><div class="kxed-field" data-livecell-field="price"><div id="price" class="kxed-input-wrap"><input id="price-input" class="kxed-input" data-livecell-bind="field:price"></div><p id="price-error" class="kxed-error" data-livecell-error-for="price" ${error ? '' : 'hidden'}>${error}</p></div></div>`
   const opened = await openPage(browser, view(''), {
@@ -179,12 +178,12 @@ test('a server patch that shows or hides the error row turns the focused control
     await page.focus('#price-input')
     const focus = await border()
     await patch('必须大于零')
-    assert.equal(await border(), await page.locator('#price-error').evaluate((node) => getComputedStyle(node).color))
-    assert.notEqual(await border(), focus)
+    expect(await border()).toBe(await page.locator('#price-error').evaluate((node) => getComputedStyle(node).color))
+    expect(await border()).not.toBe(focus)
     await patch('')
-    assert.equal(await border(), focus)
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'price-input')
-    assert.deepEqual(await opened.failures(), [])
+    expect(await border()).toBe(focus)
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('price-input')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

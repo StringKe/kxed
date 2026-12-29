@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { KxedInteractions } from '../interactions'
 import { KxedHooks } from '#runtime/behavior/hooks'
 
@@ -120,7 +119,7 @@ afterEach(() => {
 
 // recovery 开启时非 live 控件另带 data-livecell-restore，收集只认 bind，两种渲染结果相同。
 for (const recovery of [false, true]) {
-  test(`a save click carries changed non-live fields beside live ones (recovery ${recovery ? 'on' : 'off'})`, () => {
+  it(`点击保存时改过的非 live 字段随 live 字段一起带上（recovery ${recovery ? '开启' : '关闭'}）`, () => {
     const { calls, fire } = setup()
     const page = new Node({ livecellPage: 'page-a' })
     const bind = (path) => (recovery ? { livecellBind: path, livecellRestore: path } : { livecellBind: path })
@@ -144,9 +143,9 @@ for (const recovery of [false, true]) {
     fire('input', title)
     fire('click', save)
 
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0][0], '$resource.save')
-    assert.deepEqual(calls[0][4], [
+    expect(calls.length).toBe(1)
+    expect(calls[0][0]).toBe('$resource.save')
+    expect(calls[0][4]).toStrictEqual([
       { path: 'field:reference', value: 'ORD-7' },
       { path: 'field:amount', value: '999' },
       { path: 'field:plan', value: 'b' },
@@ -155,7 +154,7 @@ for (const recovery of [false, true]) {
   })
 }
 
-test('a hidden value carrier is sent once its input event was seen, and a form scopes the batch', () => {
+it('隐藏值载体见过 input 事件后才发送，表单限定批次范围', () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })
   const outside = new Control({ livecellBind: 'field:search' }, page)
@@ -165,16 +164,16 @@ test('a hidden value carrier is sent once its input event was seen, and a form s
   outside.value = 'typed elsewhere'
 
   fire('click', submit)
-  assert.deepEqual(calls[0][4], [])
+  expect(calls[0][4]).toStrictEqual([])
 
   body.value = '<p>Rich</p>'
   body.defaultValue = body.value
   fire('input', body)
   fire('click', submit)
-  assert.deepEqual(calls[1][4], [{ path: 'field:body', value: '<p>Rich</p>' }])
+  expect(calls[1][4]).toStrictEqual([{ path: 'field:body', value: '<p>Rich</p>' }])
 })
 
-test('two controls bound to one path send the one the user edited', () => {
+it('两个控件绑定同一路径时发送用户编辑过的那个', () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })
   new Control({ livecellBind: 'field:day' }, page, { value: '2026-01-01' })
@@ -183,10 +182,10 @@ test('two controls bound to one path send the one the user edited', () => {
 
   panel.value = '2026-02-02'
   fire('click', search)
-  assert.deepEqual(calls[0][4], [{ path: 'field:day', value: '2026-02-02' }])
+  expect(calls[0][4]).toStrictEqual([{ path: 'field:day', value: '2026-02-02' }])
 })
 
-test('a morph keeps a touched non-live hidden value and patches the rest', () => {
+it('morph 保留改过的非 live 隐藏值，其余照常打补丁', () => {
   const { fire } = setup()
   let options
   vi.stubGlobal('CustomEvent', class {})
@@ -209,12 +208,12 @@ test('a morph keeps a touched non-live hidden value and patches the rest', () =>
     return to.attributes.value
   }
 
-  assert.equal(patch(body), '<div>Rich</div>')
-  assert.equal(patch(untouched), undefined)
-  assert.equal(patch(live), undefined)
+  expect(patch(body)).toBe('<div>Rich</div>')
+  expect(patch(untouched)).toBe(undefined)
+  expect(patch(live)).toBe(undefined)
 })
 
-test('a batch over the operation limit hands its updates over ahead of the action, in order', () => {
+it('批次超过操作数上限时，字段更新按顺序排在动作之前交出', () => {
   const { calls, errors, fire } = setup({ operations: 3, requestBytes: 48 * 1024 })
   const page = new Node({ livecellPage: 'page-a' })
   for (const path of ['field:a', 'field:b', 'field:c']) new Control({ livecellBind: path }, page).value = 'changed'
@@ -223,15 +222,15 @@ test('a batch over the operation limit hands its updates over ahead of the actio
   fire('input', title)
   fire('click', new Node({ livecellClick: 'save', livecellParams: '[7]' }, page, 'button'))
 
-  assert.equal(errors.length, 0)
-  assert.equal(calls.length, 1)
+  expect(errors.length).toBe(0)
+  expect(calls.length).toBe(1)
   const [method, , params, , own, , ahead] = calls[0]
-  assert.deepEqual([method, params, own], ['save', [7], []])
+  expect([method, params, own]).toStrictEqual(['save', [7], []])
   const changed = ['field:a', 'field:b', 'field:c'].map((path) => ({ path, value: 'changed' }))
-  assert.deepEqual(ahead, [changed, [{ path: 'field:title', value: 'Desk' }]])
+  expect(ahead).toStrictEqual([changed, [{ path: 'field:title', value: 'Desk' }]])
 })
 
-test('a single update over the byte limit sends nothing, keeps the pending live value and shows the form copy', () => {
+it('单条更新超过字节上限时什么都不发，保留待发的 live 值并显示表单文案', () => {
   const { calls, errors, body, interactions, fire } = setup({ operations: 128, requestBytes: 256 })
   const page = new Node({ livecellPage: 'page-a' })
   const form = new Node({ livecellLimitTitle: 'Too many changes', livecellLimitMessage: 'Save in parts.', livecellLimitDismiss: 'OK' }, page, 'form')
@@ -243,17 +242,17 @@ test('a single update over the byte limit sends nothing, keeps the pending live 
   fire('input', title)
   fire('click', save)
 
-  assert.equal(calls.length, 0)
-  assert.match(errors[0].message, /3 operations and \d+ bytes/)
+  expect(calls.length).toBe(0)
+  expect(errors[0].message).toMatch(/3 operations and \d+ bytes/)
   const dialog = body.children[0]
-  assert.equal(dialog.id, 'lc-livecell-limit')
-  assert.equal(dialog.find('kxed-modal-heading').textContent, 'Too many changes')
-  assert.equal(dialog.find('kxed-modal-description').textContent, 'Save in parts.')
-  assert.equal(dialog.find('kxed-modal-footer').children[0].textContent, 'OK')
+  expect(dialog.id).toBe('lc-livecell-limit')
+  expect(dialog.find('kxed-modal-heading').textContent).toBe('Too many changes')
+  expect(dialog.find('kxed-modal-description').textContent).toBe('Save in parts.')
+  expect(dialog.find('kxed-modal-footer').children[0].textContent).toBe('OK')
 
   interactions.limits = { operations: 128, requestBytes: 48 * 1024 }
   fire('click', save)
-  assert.deepEqual(calls[0][4], [
+  expect(calls[0][4]).toStrictEqual([
     { path: 'field:note', value: note },
     { path: 'field:title', value: 'Desk' },
   ])
@@ -264,7 +263,7 @@ const microtasks = async () => {
 }
 
 // 应用调低的上限从第一批起生效：首屏就开始取 capability，取到之前的动作批次等它的结论，连点只排一次。
-test('the first batch waits for the published limits and is held to a lower custom limit', async () => {
+it('首个批次等公布的上限到达，按应用调低的上限处理', async () => {
   const { calls, errors, body, interactions, fire } = setup()
   let publish
   interactions.fetchLimits(() => new Promise((resolve) => (publish = resolve)))
@@ -274,34 +273,31 @@ test('the first batch waits for the published limits and is held to a lower cust
   fire('click', save)
   fire('click', save)
   await microtasks()
-  assert.equal(calls.length, 0)
-  assert.equal(body.children.length, 0)
+  expect(calls.length).toBe(0)
+  expect(body.children.length).toBe(0)
 
   publish({ operations: 3, requestBytes: 48 * 1024 })
   await microtasks()
-  assert.equal(errors.length, 0)
-  assert.equal(calls.length, 1)
-  assert.deepEqual(
-    calls[0][6].map((batch) => batch.map((update) => update.path)),
-    [['field:a', 'field:b', 'field:c']],
-  )
+  expect(errors.length).toBe(0)
+  expect(calls.length).toBe(1)
+  expect(calls[0][6].map((batch) => batch.map((update) => update.path))).toStrictEqual([['field:a', 'field:b', 'field:c']])
 })
 
-test('a failed capability fetch releases the waiting batch under the default limits and is not waited for again', async () => {
+it('capability 获取失败时按默认上限放行等待中的批次，之后不再等它', async () => {
   const { calls, interactions, fire } = setup()
   interactions.fetchLimits(() => Promise.reject(new Error('capabilities unavailable')))
   const page = new Node({ livecellPage: 'page-a' })
   new Control({ livecellBind: 'field:a' }, page).value = 'changed'
   const save = new Node({ livecellClick: 'save' }, page, 'button')
   fire('click', save)
-  assert.equal(calls.length, 0)
+  expect(calls.length).toBe(0)
   await microtasks()
-  assert.equal(calls.length, 1)
+  expect(calls.length).toBe(1)
   fire('click', save)
-  assert.equal(calls.length, 2)
+  expect(calls.length).toBe(2)
 })
 
-test('a successful receipt stops resending a delivered hidden carrier unless it changed again', async () => {
+it('收到成功回执后不再重发已送达的隐藏载体，再次改动才重发', async () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })
   const body = new Control({ livecellBind: 'field:body' }, page, { type: 'hidden' })
@@ -314,10 +310,10 @@ test('a successful receipt stops resending a delivered hidden carrier unless it 
   write('<p>One</p>')
   fire('input', body)
   fire('click', save)
-  assert.deepEqual(calls[0][4], [{ path: 'field:body', value: '<p>One</p>' }])
+  expect(calls[0][4]).toStrictEqual([{ path: 'field:body', value: '<p>One</p>' }])
   await settled()
   fire('click', save)
-  assert.deepEqual(calls[1][4], [])
+  expect(calls[1][4]).toStrictEqual([])
 
   write('<p>Two</p>')
   fire('input', body)
@@ -325,10 +321,10 @@ test('a successful receipt stops resending a delivered hidden carrier unless it 
   write('<p>Three</p>')
   await settled()
   fire('click', save)
-  assert.deepEqual(calls[3][4], [{ path: 'field:body', value: '<p>Three</p>' }])
+  expect(calls[3][4]).toStrictEqual([{ path: 'field:body', value: '<p>Three</p>' }])
 })
 
-test('a save click inside a portaled validate-scope modal carries changed non-live fields', () => {
+it('Portal 里带 validate scope 的弹窗点击保存时带上改过的非 live 字段', () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })
   new Control({ livecellBind: 'field:outside' }, page).value = 'ignored'
@@ -350,10 +346,10 @@ test('a save click inside a portaled validate-scope modal carries changed non-li
       let footer = modal
       for (let i = 0; i < depth; i++) footer = new Node({}, footer)
       fire('click', new Node({ livecellClick: 'save_modal' }, footer, 'button'))
-      assert.equal(calls.length, 1)
+      expect(calls.length).toBe(1)
       const call = calls.pop()
-      assert.equal(call[0], 'save_modal')
-      assert.deepEqual(call[4], expected, `depth=${depth} mask=${mask}`)
+      expect(call[0]).toBe('save_modal')
+      expect(call[4], `depth=${depth} mask=${mask}`).toStrictEqual(expected)
     }
   }
 })

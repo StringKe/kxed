@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { CommandPump } from '../command-pump'
 import { TransportManager } from '#runtime/transport/manager'
 import { LivecellHttpError } from '#runtime/transport/http'
@@ -34,7 +33,7 @@ function command(target) {
   return { scope: 'page-a', target, payload: {}, kind: 'event', loading: null, replace: false, operation: 'batch', preferredTransport: 'post' }
 }
 
-test('the command pump leaves fatal for HTTP-only once the websocket backoff is exhausted', async () => {
+it('websocket 退避耗尽后，命令队列从 fatal 状态恢复为只走 HTTP', async () => {
   const timers = []
   bootWindow(timers)
   const sent = []
@@ -58,23 +57,23 @@ test('the command pump leaves fatal for HTTP-only once the websocket backoff is 
   const pump = new CommandPump(hooks, transports, state, (item, id) => ({ ...item, event_id: id || 'e' + sent.length }))
 
   const first = pump.enqueue(command('save'))
-  const firstFailure = assert.rejects(first, /timed out/)
-  assert.equal(sent.length, 1)
+  const firstFailure = expect(first).rejects.toThrow(/timed out/)
+  expect(sent.length).toBe(1)
   // 两次 8s 超时后进 fatal：POST 重放一次，再超时整条队列冻结。
   const deadline = () => timers.filter((timer) => timer.delay === 8000).pop()
   deadline().callback()
   deadline().callback()
   // 排队命令的 promise 要等服务端响应，测试只观察它是否被发出，不 await 它。
   void pump.enqueue(command('later')).catch(() => undefined)
-  assert.equal(sent.length, 2, 'fatal must freeze the queue')
+  expect(sent.length, 'fatal 状态必须冻结队列').toBe(2)
 
   pump.resumeDegraded()
-  assert.equal(sent.length, 3, 'the queued command must go out over HTTP after the degraded resume')
-  assert.equal(sent.at(-1).target, 'later')
+  expect(sent.length, '降级恢复后排队的命令必须经 HTTP 发出').toBe(3)
+  expect(sent.at(-1).target).toBe('later')
   await firstFailure
 })
 
-test('an exhausted 429 fails the command instead of hanging until the browser timeout', async () => {
+it('429 重试耗尽后命令直接失败，不会挂到浏览器超时', async () => {
   const timers = []
   bootWindow(timers)
   globalThis.WebSocket = class {
@@ -101,11 +100,11 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
   )
 
   await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
-  assert.equal(attempts, 3, '429 stays retryable for the bounded retry budget')
-  assert.equal(failures.length, 1)
-  assert.equal(failures[0].eventId, 'e1')
-  assert.ok(failures[0].error instanceof LivecellHttpError)
-  assert.equal(failures[0].error.status, 429)
+  expect(attempts, '429 在有限的重试预算内仍可重试').toBe(3)
+  expect(failures.length).toBe(1)
+  expect(failures[0].eventId).toBe('e1')
+  expect(failures[0].error instanceof LivecellHttpError).toBeTruthy()
+  expect(failures[0].error.status).toBe(429)
 })
 
 // 5xx/408 可能发生在 handler 已写副作用之后；只有 Retry-After 的 503 表示服务端在执行前拒绝。
@@ -117,7 +116,7 @@ for (const [status, headers, expected] of /** @type {Array<[number, Record<strin
   [503, {}, 1],
   [503, { 'retry-after': '1' }, 3],
 ])) {
-  test(`a POST answered with ${status}${headers['retry-after'] ? ' + Retry-After' : ''} is sent ${expected} time(s)`, async () => {
+  it(`POST 收到 ${status}${headers['retry-after'] ? ' + Retry-After' : ''} 时一共发送 ${expected} 次`, async () => {
     bootWindow([])
     globalThis.WebSocket = class {
       constructor() {
@@ -144,9 +143,9 @@ for (const [status, headers, expected] of /** @type {Array<[number, Record<strin
     )
 
     await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
-    assert.equal(attempts, expected)
-    assert.equal(failures.length, 1)
-    assert.equal(failures[0].error.status, status)
+    expect(attempts).toBe(expected)
+    expect(failures.length).toBe(1)
+    expect(failures[0].error.status).toBe(status)
   })
 }
 
@@ -157,7 +156,7 @@ for (const [retryAfter, expected] of /** @type {Array<[string | null, number[]]>
   ['0', [250, 750]],
   ['600', [5000]],
 ])) {
-  test(`a 503 with Retry-After ${retryAfter} waits ${expected.join(' then ')} ms between attempts`, async () => {
+  it(`503 带 Retry-After ${retryAfter} 时各次尝试之间依次等待 ${expected.join('、')} ms`, async () => {
     bootWindow([])
     globalThis.WebSocket = class {
       constructor() {
@@ -188,11 +187,11 @@ for (const [retryAfter, expected] of /** @type {Array<[string | null, number[]]>
     )
 
     await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
-    assert.deepEqual(waits, expected)
+    expect(waits).toStrictEqual(expected)
   })
 }
 
-test('a 2xx POST whose body is not JSON fails the command at once instead of waiting for the timeout', async () => {
+it('2xx 的 POST 响应体不是 JSON 时命令立即失败，不等超时', async () => {
   bootWindow([])
   globalThis.WebSocket = class {
     constructor() {
@@ -223,15 +222,15 @@ test('a 2xx POST whose body is not JSON fails the command at once instead of wai
   )
 
   await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
-  assert.equal(attempts, 1, 'a deterministic format error must not be replayed')
-  assert.equal(failures.length, 1)
-  assert.equal(failures[0].eventId, 'e1')
-  assert.equal(failures[0].error.name, 'LivecellResponseFormatError')
-  assert.equal(failures[0].error.status, 200)
-  assert.equal(failures[0].error.contentType, 'text/html; charset=utf-8')
+  expect(attempts, '确定性的格式错误不能重放').toBe(1)
+  expect(failures.length).toBe(1)
+  expect(failures[0].eventId).toBe('e1')
+  expect(failures[0].error.name).toBe('LivecellResponseFormatError')
+  expect(failures[0].error.status).toBe(200)
+  expect(failures[0].error.contentType).toBe('text/html; charset=utf-8')
 })
 
-test('completed commands distinguish validation failure from a successful action', async () => {
+it('已完成的命令区分校验失败与操作成功', async () => {
   bootWindow([])
   const sent = []
   const transports = { websocketReady: () => false, post: (message) => sent.push(message) }
@@ -242,15 +241,15 @@ test('completed commands distinguish validation failure from a successful action
   const invalid = pump.enqueue(command('rename'))
   pump.complete('e0', { returns: [], revision: 1, effects: [{ kind: 'validation', errors: { title: ['Required'] } }] })
   await invalid
-  assert.equal(completed[0].target, 'rename')
-  assert.equal(completed[0].valid, false)
+  expect(completed[0].target).toBe('rename')
+  expect(completed[0].valid).toBe(false)
   const valid = pump.enqueue(command('rename'))
   pump.complete('e1', { returns: [], revision: 2, effects: [] })
   await valid
-  assert.equal(completed[1].valid, true)
+  expect(completed[1].valid).toBe(true)
 })
 
-test('an action split over messages stops at the first one that reports validation errors', async () => {
+it('拆成多条消息的操作在第一条报校验错误时就停下', async () => {
   bootWindow([])
   const sent = []
   const failed = []
@@ -268,10 +267,10 @@ test('an action split over messages stops at the first one that reports validati
   const split = pump.enqueue({ ...command('save'), next: command('save') })
   const later = pump.enqueue(command('other'))
   pump.complete('e0', { returns: [], revision: 1, effects: [{ kind: 'validation', errors: { title: ['Required'] } }] })
-  await assert.rejects(split, /validation/)
-  assert.deepEqual(sent, ['save', 'other'], 'the action is dropped and the queue moves on')
-  assert.deepEqual(completed, [false])
-  assert.deepEqual(failed, [])
+  await expect(split).rejects.toThrow(/validation/)
+  expect(sent, '该操作被丢弃，队列继续前进').toStrictEqual(['save', 'other'])
+  expect(completed).toStrictEqual([false])
+  expect(failed).toStrictEqual([])
   pump.complete('e1', { returns: [], revision: 2, effects: [] })
   await later
 })

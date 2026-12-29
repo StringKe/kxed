@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS, WEB } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { showRouteSkeleton } from '#runtime/ui/route-skeleton'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
@@ -91,7 +90,7 @@ const firstField = (page, markup) =>
     return { x, y, width, foot }
   }, markup)
 
-test('the route skeleton puts the first field where every form shape will put it', async () => {
+it('路由占位把首个字段画在各种表单形状实际落点的位置', async () => {
   let drawn
   globalThis.document = { createElement: () => (drawn = { setAttribute() {}, remove() {} }) }
   const skeletons = PAGES.map(({ main, skeleton }) => {
@@ -118,15 +117,15 @@ test('the route skeleton puts the first field where every form shape will put it
         }
       }
     }
-    assert.deepEqual(moved, [])
-    assert.deepEqual([...(await source.failures()), ...(await target.failures())], [])
+    expect(moved).toStrictEqual([])
+    expect([...(await source.failures()), ...(await target.failures())]).toStrictEqual([])
   } finally {
     await source.close()
     await target.close()
   }
 })
 
-test('fields outside a Section line up with the fields inside it in a mixed form', async () => {
+it('混合表单里 Section 外的字段与 Section 内的字段对齐', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -154,23 +153,23 @@ test('fields outside a Section line up with the fields inside it in a mixed form
       })
     })
     for (const box of boxes) {
-      assert.ok(box.collapse <= 1, JSON.stringify(box))
-      assert.ok(
+      expect(box.collapse <= 1, JSON.stringify(box)).toBeTruthy()
+      expect(
         box.panels.every((delta) => Math.abs(delta) < 0.5),
         JSON.stringify(box),
-      )
-      assert.ok(Math.max(...box.plain) <= 1, JSON.stringify(box))
-      assert.ok(Math.abs(box.bare.left - box.inside.left) <= 1, JSON.stringify(box))
-      assert.ok(Math.abs(box.bare.right - box.inside.right) <= 1, JSON.stringify(box))
-      assert.ok(box.inset <= 1, JSON.stringify(box))
+      ).toBeTruthy()
+      expect(Math.max(...box.plain) <= 1, JSON.stringify(box)).toBeTruthy()
+      expect(Math.abs(box.bare.left - box.inside.left) <= 1, JSON.stringify(box)).toBeTruthy()
+      expect(Math.abs(box.bare.right - box.inside.right) <= 1, JSON.stringify(box)).toBeTruthy()
+      expect(box.inset <= 1, JSON.stringify(box)).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('top-level Tabs keep one frame and align mixed fields across widths and writing directions', async () => {
+it('顶层 Tabs 在各种宽度与书写方向下只保留一层边框，混排字段对齐', async () => {
   const markup = `<div class="kxed-fly"><div class="kxed-resource-page-body">
     <form class="kxed-resource-form">
       ${field('bare')}
@@ -218,8 +217,8 @@ test('top-level Tabs keep one frame and align mixed fields across widths and wri
         if (!aligned || !row.span || row.frame !== 0 || row.edge !== (row.surface === 'plain' ? 0 : 1)) failures.push({ width, ...row })
       }
     }
-    assert.deepEqual(failures, [])
-    assert.deepEqual(await opened.failures(), [])
+    expect(failures).toStrictEqual([])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

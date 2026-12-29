@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { decodeWireResponse } from '#runtime/protocol/response'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
@@ -18,9 +17,9 @@ function decode(seq, ops) {
   return decodeWireResponse(JSON.parse(json)).effects[0].frame
 }
 
-test('补丁响应按整数类型保留边界行键，拒绝越界值和不精确的数字', () => {
+it('补丁响应按整数类型保留边界行键，拒绝越界值和不精确的数字', () => {
   const parse = (key) => decode(0, [{ KeyedList: { slot: 0, ops: [{ Remove: { key } }] } }]).ops[0].KeyedList.ops[0].Remove.key
-  assert.deepEqual(parse({ UInt: 0 }), { UInt: 0 })
+  expect(parse({ UInt: 0 })).toStrictEqual({ UInt: 0 })
   for (const [tag, min, max] of [
     ['UInt', 0n, 2n ** 64n - 1n],
     ['Int', -(2n ** 63n), 2n ** 63n - 1n],
@@ -30,9 +29,9 @@ test('补丁响应按整数类型保留边界行键，拒绝越界值和不精�
         for (const value of [String(n), Number(n)]) {
           const key = { [tag]: value }
           if (min <= n && n <= max && (typeof value === 'string' || Number.isSafeInteger(value))) {
-            assert.deepEqual(parse(key), key)
+            expect(parse(key)).toStrictEqual(key)
           } else {
-            assert.throws(() => parse(key), undefined, JSON.stringify(key))
+            expect(() => parse(key), JSON.stringify(key)).toThrow()
           }
         }
       }
@@ -97,7 +96,7 @@ function frames(seed) {
   return history
 }
 
-test('同帧增删、移动、替换与局部更新后的表格逐帧等于完整重绘', async () => {
+it('同帧增删、移动、替换与局部更新后的表格逐帧等于完整重绘', async () => {
   const opened = await openPage(browser, `<div id="grid">${body}</div>`)
   try {
     for (const seed of [0x5b4c13bb, 0xd98620fa, 0x1b2091e9, 0x2cb51fb0]) {
@@ -126,15 +125,15 @@ test('同帧增删、移动、替换与局部更新后的表格逐帧等于完�
         },
         { body, history: frames(seed) },
       )
-      assert.deepEqual(diff, null, `seed=${seed} ${JSON.stringify(diff)}`)
+      expect(diff, `seed=${seed} ${JSON.stringify(diff)}`).toStrictEqual(null)
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('坏补丁不会留下半帧，完整同步后再次接收增量帧', async () => {
+it('坏补丁不会留下半帧，完整同步后再次接收增量帧', async () => {
   const opened = await openPage(browser, '<div id="grid"><p><!--kx:t-->0<!--/kx:t--></p></div>')
   try {
     const cycles = Array.from({ length: 32 }, (_, i) => {
@@ -156,14 +155,14 @@ test('坏补丁不会留下半帧，完整同步后再次接收增量帧', async
     }, cycles)
     for (const [i, states] of observed.entries()) {
       const seq = i * 2
-      assert.deepEqual(states, [
+      expect(states).toStrictEqual([
         ['op_failed', seq, String(seq)],
         ['desynced', seq, String(seq)],
         ['ok', seq + 1, String(seq + 1)],
         ['ok', seq + 2, String(seq + 2)],
       ])
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
@@ -31,7 +30,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1360, height: 900 },
 ]) {
-  test(`a fresh one-time result is in view and unrelated updates keep the scroll position at ${viewport.width}px`, async () => {
+  it(`宽 ${viewport.width}px 时新的一次性结果滚进视口，无关更新保持滚动位置`, async () => {
     const entry = await bundle('src/runtime/session/__tests__/secret-reveal-entry.mjs')
     const opened = await openPage(browser, body(), {
       runtime: false,
@@ -44,12 +43,12 @@ for (const viewport of [
       await page.waitForFunction(() => typeof window.renderResult === 'function')
       await page.evaluate(() => scrollTo(0, 900))
       await render(page, 'first')
-      assert.equal(await visible(page), true)
+      expect(await visible(page)).toBe(true)
       await page.evaluate(() => scrollTo(0, 1050))
       await render(page, 'first', 2)
-      assert.equal(await page.evaluate(() => scrollY), 1050)
+      expect(await page.evaluate(() => scrollY)).toBe(1050)
       await render(page, 'next', 2)
-      assert.equal(await visible(page), true)
+      expect(await visible(page)).toBe(true)
       const list = page.url()
       await page.evaluate((html) => {
         window.renderResult(html)
@@ -65,21 +64,21 @@ for (const viewport of [
         [list, body()],
       )
       await nextFrame(page)
-      assert.equal(await page.evaluate(() => scrollY), 940, 'return without a new result restores the list position')
+      expect(await page.evaluate(() => scrollY), '返回时没有新结果就恢复列表位置').toBe(940)
       await page.evaluate((html) => window.navigateResult('/projects/create', html), body())
       await nextFrame(page)
       await page.evaluate(([url, html]) => window.navigateResult(url, html), [list, body('after-create')])
       await nextFrame(page)
       await nextFrame(page)
-      assert.equal(await visible(page), true, 'new result takes precedence over the saved list position')
-      assert.deepEqual(await opened.failures(), [])
+      expect(await visible(page), '新结果优先于保存的列表位置').toBe(true)
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }
   })
 }
 
-test('a fresh resource feedback banner scrolls into view and overrides saved list scroll', async () => {
+it('新的资源反馈横幅滚进视口，并覆盖保存的列表滚动位置', async () => {
   const entry = await bundle('src/runtime/session/__tests__/secret-reveal-entry.mjs')
   const feedbackBody = (id = '', count = 1) => `<main id="page">
   <header class="kxed-panel-topbar" style="position:sticky;top:0;height:56px">Panel</header>
@@ -105,16 +104,16 @@ test('a fresh resource feedback banner scrolls into view and overrides saved lis
     await page.evaluate((html) => window.renderResult(html), feedbackBody('1', 1))
     await nextFrame(page)
     await nextFrame(page)
-    assert.equal(await bannerVisible(), true)
+    expect(await bannerVisible()).toBe(true)
     await page.evaluate(() => scrollTo(0, 1050))
     await page.evaluate((html) => window.renderResult(html), feedbackBody('1', 2))
     await nextFrame(page)
     await nextFrame(page)
-    assert.equal(await page.evaluate(() => scrollY), 1050, 'same feedback id does not jump scroll')
+    expect(await page.evaluate(() => scrollY), '反馈 id 没变时滚动位置不跳').toBe(1050)
     await page.evaluate((html) => window.renderResult(html), feedbackBody('2', 2))
     await nextFrame(page)
     await nextFrame(page)
-    assert.equal(await bannerVisible(), true, 'new feedback id scrolls into view')
+    expect(await bannerVisible(), '新的反馈 id 滚进视口').toBe(true)
     const list = page.url()
     await page.evaluate((html) => {
       window.renderResult(html)
@@ -125,8 +124,8 @@ test('a fresh resource feedback banner scrolls into view and overrides saved lis
     await page.evaluate(([url, html]) => window.navigateResult(url, html), [list, feedbackBody('3', 1)])
     await nextFrame(page)
     await nextFrame(page)
-    assert.equal(await bannerVisible(), true, 'new feedback after create overrides saved list scroll')
-    assert.deepEqual(await opened.failures(), [])
+    expect(await bannerVisible(), '新建后的新反馈覆盖保存的列表滚动位置').toBe(true)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

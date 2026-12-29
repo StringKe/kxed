@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { WEB } from '#tests/paths'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { NOTICE_DEFAULTS, noticeText } from '../notice-text'
 
 // engine 内置目录：每条都是单行 `key = 文本`，通知关闭键不在浏览器缺省里。
@@ -13,17 +12,17 @@ function catalog(name) {
     const [key, ...text] = line.split(' = ')
     entries.set(key.trim(), text.join(' = '))
   }
-  assert.ok(entries.delete('livecell-notification-close'), name)
+  expect(entries.delete('livecell-notification-close'), name).toBeTruthy()
   return entries
 }
 
 // 与 Rust 侧 NOTICES 对两份目录的集合相等断言合起来，四处的 key 集合两两相等，缺项与多余项都失败。
-test('the browser defaults match the engine catalogs item by item', () => {
+it('浏览器缺省文案与 engine 内置目录逐项一致', () => {
   globalThis.document = { querySelector: () => null }
   const defaults = new Map()
   for (const notice of Object.keys(NOTICE_DEFAULTS)) {
     for (const [item, text] of Object.entries(noticeText(notice))) defaults.set(`livecell-${notice}-${item}`, text)
   }
-  assert.deepEqual(defaults, catalog('en'))
-  assert.deepEqual(new Set(catalog('zh-CN').keys()), new Set(defaults.keys()))
+  expect(defaults).toStrictEqual(catalog('en'))
+  expect(new Set(catalog('zh-CN').keys())).toStrictEqual(new Set(defaults.keys()))
 })

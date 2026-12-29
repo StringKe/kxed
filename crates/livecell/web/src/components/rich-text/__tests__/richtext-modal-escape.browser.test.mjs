@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, reaches } from '#tests/real-browser'
-import { carries, editable, field, loaded, within } from './richtext-page.mjs'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser } from '#tests/real-browser'
+import { editable, expectCarrier, field, loaded, within } from './richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -24,7 +23,7 @@ const region = (open) => `<main id="lc-p" data-livecell-page="p" data-livecell-e
     </div>
   </main>`
 
-test.each([
+it.each([
   ['没改正文按 Escape 关闭', 'escape', false],
   ['没改正文点遮罩关闭', 'backdrop', false],
   ['改过正文按 Escape 拦下', 'escape', true],
@@ -41,19 +40,19 @@ test.each([
           return route.fulfill({ json: { version: 1, page: 'p', revision: 2, event_id: request.event_id, returns: [], assets: [], effects: [{ kind: 'morph', target: 'p', html: region(true) }] } })
         })
         await page.click('#open')
-        await reaches(page, '', 'name')
+        await expectReached(page, '', 'name')
         await loaded(page)
         await editable(page).locator('p').waitFor()
         if (edited) {
           await editable(page).locator('p').click()
           await page.keyboard.type('X')
-          await carries(page, /X/)
+          await expectCarrier(page, /X/)
           await page.focus('#name')
         }
         if (close === 'escape') await page.keyboard.press('Escape')
         else await page.evaluate(() => document.getElementById('backdrop').click())
-        if (edited) assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
-        await reaches(page, '#modal', edited)
+        if (edited) expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
+        await expectReached(page, '#modal', edited)
       },
       { ready: false },
     )

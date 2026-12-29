@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -13,7 +12,7 @@ afterAll(async () => {
 })
 
 const HEAD = `<style>[x-cloak]{display:none!important}${readFileSync(ASSETS + 'actions.css', 'utf8')}</style>`
-const reachesLock = (page, expected) => page.waitForFunction((wanted) => (getComputedStyle(document.documentElement).overflowY === 'hidden') === wanted, expected)
+const expectLock = (page, expected) => expect(page.waitForFunction((wanted) => (getComputedStyle(document.documentElement).overflowY === 'hidden') === wanted, expected)).resolves.not.toThrow()
 
 const drawerPage = (options, surface) => `
   <p id="unsaved" data-livecell-dirty hidden>unsaved</p>
@@ -31,51 +30,51 @@ const DRAWER = drawerPage(
 const sheet = (className) => drawerPage(", media:'(width < 36rem)'", `<div class="${className}" role="search" tabindex="-1" ${OPEN} x-ref="kxedDrawerPanel">${CONTENT}</div>`)
 
 for (const [name, body, width] of [
-  ['drawer', DRAWER, 1280],
-  ['narrow filter sheet', sheet('kxed-query-filter'), 390],
+  ['抽屉', DRAWER, 1280],
+  ['窄屏筛选抽屉', sheet('kxed-query-filter'), 390],
 ]) {
-  test(`typing in an open ${name} keeps the background locked until it closes`, async () => {
+  it(`在打开的${name}里输入时背景一直锁住，关闭后才解锁`, async () => {
     const opened = await openPage(browser, body, { head: HEAD, viewport: { width, height: 844 } })
     const { page } = opened
     try {
       await page.click('#open')
-      await reachesLock(page, true)
+      await expectLock(page, true)
       await page.fill('#name', 'edited')
       await page.locator('#unsaved').waitFor()
-      await reachesLock(page, true)
+      await expectLock(page, true)
       await page.click('#close')
-      await reachesLock(page, false)
-      assert.deepEqual(await opened.failures(), [])
+      await expectLock(page, false)
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }
   })
 }
 
-test('a drawer without a backdrop leaves the page scrollable', async () => {
+it('没有遮罩的抽屉打开时页面仍可滚动', async () => {
   const opened = await openPage(browser, DRAWER.replace('<div class="kxed-drawer-backdrop"></div>', ''), { head: HEAD })
   const { page } = opened
   try {
     await page.click('#open')
     await page.waitForFunction(() => document.querySelector('.kxed-drawer').hasAttribute('data-kxed-open'))
-    await reachesLock(page, false)
+    await expectLock(page, false)
   } finally {
     await opened.close()
   }
 })
 
 for (const className of ['kxed-query-filter', 'kxed-bar-filter-drawer kxed-bar-filter-narrow-only']) {
-  test(`an open .${className.split(' ').join('.')} locks the background only while the viewport is narrow`, async () => {
+  it(`打开的 .${className.split(' ').join('.')} 只在窄屏视口下锁住背景`, async () => {
     const opened = await openPage(browser, sheet(className), { head: HEAD, viewport: { width: 390, height: 844 } })
     const { page } = opened
     try {
       await page.click('#open')
-      await reachesLock(page, true)
+      await expectLock(page, true)
       await page.setViewportSize({ width: 1280, height: 844 })
-      await reachesLock(page, false)
+      await expectLock(page, false)
       await page.setViewportSize({ width: 390, height: 844 })
-      await reachesLock(page, true)
-      assert.deepEqual(await opened.failures(), [])
+      await expectLock(page, true)
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }

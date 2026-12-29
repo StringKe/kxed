@@ -1,9 +1,8 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { KxedEffects } from '../effects'
 import { KxedHooks } from '../hooks'
 
-test('effects wait for the rAF morph commit before later effects resolve', async () => {
+it('effects 等 rAF 里的 morph 提交完，才执行后面的 effect', async () => {
   const frames = []
   const order = []
   const target = {}
@@ -30,13 +29,13 @@ test('effects wait for the rAF morph commit before later effects resolve', async
     { kind: 'event', name: 'after-morph', payload: {} },
   ])
   await Promise.resolve()
-  assert.deepEqual(order, [])
+  expect(order).toStrictEqual([])
   frames.shift()(0)
   await applied
-  assert.deepEqual(order, ['morph', 'after-morph'])
+  expect(order).toStrictEqual(['morph', 'after-morph'])
 })
 
-test('a missing morph target rejects the response commit', async () => {
+it('morph 目标缺失时，这次响应的提交失败', async () => {
   const frames = []
   globalThis.CustomEvent = class {
     constructor(type) {
@@ -52,10 +51,10 @@ test('a missing morph target rejects the response commit', async () => {
 
   const applied = effects.applyAll([{ kind: 'morph', target: 'missing', html: '<main></main>' }])
   frames.shift()(0)
-  await assert.rejects(applied, /Missing morph target missing/)
+  await expect(applied).rejects.toThrow(/Missing morph target missing/)
 })
 
-test('custom effects use registered handlers and redirects keep browser ownership', async () => {
+it('自定义 effect 走注册的处理器，重定向仍交给浏览器', async () => {
   const assigned = []
   const events = []
   globalThis.CustomEvent = class {
@@ -85,21 +84,21 @@ test('custom effects use registered handlers and redirects keep browser ownershi
     { kind: 'plugin:toast', payload: { message: 'saved' } },
     { kind: 'redirect', url: '/done' },
   ])
-  assert.deepEqual(handled, [{ message: 'saved' }])
-  assert.deepEqual(assigned, ['https://example.test/done'])
+  expect(handled).toStrictEqual([{ message: 'saved' }])
+  expect(assigned).toStrictEqual(['https://example.test/done'])
 
   dispose()
   await effects.applyAll([
     { kind: 'plugin:toast', payload: { message: 'fallback' } },
     { kind: 'redirect', url: 'javascript:alert(1)' },
   ])
-  assert.equal(events[0].type, 'kxed:effect')
-  assert.deepEqual(events[0].detail.payload, { message: 'fallback' })
-  assert.equal(events[1].type, 'livecell:error')
-  assert.deepEqual(assigned, ['https://example.test/done'])
+  expect(events[0].type).toBe('kxed:effect')
+  expect(events[0].detail.payload).toStrictEqual({ message: 'fallback' })
+  expect(events[1].type).toBe('livecell:error')
+  expect(assigned).toStrictEqual(['https://example.test/done'])
 })
 
-test('patch failures (missing target, false return, thrown exception) reject applyAll, emit desync, and halt trailing effects', async () => {
+it('补丁失败（目标缺失、返回 false、抛异常）时 applyAll 报错、发出 desync 事件并停掉后续 effect', async () => {
   const frames = []
   const dispatched = []
   const morphs = []
@@ -131,23 +130,23 @@ test('patch failures (missing target, false return, thrown exception) reject app
   ]
 
   // 1. Missing patch target
-  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /Missing patch target page/)
-  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 1)
-  assert.equal(dispatched.filter((e) => e.type === 'after-patch').length, 0)
-  assert.equal(morphs.length, 0)
+  await expect(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing])).rejects.toThrow(/Missing patch target page/)
+  expect(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(1)
+  expect(dispatched.filter((e) => e.type === 'after-patch').length).toBe(0)
+  expect(morphs.length).toBe(0)
 
   // 2. patchFrame returns false
   targetEl = {}
   hooks.patchFrame = () => false
-  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /Failed to apply patch frame for page/)
-  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 2)
-  assert.equal(morphs.length, 0)
+  await expect(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing])).rejects.toThrow(/Failed to apply patch frame for page/)
+  expect(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(2)
+  expect(morphs.length).toBe(0)
 
   // 3. patchFrame throws
   hooks.patchFrame = () => {
     throw new Error('dom boom')
   }
-  await assert.rejects(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing]), /dom boom/)
-  assert.equal(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length, 3)
-  assert.equal(morphs.length, 0)
+  await expect(effects.applyAll([{ kind: 'patch', target: 'page', frame: { base_seq: 0, next_seq: 1, ops: [] } }, ...trailing])).rejects.toThrow(/dom boom/)
+  expect(dispatched.filter((e) => e.type === 'livecell:patch-desynced').length).toBe(3)
+  expect(morphs.length).toBe(0)
 })

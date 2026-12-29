@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -35,7 +34,7 @@ for (const [dir, viewport] of [
   ['ltr', 390],
   ['rtl', 1440],
 ]) {
-  test(`「记住我」靠表单行尾（${dir}，${viewport}px），勾选框仍在文字前，点击文字仍能勾选`, async () => {
+  it(`「记住我」靠表单行尾（${dir}，${viewport}px），勾选框仍在文字前，点击文字仍能勾选`, async () => {
     const opened = await openPage(browser, form(dir), {
       runtime: false,
       head: '<link rel="stylesheet" href="/ux.css">',
@@ -50,15 +49,15 @@ for (const [dir, viewport] of [
         return { form: rect('#form'), remember: rect('#remember'), box: rect('#remember-box'), label: rect('#remember-label'), other: rect('#other') }
       })
       if (dir === 'ltr') {
-        assert.ok(Math.abs(m.label.right - m.form.right) <= 0.5, `记住我文字右缘 ${m.label.right} 未贴表单右缘 ${m.form.right}`)
-        assert.ok(m.box.left < m.label.left, '勾选框应在文字左侧')
-        assert.ok(Math.abs(m.other.left - m.form.left) <= 0.5, '其他勾选项仍靠行首')
+        expect(Math.abs(m.label.right - m.form.right) <= 0.5, `记住我文字右缘 ${m.label.right} 未贴表单右缘 ${m.form.right}`).toBeTruthy()
+        expect(m.box.left < m.label.left, '勾选框应在文字左侧').toBeTruthy()
+        expect(Math.abs(m.other.left - m.form.left) <= 0.5, '其他勾选项仍靠行首').toBeTruthy()
       } else {
-        assert.ok(Math.abs(m.label.left - m.form.left) <= 0.5, `RTL 下记住我文字左缘 ${m.label.left} 未贴表单左缘 ${m.form.left}`)
-        assert.ok(m.box.left > m.label.left, 'RTL 下勾选框应在文字右侧')
+        expect(Math.abs(m.label.left - m.form.left) <= 0.5, `RTL 下记住我文字左缘 ${m.label.left} 未贴表单左缘 ${m.form.left}`).toBeTruthy()
+        expect(m.box.left > m.label.left, 'RTL 下勾选框应在文字右侧').toBeTruthy()
       }
       await opened.page.click('#remember-label')
-      assert.equal(await opened.page.$eval('#remember-box', (el) => el.checked), true)
+      expect(await opened.page.$eval('#remember-box', (el) => el.checked)).toBe(true)
     } finally {
       await opened.close()
     }

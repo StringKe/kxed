@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { WebTransportClient } from '#sdk'
 import { PageSession } from '#runtime/session/page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -20,7 +19,7 @@ class BlockedWebTransport {
   close() {}
 }
 
-test('a WebTransport handshake that keeps failing falls back to SSE instead of leaving the page without push', async () => {
+it('WebTransport 握手一直失败时退回 SSE，页面不会没有推送', async () => {
   const root = makeRoot('{}', [])
   root.dataset.livecellPush = 'webtransport'
   root.dataset.livecellWtUrl = 'https://wt.example/livecell'
@@ -41,7 +40,7 @@ test('a WebTransport handshake that keeps failing falls back to SSE instead of l
   }
 
   new PageSession(new KxedHooks()).start()
-  await vi.waitFor(() => assert.equal(streams.length, 1), { timeout: 3000 })
-  assert.equal(streams[0], 'page-a')
-  assert.equal(BlockedWebTransport.instances.length, 1, 'the failed handshake is not retried forever in the background')
+  await vi.waitFor(() => expect(streams.length).toBe(1), { timeout: 3000 })
+  expect(streams[0]).toBe('page-a')
+  expect(BlockedWebTransport.instances.length, '握手失败后不在后台无限重试').toBe(1)
 })

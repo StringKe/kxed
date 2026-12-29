@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -52,18 +51,18 @@ const measure = (opened) =>
     }
   })
 
-test('奇数个字段时首个占整行，其余两两成行，没有落单的半行', async () => {
+it('奇数个字段时首个占整行，其余两两成行，没有落单的半行', async () => {
   for (const width of [1280, 390]) {
     const opened = await open(width)
     try {
       const m = await measure(opened)
-      assert.ok(Math.abs(m.current.width - m.triple.width) <= 0.5, `${width} 首个字段应占整行 ${JSON.stringify(m)}`)
-      assert.ok(m.fresh.top > m.current.bottom, `${width} 第二个字段应另起一行 ${JSON.stringify(m)}`)
+      expect(Math.abs(m.current.width - m.triple.width) <= 0.5, `${width} 首个字段应占整行 ${JSON.stringify(m)}`).toBeTruthy()
+      expect(m.fresh.top > m.current.bottom, `${width} 第二个字段应另起一行 ${JSON.stringify(m)}`).toBeTruthy()
       if (width === 1280) {
-        assert.ok(Math.abs(m.fresh.top - m.again.top) <= 0.5 && m.again.left > m.fresh.right, `后两个字段应同行 ${JSON.stringify(m)}`)
-        assert.ok(Math.abs(m.again.right - m.triple.right) <= 0.5, `后两个字段应铺满整行 ${JSON.stringify(m)}`)
+        expect(Math.abs(m.fresh.top - m.again.top) <= 0.5 && m.again.left > m.fresh.right, `后两个字段应同行 ${JSON.stringify(m)}`).toBeTruthy()
+        expect(Math.abs(m.again.right - m.triple.right) <= 0.5, `后两个字段应铺满整行 ${JSON.stringify(m)}`).toBeTruthy()
       } else {
-        assert.ok(m.again.top > m.fresh.bottom && Math.abs(m.again.width - m.triple.width) <= 0.5, `窄屏应一列 ${JSON.stringify(m)}`)
+        expect(m.again.top > m.fresh.bottom && Math.abs(m.again.width - m.triple.width) <= 0.5, `窄屏应一列 ${JSON.stringify(m)}`).toBeTruthy()
       }
     } finally {
       await opened.close()
@@ -71,30 +70,30 @@ test('奇数个字段时首个占整行，其余两两成行，没有落单的�
   }
 })
 
-test('账户卡片里两个字段宽屏并排，单字段表单限宽且不分列', async () => {
+it('账户卡片里两个字段宽屏并排，单字段表单限宽且不分列', async () => {
   const opened = await open(1280)
   try {
     const m = await measure(opened)
-    assert.ok(Math.abs(m.one.top - m.two.top) <= 0.5 && m.two.left > m.one.right, `字段未并排 ${JSON.stringify(m)}`)
-    assert.ok(Math.abs(m.two.right - m.pair.right) <= 0.5, `两列未铺满表单 ${JSON.stringify(m)}`)
-    assert.equal(m.name.width, 480, `单字段应限宽 30rem ${JSON.stringify(m)}`)
+    expect(Math.abs(m.one.top - m.two.top) <= 0.5 && m.two.left > m.one.right, `字段未并排 ${JSON.stringify(m)}`).toBeTruthy()
+    expect(Math.abs(m.two.right - m.pair.right) <= 0.5, `两列未铺满表单 ${JSON.stringify(m)}`).toBeTruthy()
+    expect(m.name.width, `单字段应限宽 30rem ${JSON.stringify(m)}`).toBe(480)
   } finally {
     await opened.close()
   }
 })
 
-test('账户卡片在窄屏回落一列', async () => {
+it('账户卡片在窄屏回落一列', async () => {
   const opened = await open(390)
   try {
     const m = await measure(opened)
-    assert.ok(m.two.top > m.one.bottom && Math.abs(m.two.left - m.one.left) <= 0.5, `窄屏应一列 ${JSON.stringify(m)}`)
-    assert.ok(Math.abs(m.one.width - m.pair.width) <= 0.5, `窄屏字段应占满 ${JSON.stringify(m)}`)
+    expect(m.two.top > m.one.bottom && Math.abs(m.two.left - m.one.left) <= 0.5, `窄屏应一列 ${JSON.stringify(m)}`).toBeTruthy()
+    expect(Math.abs(m.one.width - m.pair.width) <= 0.5, `窄屏字段应占满 ${JSON.stringify(m)}`).toBeTruthy()
   } finally {
     await opened.close()
   }
 })
 
-test('窄屏短标签配长说明，问号面板不伸出视口', async () => {
+it('窄屏短标签配长说明，问号面板不伸出视口', async () => {
   const hint = '输入验证器中当前的 6 位验证码。生成后旧恢复码将立即作废，请妥善保存新的恢复码。'
   const content = `<div class="kxed-account-page"><section class="kxed-account-card"><form class="kxed-account-form">
     <div class="kxed-field"><span class="kxed-field-title"><label class="kxed-label" for="code">验证码</label>${help.replace('Hint', hint)}</span>
@@ -110,30 +109,30 @@ test('窄屏短标签配长说明，问号面板不伸出视口', async () => {
       await opened.page.evaluate((value) => (document.documentElement.dir = value), dir)
       await opened.page.focus('#mark')
       const panel = await opened.page.$eval('#panel', (el) => el.getBoundingClientRect().toJSON())
-      assert.ok(panel.width > 0 && panel.left >= 0 && panel.right <= width, `${width} ${dir} 面板出界 ${JSON.stringify(panel)}`)
+      expect(panel.width > 0 && panel.left >= 0 && panel.right <= width, `${width} ${dir} 面板出界 ${JSON.stringify(panel)}`).toBeTruthy()
     } finally {
       await opened.close()
     }
   }
 })
 
-test('没有 runtime 的账户文档里，问号说明在悬停与键盘聚焦时显示', async () => {
+it('没有 runtime 的账户文档里，问号说明在悬停与键盘聚焦时显示', async () => {
   const opened = await open(1280)
   try {
     const shown = () => opened.page.$eval('#panel', (el) => el.getBoundingClientRect().height > 0)
-    assert.equal(await shown(), false)
+    expect(await shown()).toBe(false)
     await opened.page.hover('#mark')
-    assert.equal(await shown(), true)
+    expect(await shown()).toBe(true)
     await opened.page.mouse.move(0, 600)
-    assert.equal(await shown(), false)
+    expect(await shown()).toBe(false)
     await opened.page.focus('#mark')
-    assert.equal(await shown(), true)
+    expect(await shown()).toBe(true)
   } finally {
     await opened.close()
   }
 })
 
-test('没有 runtime 的账户文档里，向下展开的问号说明盖住下一个字段', async () => {
+it('没有 runtime 的账户文档里，向下展开的问号说明盖住下一个字段', async () => {
   const opened = await open(390, page.replace('data-placement="top"', 'data-placement="bottom"').replace('Hint', 'A longer hint that wraps. '.repeat(12)))
   try {
     await opened.page.focus('#mark')
@@ -144,7 +143,7 @@ test('没有 runtime 的账户文档里，向下展开的问号说明盖住下�
       const next = document.getElementById('two').getBoundingClientRect()
       return { overlaps: box.bottom > next.bottom, top: panel.contains(document.elementFromPoint(next.left + 20, next.top + next.height / 2)) }
     })
-    assert.deepEqual(seen, { overlaps: true, top: true })
+    expect(seen).toStrictEqual({ overlaps: true, top: true })
   } finally {
     await opened.close()
   }

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { abortConditionalPasskey, loginPasskey, registerPasskey } from '../passkey'
 import { decodeCreationOptions, decodeRequestOptions, isPasskeySupported } from '../passkey-codec'
 import { b64url, createPasskeyEnv, fakeCredential, FakeElement } from '#tests/passkey-harness'
@@ -10,38 +9,38 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('decodeCreationOptions and decodeRequestOptions hand the unwrapped publicKey JSON to the native parsers', () => {
+it('decodeCreationOptions 与 decodeRequestOptions 把解包后的 publicKey JSON 交给原生解析器', () => {
   createPasskeyEnv()
   const creationJson = { challenge: b64url([10, 20, 30]), rp: { name: 'kxed', id: 'example.test' }, user: { id: b64url([1, 2, 3, 4]), name: 'alice', displayName: 'Alice' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] }
   const creation = decodeCreationOptions({ publicKey: creationJson })
-  assert.deepEqual(new Uint8Array(creation.challenge), new Uint8Array([10, 20, 30]))
-  assert.deepEqual(new Uint8Array(creation.user.id), new Uint8Array([1, 2, 3, 4]))
-  assert.deepEqual(new Uint8Array(decodeCreationOptions(creationJson).challenge), new Uint8Array([10, 20, 30]))
+  expect(new Uint8Array(creation.challenge)).toStrictEqual(new Uint8Array([10, 20, 30]))
+  expect(new Uint8Array(creation.user.id)).toStrictEqual(new Uint8Array([1, 2, 3, 4]))
+  expect(new Uint8Array(decodeCreationOptions(creationJson).challenge)).toStrictEqual(new Uint8Array([10, 20, 30]))
 
   const request = decodeRequestOptions({ publicKey: { challenge: b64url([10, 20, 30]), rpId: 'example.test', allowCredentials: [{ type: 'public-key', id: b64url([9, 8, 7]) }] } })
-  assert.deepEqual(new Uint8Array(request.challenge), new Uint8Array([10, 20, 30]))
-  assert.deepEqual(new Uint8Array(request.allowCredentials[0].id), new Uint8Array([9, 8, 7]))
+  expect(new Uint8Array(request.challenge)).toStrictEqual(new Uint8Array([10, 20, 30]))
+  expect(new Uint8Array(request.allowCredentials[0].id)).toStrictEqual(new Uint8Array([9, 8, 7]))
 })
 
-test('invalid server options show the invalid-options message instead of a network error', async () => {
+it('服务端返回的选项无效时提示选项无效，不提示网络错误', async () => {
   const errorBox = new FakeElement('p')
   const attrs = { 'data-kxed-passkey-start': '/start', 'data-kxed-passkey-finish': '/finish', 'data-kxed-passkey-error-target': '#err' }
   const register = new FakeElement('button', { 'data-kxed-passkey-register': '', ...attrs })
   const login = new FakeElement('button', { 'data-kxed-passkey-login': '', ...attrs })
   createPasskeyEnv({ selectors: { '#err': errorBox }, fetchImpl: async () => ({ ok: true, status: 200, text: async () => '{}' }) })
 
-  assert.equal(await registerPasskey(register), false)
-  assert.equal(errorBox.textContent, 'Invalid passkey registration options')
-  assert.equal(await loginPasskey(login), false)
-  assert.equal(errorBox.textContent, 'Invalid passkey authentication options')
+  expect(await registerPasskey(register)).toBe(false)
+  expect(errorBox.textContent).toBe('Invalid passkey registration options')
+  expect(await loginPasskey(login)).toBe(false)
+  expect(errorBox.textContent).toBe('Invalid passkey authentication options')
 })
 
-test('isPasskeySupported is false when the browser lacks the native JSON parsers', () => {
+it('浏览器缺少原生 JSON 解析器时 isPasskeySupported 返回 false', () => {
   createPasskeyEnv({ nativeJson: false })
-  assert.equal(isPasskeySupported(), false)
+  expect(isPasskeySupported()).toBe(false)
 })
 
-test('registerPasskey runs start -> credentials.create -> finish with CSRF and device name', async () => {
+it('registerPasskey 带 CSRF 与设备名称依次执行 start -> credentials.create -> finish', async () => {
   const calls = []
   const nameInput = new FakeElement('input', {}, { value: '  MacBook Pro 1Password  ' })
   const errorBox = new FakeElement('p')
@@ -84,29 +83,29 @@ test('registerPasskey runs start -> credentials.create -> finish with CSRF and d
   env.credentials.create.mockResolvedValue(fakeCredential('cred-new', { attestationObject: b64url([21, 22]), clientDataJSON: b64url([23, 24]), transports: ['internal'] }))
 
   const ok = await registerPasskey(button)
-  assert.equal(ok, true)
-  assert.equal(calls.length, 2)
-  assert.equal(calls[0].url, '/account/passkeys/register/start')
-  assert.equal(calls[0].headers['X-CSRF-Token'], 'csrf-reg-1')
-  assert.deepEqual(calls[0].body, { csrf: 'csrf-reg-1' })
+  expect(ok).toBe(true)
+  expect(calls.length).toBe(2)
+  expect(calls[0].url).toBe('/account/passkeys/register/start')
+  expect(calls[0].headers['X-CSRF-Token']).toBe('csrf-reg-1')
+  expect(calls[0].body).toStrictEqual({ csrf: 'csrf-reg-1' })
 
-  assert.equal(env.credentials.create.mock.calls.length, 1)
+  expect(env.credentials.create.mock.calls.length).toBe(1)
   const createArg = env.credentials.create.mock.calls[0][0]
-  assert.deepEqual(new Uint8Array(createArg.publicKey.challenge), new Uint8Array([11, 22, 33]))
-  assert.deepEqual(new Uint8Array(createArg.publicKey.user.id), new Uint8Array([44, 55]))
+  expect(new Uint8Array(createArg.publicKey.challenge)).toStrictEqual(new Uint8Array([11, 22, 33]))
+  expect(new Uint8Array(createArg.publicKey.user.id)).toStrictEqual(new Uint8Array([44, 55]))
 
-  assert.equal(calls[1].url, '/account/passkeys/register/finish')
-  assert.equal(calls[1].body.csrf, 'csrf-reg-1')
-  assert.equal(calls[1].body.name, 'MacBook Pro 1Password')
-  assert.equal(calls[1].body.credential.id, 'cred-new')
-  assert.deepEqual(calls[1].body.credential.response.transports, ['internal'])
-  assert.deepEqual(calls[1].body.credential.clientExtensionResults, {})
-  assert.equal(env.reloaded.length, 1)
-  assert.equal(button.disabled, false)
-  assert.equal(button.hasAttribute('data-kxed-passkey-busy'), false)
+  expect(calls[1].url).toBe('/account/passkeys/register/finish')
+  expect(calls[1].body.csrf).toBe('csrf-reg-1')
+  expect(calls[1].body.name).toBe('MacBook Pro 1Password')
+  expect(calls[1].body.credential.id).toBe('cred-new')
+  expect(calls[1].body.credential.response.transports).toStrictEqual(['internal'])
+  expect(calls[1].body.credential.clientExtensionResults).toStrictEqual({})
+  expect(env.reloaded.length).toBe(1)
+  expect(button.disabled).toBe(false)
+  expect(button.hasAttribute('data-kxed-passkey-busy')).toBe(false)
 })
 
-test('loginPasskey refuses a javascript: redirect from the finish response', async () => {
+it('loginPasskey 拒绝 finish 响应给出的 javascript: 跳转地址', async () => {
   const button = new FakeElement('button', {
     'data-kxed-passkey-login': '',
     'data-kxed-passkey-start': '/account/login/passkey/start',
@@ -121,10 +120,10 @@ test('loginPasskey refuses a javascript: redirect from the finish response', asy
   })
   env.credentials.get.mockResolvedValue(fakeCredential('c'))
   await loginPasskey(button)
-  assert.deepEqual(env.assignedUrls, [])
+  expect(env.assignedUrls).toStrictEqual([])
 })
 
-test('loginPasskey runs start -> credentials.get -> finish with username, remember, and redirect', async () => {
+it('loginPasskey 带用户名与记住我依次执行 start -> credentials.get -> finish，成功后跳转', async () => {
   const calls = []
   const usernameInput = new FakeElement('input', {}, { value: 'alice@example.test' })
   const rememberInput = new FakeElement('input', {}, { type: 'checkbox', checked: true })
@@ -165,11 +164,11 @@ test('loginPasskey runs start -> credentials.get -> finish with username, rememb
   env.credentials.get.mockResolvedValue(fakeCredential('cred-1', { authenticatorData: b64url([31, 32]), clientDataJSON: b64url([33, 34]), signature: b64url([35, 36]), userHandle: b64url([37, 38]) }))
 
   const ok = await loginPasskey(button)
-  assert.equal(ok, true)
-  assert.deepEqual(calls[0].body, { username: 'alice@example.test', csrf: 'csrf-login-1' })
-  assert.deepEqual(new Uint8Array(env.credentials.get.mock.calls[0][0].publicKey.allowCredentials[0].id), new Uint8Array([1, 2]))
-  assert.equal(calls[1].body.remember, true)
-  assert.equal(calls[1].body.credential.response.userHandle, b64url([37, 38]))
-  assert.deepEqual(env.assignedUrls, ['/admin'])
-  assert.equal(button.disabled, false)
+  expect(ok).toBe(true)
+  expect(calls[0].body).toStrictEqual({ username: 'alice@example.test', csrf: 'csrf-login-1' })
+  expect(new Uint8Array(env.credentials.get.mock.calls[0][0].publicKey.allowCredentials[0].id)).toStrictEqual(new Uint8Array([1, 2]))
+  expect(calls[1].body.remember).toBe(true)
+  expect(calls[1].body.credential.response.userHandle).toBe(b64url([37, 38]))
+  expect(env.assignedUrls).toStrictEqual(['/admin'])
+  expect(button.disabled).toBe(false)
 })

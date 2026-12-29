@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -28,11 +27,11 @@ const stat = (id, label, linked) =>
   `<div class="kxed-stat" id="${id}"><span class="kxed-stat-label">${linked ? `<a class="kxed-stat-link" href="#${id}-hit">${label}</a><span class="kxed-stat-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"></svg></span>` : label}</span><div class="kxed-stat-value">42</div></div>`
 const grid = `<div class="kxed-stat-grid">${stat('plain', 'Plain', false)}${stat('linked', 'Linked', true)}</div>`
 
-test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区', async () => {
+it('带链接的统计卡点卡片角落也能跳转，箭头不占用热区', async () => {
   await within(grid, { width: 1200, height: 800 }, async (page) => {
     const card = await page.locator('#linked').evaluate((el) => el.getBoundingClientRect().toJSON())
     await page.mouse.click(card.right - 4, card.bottom - 4)
-    assert.equal(await page.evaluate(() => location.hash), '#linked-hit')
+    expect(await page.evaluate(() => location.hash)).toBe('#linked-hit')
     // 箭头跟在标签文字右侧同一行，不脱离文档流去盖住卡片热区。
     const arrow = await page.evaluate(() => {
       const icon = document.querySelector('#linked .kxed-stat-link-icon')
@@ -40,32 +39,32 @@ test('带链接的统计卡点卡片角落也能跳转，箭头不占用热区',
       const box = icon.getBoundingClientRect()
       return { position: getComputedStyle(icon).position, after: box.left >= link.right - 0.5, sameLine: box.top < link.bottom && box.bottom > link.top, width: box.width }
     })
-    assert.notEqual(arrow.position, 'absolute')
-    assert.ok(arrow.after && arrow.sameLine && arrow.width > 0, JSON.stringify(arrow))
+    expect(arrow.position).not.toBe('absolute')
+    expect(arrow.after && arrow.sameLine && arrow.width > 0, JSON.stringify(arrow)).toBeTruthy()
     const hotspot = await page.locator('#linked .kxed-stat-link').evaluate((el) => getComputedStyle(el, '::after').position)
-    assert.equal(hotspot, 'absolute')
+    expect(hotspot).toBe('absolute')
   })
 })
 
-test('390 宽时带链接与不带链接的统计卡等高', async () => {
+it('390 宽时带链接与不带链接的统计卡等高', async () => {
   await within(grid, { width: 390, height: 800 }, async (page) => {
     const heights = await page.evaluate(() => ['plain', 'linked'].map((id) => document.getElementById(id).getBoundingClientRect().height))
-    assert.equal(heights[0], heights[1])
+    expect(heights[0]).toBe(heights[1])
   })
 })
 
-test('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async () => {
+it('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async () => {
   const four = `<div class="kxed-stat-grid" style="width:1200px">${['a', 'b', 'c', 'd'].map((id) => stat(id, id, false)).join('')}</div>`
   await within(four, { width: 1280, height: 800 }, async (page) => {
     const m = await page.evaluate(() => ({
       grid: document.querySelector('.kxed-stat-grid').getBoundingClientRect().right,
       last: document.getElementById('d').getBoundingClientRect().right,
     }))
-    assert.ok(Math.abs(m.grid - m.last) <= 1, `末卡右缘与栅格右缘相差 ${m.grid - m.last}px`)
+    expect(Math.abs(m.grid - m.last) <= 1, `末卡右缘与栅格右缘相差 ${m.grid - m.last}px`).toBeTruthy()
   })
 })
 
-test('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔线，表格都自带圆角外框', async () => {
+it('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔线，表格都自带圆角外框', async () => {
   const widget = (bare) =>
     `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table"><tbody><tr><td>x</td></tr></tbody></table></div></div></div></section>`
   await within(`${widget(true)}${widget(false)}`, { width: 1200, height: 800 }, async (page) => {
@@ -77,15 +76,15 @@ test('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔
         return { border: shell.borderTopWidth, padding: shell.paddingTop, background: shell.backgroundColor, divider: header.borderBottomWidth, table: scroll.borderTopWidth, radius: scroll.borderTopLeftRadius !== '0px' }
       }),
     )
-    assert.deepEqual(bare, { border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: '1px', radius: true })
-    assert.notEqual(framed.border, '0px')
-    assert.equal(framed.divider, '0px')
-    assert.equal(framed.table, '1px')
-    assert.ok(framed.radius)
+    expect(bare).toStrictEqual({ border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: '1px', radius: true })
+    expect(framed.border).not.toBe('0px')
+    expect(framed.divider).toBe('0px')
+    expect(framed.table).toBe('1px')
+    expect(framed.radius).toBeTruthy()
   })
 })
 
-test('折叠分区的箭头与标题起点到卡片边缘的留白对称', async () => {
+it('折叠分区的箭头与标题起点到卡片边缘的留白对称', async () => {
   const body = `<details class="kxed-section kxed-section-collapsible" data-kxed-surface="card" style="width:600px"><summary class="kxed-section-header kxed-section-toggle"><h2 id="t">Title</h2></summary><div class="kxed-section-body">x</div></details>`
   await within(body, { width: 1200, height: 800 }, async (page) => {
     for (const width of [600, 360, 960]) {
@@ -97,8 +96,8 @@ test('折叠分区的箭头与标题起点到卡片边缘的留白对称', async
         const chevron = getComputedStyle(document.querySelector('.kxed-section-toggle'), '::after')
         return { toggleOver: toggle.right - card.right, chevronGap: bodyRight - (toggle.right - parseFloat(chevron.right)) }
       }, width)
-      assert.ok(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`)
-      assert.ok(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`)
+      expect(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`).toBeTruthy()
+      expect(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`).toBeTruthy()
     }
   })
 })

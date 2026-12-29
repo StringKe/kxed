@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { KxedTheme, THEME_ATTRIBUTE, THEME_STORAGE_KEY } from '../theme'
 import { KxedHooks } from '../hooks'
 
@@ -57,64 +56,64 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
   return { attribute: () => attributes.get(THEME_ATTRIBUTE), stored: () => values.get(THEME_STORAGE_KEY), themed, flipSystem, changeListeners, values }
 }
 
-test('theme follows the system query until the user picks a mode', () => {
+it('用户选定档位之前，主题跟随系统配色查询', () => {
   const browser = boot({ prefersDark: true })
   const theme = new KxedTheme(new KxedHooks())
   theme.start()
 
-  assert.equal(theme.mode, 'system')
-  assert.equal(theme.resolved, 'dark')
-  assert.equal(browser.attribute(), 'system')
-  assert.deepEqual(browser.themed().at(-1).detail, { mode: 'system', resolved: 'dark' })
+  expect(theme.mode).toBe('system')
+  expect(theme.resolved).toBe('dark')
+  expect(browser.attribute()).toBe('system')
+  expect(browser.themed().at(-1).detail).toStrictEqual({ mode: 'system', resolved: 'dark' })
 
   // 系统换成浅色时跟随档必须实时跟上，属性不变但生效配色与广播的 resolved 要改。
   browser.flipSystem(false)
-  assert.equal(theme.resolved, 'light')
-  assert.deepEqual(browser.themed().at(-1).detail, { mode: 'system', resolved: 'light' })
+  expect(theme.resolved).toBe('light')
+  expect(browser.themed().at(-1).detail).toStrictEqual({ mode: 'system', resolved: 'light' })
 
-  assert.equal(theme.toggle(), 'dark')
-  assert.equal(browser.attribute(), 'dark')
-  assert.equal(browser.stored(), 'dark')
-  assert.equal(theme.resolved, 'dark')
+  expect(theme.toggle()).toBe('dark')
+  expect(browser.attribute()).toBe('dark')
+  expect(browser.stored()).toBe('dark')
+  expect(theme.resolved).toBe('dark')
 })
 
-test('explicit modes survive system changes and unknown stored values', () => {
+it('显式档位不受系统配色变化影响，未知的存储值回到 system', () => {
   const browser = boot({ stored: 'light', prefersDark: true })
   const theme = new KxedTheme(new KxedHooks())
   theme.start()
 
-  assert.equal(theme.mode, 'light')
-  assert.equal(theme.resolved, 'light')
-  assert.equal(browser.attribute(), 'light')
+  expect(theme.mode).toBe('light')
+  expect(theme.resolved).toBe('light')
+  expect(browser.attribute()).toBe('light')
 
   const before = browser.themed().length
   browser.flipSystem(false)
-  assert.equal(browser.attribute(), 'light')
-  assert.equal(browser.themed().length, before)
+  expect(browser.attribute()).toBe('light')
+  expect(browser.themed().length).toBe(before)
 
-  assert.equal(theme.set('nonsense'), 'system')
-  assert.equal(browser.attribute(), 'system')
-  assert.equal(browser.stored(), 'system')
+  expect(theme.set('nonsense')).toBe('system')
+  expect(browser.attribute()).toBe('system')
+  expect(browser.stored()).toBe('system')
 
   theme.stop()
   browser.flipSystem(true)
-  assert.equal(theme.resolved, 'light')
-  assert.equal(browser.changeListeners.size, 0)
+  expect(theme.resolved).toBe('light')
+  expect(browser.changeListeners.size).toBe(0)
 })
 
-test('theme control stays live and storage failures never break startup', () => {
+it('存储读写失败时启动不中断，主题控件照常生效', () => {
   const browser = boot({ storage: false })
   const theme = new KxedTheme(new KxedHooks())
   theme.start()
-  assert.equal(theme.mode, 'system')
-  assert.equal(browser.attribute(), 'system')
+  expect(theme.mode).toBe('system')
+  expect(browser.attribute()).toBe('system')
 
   const control = theme.control
-  assert.equal(control.set('dark'), 'dark')
-  assert.equal(control.mode, 'dark')
-  assert.equal(control.resolved, 'dark')
-  assert.equal(browser.attribute(), 'dark')
-  assert.equal(browser.values.has(THEME_STORAGE_KEY), false)
-  assert.equal(control.toggle(), 'light')
-  assert.equal(control.resolved, 'light')
+  expect(control.set('dark')).toBe('dark')
+  expect(control.mode).toBe('dark')
+  expect(control.resolved).toBe('dark')
+  expect(browser.attribute()).toBe('dark')
+  expect(browser.values.has(THEME_STORAGE_KEY)).toBe(false)
+  expect(control.toggle()).toBe('light')
+  expect(control.resolved).toBe('light')
 })

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -31,7 +30,7 @@ const page = `
     </details>
   </form>`
 
-test('an expanded collapsible section gives its body the full section width', async () => {
+it('折叠分节展开时，正文占满分节宽度', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -51,11 +50,11 @@ test('an expanded collapsible section gives its body the full section width', as
         const input = document.getElementById('limit').getBoundingClientRect()
         return { section: section.width, body: width('body'), input: input.width, inputRight: input.right, sectionRight: section.right }
       }, size)
-      assert.ok(box.body >= box.section - 1, `body ${box.body} should span the section ${box.section}`)
-      assert.ok(box.input > 200, `two-column inputs keep a usable width, got ${box.input}`)
-      assert.ok(box.inputRight <= box.sectionRight + 1, 'fields stay inside the section')
+      expect(box.body >= box.section - 1, `正文 ${box.body} 应占满分节 ${box.section}`).toBeTruthy()
+      expect(box.input > 200, `两列输入框保持可用宽度，实际 ${box.input}`).toBeTruthy()
+      expect(box.inputRight <= box.sectionRight + 1, '字段不超出分节').toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

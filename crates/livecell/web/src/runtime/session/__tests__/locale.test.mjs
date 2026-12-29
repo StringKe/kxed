@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { switchLocale } from '../locale'
 
 function boot(reply) {
@@ -15,7 +14,7 @@ function boot(reply) {
   return { requests, reloads, root }
 }
 
-test('a switch posts the locale, updates <html lang> and <html dir>, and remounts in place', async () => {
+it('切换语言时提交 locale、更新 <html lang> 与 <html dir>，并原地重挂载', async () => {
   const notices = { 'expired-title': '页面已失效', 'leave-stay': '留在此页' }
   const { requests, reloads, root } = boot({ status: 200, body: { locale: 'ar', dir: 'rtl', remount: true, notices } })
   let remounts = 0
@@ -23,41 +22,38 @@ test('a switch posts the locale, updates <html lang> and <html dir>, and remount
     remounts += 1
     return true
   })
-  assert.equal(locale, 'ar')
-  assert.equal(requests[0].url, '/_livecell/locale')
-  assert.equal(requests[0].init.method, 'POST')
-  assert.deepEqual(JSON.parse(requests[0].init.body), { locale: 'ar' })
-  assert.equal(document.documentElement.lang, 'ar')
-  assert.equal(document.documentElement.dir, 'rtl')
-  assert.equal(remounts, 1)
-  assert.equal(reloads.length, 0)
+  expect(locale).toBe('ar')
+  expect(requests[0].url).toBe('/_livecell/locale')
+  expect(requests[0].init.method).toBe('POST')
+  expect(JSON.parse(requests[0].init.body)).toStrictEqual({ locale: 'ar' })
+  expect(document.documentElement.lang).toBe('ar')
+  expect(document.documentElement.dir).toBe('rtl')
+  expect(remounts).toBe(1)
+  expect(reloads.length).toBe(0)
   // 重挂不重画 page root：提示文案随响应换成新语言。
-  assert.equal(root.attributes.get('data-livecell-expired-title'), '页面已失效')
-  assert.equal(root.attributes.get('data-livecell-leave-stay'), '留在此页')
+  expect(root.attributes.get('data-livecell-expired-title')).toBe('页面已失效')
+  expect(root.attributes.get('data-livecell-leave-stay')).toBe('留在此页')
 })
 
-test('without recovery or after a failed remount the page reloads', async () => {
+it('没有启用 recovery 或重挂载失败时整页重载', async () => {
   const disabled = boot({ status: 200, body: { locale: 'fr', remount: false } })
   let remounts = 0
   await switchLocale('/_livecell', 'fr', async () => {
     remounts += 1
     return true
   })
-  assert.equal(remounts, 0)
-  assert.equal(disabled.reloads.length, 1)
+  expect(remounts).toBe(0)
+  expect(disabled.reloads.length).toBe(1)
 
   const failed = boot({ status: 200, body: { locale: 'fr', remount: true, notices: { 'expired-title': 'Page expirée' } } })
   await switchLocale('/_livecell', 'fr', async () => false)
-  assert.equal(failed.reloads.length, 1)
-  assert.equal(failed.root.attributes.size, 0, 'the reload renders the copy itself')
+  expect(failed.reloads.length).toBe(1)
+  expect(failed.root.attributes.size, '重载后页面自己渲染文案').toBe(0)
 })
 
-test('a rejected locale leaves the page untouched', async () => {
+it('locale 被拒绝时页面保持原样', async () => {
   const { reloads } = boot({ status: 422, body: null })
-  await assert.rejects(
-    switchLocale('/_livecell', 'xx', async () => true),
-    /HTTP 422/,
-  )
-  assert.equal(document.documentElement.lang, 'en')
-  assert.equal(reloads.length, 0)
+  await expect(switchLocale('/_livecell', 'xx', async () => true)).rejects.toThrow(/HTTP 422/)
+  expect(document.documentElement.lang).toBe('en')
+  expect(reloads.length).toBe(0)
 })

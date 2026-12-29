@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(`${ASSETS}${name}.css`, 'utf8')).join('\n')
@@ -28,7 +27,7 @@ async function within(body, viewport, run) {
   const opened = await openPage(browser, body, { runtime: false, head: `<style>${STYLES}</style>`, viewport })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -50,34 +49,34 @@ const rows = (page) =>
 const spread = (values) => Math.max(...values) - Math.min(...values)
 
 for (const mode of ['left', 'right', 'alternate']) {
-  test(`${mode} 时间线：标签长短不一、末项没有标签时圆点仍在同一条竖线上`, async () => {
+  it(`${mode} 时间线：标签长短不一、末项没有标签时圆点仍在同一条竖线上`, async () => {
     for (const width of [900, 390])
       for (const dir of ['ltr', 'rtl']) {
         await within(`<div dir="${dir}">${timeline(mode)}</div>`, { width, height: 800 }, async (page) => {
           const got = await rows(page)
-          assert.ok(spread(got.map((row) => row.dot.start)) < 0.5, `${width} ${dir}: ${JSON.stringify(got)}`)
+          expect(spread(got.map((row) => row.dot.start)) < 0.5, `${width} ${dir}: ${JSON.stringify(got)}`).toBeTruthy()
         })
       }
   })
 }
 
-test('交替时间线在宽屏左右交替，所在容器窄时全部排成标签在前、正文在后', async () => {
+it('交替时间线在宽屏左右交替，所在容器窄时全部排成标签在前、正文在后', async () => {
   await within(`<div id="box">${timeline('alternate')}</div>`, { width: 900, height: 800 }, async (page) => {
     const sides = async () => (await rows(page)).map((row) => (row.content.start > row.dot.start ? 'end' : 'start'))
-    assert.deepEqual(await sides(), ['end', 'start', 'end', 'start'])
+    expect(await sides()).toStrictEqual(['end', 'start', 'end', 'start'])
     await page.evaluate(() => (document.getElementById('box').className = 'kxed-drawer-body'))
     await page.evaluate(() => (document.getElementById('box').style.width = '480px'))
-    assert.deepEqual(await sides(), ['end', 'end', 'end', 'end'])
+    expect(await sides()).toStrictEqual(['end', 'end', 'end', 'end'])
     const starts = await page.evaluate(() => [...document.querySelectorAll('.kxed-timeline-label')].map((label) => getComputedStyle(label).textAlign))
-    assert.deepEqual(starts, ['start', 'start', 'start'])
+    expect(starts).toStrictEqual(['start', 'start', 'start'])
   })
 })
 
-test('很长的标签在 12rem 处折行，不把正文挤没', async () => {
+it('很长的标签在 12rem 处折行，不把正文挤没', async () => {
   for (const label of ['二零二六年十二月二十八日星期一上午九点整发布', 'x'.repeat(60)])
     await within(timeline('left', ['09:00', label]), { width: 390, height: 800 }, async (page) => {
       const got = await rows(page)
-      assert.ok(got[1].label.end - got[1].label.start <= 192.5, JSON.stringify(got))
-      assert.ok(got[1].content.end - got[1].content.start > 100, JSON.stringify(got))
+      expect(got[1].label.end - got[1].label.start <= 192.5, JSON.stringify(got)).toBeTruthy()
+      expect(got[1].content.end - got[1].content.start > 100, JSON.stringify(got)).toBeTruthy()
     })
 })

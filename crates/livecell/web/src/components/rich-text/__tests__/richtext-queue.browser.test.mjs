@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser } from '#tests/real-browser'
-import { aceValue, carrier, carries, caret, editable, field, formPage, PNG, rows, tab, toHtml, toRich, transfer, within } from './richtext-page.mjs'
+import { aceValue, carrier, caret, editable, expectCarrier, field, formPage, PNG, rows, tab, toHtml, toRich, transfer, within } from './richtext-page.mjs'
 
 let browser
 beforeAll(async () => {
@@ -30,9 +29,9 @@ function slowImports() {
 }
 
 for (const [name, stored, start] of /** @type {Array<[string, string, Function]>} */ ([
-  ['one save of stored content', EIGHT, (page) => page.click('#save')],
+  ['对已存内容保存一次', EIGHT, (page) => page.click('#save')],
   [
-    'leaving the code box',
+    '离开代码框',
     '',
     async (page) => {
       await toHtml(page)
@@ -41,25 +40,25 @@ for (const [name, stored, start] of /** @type {Array<[string, string, Function]>
     },
   ],
 ])) {
-  test(`${name} works through every external image, three at a time, past the ones that fail`, async () => {
+  it(`${name}后，外站图片每次三张依次导入，个别失败也继续处理完`, async () => {
     const { seen, imports } = slowImports()
     await within(
       browser,
       formPage(field('body', { value: stored })),
       async (page, { imported }) => {
         await start(page)
-        await carries(page, /done\/8\.png/)
+        await expectCarrier(page, /done\/8\.png/)
         await page.waitForFunction(() => document.querySelectorAll('.kxed-richtext-image[data-state="ready"]').length === 5)
-        assert.deepEqual(imported.map((request) => request.url).sort(), external)
-        assert.equal(seen.peak, 3)
-        assert.equal(await page.locator('.kxed-richtext-image[data-state="failed"]').count(), 3)
+        expect(imported.map((request) => request.url).sort()).toStrictEqual(external)
+        expect(seen.peak).toBe(3)
+        expect(await page.locator('.kxed-richtext-image[data-state="failed"]').count()).toBe(3)
       },
       { imports, expected: /422/ },
     )
   })
 }
 
-test('removing an image that is downloading lets the next one start', async () => {
+it('删掉正在下载的图片后，下一张开始下载', async () => {
   await within(
     browser,
     formPage(field('body', { value: EIGHT })),
@@ -69,17 +68,14 @@ test('removing an image that is downloading lets the next one start', async () =
       await rows(page).first().locator('button', { hasText: 'remove' }).click()
       await page.waitForFunction(() => document.querySelectorAll('.kxed-richtext-image[data-state="importing"]').length === 3)
       await page.waitForTimeout(200)
-      assert.deepEqual(
-        imported.map((request) => request.url),
-        external.slice(0, 4),
-      )
+      expect(imported.map((request) => request.url)).toStrictEqual(external.slice(0, 4))
     },
     // 回执一直不来，三个名额都占着。
     { imports: () => new Promise(() => {}) },
   )
 })
 
-test('an image being replaced is not imported again while the chosen file uploads', async () => {
+it('正在替换的图片在所选文件上传期间不会再次导入', async () => {
   const gate = Promise.withResolvers()
   const url = 'https://cdn.example.com/broken.png'
   await within(
@@ -99,11 +95,11 @@ test('an image being replaced is not imported again while the chosen file upload
       await caret(page, 'p')
       await page.keyboard.type('b')
       await page.waitForTimeout(600)
-      assert.equal(imported.length, 1)
+      expect(imported.length).toBe(1)
       gate.resolve()
-      await carries(page, /<img src="media:chosen\.png" alt="">/)
-      assert.equal(uploads.length, 1)
-      assert.ok(!(await carrier(page)).includes(url))
+      await expectCarrier(page, /<img src="media:chosen\.png" alt="">/)
+      expect(uploads.length).toBe(1)
+      expect(!(await carrier(page)).includes(url)).toBeTruthy()
     },
     {
       imports: (route) => route.fulfill(rejected),
@@ -125,9 +121,9 @@ const inRich = async (page) => {
 }
 
 for (const [name, start, disturb] of /** @type {Array<[string, Function, Function]>} */ ([
-  ['switching to the code box', inRich, toHtml],
+  ['切到代码框', inRich, toHtml],
   [
-    'switching to the code box and back',
+    '切到代码框再切回',
     inRich,
     async (page) => {
       await toHtml(page)
@@ -135,7 +131,7 @@ for (const [name, start, disturb] of /** @type {Array<[string, Function, Functio
     },
   ],
   [
-    'undo',
+    '撤销',
     async (page) => {
       await caret(page, 'p:last-child')
       await page.keyboard.type('!')
@@ -145,7 +141,7 @@ for (const [name, start, disturb] of /** @type {Array<[string, Function, Functio
     async (page) => page.keyboard.press('ControlOrMeta+z'),
   ],
   [
-    'leaving the code box',
+    '离开代码框',
     async (page) => {
       await toHtml(page)
       await page.evaluate(() => {
@@ -157,7 +153,7 @@ for (const [name, start, disturb] of /** @type {Array<[string, Function, Functio
     toRich,
   ],
 ])) {
-  test(`an upload that lands after ${name} goes to the end of the content`, async () => {
+  it(`${name}之后才传完的图片插到内容末尾`, async () => {
     const gate = Promise.withResolvers()
     await within(
       browser,
@@ -167,7 +163,7 @@ for (const [name, start, disturb] of /** @type {Array<[string, Function, Functio
         await page.locator('.kxed-richtext-status [role="status"]', { hasText: 'imageUploading' }).waitFor()
         await disturb(page)
         gate.resolve()
-        await carries(page, AT_END)
+        await expectCarrier(page, AT_END)
       },
       {
         upload: async (route) => {
@@ -179,7 +175,7 @@ for (const [name, start, disturb] of /** @type {Array<[string, Function, Functio
   })
 }
 
-test('a key with capital letters is inserted and round trips as media:<key>', async () => {
+it('带大写字母的键能插入，并以 media:<key> 往返不变', async () => {
   const key = 'Dev/Articles/IMG_0001.JPG'
   await within(
     browser,
@@ -187,13 +183,13 @@ test('a key with capital letters is inserted and round trips as media:<key>', as
     async (page) => {
       await caret(page, 'p')
       await transfer(page, 'drop', { files: [file] })
-      await carries(page, new RegExp(`<img src="media:${key}" alt="">`))
-      assert.equal(await editable(page).locator('img').getAttribute('src'), `/media/${key}`)
+      await expectCarrier(page, new RegExp(`<img src="media:${key}" alt="">`))
+      expect(await editable(page).locator('img').getAttribute('src')).toBe(`/media/${key}`)
       const stored = await carrier(page)
       await toHtml(page)
-      assert.equal(await aceValue(page), stored.replace(`media:${key}`, `/media/${key}`))
+      expect(await aceValue(page)).toBe(stored.replace(`media:${key}`, `/media/${key}`))
       await tab(page, 'rich').click()
-      assert.equal(await carrier(page), stored)
+      expect(await carrier(page)).toBe(stored)
     },
     { upload: (route) => route.fulfill(reply(key)) },
   )

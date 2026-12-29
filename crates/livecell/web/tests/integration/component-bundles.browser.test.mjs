@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const hash = '0123456789abcdef'
@@ -17,10 +16,10 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test.each([
+it.each([
   ['richtext', 'kxedRichtext'],
   ['sdui-components', 'kxedMenu'],
-])('a component whose %s script failed waits for its own bundle and loads no other', async (bundle, component) => {
+])('%s 脚本加载失败的组件只等自己的包，不加载别的包', async (bundle, component) => {
   const body = `<main id="lc-p" data-livecell-bundles="form-widgets:${hash} ${bundle}:${hash}" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0" data-livecell-push="none">
     <div x-data="${component}({})"><button id="edit" type="button">edit</button><span id="editor" x-text="label">waiting</span></div>
     <div x-data="kxedPicker()"><button id="pick" type="button">pick</button><span id="picker" x-text="label">waiting</span></div>
@@ -44,17 +43,17 @@ test.each([
         return route.fulfill({ contentType: 'text/javascript', body: script(name, registered) })
       })
     }
-    assert.deepEqual(await texts(), ['waiting', 'waiting'])
+    expect(await texts()).toStrictEqual(['waiting', 'waiting'])
 
     await page.focus('#edit')
     await page.waitForFunction((label) => document.getElementById('editor').textContent === label, bundle)
-    assert.deepEqual(downloads, [bundle])
-    assert.deepEqual(await texts(), [bundle, 'waiting'])
+    expect(downloads).toStrictEqual([bundle])
+    expect(await texts()).toStrictEqual([bundle, 'waiting'])
 
     await page.focus('#pick')
     await page.waitForFunction(() => document.getElementById('picker').textContent === 'form-widgets')
-    assert.deepEqual(downloads, [bundle, 'form-widgets'])
-    assert.deepEqual(await opened.failures(), [])
+    expect(downloads).toStrictEqual([bundle, 'form-widgets'])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

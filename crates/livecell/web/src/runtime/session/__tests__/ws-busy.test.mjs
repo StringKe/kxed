@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from '#tests/remount-harness'
@@ -33,37 +32,37 @@ async function attached(limits) {
   return { browser, timers, socket }
 }
 
-function assertConnectionKept(browser, socket) {
-  assert.equal(socket.readyState, FakeWebSocket.OPEN)
-  assert.equal(FakeWebSocket.instances.length, 1)
-  assert.equal(browser.httpRequests.length, 0, 'a busy command is not moved to POST')
-  assert.equal(named(browser.events, 'livecell:disconnected').length, 0)
+function expectConnectionKept(browser, socket) {
+  expect(socket.readyState).toBe(FakeWebSocket.OPEN)
+  expect(FakeWebSocket.instances.length).toBe(1)
+  expect(browser.httpRequests.length, '忙碌的命令不改走 POST').toBe(0)
+  expect(named(browser.events, 'livecell:disconnected').length).toBe(0)
 }
 
-test('a websocket command answered busy is resent on the same socket after the backoff', async () => {
+it('websocket 命令收到 busy 应答时，退避后在同一 socket 上重发', async () => {
   const { browser, timers, socket } = await attached()
   const pending = window.$kxed.send('save')
   const sent = socket.sent.at(-1)
-  assert.equal(sent.calls[0].method, 'save')
+  expect(sent.calls[0].method).toBe('save')
 
   socket.emit('message', busy(sent.event_id))
   await flush()
-  assert.equal(socket.sent.length, 2, 'the resend waits for the backoff')
+  expect(socket.sent.length, '重发要等退避到期').toBe(2)
   // harness 把 Math.random 固定为 0.5，首档退避恰为 250 ms。
   timers.fire(250)
-  assert.equal(socket.sent.length, 3)
-  assert.deepEqual(socket.sent[2], sent)
+  expect(socket.sent.length).toBe(3)
+  expect(socket.sent[2]).toStrictEqual(sent)
 
   socket.emit('message', frame({ version: 1, page: 'page-a', event_id: sent.event_id, revision: 4, returns: ['save'], assets: [], effects: [] }))
-  assert.equal((await pending).value, 'save')
-  assertConnectionKept(browser, socket)
-  assert.equal(named(browser.events, 'livecell:error').length, 0)
+  expect((await pending).value).toBe('save')
+  expectConnectionKept(browser, socket)
+  expect(named(browser.events, 'livecell:error').length).toBe(0)
 })
 
-test('a websocket command still busy after the bounded retries fails as a command error and keeps the socket', async () => {
+it('有限次重试后仍忙碌时，websocket 命令按命令错误失败，socket 保留', async () => {
   const { browser, timers, socket } = await attached()
   const pending = window.$kxed.send('save')
-  const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
+  const failure = expect(pending).rejects.toSatisfy((error) => error.name === 'KxedCommandError' && error.code === 'busy')
   const sent = socket.sent.at(-1)
 
   for (const [resends, backoff] of [
@@ -73,22 +72,22 @@ test('a websocket command still busy after the bounded retries fails as a comman
     socket.emit('message', busy(sent.event_id))
     await flush()
     timers.fire(backoff)
-    assert.equal(socket.sent.length, resends)
+    expect(socket.sent.length).toBe(resends)
   }
   socket.emit('message', busy(sent.event_id))
   await failure
-  assert.equal(socket.sent.length, 4, 'retries are bounded like the POST 503 retries')
-  assertConnectionKept(browser, socket)
+  expect(socket.sent.length, '重试次数和 POST 的 503 重试一样有上限').toBe(4)
+  expectConnectionKept(browser, socket)
 })
 
-test('a websocket command busy again once the budget cannot cover another lock wait fails as a busy command error without moving to POST', async () => {
+it('剩余预算不够再等一次页锁时，再次忙碌的 websocket 命令按 busy 命令错误失败，不改走 POST', async () => {
   const { browser, timers, socket } = await attached({ operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 })
   const now = performance.now.bind(performance)
   let clock = 1_000_000
   performance.now = () => clock
   try {
     const pending = window.$kxed.send('save')
-    const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
+    const failure = expect(pending).rejects.toSatisfy((error) => error.name === 'KxedCommandError' && error.code === 'busy')
     await flush()
     const sent = socket.sent.at(-1)
     socket.emit('message', frame({ $kxed: 'ack', id: sent.event_id }))
@@ -99,21 +98,21 @@ test('a websocket command busy again once the budget cannot cover another lock w
     await flush()
     clock += 250
     timers.fire(250)
-    assert.equal(socket.sent.length, 3)
+    expect(socket.sent.length).toBe(3)
 
     clock += 20000
     socket.emit('message', busy(sent.event_id))
     await flush()
     timers.fire()
-    assert.equal(socket.sent.length, 3, 'the command is not resent once the budget cannot cover another lock wait')
-    assertConnectionKept(browser, socket)
+    expect(socket.sent.length, '预算不够再等一次页锁时不再重发').toBe(3)
+    expectConnectionKept(browser, socket)
     await failure
   } finally {
     performance.now = now
   }
 })
 
-test('a busy answer applied after the command fell back to POST is dropped and the POST result settles it', async () => {
+it('命令回退到 POST 后才应用到的 busy 应答被丢弃，以 POST 结果结束命令', async () => {
   const { browser, socket } = await attached()
   const pending = window.$kxed.send('save')
   const sent = socket.sent.at(-1)
@@ -123,17 +122,17 @@ test('a busy answer applied after the command fell back to POST is dropped and t
   socket.emit('message', busy(sent.event_id))
   socket.emit('close')
   await flush()
-  assert.equal(browser.httpRequests.length, 1)
-  assert.equal(browser.httpRequests[0].request.event_id, sent.event_id)
+  expect(browser.httpRequests.length).toBe(1)
+  expect(browser.httpRequests[0].request.event_id).toBe(sent.event_id)
 
   const { request, resolve } = browser.httpRequests[0]
   resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['save'], assets: [], effects: [] }) })
   const result = await pending
-  assert.equal(result.revision, 4)
-  assert.equal(result.value, 'save')
+  expect(result.revision).toBe(4)
+  expect(result.value).toBe('save')
 })
 
-test('a socket lost during the busy backoff hands the command to POST and the timer does not resend it', async () => {
+it('busy 退避期间 socket 断开时命令交给 POST，定时器不再重发', async () => {
   const { browser, timers, socket } = await attached()
   const pending = window.$kxed.send('save')
   const sent = socket.sent.at(-1)
@@ -141,25 +140,25 @@ test('a socket lost during the busy backoff hands the command to POST and the ti
   await flush()
   socket.emit('close')
   timers.fire(250)
-  assert.equal(socket.sent.length, 2, 'the woken backoff does not resend on any socket')
-  assert.equal(browser.httpRequests.length, 1)
+  expect(socket.sent.length, '被唤醒的退避不在任何 socket 上重发').toBe(2)
+  expect(browser.httpRequests.length).toBe(1)
 
   const { request, resolve } = browser.httpRequests[0]
-  assert.equal(request.event_id, sent.event_id)
+  expect(request.event_id).toBe(sent.event_id)
   resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ version: 1, page: 'page-a', event_id: request.event_id, revision: 4, returns: ['save'], assets: [], effects: [] }) })
-  assert.equal((await pending).revision, 4)
+  expect((await pending).revision).toBe(4)
 })
 
-test('a page hidden during the busy backoff rejects the command and the timer does not resend it', async () => {
+it('busy 退避期间页面隐藏时拒绝命令，定时器不再重发', async () => {
   const { browser, timers, socket } = await attached()
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
   const pending = window.$kxed.send('save')
-  const closed = assert.rejects(pending, /Livecell page closed/)
+  const closed = expect(pending).rejects.toThrow(/Livecell page closed/)
   socket.emit('message', busy(socket.sent.at(-1).event_id))
   await flush()
   browser.windowEvents.fire('pagehide', { persisted: false })
   await closed
   timers.fire(250)
-  assert.equal(socket.sent.length, 2)
-  assert.equal(browser.httpRequests.length, 0)
+  expect(socket.sent.length).toBe(2)
+  expect(browser.httpRequests.length).toBe(0)
 })

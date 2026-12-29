@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -11,7 +10,7 @@ afterAll(async () => {
 })
 
 // window.Kxed.viewPatcher 是公开接口，页面可以把返回值存进 Alpine 组件状态。
-test('a patcher kept in Alpine component state still applies patches', async () => {
+it('存进 Alpine 组件状态的 patcher 仍能应用补丁', async () => {
   const opened = await openPage(browser, '<div id="view-root"><p><!--kx:t-->0<!--/kx:t--></p></div>')
   try {
     const result = await opened.page.evaluate(() => {
@@ -22,8 +21,8 @@ test('a patcher kept in Alpine component state still applies patches', async () 
       state.patcher.handleMessage({ type: 'full_sync', html: '<p>synced</p>', seq: 5 })
       return { applied, text, synced: root.textContent, seq: state.patcher.lastAppliedSeq }
     })
-    assert.deepEqual(result, { applied: { ok: true, seq: 1 }, text: '7', synced: 'synced', seq: 5 })
-    assert.deepEqual(await opened.failures(), [])
+    expect(result).toStrictEqual({ applied: { ok: true, seq: 1 }, text: '7', synced: 'synced', seq: 5 })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

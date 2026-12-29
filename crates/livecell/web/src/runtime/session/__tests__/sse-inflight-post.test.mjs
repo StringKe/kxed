@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { bootBrowser, flush, makeRoot } from '#tests/remount-harness'
@@ -61,34 +60,34 @@ async function scenario() {
 
   const session = new PageSession(new KxedHooks())
   session.start()
-  await vi.waitFor(() => assert.ok(firstStream))
+  await vi.waitFor(() => expect(firstStream).toBeTruthy())
   const saved = session.send('save')
-  await vi.waitFor(() => assert.ok(post))
+  await vi.waitFor(() => expect(post).toBeTruthy())
   firstStream.close()
 
-  await vi.waitFor(() => assert.equal(streams.length, 2), { timeout: 3000 })
+  await vi.waitFor(() => expect(streams.length).toBe(2), { timeout: 3000 })
   await flush()
   await new Promise((resolve) => setTimeout(resolve, 100))
-  assert.equal(remounts.length, 0, 'the executed POST must not be failed by a remount')
+  expect(remounts.length, '已执行的 POST 不能因重挂载而失败').toBe(0)
   return { streams, remounts, post, saved }
 }
 
-test('an SSE reconnect that hits revision_conflict while a POST is in flight does not remount, and the stream reopens with the revision the POST produced', async () => {
+it('POST 在途时 SSE 重连遇到 revision_conflict 不重挂载，之后用 POST 产生的 revision 重开推送流', async () => {
   const { streams, remounts, post, saved } = await scenario()
   post.succeed()
   const result = await saved
-  assert.equal(result.revision, 4)
-  await vi.waitFor(() => assert.equal(streams.length, 3), { timeout: 3000 })
-  assert.equal(streams[2], '4')
-  assert.equal(remounts.length, 0)
+  expect(result.revision).toBe(4)
+  await vi.waitFor(() => expect(streams.length).toBe(3), { timeout: 3000 })
+  expect(streams[2]).toBe('4')
+  expect(remounts.length).toBe(0)
 })
 
-test('a POST that fails with a plain HTTP error still reopens the stream stopped by the conflict, without a remount', async () => {
+it('POST 以普通 HTTP 错误失败时，仍重开因冲突停掉的推送流，不重挂载', async () => {
   const { streams, remounts, post, saved } = await scenario()
-  const failure = assert.rejects(saved)
+  const failure = expect(saved).rejects.toThrow()
   post.fail()
   await failure
-  await vi.waitFor(() => assert.equal(streams.length, 3), { timeout: 3000 })
-  assert.equal(streams[2], '3', 'the page revision did not move because no receipt was applied')
-  assert.equal(remounts.length, 0)
+  await vi.waitFor(() => expect(streams.length).toBe(3), { timeout: 3000 })
+  expect(streams[2], '没有应用任何回执，页面 revision 没有前进').toBe('3')
+  expect(remounts.length).toBe(0)
 })

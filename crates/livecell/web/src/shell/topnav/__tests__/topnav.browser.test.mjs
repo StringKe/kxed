@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { arrowStep, edgeState } from '#runtime/behavior/scroll-edges'
 import { visibleCount } from '../topnav'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
@@ -14,23 +13,23 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('visibleCount keeps every entry when they fit and otherwise reserves room for the more entry', () => {
-  assert.equal(visibleCount([100, 100, 100], 4, 80, 308), 3)
-  assert.equal(visibleCount([100, 100, 100], 4, 80, 307), 2)
-  assert.equal(visibleCount([100, 100, 100], 4, 80, 300), 2)
-  assert.equal(visibleCount([100, 100, 100], 4, 80, 90), 0)
-  assert.equal(visibleCount([], 4, 80, 0), 0)
+it('visibleCount 在全部放得下时保留所有条目，否则给「更多」入口留出位置', () => {
+  expect(visibleCount([100, 100, 100], 4, 80, 308)).toBe(3)
+  expect(visibleCount([100, 100, 100], 4, 80, 307)).toBe(2)
+  expect(visibleCount([100, 100, 100], 4, 80, 300)).toBe(2)
+  expect(visibleCount([100, 100, 100], 4, 80, 90)).toBe(0)
+  expect(visibleCount([], 4, 80, 0)).toBe(0)
 })
 
-test('edgeState reports the clipped sides in both writing directions', () => {
-  assert.deepEqual(edgeState(0, 100, 300), { start: false, end: true })
-  assert.deepEqual(edgeState(80, 100, 300), { start: true, end: true })
-  assert.deepEqual(edgeState(200, 100, 300), { start: true, end: false })
-  assert.deepEqual(edgeState(-80, 100, 300), { start: true, end: true })
-  assert.deepEqual(edgeState(0, 300, 300), { start: false, end: false })
-  assert.equal(arrowStep('end', false, 200), 150)
-  assert.equal(arrowStep('start', false, 200), -150)
-  assert.equal(arrowStep('end', true, 200), -150)
+it('edgeState 在两种书写方向下报告被裁掉的一侧，arrowStep 按方向给出滚动步长', () => {
+  expect(edgeState(0, 100, 300)).toStrictEqual({ start: false, end: true })
+  expect(edgeState(80, 100, 300)).toStrictEqual({ start: true, end: true })
+  expect(edgeState(200, 100, 300)).toStrictEqual({ start: true, end: false })
+  expect(edgeState(-80, 100, 300)).toStrictEqual({ start: true, end: true })
+  expect(edgeState(0, 300, 300)).toStrictEqual({ start: false, end: false })
+  expect(arrowStep('end', false, 200)).toBe(150)
+  expect(arrowStep('start', false, 200)).toBe(-150)
+  expect(arrowStep('end', true, 200)).toBe(-150)
 })
 
 const STYLE = `<style>
@@ -70,38 +69,38 @@ const state = (page) =>
     trail: document.querySelector('.kxed-topnav-trigger').getAttribute('data-kxed-trail'),
   }))
 
-test('kxedTopnav moves the entries that do not fit into the more dropdown and takes them back when there is room', async () => {
+it('kxedTopnav 把放不下的条目移进「更多」下拉，有空间时移回来', async () => {
   const opened = await openPage(browser, NAV, { head: STYLE, viewport: { width: 900, height: 600 } })
   const { page } = opened
   try {
-    assert.deepEqual(await state(page), { shown: 3, more: true, rows: ['3', '4'], trail: 'true' })
+    expect(await state(page)).toStrictEqual({ shown: 3, more: true, rows: ['3', '4'], trail: 'true' })
     await page.addStyleTag({ content: 'nav { width: 700px; }' })
     await nextFrame(page)
     await page.waitForFunction(() => document.querySelector('.kxed-topnav-more').hidden)
-    assert.deepEqual(await state(page), { shown: 5, more: false, rows: [], trail: null })
+    expect(await state(page)).toStrictEqual({ shown: 5, more: false, rows: [], trail: null })
     await page.addStyleTag({ content: 'nav { width: 300px; }' })
     await page.waitForFunction(() => !document.querySelector('.kxed-topnav-more').hidden)
-    assert.deepEqual(await state(page), { shown: 1, more: true, rows: ['1', '2', '3', '4'], trail: 'true' })
-    assert.deepEqual(await opened.failures(), [])
+    expect(await state(page)).toStrictEqual({ shown: 1, more: true, rows: ['1', '2', '3', '4'], trail: 'true' })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('kxedTopnav shows scroll edges on a narrow row instead of the more dropdown and arrows scroll it', async () => {
+it('窄行里 kxedTopnav 不用「更多」下拉，改为显示滚动边缘状态，箭头按钮滚动该行', async () => {
   const opened = await openPage(browser, NAV.replace('<ul class="kxed-topnav-list">', '<button data-kxed-scroll="start" type="button"></button><ul class="kxed-topnav-list" style="overflow-x:auto">'), { head: STYLE, viewport: { width: 400, height: 600 } })
   const { page } = opened
   try {
     await page.waitForFunction(() => document.getElementById('nav').getAttribute('data-kxed-edge-end') === 'true')
-    assert.equal((await state(page)).more, false)
-    assert.equal(await page.getAttribute('#nav', 'data-kxed-edge-start'), null)
+    expect((await state(page)).more).toBe(false)
+    expect(await page.getAttribute('#nav', 'data-kxed-edge-start')).toBe(null)
     await page.evaluate(() => document.querySelector('.kxed-topnav-list').scrollTo({ left: 1000 }))
     await page.waitForFunction(() => document.getElementById('nav').getAttribute('data-kxed-edge-start') === 'true')
-    assert.equal(await page.getAttribute('#nav', 'data-kxed-edge-end'), null)
+    expect(await page.getAttribute('#nav', 'data-kxed-edge-end')).toBe(null)
     const end = await page.evaluate(() => document.querySelector('.kxed-topnav-list').scrollLeft)
     await page.click('[data-kxed-scroll="start"]')
     await page.waitForFunction((from) => document.querySelector('.kxed-topnav-list').scrollLeft < from - 20, end)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

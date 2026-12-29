@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -16,7 +15,7 @@ async function within(body, run) {
   const opened = await openPage(browser, body)
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -29,7 +28,7 @@ const countEvents = (page) =>
     for (const type of ['input', 'change']) document.addEventListener(type, () => window.__events[type]++)
   })
 
-test('markdown toolbar edits can be undone with the keyboard', async () => {
+it('markdown 工具栏做的改动可以用键盘撤销', async () => {
   const body = `<div x-data="kxedMarkdown()"><button id="bold" type="button" data-kxed-md-before="**" data-kxed-md-after="**" data-kxed-md-mode="wrap" x-on:click="insert($event)">B</button><textarea id="ed" x-ref="mdEditor"></textarea></div>`
   await within(body, async (page) => {
     await page.focus('#ed')
@@ -37,24 +36,24 @@ test('markdown toolbar edits can be undone with the keyboard', async () => {
     await page.keyboard.press(UNDO.replace('z', 'a'))
     await countEvents(page)
     await page.click('#bold')
-    assert.equal(await page.inputValue('#ed'), '**hello world**')
-    assert.equal(await page.evaluate(() => window.__events.input), 1)
+    expect(await page.inputValue('#ed')).toBe('**hello world**')
+    expect(await page.evaluate(() => window.__events.input)).toBe(1)
     await page.focus('#ed')
     await page.keyboard.press(UNDO)
-    assert.equal(await page.inputValue('#ed'), 'hello world')
+    expect(await page.inputValue('#ed')).toBe('hello world')
   })
 })
 
-test('code editor Tab indentation can be undone with the keyboard', async () => {
+it('代码编辑器的 Tab 缩进可以用键盘撤销', async () => {
   const body = `<div x-data="kxedCodeEditor({ tab: '  ' })"><textarea id="ed" x-ref="input" x-on:keydown.tab="indent($event)"></textarea><pre><code x-ref="code"></code></pre></div>`
   await within(body, async (page) => {
     await page.focus('#ed')
     await page.keyboard.type('abc')
     await countEvents(page)
     await page.keyboard.press('Tab')
-    assert.equal(await page.inputValue('#ed'), 'abc  ')
-    assert.deepEqual(await page.evaluate(() => window.__events), { input: 1, change: 0 })
+    expect(await page.inputValue('#ed')).toBe('abc  ')
+    expect(await page.evaluate(() => window.__events)).toStrictEqual({ input: 1, change: 0 })
     await page.keyboard.press(UNDO)
-    assert.equal(await page.inputValue('#ed'), 'abc')
+    expect(await page.inputValue('#ed')).toBe('abc')
   })
 })

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -39,7 +38,7 @@ const schemes = {
   dark: { primary: 'rgb(25, 113, 194)', trail: 'rgb(66, 66, 66)' },
 }
 
-test.each(Object.keys(schemes))('下拉选项（%s）：选中只画勾不铺底，键盘当前项主色实心白字且不被悬停盖掉，禁用项悬停不换底', async (scheme) => {
+it.each(Object.keys(schemes))('下拉选项（%s）：选中只画勾不铺底，键盘当前项主色实心白字且不被悬停盖掉，禁用项悬停不换底', async (scheme) => {
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>` })
   try {
     const { page } = opened
@@ -54,49 +53,49 @@ test.each(Object.keys(schemes))('下拉选项（%s）：选中只画勾不铺底
     const plain = await paint('#plain')
     for (const selector of ['#single', '#picked', '#node > .kxed-tree-row']) {
       const selected = await paint(selector)
-      assert.equal(selected.background, clear, selector)
-      assert.equal(selected.weight, '400', selector)
-      assert.ok(selected.check, selector)
+      expect(selected.background, selector).toBe(clear)
+      expect(selected.weight, selector).toBe('400')
+      expect(selected.check, selector).toBeTruthy()
     }
-    assert.equal((await paint('#single')).color, plain.color)
-    assert.equal((await paint('#multi')).check, false, '多选靠行首复选框，行尾不画勾')
-    assert.equal((await paint('#trail')).background, schemes[scheme].trail)
+    expect((await paint('#single')).color).toBe(plain.color)
+    expect((await paint('#multi')).check, '多选靠行首复选框，行尾不画勾').toBe(false)
+    expect((await paint('#trail')).background).toBe(schemes[scheme].trail)
     // 浮层底是 --kxed-surface-elevated：展开项与悬停项都不能和它同色。
     const surface = await page.evaluate(() => {
       const probe = document.body.appendChild(document.createElement('div'))
       probe.style.background = 'var(--kxed-surface-elevated)'
       return getComputedStyle(probe).backgroundColor
     })
-    assert.notEqual((await paint('#trail')).background, surface)
+    expect((await paint('#trail')).background).not.toBe(surface)
     await page.hover('#plain')
-    assert.notEqual((await paint('#plain')).background, surface)
+    expect((await paint('#plain')).background).not.toBe(surface)
     for (const selector of ['#off', '#gone', '#locked > .kxed-tree-row']) {
       await page.hover(selector)
-      assert.equal((await paint(selector)).background, clear, selector)
+      expect((await paint(selector)).background, selector).toBe(clear)
     }
 
     const filled = { background: schemes[scheme].primary, color: 'rgb(255, 255, 255)' }
-    const highlighted = async (selector) => {
+    const expectHighlighted = async (selector) => {
       const { background, color } = await paint(selector)
-      assert.deepEqual({ background, color }, filled, selector)
+      expect({ background, color }, selector).toStrictEqual(filled)
     }
-    await highlighted('#current')
+    await expectHighlighted('#current')
     await page.hover('#current')
-    await highlighted('#current')
+    await expectHighlighted('#current')
     await page.locator('#plain').focus()
     await page.keyboard.press('Tab')
-    await highlighted('#single')
+    await expectHighlighted('#single')
     await page.keyboard.press('Tab')
-    await highlighted('#multi')
-    assert.equal(await page.locator('#multi > span').evaluate((el) => getComputedStyle(el).borderColor), filled.color)
+    await expectHighlighted('#multi')
+    expect(await page.locator('#multi > span').evaluate((el) => getComputedStyle(el).borderColor)).toBe(filled.color)
     await page.keyboard.press('Tab')
-    await highlighted('#described')
-    assert.equal((await paint('#described > .kxed-option-description')).color, filled.color)
+    await expectHighlighted('#described')
+    expect((await paint('#described > .kxed-option-description')).color).toBe(filled.color)
     await page.keyboard.press('Tab')
-    await highlighted('#node > .kxed-tree-row')
+    await expectHighlighted('#node > .kxed-tree-row')
     await page.hover('#node > .kxed-tree-row')
-    await highlighted('#node > .kxed-tree-row')
-    assert.deepEqual(await opened.failures(), [])
+    await expectHighlighted('#node > .kxed-tree-row')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

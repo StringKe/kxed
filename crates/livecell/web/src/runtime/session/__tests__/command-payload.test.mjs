@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot } from '#tests/remount-harness'
 
-test('an unserializable payload rejects only its own command and keeps the WebSocket and queue working', async () => {
+it('无法序列化的 payload 只让它自己的命令失败，WebSocket 与队列继续工作', async () => {
   const root = makeRoot('{}', [])
   root.dataset.livecellCommandTransport = 'websocket'
   const { events, httpRequests } = bootBrowser(root)
@@ -17,15 +16,15 @@ test('an unserializable payload rejects only its own command and keeps the WebSo
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [] }) })
   await flush()
 
-  await assert.rejects(window.$kxed.send('save', { id: 1n }), /not JSON serializable/)
-  assert.equal(socket.readyState, FakeWebSocket.OPEN, 'a payload error must not close a healthy socket')
-  assert.ok(events.some((event) => event.type === 'livecell:error' && /not JSON serializable/.test(event.detail.message)))
+  await expect(window.$kxed.send('save', { id: 1n })).rejects.toThrow(/not JSON serializable/)
+  expect(socket.readyState, 'payload 出错不能关掉正常的连接').toBe(FakeWebSocket.OPEN)
+  expect(events.some((event) => event.type === 'livecell:error' && /not JSON serializable/.test(event.detail.message))).toBeTruthy()
 
   const next = window.$kxed.send('save', { id: 1 })
   await flush()
   const sent = socket.sent.at(-1)
-  assert.equal(sent.kind, 'event')
-  assert.equal(httpRequests.length, 0)
+  expect(sent.kind).toBe('event')
+  expect(httpRequests.length).toBe(0)
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: sent.event_id, revision: 4, returns: [true], assets: [], effects: [] }) })
-  assert.equal((await next).value, true)
+  expect((await next).value).toBe(true)
 })

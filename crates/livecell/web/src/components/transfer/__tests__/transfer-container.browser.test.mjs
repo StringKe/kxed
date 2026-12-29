@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
 import { useBrowser } from '#tests/within'
 
@@ -21,12 +20,12 @@ const stacked = (page, id) =>
     return { panels: target.top >= source.bottom, buttons: second.top >= first.bottom }
   })
 
-test('transfer panels stack inside a narrow drawer while the page keeps them side by side', async () => {
+it('穿梭框在窄抽屉里上下堆叠，在页面上仍左右并排', async () => {
   await within(
     `${transfer('page')}<div class="kxed-drawer-body" style="width:400px">${transfer('drawer')}</div>`,
     async (page) => {
-      assert.deepEqual(await stacked(page, 'page'), { panels: false, buttons: true })
-      assert.deepEqual(await stacked(page, 'drawer'), { panels: true, buttons: false })
+      expect(await stacked(page, 'page')).toStrictEqual({ panels: false, buttons: true })
+      expect(await stacked(page, 'drawer')).toStrictEqual({ panels: true, buttons: false })
     },
     { head: HEAD, viewport: { width: 1280, height: 900 } },
   )

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -16,7 +15,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('padding variables set on an outer container override each component default', async () => {
+it('外层容器设置的内边距变量覆盖各组件默认值', async () => {
   const body = `
     <div style="--kxed-surface-pad: 7px; --kxed-card-pad: 9px">
       <section id="section" class="kxed-section" data-kxed-surface="card">text</section>
@@ -33,16 +32,16 @@ test('padding variables set on an outer container override each component defaul
   })
   try {
     const padding = await opened.page.evaluate(() => ['section', 'card', 'outer', 'inner'].map((id) => getComputedStyle(document.getElementById(id)).paddingLeft))
-    assert.deepEqual(padding.slice(0, 3), ['7px', '9px', '11px'])
+    expect(padding.slice(0, 3)).toStrictEqual(['7px', '9px', '11px'])
     // 嵌套的折叠组回到默认内边距，不继承外层组的赋值。
-    assert.notEqual(padding[3], '11px')
-    assert.deepEqual(await opened.failures(), [])
+    expect(padding[3]).not.toBe('11px')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('containers inside another container keep their own padding', async () => {
+it('嵌在另一个容器里的容器保持自己的内边距', async () => {
   const body = `
     <div class="kxed-fly"><div class="kxed-resource-page-body">
       <div id="detail" class="kxed-infolist" data-kxed-surface="auto">
@@ -63,11 +62,11 @@ test('containers inside another container keep their own padding', async () => {
       return { detail: style('detail').paddingLeft, nested: style('nested').paddingLeft, group: style('group').paddingLeft, bleed: style('bleed').marginLeft }
     })
     // 手机宽度的详情页只收窄最外层，里面的分节不跟着变。
-    assert.equal(read.detail, '16px')
-    assert.equal(read.nested, '24px')
+    expect(read.detail).toBe('16px')
+    expect(read.nested).toBe('24px')
     // CardSection 外扩的量等于它所在那一层的内边距。
-    assert.equal(read.bleed, `-${read.group}`)
-    assert.deepEqual(await opened.failures(), [])
+    expect(read.bleed).toBe(`-${read.group}`)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -75,7 +74,7 @@ test('containers inside another container keep their own padding', async () => {
 
 const section = '<section class="kxed-section" data-kxed-surface="auto"><div class="kxed-section-header"><h2>Title</h2></div><div class="kxed-section-body">text</div></section>'
 
-test('an auto section inside a host with its own frame drops the frame and the title bar together', async () => {
+it('auto 分节放在自带边框的宿主里时，边框与标题栏一起去掉', async () => {
   const hosts = {
     page: section,
     separated: `<div class="kxed-collapse" data-kxed-surface="separated"><div class="kxed-collapse-item">${section}</div></div>`,
@@ -101,17 +100,14 @@ test('an auto section inside a host with its own frame drops the frame and the t
         }),
       Object.keys(hosts),
     )
-    assert.deepEqual(
-      read,
-      Object.keys(hosts).map((id) => (id === 'page' ? [id, '1px', '24px', '1px'] : [id, '0px', '0px', '0px'])),
-    )
-    assert.deepEqual(await opened.failures(), [])
+    expect(read).toStrictEqual(Object.keys(hosts).map((id) => (id === 'page' ? [id, '1px', '24px', '1px'] : [id, '0px', '0px', '0px'])))
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('only a form of bare fields gets a frame, in the page body and in the main column', async () => {
+it('页面主体与主栏里只有纯字段表单加边框', async () => {
   const forms = {
     bare: ['text', '1px'],
     card: ['<div class="kxed-card" data-kxed-surface="auto"></div>', '0px'],
@@ -126,8 +122,8 @@ test('only a form of bare fields gets a frame, in the page body and in the main 
     files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'surface.css', 'resource.css', 'admin.css') } },
   })
   try {
-    for (const name of ['body', 'main']) for (const [id, [, width]] of Object.entries(forms)) assert.equal(await opened.page.evaluate((id) => getComputedStyle(document.getElementById(id)).borderTopWidth, `${name}-${id}`), width, `${name}-${id}`)
-    assert.deepEqual(await opened.failures(), [])
+    for (const name of ['body', 'main']) for (const [id, [, width]] of Object.entries(forms)) expect(await opened.page.evaluate((id) => getComputedStyle(document.getElementById(id)).borderTopWidth, `${name}-${id}`), `${name}-${id}`).toBe(width)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

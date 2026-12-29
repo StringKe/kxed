@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { comboboxPlugin } from '../combobox'
 
 function fakeNode(id, extra = {}) {
@@ -20,7 +19,7 @@ function fakeNode(id, extra = {}) {
   })
 }
 
-test('combobox Enter picks only while x-show keeps the popup displayed', () => {
+it('combobox 只在 x-show 让面板可见时用 Enter 选中', () => {
   class FakeInput {}
   vi.stubGlobal('HTMLInputElement', FakeInput)
   vi.stubGlobal('HTMLTextAreaElement', class {})
@@ -47,14 +46,14 @@ test('combobox Enter picks only while x-show keeps the popup displayed', () => {
     return prevented
   }
 
-  assert.equal(press('ArrowDown'), true)
-  assert.equal(control.getAttribute('aria-activedescendant'), 'city-listbox-0')
+  expect(press('ArrowDown')).toBe(true)
+  expect(control.getAttribute('aria-activedescendant')).toBe('city-listbox-0')
   popup.style.display = 'none'
-  assert.equal(press('Enter'), false, 'x-show 收起的面板把 Enter 留给输入框')
-  assert.deepEqual(clicks, [])
+  expect(press('Enter'), 'x-show 收起的面板把 Enter 留给输入框').toBe(false)
+  expect(clicks).toStrictEqual([])
   popup.style.display = ''
-  assert.equal(press('Enter'), true)
-  assert.deepEqual(clicks, ['city-listbox-0'])
+  expect(press('Enter')).toBe(true)
+  expect(clicks).toStrictEqual(['city-listbox-0'])
   dispose()
   vi.unstubAllGlobals()
 })

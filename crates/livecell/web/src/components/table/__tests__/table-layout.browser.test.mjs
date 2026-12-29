@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -42,23 +41,23 @@ const BODY = `<main style="padding: 0 16px">
 
 const boxes = (page) => page.evaluate(() => Object.fromEntries(['search', 'filter', 'caption', 'head'].map((id) => [id, document.getElementById(id).getBoundingClientRect().toJSON()])))
 
-test('a stacked table keeps one filter row, a full width caption, no empty head strip and paints selection on the card', async () => {
+it('堆叠表格的筛选与搜索同一行、标题占满宽度、没有空的表头条，选中色画在整张卡片上', async () => {
   const { page, close } = await openPage(browser, BODY, { head: `<style>body{margin:0}${STYLE}</style>`, viewport: { width: 390, height: 700 } })
   try {
     const { search, filter, caption, head } = await boxes(page)
-    assert.ok(filter.left > search.right && filter.top < search.bottom, `filter shares the search row: ${JSON.stringify({ search, filter })}`)
-    assert.equal(Math.round(filter.right), 374)
-    assert.equal(Math.round(caption.width), 358)
-    assert.equal(head.height, 0)
+    expect(filter.left > search.right && filter.top < search.bottom, `筛选与搜索同一行：${JSON.stringify({ search, filter })}`).toBeTruthy()
+    expect(Math.round(filter.right)).toBe(374)
+    expect(Math.round(caption.width)).toBe(358)
+    expect(head.height).toBe(0)
     const paint = await page.evaluate(() => ['row', 'code'].map((id) => getComputedStyle(document.getElementById(id)).backgroundColor))
-    assert.notEqual(paint[0], 'rgba(0, 0, 0, 0)')
-    assert.equal(paint[1], 'rgba(0, 0, 0, 0)')
+    expect(paint[0]).not.toBe('rgba(0, 0, 0, 0)')
+    expect(paint[1]).toBe('rgba(0, 0, 0, 0)')
   } finally {
     await close()
   }
 })
 
-test('a toggle column label sits on the same line as the neighbouring cell text', async () => {
+it('开关列的状态文字与相邻单元格文字同一行', async () => {
   const { page, close } = await openPage(browser, BODY, { head: `<style>body{margin:0}${STYLE}</style>`, viewport: { width: 900, height: 500 } })
   try {
     const [code, state] = await page.evaluate(() =>
@@ -68,7 +67,7 @@ test('a toggle column label sits on the same line as the neighbouring cell text'
         return range.getBoundingClientRect().top
       }),
     )
-    assert.ok(Math.abs(code - state) <= 1, `text tops differ: ${code} vs ${state}`)
+    expect(Math.abs(code - state) <= 1, `两处文字顶部不齐：${code} 与 ${state}`).toBeTruthy()
   } finally {
     await close()
   }

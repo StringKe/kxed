@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLE = ['tokens', 'tokens-components', 'livecell', 'panel', 'panel-page-nav'].map((name) => readFileSync(`${ASSETS}${name}.css`, 'utf8')).join('\n')
@@ -35,24 +34,24 @@ async function measure(tools, width) {
         current: { ...box('.kxed-breadcrumb-current'), clipped: clipped('.kxed-breadcrumb-current') },
       }
     })
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
     return got
   } finally {
     await opened.close()
   }
 }
 
-test('窄屏顶栏的长面包屑省略，不把右侧按钮挤到第二行', async () => {
+it('窄屏顶栏的长面包屑省略，不把右侧按钮挤到第二行', async () => {
   for (const width of [390, 375, 360]) {
     const got = await measure(button.repeat(3), width)
     const message = JSON.stringify({ width, ...got })
-    assert.ok(got.header.height < 60, message)
-    assert.ok(got.parent.clipped && got.current.clipped, message)
-    assert.ok(got.current.width > 20 && got.current.right <= got.end.left + 0.5, message)
+    expect(got.header.height < 60, message).toBeTruthy()
+    expect(got.parent.clipped && got.current.clipped, message).toBeTruthy()
+    expect(got.current.width > 20 && got.current.right <= got.end.left + 0.5, message).toBeTruthy()
   }
 })
 
-test('窄屏顶栏的右侧工具放不下时整组换行，不与面包屑重叠', async () => {
+it('窄屏顶栏的右侧工具放不下时整组换行，不与面包屑重叠', async () => {
   const got = await measure('<div style="width:280px;height:36px"></div>', 390)
-  assert.ok(got.end.top >= got.start.bottom, JSON.stringify(got))
+  expect(got.end.top >= got.start.bottom, JSON.stringify(got)).toBeTruthy()
 })

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -18,7 +17,7 @@ async function within(body, run) {
   try {
     await opened.page.waitForFunction(() => window.kxedLocal !== undefined)
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -43,17 +42,17 @@ const status = (page) =>
     seen: window.kxedLocal.fields.get('status'),
   }))
 
-test('select writes carrier, option state and label before the command answers and rolls back when it fails', async () => {
+it('select 在命令回应前先写入载体、选项状态与标签，命令失败时回滚', async () => {
   await within(statusBody, async (page) => {
     await page.click('#b')
-    assert.deepEqual(await status(page), { value: 'b', label: 'B', selected: ['false/false', 'true/true'], seen: 'b' })
-    assert.equal(await calls(page), 1)
+    expect(await status(page)).toStrictEqual({ value: 'b', label: 'B', selected: ['false/false', 'true/true'], seen: 'b' })
+    expect(await calls(page)).toBe(1)
     await settle(page, 0, 'reject')
-    assert.deepEqual(await status(page), { value: 'a', label: 'A', selected: ['false/undefined', 'false/undefined'], seen: 'a' })
+    expect(await status(page)).toStrictEqual({ value: 'a', label: 'A', selected: ['false/undefined', 'false/undefined'], seen: 'a' })
   })
 })
 
-test('an accepted select stays and a morph that is older than the click does not undo it', async () => {
+it('select 被接受后保留新值，早于本次点击的 morph 不撤销它', async () => {
   await within(statusBody, async (page) => {
     await page.click('#b')
     await page.evaluate(() => {
@@ -61,14 +60,14 @@ test('an accepted select stays and a morph that is older than the click does not
       document.getElementById('label').textContent = 'A'
       window.kxedLocal.hooks.emit('morph.updated', {})
     })
-    assert.equal((await status(page)).value, 'b')
-    assert.equal((await status(page)).label, 'B')
+    expect((await status(page)).value).toBe('b')
+    expect((await status(page)).label).toBe('B')
     await settle(page, 0, 'resolve')
-    assert.equal((await status(page)).value, 'b')
+    expect((await status(page)).value).toBe('b')
   })
 })
 
-test('once the answer for a click has morphed in, the server value wins and a later failure restores nothing', async () => {
+it('本次点击的响应 morph 进来后以服务端值为准，之后的失败不再回滚', async () => {
   await within(statusBody, async (page) => {
     await page.click('#b')
     await page.evaluate(() => {
@@ -76,46 +75,46 @@ test('once the answer for a click has morphed in, the server value wins and a la
       document.getElementById('status').value = 'a'
       window.kxedLocal.hooks.emit('morph.updated', {})
     })
-    assert.equal((await status(page)).value, 'a')
+    expect((await status(page)).value).toBe('a')
     await settle(page, 0, 'reject')
-    assert.equal((await status(page)).value, 'a')
+    expect((await status(page)).value).toBe('a')
   })
 })
 
-test('opting out sends the command only, and a busy option still queues its click', async () => {
+it('关掉乐观更新时只发命令，忙碌中的乐观选项仍能点击排队', async () => {
   const body = `<form><input id="status" type="hidden" data-livecell-bind="field:status" value="a">${option('b', '$field.select', ['status', 'b'], 'data-livecell-optimistic="false"')}${option('c', '$field.select', ['status', 'c'])}${option('save', 'save', [])}</form>`
   await within(body, async (page) => {
     await page.click('#b')
-    assert.equal(await page.evaluate(() => document.getElementById('status').value), 'a')
-    assert.equal(await calls(page), 1)
+    expect(await page.evaluate(() => document.getElementById('status').value)).toBe('a')
+    expect(await calls(page)).toBe(1)
     await page.evaluate(() => {
       for (const id of ['c', 'save']) document.getElementById(id).dataset.kxedBusy = 'true'
     })
     await page.click('#c')
     await page.click('#save')
-    assert.equal(await calls(page), 2, 'the busy optimistic option queued, the busy plain action was swallowed')
-    assert.equal(await page.evaluate(() => document.getElementById('status').value), 'c')
+    expect(await calls(page), '忙碌的乐观选项进队，忙碌的普通操作被忽略').toBe(2)
+    expect(await page.evaluate(() => document.getElementById('status').value)).toBe('c')
   })
 })
 
-test('toggle flips membership per click and the command carries the toggle instead of the written value', async () => {
+it('toggle 每次点击翻转成员，命令带的是切换操作而不是写入后的值', async () => {
   const body = `<form><input id="tags" type="hidden" data-livecell-bind="field:tags" data-livecell-value="array" value="x">${option('x', '$field.toggle', ['tags', 'x'])}${option('y', '$field.toggle', ['tags', 'y'])}</form>`
   await within(body, async (page) => {
     await page.evaluate(() => document.getElementById('tags').dispatchEvent(new Event('input', { bubbles: true })))
     await page.click('#y')
     await page.click('#x')
-    assert.equal(await page.evaluate(() => document.getElementById('tags').value), 'y')
-    assert.deepEqual(await page.evaluate(() => window.kxedLocal.calls.map((call) => [call.params, call.updates])), [
+    expect(await page.evaluate(() => document.getElementById('tags').value)).toBe('y')
+    expect(await page.evaluate(() => window.kxedLocal.calls.map((call) => [call.params, call.updates]))).toStrictEqual([
       [['tags', 'y'], []],
       [['tags', 'x'], []],
     ])
     await settle(page, 0, 'reject')
     await settle(page, 1, 'reject')
-    assert.equal(await page.evaluate(() => document.getElementById('tags').value), 'x')
+    expect(await page.evaluate(() => document.getElementById('tags').value)).toBe('x')
   })
 })
 
-test('an exclusive option clears the others and any other option clears it', async () => {
+it('选中互斥项时清掉其他项，选中其他项时清掉互斥项', async () => {
   const toggle = (value) => option(value, '$field.toggle', ['tags', value, ['all']])
   const body = `<form><input id="tags" type="hidden" data-livecell-bind="field:tags" data-livecell-value="array" value="x">${toggle('all')}${toggle('x')}${toggle('y')}</form>`
   await within(body, async (page) => {
@@ -123,22 +122,22 @@ test('an exclusive option clears the others and any other option clears it', asy
       await page.click(`#${id}`)
       return page.evaluate(() => [document.getElementById('tags').value, [...document.querySelectorAll('button[aria-selected="true"], button[data-livecell-selected="true"]')].map((button) => button.id)])
     }
-    assert.deepEqual(await pick('y'), ['x,y', ['x', 'y']])
-    assert.deepEqual(await pick('all'), ['all', ['all']])
-    assert.deepEqual(await pick('x'), ['x', ['x']])
+    expect(await pick('y')).toStrictEqual(['x,y', ['x', 'y']])
+    expect(await pick('all')).toStrictEqual(['all', ['all']])
+    expect(await pick('x')).toStrictEqual(['x', ['x']])
   })
 })
 
-test('date keeps the time already on the field and falls back to the time in the params', async () => {
+it('date 保留字段上已有的时间，没有时间时用参数里的时间', async () => {
   const body = `<input id="at" type="hidden" data-livecell-bind="field:at" value="2026-01-01T09:30">${option('d', '$field.date', ['at', '2026-02-03', '18:00'])}<input id="bare" type="hidden" data-livecell-bind="field:bare" value="">${option('e', '$field.date', ['bare', '2026-02-03', '18:00'])}`
   await within(body, async (page) => {
     await page.click('#d')
     await page.click('#e')
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('at').value, document.getElementById('bare').value]), ['2026-02-03T09:30', '2026-02-03T18:00'])
+    expect(await page.evaluate(() => [document.getElementById('at').value, document.getElementById('bare').value])).toStrictEqual(['2026-02-03T09:30', '2026-02-03T18:00'])
   })
 })
 
-test('an update writes its value into the carrier and moves the pressed state, and a control update is never swallowed while busy', async () => {
+it('update 把值写进载体并移动按下状态，忙碌时控件的更新不被忽略', async () => {
   const body = `<input id="view" type="hidden" data-livecell-bind="field:view" value="list">
     <button id="list" type="button" aria-pressed="true" data-livecell-update="field:view" data-livecell-update-value='"list"'>l</button>
     <button id="grid" type="button" aria-pressed="false" data-livecell-update="field:view" data-livecell-update-value='"grid"'>g</button>
@@ -146,28 +145,28 @@ test('an update writes its value into the carrier and moves the pressed state, a
     <input id="all" type="checkbox" data-livecell-update="field:picked" data-livecell-update-value='["1"]'>`
   await within(body, async (page) => {
     await page.click('#grid')
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('view').value, ...['list', 'grid'].map((id) => document.getElementById(id).getAttribute('aria-pressed'))]), ['grid', 'false', 'true'])
+    expect(await page.evaluate(() => [document.getElementById('view').value, ...['list', 'grid'].map((id) => document.getElementById(id).getAttribute('aria-pressed'))])).toStrictEqual(['grid', 'false', 'true'])
     await settle(page, 0, 'reject')
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('view').value, ...['list', 'grid'].map((id) => document.getElementById(id).getAttribute('aria-pressed'))]), ['list', 'true', 'false'])
+    expect(await page.evaluate(() => [document.getElementById('view').value, ...['list', 'grid'].map((id) => document.getElementById(id).getAttribute('aria-pressed'))])).toStrictEqual(['list', 'true', 'false'])
     await page.click('#intent')
-    assert.equal(await page.evaluate(() => document.getElementById('view').value), 'list', 'intent objects are the server business')
+    expect(await page.evaluate(() => document.getElementById('view').value), '意图对象交给服务端处理').toBe('list')
     await page.evaluate(() => {
       for (const id of ['all', 'grid']) document.getElementById(id).dataset.kxedBusy = 'true'
     })
     const before = await calls(page)
     await page.click('#grid')
-    assert.equal(await calls(page), before, 'a busy button update is swallowed')
+    expect(await calls(page), '忙碌按钮的更新被忽略').toBe(before)
     await page.click('#all')
-    assert.equal(await calls(page), before + 1, 'a busy control update is queued')
+    expect(await calls(page), '忙碌控件的更新进队').toBe(before + 1)
   })
 })
 
-test('an update marked optimistic=false only sends the command even when its value is an array', async () => {
+it('标了 optimistic=false 的 update 即使值是数组也只发命令', async () => {
   const body = `<input id="row" type="checkbox" data-livecell-bind="field:picked" data-livecell-value="array" value="r1" checked>
     <button id="clear" type="button" aria-checked="true" data-livecell-optimistic="false" data-livecell-update="field:picked" data-livecell-update-value='[]'>clear</button>`
   await within(body, async (page) => {
     await page.click('#clear')
-    assert.equal(await calls(page), 1)
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('row').checked, document.getElementById('clear').getAttribute('aria-checked'), document.getElementById('clear').dataset.livecellSelected ?? null]), [true, 'true', null])
+    expect(await calls(page)).toBe(1)
+    expect(await page.evaluate(() => [document.getElementById('row').checked, document.getElementById('clear').getAttribute('aria-checked'), document.getElementById('clear').dataset.livecellSelected ?? null])).toStrictEqual([true, 'true', null])
   })
 })

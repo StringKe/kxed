@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'input.css', 'surface.css', 'card.css', 'tables.css', 'table-view.css', 'actions.css', 'drawer.css', 'collection.css', 'slots.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -27,7 +26,7 @@ async function within(body, run, options = {}) {
   }
 }
 
-test('nested cards inside section/fieldset/tabs/card use secondary thin border and drop shadows in light and dark themes', async () => {
+it('section、fieldset、tabs、card 内嵌套的卡片在明暗主题下用次级细边框，去掉阴影', async () => {
   const kinds = ['section', 'fieldset', 'tabs', 'card']
   const body = kinds
     .map(
@@ -46,19 +45,19 @@ test('nested cards inside section/fieldset/tabs/card use secondary thin border a
           return { outer: outer.borderTopWidth, border: inner.borderTopWidth, shadow: inner.boxShadow, sameBg: inner.backgroundColor === outer.backgroundColor }
         }),
       )
-      assert.equal(styles.length, kinds.length ** 2)
+      expect(styles.length).toBe(kinds.length ** 2)
       for (const [i, style] of styles.entries()) {
-        assert.equal(style.outer, '1px')
-        assert.equal(style.border, '1px')
-        assert.equal(style.sameBg, false, JSON.stringify({ theme, i, style }))
-        assert.equal(style.shadow, 'none')
+        expect(style.outer).toBe('1px')
+        expect(style.border).toBe('1px')
+        expect(style.sameBg, JSON.stringify({ theme, i, style })).toBe(false)
+        expect(style.shadow).toBe('none')
       }
     }
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('table tabs, MoneyInput tabular-nums and multi-level table header styles apply cleanly', async () => {
+it('表格页签、MoneyInput 的 tabular-nums 与多级表头样式生效', async () => {
   const body = `
     <div class="kxed-fly">
       <div class="kxed-table-tabs" role="tablist">
@@ -91,8 +90,8 @@ test('table tabs, MoneyInput tabular-nums and multi-level table header styles ap
         grpAlign: grp.textAlign,
       }
     })
-    assert.match(metrics.moneyAlign, /start|left/, 'amount inputs read left to right like NumberInput')
-    assert.equal(metrics.moneyTabular, 'tabular-nums')
+    expect(metrics.moneyAlign, '金额输入与 NumberInput 一样从左向右读').toMatch(/start|left/)
+    expect(metrics.moneyTabular).toBe('tabular-nums')
     const alignments = await page.evaluate(() =>
       ['ltr', 'rtl'].map((dir) => {
         const read = (id) => {
@@ -103,14 +102,14 @@ test('table tabs, MoneyInput tabular-nums and multi-level table header styles ap
         return [read('money'), read('number')]
       }),
     )
-    for (const [money, number] of alignments) assert.equal(money, number)
-    assert.equal(metrics.tabBorderBottom, '2px')
-    assert.equal(metrics.grpAlign, 'center')
+    for (const [money, number] of alignments) expect(money).toBe(number)
+    expect(metrics.tabBorderBottom).toBe('2px')
+    expect(metrics.grpAlign).toBe('center')
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('table row click highlights, ignores interactive controls, survives morph by data-row-key, and clears on Escape', async () => {
+it('点击表格行时高亮且忽略交互控件，morph 后按 data-row-key 保留高亮，按 Escape 清除', async () => {
   const body = `
     <div id="host">
       <table id="ledger" class="kxed-table">
@@ -135,13 +134,13 @@ test('table row click highlights, ignores interactive controls, survives morph b
     await page.click('#r1-btn')
     await page.click('#r1-link')
     await page.click('#r1-chk')
-    assert.deepEqual(await highlighted(), [])
+    expect(await highlighted()).toStrictEqual([])
 
     await page.click('#r1-cell')
-    assert.deepEqual(await highlighted(), ['order-1'])
+    expect(await highlighted()).toStrictEqual(['order-1'])
 
     await page.click('#r2-cell')
-    assert.deepEqual(await highlighted(), ['order-2'])
+    expect(await highlighted()).toStrictEqual(['order-2'])
 
     // 模拟 Livecell/Alpine DOM morph 重建 tbody 后通过 morph.updated 恢复高亮。
     await page.evaluate(() => {
@@ -155,15 +154,15 @@ test('table row click highlights, ignores interactive controls, survives morph b
         </table>`
       window.kxedHooks.emit('morph.updated', { element: host })
     })
-    assert.deepEqual(await highlighted(), ['order-2'])
+    expect(await highlighted()).toStrictEqual(['order-2'])
 
     await page.keyboard.press('Escape')
-    assert.deepEqual(await highlighted(), [])
+    expect(await highlighted()).toStrictEqual([])
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('backdrop guard blocks closing modals/drawers marked backdrop-close=false or with dirty form controls, while allowing clean confirm dialogs', async () => {
+it('标了 backdrop-close=false 或表单已改的弹窗点击遮罩不关闭，干净的确认弹窗仍可关闭', async () => {
   const body = `
     <div id="guard-modal" class="kxed-modal" data-kxed-backdrop-close="false" x-data="{ open: true }" x-show="open">
       <div id="guard-backdrop" class="kxed-modal-backdrop" x-on:click="open = false"></div>
@@ -187,23 +186,23 @@ test('backdrop guard blocks closing modals/drawers marked backdrop-close=false o
 
     // 显式禁止点遮罩关闭
     await page.evaluate(() => document.getElementById('guard-backdrop').click())
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('guard-modal')).display !== 'none'), true)
-    assert.equal(await page.evaluate(() => document.getElementById('guard-modal').getAttribute('data-kxed-backdrop-blocked')), 'true')
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('guard-modal')).display !== 'none')).toBe(true)
+    expect(await page.evaluate(() => document.getElementById('guard-modal').getAttribute('data-kxed-backdrop-blocked'))).toBe('true')
 
     // 填过表单的弹窗阻止误触关闭
     await page.fill('#dirty-input', 'draft note')
     await page.evaluate(() => document.getElementById('dirty-backdrop').click())
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('dirty-modal')).display !== 'none'), true)
-    assert.deepEqual(await page.evaluate(() => window.__blocked), ['guard-modal', 'dirty-modal'])
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('dirty-modal')).display !== 'none')).toBe(true)
+    expect(await page.evaluate(() => window.__blocked)).toStrictEqual(['guard-modal', 'dirty-modal'])
 
     // 纯确认/只读弹窗保持点击遮罩可关闭
     await page.evaluate(() => document.getElementById('confirm-backdrop').click())
     await page.waitForFunction(() => getComputedStyle(document.getElementById('confirm-modal')).display === 'none')
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('delegated [data-kxed-copy] copies text, toggles copied state and announces via polite live region without inline scripts', async () => {
+it('点击委托处理的 [data-kxed-copy] 时复制文本、切换已复制状态并经 polite 实时区域播报', async () => {
   const body = `
     <button id="copy-btn" type="button" data-kxed-copy="INV-2026-0001" data-kxed-copy-done="已复制">复制单号</button>
     <button id="copy-fail" type="button" data-kxed-copy="SECRET">复制失败</button>`
@@ -224,20 +223,20 @@ test('delegated [data-kxed-copy] copies text, toggles copied state and announces
     async (page) => {
       await page.click('#copy-btn')
       await page.waitForFunction(() => document.getElementById('copy-btn')?.getAttribute('data-kxed-copied') === 'true')
-      assert.deepEqual(await page.evaluate(() => window.__copied), ['INV-2026-0001'])
-      assert.equal(await page.textContent('#copy-btn'), '已复制')
-      assert.equal(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent), 'Copied')
+      expect(await page.evaluate(() => window.__copied)).toStrictEqual(['INV-2026-0001'])
+      expect(await page.textContent('#copy-btn')).toBe('已复制')
+      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent)).toBe('Copied')
 
       await page.click('#copy-fail')
       await page.waitForFunction(() => document.getElementById('copy-fail')?.getAttribute('data-kxed-copied') === 'false')
-      assert.match(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || ''), /Could not copy/)
+      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || '')).toMatch(/Could not copy/)
     },
     { init },
   )
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })
 
-test('pinned table shows no floating shadow or inner vertical scrollbar when content fits, and enables shadow only on horizontal overflow', async () => {
+it('固定列表格内容放得下时不出现浮起阴影与内部纵向滚动条，仅横向溢出时显示阴影', async () => {
   const widths = Array.from({ length: 12 }, (_, i) => [360 + i * 17, 360 + i * 17 + ((i % 3) - 1) * 40])
   const body = widths
     .map(
@@ -267,12 +266,12 @@ test('pinned table shows no floating shadow or inner vertical scrollbar when con
         vertical: scroll.scrollHeight > scroll.clientHeight,
       })),
     )
-    assert.equal(states.length, widths.length)
+    expect(states.length).toBe(widths.length)
     for (const [index, state] of states.entries()) {
       const [available, required] = widths[index]
       const clipped = required > available
-      assert.deepEqual(state, { start: false, end: clipped, shadow: clipped, overflow: 'clip', vertical: false }, String(widths[index]))
+      expect(state, String(widths[index])).toStrictEqual({ start: false, end: clipped, shadow: clipped, overflow: 'clip', vertical: false })
     }
   })
-  assert.deepEqual(failures, [])
+  expect(failures).toStrictEqual([])
 })

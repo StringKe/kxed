@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { BusyState } from '../busy-state'
 
 class FakeForm {
@@ -28,7 +27,7 @@ class FakeButton extends FakeForm {
   }
 }
 
-test('busy buttons stay enabled and expose aria-busy and aria-disabled instead', () => {
+it('忙碌中的按钮不置 disabled，改用 aria-busy 与 aria-disabled 表示', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
   const enabled = new FakeButton(false)
@@ -36,34 +35,34 @@ test('busy buttons stay enabled and expose aria-busy and aria-disabled instead',
 
   busy.set(enabled, true)
   busy.set(disabled, true)
-  assert.equal(enabled.disabled, false)
-  assert.equal(disabled.disabled, true)
-  assert.equal(enabled.dataset.livecellLoading, 'slot-marker')
-  assert.equal(enabled.dataset.kxedBusy, 'true')
-  assert.equal(enabled.getAttribute('aria-busy'), 'true')
-  assert.equal(enabled.getAttribute('aria-disabled'), 'true')
+  expect(enabled.disabled).toBe(false)
+  expect(disabled.disabled).toBe(true)
+  expect(enabled.dataset.livecellLoading).toBe('slot-marker')
+  expect(enabled.dataset.kxedBusy).toBe('true')
+  expect(enabled.getAttribute('aria-busy')).toBe('true')
+  expect(enabled.getAttribute('aria-disabled')).toBe('true')
 
   busy.set(enabled, false)
   busy.set(disabled, false)
-  assert.equal(enabled.disabled, false)
-  assert.equal(disabled.disabled, true)
-  assert.equal(enabled.dataset.kxedBusy, 'false')
-  assert.equal(enabled.getAttribute('aria-busy'), 'false')
-  assert.equal(enabled.getAttribute('aria-disabled'), null)
+  expect(enabled.disabled).toBe(false)
+  expect(disabled.disabled).toBe(true)
+  expect(enabled.dataset.kxedBusy).toBe('false')
+  expect(enabled.getAttribute('aria-busy')).toBe('false')
+  expect(enabled.getAttribute('aria-disabled')).toBe(null)
 })
 
-test('a server-declared aria-disabled survives a busy round trip', () => {
+it('服务端声明的 aria-disabled 经过一轮忙碌后保持原值', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
   const declared = new FakeButton(false, 'false')
 
   busy.set(declared, true)
   busy.set(declared, true)
-  assert.equal(declared.getAttribute('aria-disabled'), 'true')
+  expect(declared.getAttribute('aria-disabled')).toBe('true')
   busy.set(declared, false)
-  assert.equal(declared.getAttribute('aria-disabled'), 'false')
+  expect(declared.getAttribute('aria-disabled')).toBe('false')
   busy.set(declared, false)
-  assert.equal(declared.getAttribute('aria-disabled'), 'false')
+  expect(declared.getAttribute('aria-disabled')).toBe('false')
 })
 
 // morph 按服务端 HTML 同步属性：忙碌标记被抹掉，aria-disabled 换成服务端本次渲染的值。
@@ -74,7 +73,7 @@ function morphFromServer(button, ariaDisabled) {
   else button.setAttribute('aria-disabled', ariaDisabled)
 }
 
-test('aria-disabled rendered by the server during the command survives clearing busy', () => {
+it('命令执行期间服务端渲染出的 aria-disabled，解除忙碌后保留', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
   const button = new FakeButton(false)
@@ -82,12 +81,12 @@ test('aria-disabled rendered by the server during the command survives clearing 
   busy.set(button, true)
   morphFromServer(button, 'true')
   busy.set(button, false)
-  assert.equal(button.getAttribute('aria-disabled'), 'true')
-  assert.equal(button.getAttribute('aria-busy'), 'false')
-  assert.equal(button.dataset.kxedBusy, 'false')
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(button.getAttribute('aria-busy')).toBe('false')
+  expect(button.dataset.kxedBusy).toBe('false')
 })
 
-test('aria-disabled removed by the server during the command stays removed', () => {
+it('命令执行期间服务端移除的 aria-disabled，解除忙碌后不恢复', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
   const button = new FakeButton(false, 'true')
@@ -95,21 +94,21 @@ test('aria-disabled removed by the server during the command stays removed', () 
   busy.set(button, true)
   morphFromServer(button, null)
   busy.set(button, false)
-  assert.equal(button.getAttribute('aria-disabled'), null)
+  expect(button.getAttribute('aria-disabled')).toBe(null)
 
   busy.set(button, true)
-  assert.equal(button.getAttribute('aria-disabled'), 'true')
+  expect(button.getAttribute('aria-disabled')).toBe('true')
   busy.set(button, false)
-  assert.equal(button.getAttribute('aria-disabled'), null)
+  expect(button.getAttribute('aria-disabled')).toBe(null)
 })
 
-test('non-button targets only carry aria-busy', () => {
+it('非按钮目标只加 aria-busy，不加 aria-disabled', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
   const form = new FakeForm()
 
   busy.set(form, true)
-  assert.equal(form.getAttribute('aria-busy'), 'true')
-  assert.equal(form.getAttribute('aria-disabled'), null)
-  assert.equal(form.dataset.kxedBusy, 'true')
+  expect(form.getAttribute('aria-busy')).toBe('true')
+  expect(form.getAttribute('aria-disabled')).toBe(null)
+  expect(form.dataset.kxedBusy).toBe('true')
 })

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 层 2 收尾：下拉搜索词随收起清掉，高级筛选的「添加条件」与「清空条件」之间留间距。
@@ -20,13 +19,13 @@ async function within(body, run) {
   const opened = await openPage(browser, body, { head: HEAD, viewport: { width: 900, height: 600 } })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('searchable select forgets its local search text once the dropdown closes', async () => {
+it('可搜索下拉收起后清掉本地搜索词', async () => {
   const body = `
     <div id="sel" class="kxed-select-panel" x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($event)">
       <button id="open" type="button" class="kxed-select-trigger" x-on:click="show()">Select</button>
@@ -40,23 +39,23 @@ test('searchable select forgets its local search text once the dropdown closes',
     await page.waitForFunction(() => document.activeElement?.id === 'q')
     for (const query of ['zz', 'Alpha', '中文']) {
       await page.keyboard.insertText(query)
-      assert.equal(await page.inputValue('#q'), query)
+      expect(await page.inputValue('#q')).toBe(query)
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => document.querySelector('.kxed-select-dropdown').getClientRects().length === 0)
       await page.click('#open')
       await page.waitForFunction(() => document.activeElement?.id === 'q')
-      assert.equal(await page.inputValue('#q'), '')
+      expect(await page.inputValue('#q')).toBe('')
     }
   })
 })
 
-test('advanced search card footer keeps a gap between reset and submit', async () => {
+it('高级搜索卡片页脚的重置与提交之间留有间距', async () => {
   const body = `
     <div class="kxed-advanced-search-card-footer">
       <button id="reset" type="button" class="kxed-button kxed-button-default">重置</button><button id="submit" type="button" class="kxed-button kxed-color-primary">搜索</button>
     </div>`
   await within(body, async (page) => {
     const gap = await page.evaluate(() => document.getElementById('submit').getBoundingClientRect().left - document.getElementById('reset').getBoundingClientRect().right)
-    assert.ok(gap >= 4, `gap ${gap}`)
+    expect(gap >= 4, `间距 ${gap}`).toBeTruthy()
   })
 })

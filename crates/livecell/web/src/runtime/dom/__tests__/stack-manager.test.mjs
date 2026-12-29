@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { expect, it } from 'vite-plus/test'
 import { KxedAssetRegistry } from '#runtime/transport/asset-registry'
 import { ModalStack } from '../stack-manager'
 
@@ -71,7 +70,7 @@ class MiniNode {
     return []
   }
   closest(selector) {
-    assert.equal(selector, '[data-kxed-portal]')
+    expect(selector).toBe('[data-kxed-portal]')
     return this.attributes.has('data-kxed-portal') ? this : (this.parentNode?.closest(selector) ?? null)
   }
   addEventListener(type, fn) {
@@ -95,7 +94,7 @@ function setupPage() {
   return { body, page }
 }
 
-test('ModalStack portals overlays to body, preserves Alpine scope, manages inert and morph round-trip', () => {
+it('ModalStack 把浮层传送到 body，保留 Alpine scope、管理 inert，并在 morph 前后搬回搬出', () => {
   const { body, page } = setupPage()
   const topbar = new MiniNode('HEADER')
   topbar._x_dataStack = [{ kxedOpen: () => true }]
@@ -107,43 +106,43 @@ test('ModalStack portals overlays to body, preserves Alpine scope, manages inert
   const stack = new ModalStack()
   const first = stack.push({ element: drawer, modal: true, portal: true })
   const portal = body.querySelector(':scope > [data-kxed-portal]')
-  assert.ok(portal, 'portal container is created at end of body')
-  assert.equal(drawer.parentNode, portal, 'drawer escapes topbar into portal')
-  assert.equal(drawer._x_dataStack, topbar._x_dataStack, 'Alpine scope stack is preserved on portaled node')
-  assert.equal(page.getAttribute('inert'), '', 'page root becomes inert')
-  assert.equal(stack.isTop(first), true)
+  expect(portal, 'portal 容器创建在 body 末尾').toBeTruthy()
+  expect(drawer.parentNode, '抽屉脱离顶栏进入 portal').toBe(portal)
+  expect(drawer._x_dataStack, '传送出去的节点保留 Alpine scope 栈').toBe(topbar._x_dataStack)
+  expect(page.getAttribute('inert'), '页面根节点变为 inert').toBe('')
+  expect(stack.isTop(first)).toBe(true)
 
   const second = stack.push({ element: modal, modal: true, portal: true })
-  assert.equal(stack.isTop(first), false)
-  assert.equal(stack.isTop(second), true)
-  assert.equal(drawer.inert, true, 'lower overlay becomes inert when nested modal opens')
-  assert.equal(modal.inert, false)
-  assert.ok(Number(modal.style.zIndex) > Number(drawer.style.zIndex))
+  expect(stack.isTop(first)).toBe(false)
+  expect(stack.isTop(second)).toBe(true)
+  expect(drawer.inert, '嵌套弹窗打开时下层浮层变为 inert').toBe(true)
+  expect(modal.inert).toBe(false)
+  expect(Number(modal.style.zIndex) > Number(drawer.style.zIndex)).toBeTruthy()
 
   stack.suspendPortals()
-  assert.equal(drawer.parentNode, topbar, 'drawer returns to original parent before morph')
-  assert.equal(drawer._x_dataStack, undefined, 'borrowed stack is cleared during morph')
+  expect(drawer.parentNode, 'morph 前抽屉回到原父节点').toBe(topbar)
+  expect(drawer._x_dataStack, 'morph 期间清掉借来的栈').toBe(undefined)
   stack.resumePortals()
-  assert.equal(drawer.parentNode, portal, 'drawer re-enters portal after morph')
-  assert.equal(drawer._x_dataStack, topbar._x_dataStack)
+  expect(drawer.parentNode, 'morph 后抽屉重新进入 portal').toBe(portal)
+  expect(drawer._x_dataStack).toBe(topbar._x_dataStack)
 
   stack.remove(second)
-  assert.equal(modal.parentNode, page)
-  assert.equal(drawer.inert, false)
-  assert.equal(page.getAttribute('inert'), '', 'page stays inert while first overlay remains open')
+  expect(modal.parentNode).toBe(page)
+  expect(drawer.inert).toBe(false)
+  expect(page.getAttribute('inert'), '第一个浮层仍打开时页面保持 inert').toBe('')
 
   stack.remove(first)
-  assert.equal(drawer.parentNode, topbar)
-  assert.equal(page.getAttribute('inert'), null, 'page inert clears when stack empties')
+  expect(drawer.parentNode).toBe(topbar)
+  expect(page.getAttribute('inert'), '栈清空时取消页面 inert').toBe(null)
 })
 
-test('a portaled control regains lost focus without scrolling, unless focus moved or the control left the overlay', async () => {
+it('传送出去的控件丢失焦点后不滚动地拿回来，焦点已移走或控件已离开浮层时除外', async () => {
   const { body, page } = setupPage()
   const drawer = page.appendChild(new MiniNode('DIV'))
   const buttons = Array.from({ length: 4 }, () => {
     const button = drawer.appendChild(new MiniNode('BUTTON'))
     button.focus = (options) => {
-      assert.equal(options.preventScroll, true)
+      expect(options.preventScroll).toBe(true)
       document.activeElement = button
     }
     return button
@@ -160,7 +159,7 @@ test('a portaled control regains lost focus without scrolling, unless focus move
         stack.resumePortals()
         await Promise.resolve()
         const expected = moved ? drawer : removed ? body : button
-        assert.ok(document.activeElement === expected, JSON.stringify({ index: buttons.indexOf(button), moved, removed }))
+        expect(document.activeElement === expected, JSON.stringify({ index: buttons.indexOf(button), moved, removed })).toBeTruthy()
         if (removed) drawer.append(button)
       }
     }
@@ -170,10 +169,10 @@ test('a portaled control regains lost focus without scrolling, unless focus move
   document.activeElement = body
   stack.push({ element: drawer, modal: true, portal: true })
   await Promise.resolve()
-  assert.ok(document.activeElement === buttons[0])
+  expect(document.activeElement === buttons[0]).toBeTruthy()
 })
 
-test('KxedAssetRegistry seeds data-kxed-bundle keys and loads missing styles in parallel', async () => {
+it('KxedAssetRegistry 登记 data-kxed-bundle 里的 key，缺的样式并行加载', async () => {
   const head = new MiniNode('HEAD')
   const bundled = new MiniNode('LINK')
   bundled.setAttribute('data-kxed-asset', 'style:file:assets/style.css:0123456789abcdef')
@@ -197,9 +196,9 @@ test('KxedAssetRegistry seeds data-kxed-bundle keys and loads missing styles in 
   )
 
   // Both non-bundled styles are appended immediately in declared order (parallel, not serial).
-  assert.equal(head.children.length, 3)
-  assert.equal(head.children[1].getAttribute('data-kxed-asset'), 'style:file:assets/a.css:1111111111111111')
-  assert.equal(head.children[2].getAttribute('data-kxed-asset'), 'style:file:assets/b.css:2222222222222222')
+  expect(head.children.length).toBe(3)
+  expect(head.children[1].getAttribute('data-kxed-asset')).toBe('style:file:assets/a.css:1111111111111111')
+  expect(head.children[2].getAttribute('data-kxed-asset')).toBe('style:file:assets/b.css:2222222222222222')
   head.children[2].listeners.get('load')()
   head.children[1].listeners.get('load')()
   await installPromise

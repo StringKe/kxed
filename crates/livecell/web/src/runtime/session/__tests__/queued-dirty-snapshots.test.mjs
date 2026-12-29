@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { clearDirtyFields, isControlUnconfirmed, markControlDirty } from '#runtime/dom/form-dirty'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -91,7 +90,7 @@ function createFormHarness() {
 
 const wire = (page, revision, effects, extra = {}) => ({ version: 1, page, revision, assets: [], effects, ...extra })
 
-test('#1.1 queued stale update does not confirm newer draft typed while queued or explicitly mismatched', async () => {
+it('#1.1 排队中的旧值更新或与控件不一致的显式更新，都不确认更新的草稿', async () => {
   const h = createFormHarness()
   clearDirtyFields()
   const form = { tagName: 'FORM', closest: (sel) => (sel === 'form' ? form : null), querySelectorAll: () => [bodyEl] }
@@ -124,13 +123,13 @@ test('#1.1 queued stale update does not confirm newer draft typed while queued o
   await flush()
 
   const bodyReq = h.httpRequests.shift()
-  assert.equal(bodyReq.request.updates[0].value, 'one')
+  expect(bodyReq.request.updates[0].value).toBe('one')
   bodyReq.reply(wire('page-a', 2, [{ kind: 'morph', target: 'page-a', html: 'one' }], { event_id: bodyReq.request.event_id }))
   await pBody
   await settleFrames()
 
-  assert.equal(bodyEl.value, 'fresh', 'old queued payload must not overwrite newer draft')
-  assert.equal(isControlUnconfirmed(bodyEl), true, 'newer draft version must remain unconfirmed')
+  expect(bodyEl.value, '排队的旧载荷不能覆盖更新的草稿').toBe('fresh')
+  expect(isControlUnconfirmed(bodyEl), '更新的草稿版本必须保持未确认').toBe(true)
 
   // 控件已为 fresh 时显式入队旧值 one，同样不得确认 fresh。
   const pExplicitOld = window.$kxed.request.update('field:body', 'one', { transport: 'post' })
@@ -140,8 +139,8 @@ test('#1.1 queued stale update does not confirm newer draft typed while queued o
   await pExplicitOld
   await settleFrames()
 
-  assert.equal(bodyEl.value, 'fresh')
-  assert.equal(isControlUnconfirmed(bodyEl), true)
+  expect(bodyEl.value).toBe('fresh')
+  expect(isControlUnconfirmed(bodyEl)).toBe(true)
 
   // 发送与当前控件一致的 fresh 后才确认草稿。
   const pFresh = window.$kxed.request.update('field:body', 'fresh', { transport: 'post' })
@@ -151,11 +150,11 @@ test('#1.1 queued stale update does not confirm newer draft typed while queued o
   await pFresh
   await settleFrames()
 
-  assert.equal(isControlUnconfirmed(bodyEl), false)
+  expect(isControlUnconfirmed(bodyEl)).toBe(false)
   clearDirtyFields()
 })
 
-test('#1.1 failed DOM patch does not confirm queued dirty field snapshot', async () => {
+it('#1.1 DOM 补丁应用失败时不确认排队的脏字段快照', async () => {
   const h = createFormHarness()
   clearDirtyFields()
   const form = { tagName: 'FORM', closest: (sel) => (sel === 'form' ? form : null), querySelectorAll: () => [bodyEl] }
@@ -172,12 +171,12 @@ test('#1.1 failed DOM patch does not confirm queued dirty field snapshot', async
 
   markControlDirty(bodyEl)
   const pending = window.$kxed.request.update('field:body', 'draft', { transport: 'post' })
-  const rejected = assert.rejects(pending, /patch desynced/)
+  const rejected = expect(pending).rejects.toThrow(/patch desynced/)
   await flush()
   const req = h.httpRequests.shift()
   req.reply(wire('page-a', 1, [{ kind: 'patch', target: 'page-a', frame: { base_seq: 9, next_seq: 10, templates: [], ops: [] } }], { event_id: req.request.event_id }))
   await rejected
 
-  assert.equal(isControlUnconfirmed(bodyEl), true, 'failed DOM apply must keep draft unconfirmed')
+  expect(isControlUnconfirmed(bodyEl), 'DOM 应用失败时草稿必须保持未确认').toBe(true)
   clearDirtyFields()
 })

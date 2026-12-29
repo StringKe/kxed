@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -32,7 +31,7 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -77,7 +76,7 @@ async function sampleClose(leave) {
   let samples
   await within(body, async (page) => {
     await page.click('#pick-trigger')
-    await reaches(page, '#pick-popup', true)
+    await expectReached(page, '#pick-popup', true)
     await page.waitForFunction(() => document.getElementById('pick-popup').getAttribute('data-kxed-floating') === 'true')
     await page.evaluate(() =>
       Promise.all(
@@ -106,39 +105,39 @@ async function sampleClose(leave) {
 }
 
 for (const leave of [true, false]) {
-  test(`floating styles stay while the panel is visible and are cleared once it is hidden (leave transition: ${leave})`, async () => {
+  it(`面板可见期间保留浮层样式，隐藏后清除（离开过渡：${leave}）`, async () => {
     const samples = await sampleClose(leave)
-    assert.ok(
+    expect(
       samples.every((s) => s.floating || s.hidden),
-      `cleared while still visible: ${JSON.stringify(samples)}`,
-    )
-    assert.deepEqual(samples.at(-1), { floating: false, hidden: true })
+      `面板还可见时样式就被清掉：${JSON.stringify(samples)}`,
+    ).toBeTruthy()
+    expect(samples.at(-1)).toStrictEqual({ floating: false, hidden: true })
   })
 }
 
-test('bottom panel flips upward with end alignment near the bottom-right corner, stays below with start alignment when it fits, and clamps height with a scrollbar', async () => {
+it('下方面板靠近右下角时向上翻并按 end 对齐，放得下时留在下方按 start 对齐，放不下时限高出滚动条', async () => {
   const flipped = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 620, top: 540, width: 80, height: 32 }, panel: { width: 220, height: 180 } })
-  assert.equal(flipped.placement, 'top')
-  assert.equal(flipped.align, 'end')
-  assert.equal(flipped.left, 700 - 220)
-  assert.equal(flipped.bottom, 540 - 5)
-  assert.equal(flipped.overflowY, '')
+  expect(flipped.placement).toBe('top')
+  expect(flipped.align).toBe('end')
+  expect(flipped.left).toBe(700 - 220)
+  expect(flipped.bottom).toBe(540 - 5)
+  expect(flipped.overflowY).toBe('')
 
   const below = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 24, top: 40, width: 200, height: 32 }, panel: { width: 200, height: 160 } })
-  assert.equal(below.placement, 'bottom')
-  assert.equal(below.align, null)
-  assert.equal(below.left, 24)
-  assert.equal(below.top, 77)
-  assert.equal(below.overflowY, '')
+  expect(below.placement).toBe('bottom')
+  expect(below.align).toBe(null)
+  expect(below.left).toBe(24)
+  expect(below.top).toBe(77)
+  expect(below.overflowY).toBe('')
 
   const clamped = await placeBelow({ viewport: { width: 320, height: 300 }, trigger: { left: 2, top: 140, width: 58, height: 32 }, panel: { width: 240, height: 500 } })
-  assert.equal(clamped.placement, 'top')
-  assert.equal(clamped.maxHeight, '127px')
-  assert.equal(clamped.overflowY, 'auto')
-  assert.equal(clamped.left, 8)
+  expect(clamped.placement).toBe('top')
+  expect(clamped.maxHeight).toBe('127px')
+  expect(clamped.overflowY).toBe('auto')
+  expect(clamped.left).toBe(8)
 })
 
-test('bottom pagination size picker flips upward without growing document scrollHeight and cleans up on close', async () => {
+it('底部的分页条数下拉向上翻开且不撑高文档 scrollHeight，关闭后清理浮层定位', async () => {
   const options = ['10 条/页', '25 条/页', '50 条/页', '100 条/页'].map((label, idx) => `<button id="opt-${idx}" type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="${idx === 1}" data-kxed-value="${idx}" data-kxed-label="${label}">${label}</button>`).join('')
   const body = `
     <div style="height:540px"></div>
@@ -159,7 +158,7 @@ test('bottom pagination size picker flips upward without growing document scroll
     async (page) => {
       const beforeScrollHeight = await page.evaluate(() => document.documentElement.scrollHeight)
       await page.click('#size-trigger')
-      await reaches(page, '#size-popup', true)
+      await expectReached(page, '#size-popup', true)
       await page.waitForFunction(() => document.getElementById('size-popup').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
 
@@ -184,18 +183,18 @@ test('bottom pagination size picker flips upward without growing document scroll
         }
       })
 
-      assert.equal(metrics.position, 'fixed')
-      assert.equal(metrics.placement, 'top')
-      assert.equal(metrics.floating, 'true')
-      assert.ok(metrics.panelRect.bottom <= metrics.trigger.top + 2, `expected panel bottom ${metrics.panelRect.bottom} <= trigger top ${metrics.trigger.top} + 2`)
-      assert.ok(metrics.panelRect.top >= 0, `expected panel top ${metrics.panelRect.top} >= 0`)
-      assert.equal(metrics.scrollHeight, beforeScrollHeight, 'opening pagination dropdown must not grow document scrollHeight')
+      expect(metrics.position).toBe('fixed')
+      expect(metrics.placement).toBe('top')
+      expect(metrics.floating).toBe('true')
+      expect(metrics.panelRect.bottom <= metrics.trigger.top + 2, `面板底边 ${metrics.panelRect.bottom} 应不超过触发键顶边 ${metrics.trigger.top} + 2`).toBeTruthy()
+      expect(metrics.panelRect.top >= 0, `面板顶边 ${metrics.panelRect.top} 应不小于 0`).toBeTruthy()
+      expect(metrics.scrollHeight, '打开分页下拉不得撑高文档 scrollHeight').toBe(beforeScrollHeight)
       for (const opt of metrics.optRects) {
-        assert.ok(opt.top >= 0 && opt.bottom <= metrics.viewportHeight, `option clipped: ${JSON.stringify(opt)}`)
+        expect(opt.top >= 0 && opt.bottom <= metrics.viewportHeight, `选项被裁切：${JSON.stringify(opt)}`).toBeTruthy()
       }
 
       await page.keyboard.press('Escape')
-      await reaches(page, '#size-popup', false)
+      await expectReached(page, '#size-popup', false)
       await page.waitForFunction(() => !document.getElementById('size-popup').hasAttribute('data-kxed-floating'))
       const cleaned = await page.evaluate(() => {
         const panel = document.getElementById('size-popup')
@@ -208,13 +207,13 @@ test('bottom pagination size picker flips upward without growing document scroll
           floating: panel.getAttribute('data-kxed-floating'),
         }
       })
-      assert.deepEqual(cleaned, { position: '', top: '', bottom: '', left: '', placement: null, floating: null })
+      expect(cleaned).toStrictEqual({ position: '', top: '', bottom: '', left: '', placement: null, floating: null })
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('table row More menu inside scrolled .kxed-table-scroll escapes overflow, flips upward and stays in viewport', async () => {
+it('滚动过的 .kxed-table-scroll 里行「更多」菜单脱离 overflow 裁切，向上翻开且留在视口内', async () => {
   const fillerRows = Array.from({ length: 8 }, (_, idx) => `<tr class="kxed-table-row"><td class="kxed-table-cell">Row ${idx + 1}</td><td class="kxed-table-cell">-</td></tr>`).join('')
   const menuItems = ['查看详情', '编辑记录', '复制链接', '归档任务', '删除'].map((label, idx) => `<div class="kxed-menu-row" role="none"><button id="mi-${idx}" type="button" class="kxed-menu-item" role="menuitem">${label}</button></div>`).join('')
   const body = `
@@ -247,7 +246,7 @@ test('table row More menu inside scrolled .kxed-table-scroll escapes overflow, f
       })
       const beforeScrollHeight = await page.evaluate(() => document.documentElement.scrollHeight)
       await page.click('#row-more')
-      await reaches(page, '#row-menu-panel', true)
+      await expectReached(page, '#row-menu-panel', true)
       await page.waitForFunction(() => document.getElementById('row-menu-panel').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
 
@@ -273,24 +272,24 @@ test('table row More menu inside scrolled .kxed-table-scroll escapes overflow, f
         }
       })
 
-      assert.equal(metrics.position, 'fixed')
-      assert.equal(metrics.placement, 'top')
-      assert.ok(metrics.panelRect.bottom <= metrics.trigger.top + 2)
-      assert.ok(metrics.panelRect.top >= 0)
-      assert.equal(metrics.scrollHeight, beforeScrollHeight)
+      expect(metrics.position).toBe('fixed')
+      expect(metrics.placement).toBe('top')
+      expect(metrics.panelRect.bottom <= metrics.trigger.top + 2).toBeTruthy()
+      expect(metrics.panelRect.top >= 0).toBeTruthy()
+      expect(metrics.scrollHeight).toBe(beforeScrollHeight)
       for (const item of metrics.items) {
-        assert.ok(item.top >= 0 && item.bottom <= metrics.vh && item.left >= 0 && item.right <= metrics.vw, `menu item clipped: ${JSON.stringify(item)}`)
+        expect(item.top >= 0 && item.bottom <= metrics.vh && item.left >= 0 && item.right <= metrics.vw, `菜单项被裁切：${JSON.stringify(item)}`).toBeTruthy()
       }
 
       await page.keyboard.press('Escape')
-      await reaches(page, '#row-menu-panel', false)
+      await expectReached(page, '#row-menu-panel', false)
       await page.waitForFunction(() => !document.getElementById('row-menu-panel').hasAttribute('data-kxed-floating'))
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('top Select opens downward and follows scroll while bottom Select flips upward', async () => {
+it('顶部 Select 向下展开并跟随滚动，底部 Select 向上翻开', async () => {
   const makeOptions = (prefix) => Array.from({ length: 6 }, (_, i) => `<button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="${i}">${prefix} ${i + 1}</button>`).join('')
   const body = `
     <div style="padding:16px">
@@ -315,7 +314,7 @@ test('top Select opens downward and follows scroll while bottom Select flips upw
         await page.evaluate(() => window.scrollTo(0, 0))
         await nextFrame(page)
         await page.click(`#${id}-trigger`)
-        await reaches(page, `#${id}-panel`, true)
+        await expectReached(page, `#${id}-panel`, true)
         for (const y of [0, 10, 5, 15, 0]) {
           await page.evaluate((y) => window.scrollTo(0, y), y)
           await nextFrame(page)
@@ -328,12 +327,12 @@ test('top Select opens downward and follows scroll while bottom Select flips upw
           }, id)
           const upward = id === 'bot'
           const label = JSON.stringify({ id, y, metrics })
-          assert.equal(metrics.placement, upward ? 'top' : 'bottom', label)
-          assert.ok(metrics.top >= 0 && metrics.bottom <= 600, label)
-          assert.ok(Math.abs((upward ? metrics.above : metrics.below) - 8) <= 2, label)
+          expect(metrics.placement, label).toBe(upward ? 'top' : 'bottom')
+          expect(metrics.top >= 0 && metrics.bottom <= 600, label).toBeTruthy()
+          expect(Math.abs((upward ? metrics.above : metrics.below) - 8) <= 2, label).toBeTruthy()
         }
         await page.keyboard.press('Escape')
-        await reaches(page, `#${id}-panel`, false)
+        await expectReached(page, `#${id}-panel`, false)
       }
     },
     { viewport: { width: 960, height: 600 } },

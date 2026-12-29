@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -21,13 +20,13 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('DatePicker closes reliably on Escape during enter transition, after settle and when requestAnimationFrame is stalled', async () => {
+it('DatePicker 在进场过渡中、过渡结束后与 requestAnimationFrame 停摆时按 Escape 都能关闭', async () => {
   const days = Array.from({ length: 7 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 2}" tabindex="${i === 2 ? 0 : -1}">${i + 1}</button>`).join('')
   const body = `
     <div id="picker" class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
@@ -39,17 +38,17 @@ test('DatePicker closes reliably on Escape during enter transition, after settle
     </div>`
   await within(body, async (page) => {
     await page.click('#date-btn')
-    await reaches(page, '', 'd3')
+    await expectReached(page, '', 'd3')
     await page.keyboard.press('Escape')
-    await reaches(page, '#cal', false)
-    await reaches(page, '', 'date-btn')
+    await expectReached(page, '#cal', false)
+    await expectReached(page, '', 'date-btn')
 
     await page.click('#date-btn')
-    await reaches(page, '', 'd3')
+    await expectReached(page, '', 'd3')
     await page.waitForTimeout(250)
     await page.keyboard.press('Escape')
-    await reaches(page, '#cal', false)
-    await reaches(page, '', 'date-btn')
+    await expectReached(page, '#cal', false)
+    await expectReached(page, '', 'date-btn')
 
     // 模拟窗口被遮挡导致 requestAnimationFrame 停摆，开合与 Escape 依然在超时兜底下完成。
     await page.evaluate(() => {
@@ -65,7 +64,7 @@ test('DatePicker closes reliably on Escape during enter transition, after settle
   })
 })
 
-test('scroll lock clears across viewport breakpoints, modal teardown and page navigation', async () => {
+it('跨过视口断点、弹窗拆除与页面导航后解除滚动锁', async () => {
   const panelBody = `
     <div id="panel" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
       <div class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()"></div>
@@ -97,11 +96,11 @@ test('scroll lock clears across viewport breakpoints, modal teardown and page na
     await page.evaluate(() => {
       window.Kxed.patchDomTree(document.getElementById('wrap'), '<div id="wrap"><p>navigated</p></div>')
     })
-    await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY !== 'hidden')
+    await expect(page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY !== 'hidden')).resolves.not.toThrow()
   })
 })
 
-test('narrow right-edge triggers align .kxed-select-dropdown and .kxed-tree-select-panel to inline-end within viewport', async () => {
+it('窄屏下靠右边缘的触发键打开时，.kxed-select-dropdown 与 .kxed-tree-select-panel 对齐 inline-end 且不超出视口', async () => {
   const body = `
     <div style="display:flex;justify-content:flex-end;padding-inline:12px">
       <div id="sel" class="kxed-select-panel kxed-picker-root" style="width:72px" x-data="kxedPicker({search:''})">
@@ -119,18 +118,18 @@ test('narrow right-edge triggers align .kxed-select-dropdown and .kxed-tree-sele
       await page.click('#sel-btn')
       await page.waitForFunction(() => document.getElementById('sel-pop').getAttribute('data-kxed-align') === 'end')
       const selRight = await page.evaluate(() => document.getElementById('sel-pop').getBoundingClientRect().right <= document.documentElement.clientWidth)
-      assert.equal(selRight, true)
+      expect(selRight).toBe(true)
 
       await page.click('#tree-btn')
       await page.waitForFunction(() => document.getElementById('tree-pop').getAttribute('data-kxed-align') === 'end')
       const treeRight = await page.evaluate(() => document.getElementById('tree-pop').getBoundingClientRect().right <= document.documentElement.clientWidth)
-      assert.equal(treeRight, true)
+      expect(treeRight).toBe(true)
     },
     { viewport: { width: 390, height: 844 } },
   )
 })
 
-test('searchable select intercepts Enter in .kxed-options-search without submitting outer form', async () => {
+it('在可搜索下拉的 .kxed-options-search 里按 Enter 时被拦下，不提交外层表单', async () => {
   const body = `
     <form id="outer-form">
       <div class="kxed-select-panel" x-data="kxedPicker({search:''})">
@@ -158,8 +157,8 @@ test('searchable select intercepts Enter in .kxed-options-search without submitt
     await page.click('#open-sel')
     await page.waitForFunction(() => document.activeElement?.id === 'opt-search')
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate(() => window.__submitted), 0)
-    assert.deepEqual(await page.evaluate(() => window.__picked), ['opt-1'])
+    expect(await page.evaluate(() => window.__submitted)).toBe(0)
+    expect(await page.evaluate(() => window.__picked)).toStrictEqual(['opt-1'])
 
     // Even when no options are visible, Enter in search must not submit outer form
     await page.evaluate(() => {
@@ -168,11 +167,11 @@ test('searchable select intercepts Enter in .kxed-options-search without submitt
     })
     await page.focus('#opt-search')
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate(() => window.__submitted), 0)
+    expect(await page.evaluate(() => window.__submitted)).toBe(0)
   })
 })
 
-test('calendar supports PageUp/PageDown month flipping and cross-month arrow navigation', async () => {
+it('日历里按 PageUp、PageDown 翻月，方向键可跨月移动', async () => {
   const body = `
     <div id="rp" class="kxed-date-picker kxed-range-picker" data-livecell-date-range data-kxed-range-month="2026-04" data-kxed-range-months='["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]' data-kxed-first-day="1" x-data="kxedPicker()">
       <div class="kxed-input-wrap">
@@ -200,27 +199,27 @@ test('calendar supports PageUp/PageDown month flipping and cross-month arrow nav
     // ArrowRight on last day of April crosses into May 1
     await page.focus('button[data-kxed-range-date="2026-04-30"]')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await page.textContent('#rp-title'), 'May 2026')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-05-01')
+    expect(await page.textContent('#rp-title')).toBe('May 2026')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date'))).toBe('2026-05-01')
 
     // ArrowLeft on May 1 crosses back to April 30
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await page.textContent('#rp-title'), 'Apr 2026')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-04-30')
+    expect(await page.textContent('#rp-title')).toBe('Apr 2026')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date'))).toBe('2026-04-30')
 
     // PageDown jumps to May preserving day index (clamped)
     await page.keyboard.press('PageDown')
-    assert.equal(await page.textContent('#rp-title'), 'May 2026')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-05-30')
+    expect(await page.textContent('#rp-title')).toBe('May 2026')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date'))).toBe('2026-05-30')
 
     // PageUp jumps back to April
     await page.keyboard.press('PageUp')
-    assert.equal(await page.textContent('#rp-title'), 'Apr 2026')
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date')), '2026-04-30')
+    expect(await page.textContent('#rp-title')).toBe('Apr 2026')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-kxed-range-date'))).toBe('2026-04-30')
   })
 })
 
-test('narrow sidebar drawer integrates with modalStack so Escape closes nested modal before sidebar', async () => {
+it('窄屏侧栏抽屉接入 modalStack：Escape 先关嵌套弹窗，再关侧栏', async () => {
   const body = `
     <div id="panel" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-on:keydown.escape.window="close()" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
       <div class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()"></div>
@@ -249,7 +248,7 @@ test('narrow sidebar drawer integrates with modalStack so Escape closes nested m
       // First Escape closes only the nested modal, sidebar remains open
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => document.getElementById('modal-panel').getClientRects().length === 0)
-      assert.equal(await page.evaluate(() => document.getElementById('panel').dataset.kxedDrawer), 'open')
+      expect(await page.evaluate(() => document.getElementById('panel').dataset.kxedDrawer)).toBe('open')
 
       // Second Escape closes the sidebar drawer
       await page.focus('#nav-link')
@@ -260,7 +259,7 @@ test('narrow sidebar drawer integrates with modalStack so Escape closes nested m
   )
 })
 
-test('external Alpine $set() updates custom Select trigger label and option aria-selected for single and multiple selects', async () => {
+it('外部用 Alpine $set() 改值时，单选与多选的自定义 Select 都更新触发键文字与选项的 aria-selected', async () => {
   const body = `
     <div id="lc-page" data-livecell-page="page-1" data-livecell-detached>
       <button id="set-admin" type="button" x-data x-on:click="$set('role', 'admin')">Set Admin</button>
@@ -295,15 +294,15 @@ test('external Alpine $set() updates custom Select trigger label and option aria
     </div>`
   await within(body, async (page) => {
     await page.click('#set-admin')
-    assert.equal(await page.textContent('#role-label'), 'Administrator')
-    assert.equal(await page.getAttribute('#role-admin', 'aria-selected'), 'true')
-    assert.equal(await page.getAttribute('#role-member', 'aria-selected'), 'false')
-    assert.equal(await page.evaluate(() => document.getElementById('role-hidden').value), 'admin')
+    expect(await page.textContent('#role-label')).toBe('Administrator')
+    expect(await page.getAttribute('#role-admin', 'aria-selected')).toBe('true')
+    expect(await page.getAttribute('#role-member', 'aria-selected')).toBe('false')
+    expect(await page.evaluate(() => document.getElementById('role-hidden').value)).toBe('admin')
 
     await page.click('#clear-role')
-    assert.equal(await page.textContent('#role-label'), 'Choose role')
-    assert.equal(await page.getAttribute('#role-admin', 'aria-selected'), 'false')
-    assert.equal(await page.getAttribute('#role-empty', 'aria-selected'), 'true')
+    expect(await page.textContent('#role-label')).toBe('Choose role')
+    expect(await page.getAttribute('#role-admin', 'aria-selected')).toBe('false')
+    expect(await page.getAttribute('#role-empty', 'aria-selected')).toBe('true')
 
     const labels = { a: 'Alpha', b: 'Beta', c: 'Charlie' }
     for (const [action, tags] of [
@@ -313,13 +312,13 @@ test('external Alpine $set() updates custom Select trigger label and option aria
       ['set-tags', ['b', 'c']],
     ]) {
       await page.click('#' + action)
-      assert.equal(await page.textContent('#tags-label'), tags.map((key) => labels[key]).join(', '))
-      for (const key of Object.keys(labels)) assert.equal(await page.getAttribute('#tag-' + key, 'aria-selected'), String(tags.includes(key)))
+      expect(await page.textContent('#tags-label')).toBe(tags.map((key) => labels[key]).join(', '))
+      for (const key of Object.keys(labels)) expect(await page.getAttribute('#tag-' + key, 'aria-selected')).toBe(String(tags.includes(key)))
     }
   })
 })
 
-test('Select::multiple tag capsule remove button supports click, Backspace and stays in sync with $set()', async () => {
+it('Select::multiple 的标签胶囊支持点移除键与按 Backspace 移除，并与 $set() 保持同步', async () => {
   const body = `
     <div id="lc-page" data-livecell-page="page-2" data-livecell-detached>
       <button id="set-labels" type="button" x-data x-on:click="$set('labels', ['gamma', 'alpha'])">Set Labels</button>
@@ -348,37 +347,37 @@ test('Select::multiple tag capsule remove button supports click, Backspace and s
 
     // Clicking tag close removes single value, dispatches input/change, and does not open dropdown
     await page.click('#rm-alpha')
-    assert.equal(await page.evaluate(() => document.getElementById('labels-hidden').value), 'beta')
-    assert.deepEqual(await page.evaluate(() => window.__events), [
+    expect(await page.evaluate(() => document.getElementById('labels-hidden').value)).toBe('beta')
+    expect(await page.evaluate(() => window.__events)).toStrictEqual([
       ['input', 'beta'],
       ['change', 'beta'],
     ])
-    assert.equal(await page.getAttribute('#lbl-alpha', 'aria-selected'), 'false')
-    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'true')
-    assert.equal(await page.evaluate(() => document.getElementById('tag-pop').getClientRects().length), 0)
+    expect(await page.getAttribute('#lbl-alpha', 'aria-selected')).toBe('false')
+    expect(await page.getAttribute('#lbl-beta', 'aria-selected')).toBe('true')
+    expect(await page.evaluate(() => document.getElementById('tag-pop').getClientRects().length)).toBe(0)
 
     // Pressing Backspace on trigger removes last remaining tag and restores placeholder
     await page.focus('#tag-trigger')
     await page.keyboard.press('Backspace')
-    assert.equal(await page.evaluate(() => document.getElementById('labels-hidden').value), '')
-    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')
-    assert.equal(await page.evaluate(() => document.querySelector('#tag-sel .kxed-tree-select-placeholder')?.textContent), 'Pick labels')
+    expect(await page.evaluate(() => document.getElementById('labels-hidden').value)).toBe('')
+    expect(await page.getAttribute('#lbl-beta', 'aria-selected')).toBe('false')
+    expect(await page.evaluate(() => document.querySelector('#tag-sel .kxed-tree-select-placeholder')?.textContent)).toBe('Pick labels')
 
     // External $set() re-populates tag capsules and option aria-selected cleanly
     await page.click('#set-labels')
-    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => el.dataset.kxedSelectRemoveTag)), ['gamma', 'alpha'])
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => el.dataset.kxedSelectRemoveTag))).toStrictEqual(['gamma', 'alpha'])
     // 重建的移除键与服务端渲染的同一结构：关闭键 class、透明变体，照 Mantine Pill 不进 Tab 序。
-    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => [el.className, el.dataset.variant, el.tabIndex, el.getAttribute('aria-hidden'), Boolean(el.querySelector('.kxed-close-icon > svg'))])), [
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#tag-sel [data-kxed-select-remove-tag]')).map((el) => [el.className, el.dataset.variant, el.tabIndex, el.getAttribute('aria-hidden'), Boolean(el.querySelector('.kxed-close-icon > svg'))]))).toStrictEqual([
       ['kxed-close-button kxed-tag-close', 'transparent', -1, 'true', true],
       ['kxed-close-button kxed-tag-close', 'transparent', -1, 'true', true],
     ])
-    assert.equal(await page.getAttribute('#lbl-gamma', 'aria-selected'), 'true')
-    assert.equal(await page.getAttribute('#lbl-alpha', 'aria-selected'), 'true')
-    assert.equal(await page.getAttribute('#lbl-beta', 'aria-selected'), 'false')
+    expect(await page.getAttribute('#lbl-gamma', 'aria-selected')).toBe('true')
+    expect(await page.getAttribute('#lbl-alpha', 'aria-selected')).toBe('true')
+    expect(await page.getAttribute('#lbl-beta', 'aria-selected')).toBe('false')
   })
 })
 
-test('多选筛选打开时聚焦已选项，方向键只移动焦点，空格只切换当前复选框', async () => {
+it('多选筛选打开时聚焦已选项，方向键只移动焦点，空格只切换当前复选框', async () => {
   const options = ['Alpha', 'Beta', 'Gamma'].map((label, i) => `<label class="kxed-select-check"><input id="option${i}" type="checkbox" role="option" value="${i}" ${i === 1 ? 'checked' : ''}>${label}</label>`).join('')
   const body = `
     <div class="kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
@@ -389,7 +388,7 @@ test('多选筛选打开时聚焦已选项，方向键只移动焦点，空格�
   await within(body, async (page) => {
     await page.focus('#trigger')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'option1')
+    await expectReached(page, '', 'option1')
     for (const [key, index] of [
       ['ArrowDown', 2],
       ['ArrowDown', 0],
@@ -398,12 +397,12 @@ test('多选筛选打开时聚焦已选项，方向键只移动焦点，空格�
       ['End', 2],
     ]) {
       await page.keyboard.press(key)
-      await reaches(page, '', `option${index}`)
+      await expectReached(page, '', `option${index}`)
     }
     await page.keyboard.press('Space')
-    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#statuses :checked'), (item) => item.value)), ['1', '2'])
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#statuses :checked'), (item) => item.value))).toStrictEqual(['1', '2'])
     await page.keyboard.press('Escape')
-    await reaches(page, '#statuses', false)
-    await reaches(page, '', 'trigger')
+    await expectReached(page, '#statuses', false)
+    await expectReached(page, '', 'trigger')
   })
 })

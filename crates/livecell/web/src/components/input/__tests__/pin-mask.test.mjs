@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { distribute, extractMask, formatMask, maskCaret, parseMask, pinCharacters, pinMaskPlugin } from '../pin-mask'
 
 class FakeElement {
@@ -106,211 +105,202 @@ function mountMask(pattern, unmasked = false) {
   return { input, carrier, edit, keydown, paste }
 }
 
-test('the plugin registers the pin and mask directives on the events it handles', () => {
+it('插件注册 pin 与 mask 指令，并监听它们处理的事件', () => {
   const handlers = install()
-  assert.equal(pinMaskPlugin.name, 'kxed:pin-mask')
-  assert.deepEqual(handlers.pin.events, ['input', 'keydown', 'paste', 'focusin'])
-  assert.deepEqual(handlers.mask.events, ['input', 'keydown', 'paste'])
+  expect(pinMaskPlugin.name).toBe('kxed:pin-mask')
+  expect(handlers.pin.events).toStrictEqual(['input', 'keydown', 'paste', 'focusin'])
+  expect(handlers.mask.events).toStrictEqual(['input', 'keydown', 'paste'])
 })
 
-test('pin characters follow the cell type and distribute clamps to the last cell', () => {
-  assert.deepEqual(pinCharacters('number', '1a-2 3'), ['1', '2', '3'])
-  assert.deepEqual(pinCharacters('alphanumeric', 'a1-B2'), ['a', '1', 'B', '2'])
+it('pin 字符按格子类型过滤，distribute 写到最后一格为止', () => {
+  expect(pinCharacters('number', '1a-2 3')).toStrictEqual(['1', '2', '3'])
+  expect(pinCharacters('alphanumeric', 'a1-B2')).toStrictEqual(['a', '1', 'B', '2'])
   const values = ['', '', '', '']
-  assert.equal(distribute(values, 1, ['7', '8']), 3)
-  assert.deepEqual(values, ['', '7', '8', ''])
-  assert.equal(distribute(values, 2, ['1', '2', '3']), 3)
-  assert.deepEqual(values, ['', '7', '1', '2'])
+  expect(distribute(values, 1, ['7', '8'])).toBe(3)
+  expect(values).toStrictEqual(['', '7', '8', ''])
+  expect(distribute(values, 2, ['1', '2', '3'])).toBe(3)
+  expect(values).toStrictEqual(['', '7', '1', '2'])
 })
 
-test('typing fills one cell, jumps to the next and writes the carrier', () => {
+it('输入时填入一格、跳到下一格并写入载体', () => {
   const { cells, carrier, type } = mountPin()
   cells[0].value = '7'
   type(cells[0], '7')
-  assert.equal(globalThis.focused, cells[1])
-  assert.equal(carrier.value, '7')
-  assert.deepEqual(carrier.events, ['input'])
+  expect(globalThis.focused).toBe(cells[1])
+  expect(carrier.value).toBe('7')
+  expect(carrier.events).toStrictEqual(['input'])
   cells[1].value = '89'
   type(cells[1], '9')
-  assert.equal(cells[1].value, '9')
-  assert.equal(carrier.value, '79')
+  expect(cells[1].value).toBe('9')
+  expect(carrier.value).toBe('79')
   cells[2].value = '1'
   type(cells[2], '1')
   cells[3].value = '2'
   type(cells[3], '2')
-  assert.equal(globalThis.focused, cells[3])
-  assert.equal(carrier.value, '7912')
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+  expect(globalThis.focused).toBe(cells[3])
+  expect(carrier.value).toBe('7912')
+  expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
 })
 
-test('characters outside the cell type are dropped', () => {
+it('不属于格子类型的字符被丢弃', () => {
   const { cells, carrier, type } = mountPin()
   cells[0].value = 'a'
   type(cells[0], 'a')
-  assert.equal(cells[0].value, '')
-  assert.equal(carrier.events.length, 0)
+  expect(cells[0].value).toBe('')
+  expect(carrier.events.length).toBe(0)
   cells[0].value = '5x'
   type(cells[0], 'x')
-  assert.equal(cells[0].value, '5')
-  assert.equal(carrier.value, '5')
+  expect(cells[0].value).toBe('5')
+  expect(carrier.value).toBe('5')
 
   const letters = mountPin('alphanumeric')
   letters.cells[0].value = 'Q'
   letters.type(letters.cells[0], 'Q')
-  assert.equal(letters.carrier.value, 'Q')
+  expect(letters.carrier.value).toBe('Q')
 })
 
-test('backspace in an empty cell clears the previous one and arrows move between cells', () => {
+it('空格子里按 Backspace 清掉前一格，方向键在格子间移动', () => {
   const { cells, carrier, fire } = mountPin()
   cells.forEach((cell, index) => {
     cell.value = String(index + 1)
   })
   cells[3].value = ''
   const filled = fire(cells[2], 'keydown', { key: 'Backspace' })
-  assert.equal(filled.preventDefault.mock.calls.length, 0)
+  expect(filled.preventDefault.mock.calls.length).toBe(0)
   const back = fire(cells[3], 'keydown', { key: 'Backspace' })
-  assert.equal(back.preventDefault.mock.calls.length, 1)
-  assert.equal(cells[2].value, '')
-  assert.equal(globalThis.focused, cells[2])
-  assert.equal(carrier.value, '12')
-  assert.equal(fire(cells[0], 'keydown', { key: 'Backspace' }).preventDefault.mock.calls.length, 0)
+  expect(back.preventDefault.mock.calls.length).toBe(1)
+  expect(cells[2].value).toBe('')
+  expect(globalThis.focused).toBe(cells[2])
+  expect(carrier.value).toBe('12')
+  expect(fire(cells[0], 'keydown', { key: 'Backspace' }).preventDefault.mock.calls.length).toBe(0)
 
   fire(cells[1], 'keydown', { key: 'ArrowRight' })
-  assert.equal(globalThis.focused, cells[2])
+  expect(globalThis.focused).toBe(cells[2])
   fire(cells[1], 'keydown', { key: 'ArrowLeft' })
-  assert.equal(globalThis.focused, cells[0])
+  expect(globalThis.focused).toBe(cells[0])
   fire(cells[1], 'keydown', { key: 'End' })
-  assert.equal(globalThis.focused, cells[3])
+  expect(globalThis.focused).toBe(cells[3])
   fire(cells[2], 'keydown', { key: 'Home' })
-  assert.equal(globalThis.focused, cells[0])
+  expect(globalThis.focused).toBe(cells[0])
   globalThis.focused = null
-  assert.equal(fire(cells[0], 'keydown', { key: 'ArrowLeft' }).preventDefault.mock.calls.length, 0)
-  assert.equal(fire(cells[1], 'keydown', { key: 'ArrowLeft', ctrlKey: true }).preventDefault.mock.calls.length, 0)
-  assert.equal(globalThis.focused, null)
+  expect(fire(cells[0], 'keydown', { key: 'ArrowLeft' }).preventDefault.mock.calls.length).toBe(0)
+  expect(fire(cells[1], 'keydown', { key: 'ArrowLeft', ctrlKey: true }).preventDefault.mock.calls.length).toBe(0)
+  expect(globalThis.focused).toBe(null)
 })
 
-test('paste spreads the filtered code across cells', () => {
+it('粘贴时把过滤后的验证码分到各格', () => {
   const { cells, carrier, fire } = mountPin()
   const clipboard = (text) => ({ clipboardData: { getData: () => text } })
   const full = fire(cells[2], 'paste', clipboard('12-34'))
-  assert.equal(full.preventDefault.mock.calls.length, 1)
-  assert.deepEqual(
-    cells.map((cell) => cell.value),
-    ['1', '2', '3', '4'],
-  )
-  assert.equal(carrier.value, '1234')
-  assert.deepEqual(carrier.events, ['input', 'change'])
+  expect(full.preventDefault.mock.calls.length).toBe(1)
+  expect(cells.map((cell) => cell.value)).toStrictEqual(['1', '2', '3', '4'])
+  expect(carrier.value).toBe('1234')
+  expect(carrier.events).toStrictEqual(['input', 'change'])
   fire(cells[2], 'paste', clipboard('98'))
-  assert.deepEqual(
-    cells.map((cell) => cell.value),
-    ['1', '2', '9', '8'],
-  )
-  assert.equal(globalThis.focused, cells[3])
+  expect(cells.map((cell) => cell.value)).toStrictEqual(['1', '2', '9', '8'])
+  expect(globalThis.focused).toBe(cells[3])
   fire(cells[0], 'paste', clipboard('abc'))
-  assert.equal(carrier.value, '1298')
+  expect(carrier.value).toBe('1298')
 })
 
-test('an autofilled code in one cell is distributed like a paste', () => {
+it('自动填充进一个格子的验证码按粘贴方式分发', () => {
   const { cells, carrier, fire } = mountPin('number', 6)
   cells[0].value = '482193'
   fire(cells[0], 'input', { inputType: 'insertReplacementText', data: null })
-  assert.deepEqual(
-    cells.map((cell) => cell.value),
-    ['4', '8', '2', '1', '9', '3'],
-  )
-  assert.equal(carrier.value, '482193')
-  assert.equal(globalThis.focused, cells[5])
+  expect(cells.map((cell) => cell.value)).toStrictEqual(['4', '8', '2', '1', '9', '3'])
+  expect(carrier.value).toBe('482193')
+  expect(globalThis.focused).toBe(cells[5])
 })
 
-test('focus selects the cell while disabled cells, composition and carrier events are ignored', () => {
+it('聚焦时选中格子内容；禁用格子、输入法组合中与载体事件被忽略', () => {
   const { cells, carrier, fire } = mountPin()
   fire(cells[1], 'focusin')
-  assert.equal(cells[1].selected, 1)
+  expect(cells[1].selected).toBe(1)
   fire(carrier, 'input')
-  assert.equal(carrier.events.length, 0)
+  expect(carrier.events.length).toBe(0)
   cells[0].value = '1'
   fire(cells[0], 'input', { inputType: 'insertCompositionText', data: '1', isComposing: true })
-  assert.equal(carrier.events.length, 0)
+  expect(carrier.events.length).toBe(0)
   cells[0].disabled = true
   fire(cells[0], 'input', { inputType: 'insertText', data: '1' })
   cells[1].readOnly = true
   fire(cells[1], 'paste', { clipboardData: { getData: () => '1234' } })
-  assert.equal(carrier.events.length, 0)
+  expect(carrier.events.length).toBe(0)
 })
 
-test('mask helpers extract slot characters, format lazily and place the caret', () => {
+it('掩码辅助函数提取占位字符、按需格式化并定位光标', () => {
   const tokens = parseMask('(999) 999-9999')
-  assert.equal(tokens.length, 14)
-  assert.equal(extractMask(tokens, '(555) 123-4567'), '5551234567')
-  assert.equal(extractMask(tokens, '555abc1234567'), '5551234567')
-  assert.equal(formatMask(tokens, ''), '')
-  assert.equal(formatMask(tokens, '555'), '(555')
-  assert.equal(formatMask(tokens, '5551'), '(555) 1')
-  assert.equal(formatMask(tokens, '5551234567'), '(555) 123-4567')
-  assert.equal(maskCaret(tokens, '(555) 1', 4), 7)
-  assert.equal(maskCaret(tokens, '(555) 1', 0), 0)
+  expect(tokens.length).toBe(14)
+  expect(extractMask(tokens, '(555) 123-4567')).toBe('5551234567')
+  expect(extractMask(tokens, '555abc1234567')).toBe('5551234567')
+  expect(formatMask(tokens, '')).toBe('')
+  expect(formatMask(tokens, '555')).toBe('(555')
+  expect(formatMask(tokens, '5551')).toBe('(555) 1')
+  expect(formatMask(tokens, '5551234567')).toBe('(555) 123-4567')
+  expect(maskCaret(tokens, '(555) 1', 4)).toBe(7)
+  expect(maskCaret(tokens, '(555) 1', 0)).toBe(0)
 
   const escaped = parseMask('+\\9 999%')
-  assert.deepEqual(escaped.slice(0, 2), [{ literal: '+' }, { literal: '9' }])
-  assert.equal(formatMask(escaped, '123'), '+9 123%')
+  expect(escaped.slice(0, 2)).toStrictEqual([{ literal: '+' }, { literal: '9' }])
+  expect(formatMask(escaped, '123')).toBe('+9 123%')
   const mixed = parseMask('aa-*9')
-  assert.equal(extractMask(mixed, 'A1B-#2'), 'AB#2')
-  assert.equal(formatMask(mixed, 'AB#2'), 'AB-#2')
-  assert.equal(extractMask(mixed, 'AB-\u0007#2'), 'AB#2')
+  expect(extractMask(mixed, 'A1B-#2')).toBe('AB#2')
+  expect(formatMask(mixed, 'AB#2')).toBe('AB-#2')
+  expect(extractMask(mixed, 'AB-\u0007#2')).toBe('AB#2')
 })
 
-test('mask input formats while typing, keeps the caret and writes the carrier', () => {
+it('掩码输入框边输入边格式化，保持光标并写入载体', () => {
   const { input, carrier, edit } = mountMask('(999) 999-9999')
   edit('5551')
-  assert.equal(input.value, '(555) 1')
-  assert.deepEqual(input.selection, [7, 7])
-  assert.equal(carrier.value, '(555) 1')
-  assert.deepEqual(carrier.events, ['input'])
+  expect(input.value).toBe('(555) 1')
+  expect(input.selection).toStrictEqual([7, 7])
+  expect(carrier.value).toBe('(555) 1')
+  expect(carrier.events).toStrictEqual(['input'])
   edit('(55) 123-4567', 3)
-  assert.equal(input.value, '(551) 234-567')
-  assert.deepEqual(input.selection, [3, 3])
+  expect(input.value).toBe('(551) 234-567')
+  expect(input.selection).toStrictEqual([3, 3])
   edit('5551234567')
-  assert.equal(carrier.value, '(555) 123-4567')
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+  expect(carrier.value).toBe('(555) 123-4567')
+  expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
 })
 
-test('unmasked inputs carry the raw value and composition or disabled inputs are left alone', () => {
+it('unmasked 输入框让载体带原始值，组合输入中或禁用时不处理', () => {
   const { input, carrier, edit } = mountMask('(999) 999-9999', true)
   edit('(555) 123-4567')
-  assert.equal(input.value, '(555) 123-4567')
-  assert.equal(input.selection, null)
-  assert.equal(carrier.value, '5551234567')
+  expect(input.value).toBe('(555) 123-4567')
+  expect(input.selection).toBe(null)
+  expect(carrier.value).toBe('5551234567')
   edit('55a', 3, { isComposing: true })
-  assert.equal(input.value, '55a')
+  expect(input.value).toBe('55a')
   input.disabled = true
   edit('77')
-  assert.equal(input.value, '77')
-  assert.equal(carrier.value, '5551234567')
+  expect(input.value).toBe('77')
+  expect(carrier.value).toBe('5551234567')
 })
 
-test('phone mask formats real digits, skips literal separators on backspace and handles paste', () => {
+it('电话掩码格式化实际数字，Backspace 跳过字面分隔符，并能处理粘贴', () => {
   const format = (digits) => `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 10)}`
   for (let seed = 0; seed < 10; seed++) {
     const { input, carrier, edit, keydown, paste } = mountMask('(999) 999-9999')
     const digits = Array.from({ length: 11 }, (_, i) => (seed + i) % 10).join('')
     edit(digits)
-    assert.equal(input.value, format(digits))
-    assert.equal(carrier.value, input.value)
-    assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+    expect(input.value).toBe(format(digits))
+    expect(carrier.value).toBe(input.value)
+    expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
     let raw = digits.slice(0, 10)
     for (const index of seed % 2 ? [2, 5] : [5, 2]) {
       const pos = index === 2 ? 6 : 10
       const back = keydown('Backspace', pos)
-      assert.equal(back.preventDefault.mock.calls.length, 1)
+      expect(back.preventDefault.mock.calls.length).toBe(1)
       raw = raw.slice(0, index) + raw.slice(index + 1)
-      assert.equal(input.value, format(raw))
-      assert.equal(carrier.value, input.value)
+      expect(input.value).toBe(format(raw))
+      expect(carrier.value).toBe(input.value)
       const caret = index === 2 ? 3 : 8
-      assert.deepEqual(input.selection, [caret, caret])
+      expect(input.selection).toStrictEqual([caret, caret])
     }
     const pasted = paste(digits.split('').join(seed % 2 ? ' ' : '-'), 0, input.value.length)
-    assert.equal(pasted.preventDefault.mock.calls.length, 1)
-    assert.equal(input.value, format(digits))
-    assert.equal(carrier.value, input.value)
+    expect(pasted.preventDefault.mock.calls.length).toBe(1)
+    expect(input.value).toBe(format(digits))
+    expect(carrier.value).toBe(input.value)
   }
 })

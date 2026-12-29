@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -16,13 +15,13 @@ async function within(body, run) {
   const opened = await openPage(browser, body)
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('kxedFormEffect skips initial hydration overwrite, fills mapped fields and clears dependent fields on change', async () => {
+it('kxedFormEffect 初次水合不覆盖已有值，源字段变化时回填映射字段并清空依赖字段', async () => {
   const effectConfig = JSON.stringify({
     watch: 'target_key',
     runOnInit: false,
@@ -66,7 +65,7 @@ test('kxedFormEffect skips initial hydration overwrite, fills mapped fields and 
         hidden: effectEl.hidden,
       }
     })
-    assert.deepEqual(initial, {
+    expect(initial).toStrictEqual({
       platform: 'existing_custom',
       currency: 'EUR',
       invite: 'keep.example.com',
@@ -82,7 +81,7 @@ test('kxedFormEffect skips initial hydration overwrite, fills mapped fields and 
       currency: document.getElementById('currency').value,
       invite: document.getElementById('invite_domain').value,
     }))
-    assert.deepEqual(afterChange, {
+    expect(afterChange).toStrictEqual({
       platform: 'sports',
       currency: 'BRL',
       invite: '',

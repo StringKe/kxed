@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { dispatchFieldEvents, setFieldValue } from '../field-write'
 
 function control(value = '') {
@@ -13,29 +12,29 @@ function control(value = '') {
   }
 }
 
-test('dispatchFieldEvents sends input and change, or input only', () => {
+it('dispatchFieldEvents 派发 input 与 change，或只派发 input', () => {
   const both = control()
   dispatchFieldEvents(both)
-  assert.deepEqual(both.events, [
+  expect(both.events).toStrictEqual([
     ['input', true],
     ['change', true],
   ])
   const inputOnly = control()
   dispatchFieldEvents(inputOnly, false)
-  assert.deepEqual(inputOnly.events, [['input', true]])
+  expect(inputOnly.events).toStrictEqual([['input', true]])
 })
 
-test('setFieldValue skips input when unchanged but still honours change', () => {
+it('值没变时 setFieldValue 跳过 input，但仍按要求派发 change', () => {
   const same = control('a')
   setFieldValue(same, 'a', true)
-  assert.deepEqual(same.events, [['change', true]])
+  expect(same.events).toStrictEqual([['change', true]])
   const changed = control('a')
   setFieldValue(changed, 'b', false)
-  assert.equal(changed.value, 'b')
-  assert.deepEqual(changed.events, [['input', true]])
+  expect(changed.value).toBe('b')
+  expect(changed.events).toStrictEqual([['input', true]])
   const both = control('a')
   setFieldValue(both, 'b', true)
-  assert.deepEqual(both.events, [
+  expect(both.events).toStrictEqual([
     ['input', true],
     ['change', true],
   ])

@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // F25：服务端确认改值后 morph 会清掉脏标记并把 defaultSelected 同步成新值，遮罩守卫仍要以打开时的快照判断是否改过。
 let browser
@@ -20,7 +19,7 @@ const modal = (selected) => `
     </div>
   </div>`
 
-test('form modal stays guarded after the server echoes the edited value back', async () => {
+it('服务端回传改后的值以后，表单弹窗仍按打开时的值拦截点遮罩关闭', async () => {
   const body = `<div x-data="kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})">
     <button id="open" type="button" x-ref="kxedActionTrigger" x-on:click="show()">Export</button>${modal('csv')}</div>`
   const opened = await openPage(browser, body)
@@ -30,7 +29,7 @@ test('form modal stays guarded after the server echoes the edited value back', a
     for (const edits of [1, 0, 2, 3, 4]) {
       const initial = current
       await page.click('#open')
-      await reaches(page, '#modal', true)
+      await expectReached(page, '#modal', true)
       for (let i = 0; i < edits; i++) {
         current = current === 'csv' ? 'xlsx' : 'csv'
         await page.selectOption('.format', current)
@@ -42,21 +41,21 @@ test('form modal stays guarded after the server echoes the edited value back', a
           for (const option of select.options) option.defaultSelected = option.selected
           return { dirty: document.getElementById('modal').getAttribute('data-kxed-form-dirty'), value: select.value }
         }, modal(current))
-        assert.deepEqual(echoed, { dirty: null, value: current })
+        expect(echoed).toStrictEqual({ dirty: null, value: current })
       }
       const blocked = await page.evaluate(() => {
         const backdrop = document.getElementById('backdrop')
         return !backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
       })
-      assert.equal(blocked, initial !== current, JSON.stringify({ initial, edits, current }))
+      expect(blocked, JSON.stringify({ initial, edits, current })).toBe(initial !== current)
       if (blocked) {
-        assert.equal(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked'), 'true')
-        await reaches(page, '#modal', true)
+        expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
+        await expectReached(page, '#modal', true)
         await page.click('#cancel')
       }
-      await reaches(page, '#modal', false)
+      await expectReached(page, '#modal', false)
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

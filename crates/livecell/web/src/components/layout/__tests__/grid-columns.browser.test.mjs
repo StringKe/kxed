@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'layouts.css', 'surface.css', 'infolist.css', 'layout.css', 'list.css', 'descriptions.css']
@@ -39,7 +38,7 @@ const TIERS = {
   lg: { grid: 4, infolistSplit: 4, list: 4, columns: 4, infolist: 2, split: 2 },
 }
 
-test('grids on the page switch columns at the 48rem, 62rem and 75rem breakpoints', async () => {
+it('页面上的网格在 48rem、62rem、75rem 断点切换列数', async () => {
   const opened = await openPage(browser, blocks, STYLED)
   try {
     for (const [width, tier] of [
@@ -49,15 +48,15 @@ test('grids on the page switch columns at the 48rem, 62rem and 75rem breakpoints
       [1440, 'lg'],
     ]) {
       await opened.page.setViewportSize({ width, height: 900 })
-      assert.deepEqual(await columns(opened.page), TIERS[tier], `${width}px`)
+      expect(await columns(opened.page), `${width}px`).toStrictEqual(TIERS[tier])
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('grids in a drawer or a modal follow its body width rather than the viewport', async () => {
+it('抽屉和弹窗里的网格按其正文宽度切换列数，不按视口宽度', async () => {
   for (const kind of ['kxed-drawer-body', 'kxed-modal-body']) {
     const opened = await openPage(browser, `<div class="${kind}" id="body">${blocks}</div>`, { ...STYLED, viewport: { width: 1440, height: 900 } })
     try {
@@ -67,16 +66,16 @@ test('grids in a drawer or a modal follow its body width rather than the viewpor
         ['1100px', 'md'],
       ]) {
         await opened.page.evaluate((width) => (document.getElementById('body').style.width = width), width)
-        assert.deepEqual(await columns(opened.page), TIERS[tier], `${kind} ${width}`)
+        expect(await columns(opened.page), `${kind} ${width}`).toStrictEqual(TIERS[tier])
       }
-      assert.deepEqual(await opened.failures(), [])
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }
   }
 })
 
-test('a full span takes the whole row and is not inherited by a nested grid', async () => {
+it('跨满的项占整行，嵌套网格里的子项不继承这个跨度', async () => {
   const body = `
     <div class="kxed-drawer-body" id="body">
       <div class="kxed-grid" id="grid" style="--kxed-cols:2;--kxed-cols-md:3">
@@ -94,22 +93,22 @@ test('a full span takes the whole row and is not inherited by a nested grid', as
         const wide = (id) => document.getElementById(id).getBoundingClientRect().width
         return { full: wide('full') / wide('grid'), nested: wide('nested') / wide('full') }
       }, width)
-      assert.ok(Math.abs(got.full - 1) < 0.01, `${width}: ${JSON.stringify(got)}`)
-      if (width !== '480px') assert.ok(got.nested < 0.6, `${width}: a nested grid child keeps its own span: ${JSON.stringify(got)}`)
+      expect(Math.abs(got.full - 1) < 0.01, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
+      if (width !== '480px') expect(got.nested < 0.6, `${width}：嵌套网格的子项保持自己的跨度：${JSON.stringify(got)}`).toBeTruthy()
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('an entry that spans two columns does not open a second column in a narrow drawer', async () => {
+it('窄抽屉里跨两列的条目不会撑出第二列', async () => {
   const body = `<div class="kxed-drawer-body" style="width:480px"><dl class="kxed-infolist" id="infolist">${entry.replace('<div ', '<div style="--kxed-span:2" ')}${entry}</dl></div>`
   const opened = await openPage(browser, body, { ...STYLED, viewport: { width: 1440, height: 900 } })
   try {
     const [list, ...entries] = await opened.page.evaluate(() => ['.kxed-infolist', '.kxed-infolist-entry'].flatMap((selector) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().width)))
-    assert.deepEqual(entries, [list, list])
-    assert.deepEqual(await opened.failures(), [])
+    expect(entries).toStrictEqual([list, list])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

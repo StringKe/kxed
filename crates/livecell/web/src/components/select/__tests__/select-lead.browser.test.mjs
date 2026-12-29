@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 选项前缀（色点或图标）：浏览器端同步选中态时，触发键要跟着换成所选项的前缀。
@@ -16,7 +15,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test('single select trigger copies the lead of the newly selected option', async () => {
+it('单选触发键换成新选项的前缀', async () => {
   const body = `
     <div id="lc-page" data-livecell-page="page-1" data-livecell-detached>
       <button id="set-blue" type="button" x-data x-on:click="$set('tone', 'blue')">Blue</button>
@@ -37,16 +36,16 @@ test('single select trigger copies the lead of the newly selected option', async
   try {
     const { page } = opened
     await page.click('#set-blue')
-    assert.equal(await page.textContent('#label'), 'Blue')
-    assert.equal(await page.locator('#label .kxed-select-lead.kxed-color-blue').count(), 1)
-    assert.equal(await page.locator('#label .kxed-select-lead').count(), 1)
+    expect(await page.textContent('#label')).toBe('Blue')
+    expect(await page.locator('#label .kxed-select-lead.kxed-color-blue').count()).toBe(1)
+    expect(await page.locator('#label .kxed-select-lead').count()).toBe(1)
     const dot = await page.locator('#label .kxed-select-lead').boundingBox()
-    assert.ok(dot.width > 0 && dot.width === dot.height, 'the dot paints as a square box')
+    expect(dot.width > 0 && dot.width === dot.height, '色点应画成正方形').toBeTruthy()
 
     await page.click('#set-plain')
-    assert.equal(await page.textContent('#label'), 'Plain')
-    assert.equal(await page.locator('#label .kxed-select-lead').count(), 0)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await page.textContent('#label')).toBe('Plain')
+    expect(await page.locator('#label .kxed-select-lead').count()).toBe(0)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

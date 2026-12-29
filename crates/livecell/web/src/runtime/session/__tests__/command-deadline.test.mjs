@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { CommandPump } from '../command-pump'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { GetTransport } from '#runtime/transport/get'
@@ -78,109 +77,91 @@ function command(preferredTransport, kind = 'event') {
   return { scope: 'page-a', target: 'save', payload: {}, kind, loading: null, replace: false, operation: 'batch', preferredTransport }
 }
 
-test('a QUERY waits for the server command budget instead of failing at the first 8s segment', async () => {
+it('QUERY 超过首段 8s 不算失败，按服务端的命令预算继续等', async () => {
   const { timers, sent, pump } = harness()
   const pending = pump.enqueue(command('query', 'query'))
-  const failure = assert.rejects(pending, /timed out/)
+  const failure = expect(pending).rejects.toThrow(/timed out/)
   await flush()
   const first = timers.latest()
-  assert.equal(first.delay, 8000)
+  expect(first.delay).toBe(8000)
   first.callback()
   // 默认 command_timeout 20s：等页锁与执行各 20s，加 2s 余量，减去已过的首段。
   const budget = timers.latest()
-  assert.equal(budget.delay, 34000)
-  assert.equal(sent.length, 1, 'a QUERY is never replayed')
+  expect(budget.delay).toBe(34000)
+  expect(sent.length, 'QUERY 从不重放').toBe(1)
   budget.callback()
   await failure
 })
 
-test('a replayed POST keeps waiting until the server budget runs out', async () => {
+it('POST 重放后继续等到服务端预算用完', async () => {
   const { timers, sent, pump } = harness()
-  const failure = assert.rejects(pump.enqueue(command('post')), /timed out/)
+  const failure = expect(pump.enqueue(command('post'))).rejects.toThrow(/timed out/)
   await flush()
   timers.latest().callback()
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['post', 'replay'],
-  )
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['post', 'replay'])
   const budget = timers.latest()
-  assert.equal(budget.delay, 34000)
+  expect(budget.delay).toBe(34000)
   budget.callback()
   await failure
 })
 
-test('without a published command timeout the browser keeps the fixed 8s cadence', async () => {
+it('服务端没有公布命令超时时，浏览器按固定的 8s 节奏判超时', async () => {
   const { timers, pump } = harness({ commandTimeoutMs: 0 })
-  const failure = assert.rejects(pump.enqueue(command('query', 'query')), /timed out/)
+  const failure = expect(pump.enqueue(command('query', 'query'))).rejects.toThrow(/timed out/)
   await flush()
   timers.latest().callback()
   await failure
 })
 
-test('an acknowledged WebSocket command waits for the server instead of abandoning the socket', async () => {
+it('WebSocket 命令收到回执后继续等服务端，不放弃连接', async () => {
   const { timers, sent, pump } = harness({ socketReady: true, commandTransport: 'websocket' })
   void pump.enqueue(command('auto')).catch(() => undefined)
   await flush()
   const eventId = sent[0].message.event_id
   pump.acknowledged(eventId)
   const budget = timers.latest()
-  assert.equal(budget.delay, 42000)
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['websocket'],
-  )
+  expect(budget.delay).toBe(42000)
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['websocket'])
   // 确认之后过了服务端预算仍无回执：socket 在确认后才断，改走 POST 由服务端按 event_id 去重。
   budget.callback()
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['websocket', 'abandon', 'post'],
-  )
-  assert.equal(sent[2].message.event_id, eventId)
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['websocket', 'abandon', 'post'])
+  expect(sent[2].message.event_id).toBe(eventId)
 })
 
-test('an unacknowledged WebSocket command is treated as a half-open socket after 8s', async () => {
+it('WebSocket 命令 8s 内没有回执时按半开连接处理，改走 POST', async () => {
   const { timers, sent, pump } = harness({ socketReady: true, commandTransport: 'websocket' })
   void pump.enqueue(command('auto')).catch(() => undefined)
   await flush()
   const first = timers.latest()
-  assert.equal(first.delay, 8000)
+  expect(first.delay).toBe(8000)
   first.callback()
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['websocket', 'abandon', 'post'],
-  )
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['websocket', 'abandon', 'post'])
 })
 
-test('a WebSocket command that disconnects at 7.9s still gets a full first POST segment and one replay', async () => {
+it('WebSocket 命令在 7.9s 断连时，首段 POST 仍有完整时长并重放一次', async () => {
   const { timers, sent, pump } = harness({ socketReady: true, commandTimeoutMs: 0, commandTransport: 'websocket' })
-  const failure = assert.rejects(pump.enqueue(command('auto')), /timed out/)
+  const failure = expect(pump.enqueue(command('auto'))).rejects.toThrow(/timed out/)
   await flush()
   const [websocketSegment] = timers.ids()
   pump.transportDisconnected()
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['websocket', 'post'],
-  )
-  assert.equal(timers.ids().includes(websocketSegment), false, 'the WebSocket segment must not cut the POST segment short')
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['websocket', 'post'])
+  expect(timers.ids().includes(websocketSegment), 'WebSocket 段的计时器不能提前截断 POST 段').toBe(false)
   const postSegment = timers.latest()
-  assert.equal(postSegment.delay, 8000)
+  expect(postSegment.delay).toBe(8000)
   postSegment.callback()
-  assert.deepEqual(
-    sent.map((entry) => entry.via),
-    ['websocket', 'post', 'replay'],
-  )
+  expect(sent.map((entry) => entry.via)).toStrictEqual(['websocket', 'post', 'replay'])
   timers.latest().callback()
   await failure
 })
 
-test('the handshake asks for receipt acknowledgements', () => {
+it('握手时要求服务端发送接收回执', () => {
   const { sent, pump } = harness({ socketReady: true })
   pump.connection.opened()
-  assert.equal(sent[0].message.kind, 'connect')
-  assert.deepEqual(sent[0].message.payload, { ack: true, region_patch: true })
+  expect(sent[0].message.kind).toBe('connect')
+  expect(sent[0].message.payload).toStrictEqual({ ack: true, region_patch: true })
 })
 
-test('an ack frame reaches the lifecycle and never the response decoder', () => {
+it('ack 帧交给连接生命周期处理，不进响应解码', () => {
   bootWindow()
   class FakeWebSocket {
     static OPEN = 1
@@ -208,11 +189,11 @@ test('an ack frame reaches the lifecycle and never the response decoder', () => 
   )
   transport.start()
   FakeWebSocket.socket.listeners.get('message')({ data: JSON.stringify({ $kxed: 'ack', id: 'e-1' }) })
-  assert.deepEqual(acknowledged, ['e-1'])
-  assert.deepEqual(received, [])
+  expect(acknowledged).toStrictEqual(['e-1'])
+  expect(received).toStrictEqual([])
 })
 
-test('capabilities keep a valid command timeout and ignore a malformed one', async () => {
+it('capabilities 里合法的命令超时保留，格式错误的忽略', async () => {
   for (const [published, expected] of [
     [20000, 20000],
     ['20s', undefined],
@@ -221,7 +202,7 @@ test('capabilities keep a valid command timeout and ignore a malformed one', asy
     globalThis.window = { setTimeout, clearTimeout }
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ protocol: 1, transport: ['get'], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024, command_timeout_ms: published } }) })
     const capabilities = await new GetTransport(new HttpChannel(() => '/_livecell')).capabilities()
-    assert.equal(capabilities.limits.command_timeout_ms, expected)
-    assert.equal(capabilities.limits.operations, 8)
+    expect(capabilities.limits.command_timeout_ms).toBe(expected)
+    expect(capabilities.limits.operations).toBe(8)
   }
 })

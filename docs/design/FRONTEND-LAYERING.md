@@ -389,6 +389,13 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 ### 4.5 测试写法
 
+- 测试接口从 `vite-plus/test` 显式导入。用例写 `it`，分组写 `describe`；只测一个主题的文件平铺，不为一条用例套 `describe`。
+- 标题与失败说明用简体中文，写成「什么情况下怎样」的陈述句，例如「菜单打开时按 Tab 关闭菜单，并从触发键继续」，句尾不加句号；同一文件里标题不重复。组件名、属性名、事件名与按键保持英文，`describe` 可以只写符号名。
+- 断言用 `expect`：原始值与同一引用用 `toBe`，对象与数组用 `toStrictEqual`，不用更松的 `toEqual`。失败时看不出原因的，把说明写在 `expect` 的第二个参数。
+- `toStrictEqual` 比元素是对象的 `Set` 或 `Map` 时分不清字段缺失与值为 `undefined`，要展开成数组、排好序再比。
+- 等 Promise 失败写 `await expect(promise).rejects.toThrow(/原因/)`；先存成变量的，最后也要 `await`。
+- 每条用例至少有一处 `expect`，或调用一个断言辅助函数。只靠等待判断成败的，把最后一个等待写成 `await expect(page.waitForFunction(ready)).resolves.not.toThrow()`。
+- 断言辅助函数以 `expect` 开头，例如 `crates/livecell/web/tests/support/real-browser.mjs` 的 `expectReached`。用例外壳、准备数据和取数的函数不加这个前缀，例如 `within`、`measure`。
 - 单个组件的用例断言可见结果：DOM、角色与名称、焦点、发出的请求。不断言内部状态，不监视私有方法，也不读取源码文本下断言。
 - 只有依赖真实布局、焦点或指针的才写成浏览器用例，文件名用 `*.browser.test.mjs`。不依赖布局与焦点的逻辑用普通用例测试。
 - 菜单、页签、下拉、弹窗这类组件的键盘用例按 WAI-ARIA 的键盘约定写。

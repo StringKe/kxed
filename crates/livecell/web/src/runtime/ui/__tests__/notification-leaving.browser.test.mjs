@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
@@ -51,7 +50,7 @@ async function open(layout) {
 }
 
 for (const layout of Object.keys(LAYOUTS)) {
-  test(`a dismissed notification slides out as one piece while the next one closes the gap (${layout})`, async () => {
+  it(`关掉的通知整块滑出，同时下一条上移补位（${layout}）`, async () => {
     const opened = await open(layout)
     const { page } = opened
     try {
@@ -69,35 +68,31 @@ for (const layout of Object.keys(LAYOUTS)) {
       )
 
       // 起点高度取整数像素，允许不到 1px 的差。
-      assert.deepEqual({ ...frames[0].a, height: 0 }, { ...before.a, height: 0 }, 'leaving starts where the notification was')
-      assert.ok(Math.abs(frames[0].b.top - before.b.top) < 1, 'the next notification does not jump when leaving starts')
+      expect({ ...frames[0].a, height: 0 }, '离场从通知原来的位置开始').toStrictEqual({ ...before.a, height: 0 })
+      expect(Math.abs(frames[0].b.top - before.b.top) < 1, '离场开始时下一条通知不跳动').toBeTruthy()
       for (const { progress, a } of frames) {
         const moved = (a.left - before.a.left) / before.a.width
         // 滑到只剩左侧色条露在视口边缘时，整条已经淡掉。
-        if (moved > 0.9) assert.ok(a.opacity < 0.15, `opacity ${a.opacity} with ${moved} of the width gone at ${progress}`)
+        if (moved > 0.9) expect(a.opacity < 0.15, `进度 ${progress} 时已移出 ${moved} 个宽度，opacity 为 ${a.opacity}`).toBeTruthy()
       }
       const tops = frames.map(({ b }) => b.top)
-      assert.deepEqual(
-        tops,
-        tops.toSorted((x, y) => y - x),
-        'the next notification only moves up',
-      )
+      expect(tops, '下一条通知只向上移').toStrictEqual(tops.toSorted((x, y) => y - x))
 
       await page.evaluate(() => {
         for (const animation of document.getElementById('a').getAnimations()) animation.finish()
       })
       await page.waitForFunction(() => !document.getElementById('a'))
       const settled = await page.evaluate(() => read('b').top)
-      assert.equal(settled, before.a.top)
-      assert.ok(tops.at(-1) - settled < 1, `removal moves the next notification by ${tops.at(-1) - settled}px`)
-      assert.deepEqual(await opened.failures(), [])
+      expect(settled).toBe(before.a.top)
+      expect(tops.at(-1) - settled < 1, `移除节点时下一条通知移动了 ${tops.at(-1) - settled}px`).toBeTruthy()
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }
   })
 }
 
-test('dismissing a second notification does not disturb the one already leaving', async () => {
+it('关掉第二条通知时，不打扰已经在离场的那一条', async () => {
   const opened = await open('region')
   try {
     const [first, second] = await opened.page.evaluate(
@@ -111,7 +106,7 @@ test('dismissing a second notification does not disturb the one already leaving'
       },
       [area('region', 'b', 'c'), area('region', 'c')],
     )
-    assert.deepEqual(second, first)
+    expect(second).toStrictEqual(first)
   } finally {
     await opened.close()
   }

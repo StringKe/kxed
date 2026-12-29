@@ -1,11 +1,10 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '#runtime/session/page-session'
 import { createSseClient } from '#sdk'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { bootBrowser, FakeWebSocket, flush, makeRoot, manualTimers, remountResponse } from '#tests/remount-harness'
 
-test('SSE 重连仅在稳定连接收到有效事件或心跳后重置退避', async () => {
+it('SSE 重连仅在稳定连接收到有效事件或心跳后重置退避', async () => {
   const plans = []
   for (const chunk of ['', 'data: rejected\n\n', 'data: ready\n\n', ': ping\r\n\r\n']) {
     for (const age of [0, 999, 1000, 1001]) {
@@ -50,8 +49,8 @@ test('SSE 重连仅在稳定连接收到有效事件或心跳后重置退避', a
     for (const [i, { age, chunk }] of plans.entries()) {
       await flush()
       if (age >= 1000 && (chunk.startsWith(':') || chunk.includes('ready'))) delay = 250
-      assert.equal(connection, i + 1)
-      assert.equal(timer?.delay, delay, JSON.stringify({ i, age, chunk }))
+      expect(connection).toBe(i + 1)
+      expect(timer?.delay, JSON.stringify({ i, age, chunk })).toBe(delay)
       delay = Math.min(delay * 2, 30000)
       if (i + 1 < plans.length) timer.callback()
     }
@@ -83,7 +82,7 @@ function response(revision, base, ops, eventId, stale = false) {
   return { version: 1, page: 'page-a', revision, assets: [], effects, ...(eventId ? { event_id: eventId } : {}) }
 }
 
-test('同字段的旧命令保留空帧和非空帧的序号，过期校验结果不会重放', async () => {
+it('同字段的旧命令保留空帧和非空帧的序号，过期校验结果不会重放', async () => {
   const { applied, events, httpRequests } = start('post')
   const expected = []
   for (let round = 0; round < 12; round++) {
@@ -98,16 +97,13 @@ test('同字段的旧命令保留空帧和非空帧的序号，过期校验结�
       expected.push(reply.effects[0].frame)
       resolve({ ok: true, status: 200, headers: new Headers(), json: async () => reply })
       await pending
-      assert.deepEqual(applied, expected)
+      expect(applied).toStrictEqual(expected)
     }
   }
-  assert.deepEqual(
-    events.filter((e) => ['livecell:validation', 'livecell:error', 'livecell:patch-desynced'].includes(e.type)),
-    [],
-  )
+  expect(events.filter((e) => ['livecell:validation', 'livecell:error', 'livecell:patch-desynced'].includes(e.type))).toStrictEqual([])
 })
 
-test('重连同步后重复推送不重复执行，跨过 32 位序号上限仍连续', async () => {
+it('重连同步后重复推送不重复执行，跨过 32 位序号上限仍连续', async () => {
   for (const base of [0, 0x7ffffffd, 0xfffffffd]) {
     const { events, applied, timers } = start('websocket')
     const initial = FakeWebSocket.instances[0]
@@ -133,16 +129,13 @@ test('重连同步后重复推送不重复执行，跨过 32 位序号上限仍�
       send(wire)
       for (let copy = 0; copy <= step % 4; copy++) send(history[(step - 1 - copy + step) % step])
       await flush()
-      assert.deepEqual(applied, expected, `base=${base} step=${step}`)
+      expect(applied, `base=${base} step=${step}`).toStrictEqual(expected)
     }
-    assert.deepEqual(
-      events.filter((e) => ['livecell:error', 'livecell:patch-desynced'].includes(e.type)),
-      [],
-    )
+    expect(events.filter((e) => ['livecell:error', 'livecell:patch-desynced'].includes(e.type))).toStrictEqual([])
   }
 })
 
-test('重挂只修复唯一外层渲染区，嵌套同名子区不抢占目标', async () => {
+it('重挂只修复唯一外层渲染区，嵌套同名子区不抢占目标', async () => {
   for (let count = 0; count <= 3; count++) {
     for (let depth = 0; depth <= 3; depth++) {
       const root = makeRoot('{}', [])
@@ -163,17 +156,11 @@ test('重挂只修复唯一外层渲染区，嵌套同名子区不抢占目标',
       await flush()
       const post = httpRequests.find((entry) => entry.request.kind === 'remount')
       post.resolve(remountResponse(post.request))
-      assert.equal(await settled, count === 1, JSON.stringify({ count, depth }))
-      assert.equal(root.dataset.livecellPage, count === 1 ? 'page-b' : 'page-a')
-      assert.equal(root.dataset.livecellConnection, count === 1 ? 'connection-b' : 'connection-a')
-      assert.deepEqual(
-        nodes.filter((node) => node.id === 'lc-page-a'),
-        count === 1 ? [nodes[0]] : [],
-      )
-      assert.deepEqual(
-        morphs.map((morph) => morph.target),
-        count === 1 ? [nodes[0]] : [],
-      )
+      expect(await settled, JSON.stringify({ count, depth })).toBe(count === 1)
+      expect(root.dataset.livecellPage).toBe(count === 1 ? 'page-b' : 'page-a')
+      expect(root.dataset.livecellConnection).toBe(count === 1 ? 'connection-b' : 'connection-a')
+      expect(nodes.filter((node) => node.id === 'lc-page-a')).toStrictEqual(count === 1 ? [nodes[0]] : [])
+      expect(morphs.map((morph) => morph.target)).toStrictEqual(count === 1 ? [nodes[0]] : [])
     }
   }
 })

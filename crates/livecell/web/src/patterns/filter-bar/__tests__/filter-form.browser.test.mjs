@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -21,13 +20,13 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('filterFormPlugin 在文本/数字输入框按 Enter 时优先点击可见提交按钮并跳过隐藏、禁用与非文本控件', async () => {
+it('filterFormPlugin 在文本/数字输入框按 Enter 时优先点击可见提交按钮并跳过隐藏、禁用与非文本控件', async () => {
   const body = `
     <div id="outside-wrap"><input id="outside-input" type="text"></div>
     <div id="form-a" class="kxed-query-filter" data-kxed-filter-form>
@@ -64,28 +63,28 @@ test('filterFormPlugin 在文本/数字输入框按 Enter 时优先点击可见�
 
     await page.focus('#kw')
     await page.keyboard.press('Enter')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), ['submit-visible'])
-    assert.deepEqual(await page.evaluate(() => window.__defaultPrevented), [true])
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual(['submit-visible'])
+    expect(await page.evaluate(() => window.__defaultPrevented)).toStrictEqual([true])
 
     await page.focus('#min-price')
     await page.keyboard.press('Enter')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), ['submit-visible', 'submit-visible'])
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual(['submit-visible', 'submit-visible'])
 
     // 通过 data-livecell-filter-form 指令绑定同样生效。
     await page.focus('#dir-input')
     await page.keyboard.press('Enter')
-    assert.deepEqual(await page.evaluate(() => window.__clicks), ['submit-visible', 'submit-visible', 'submit-b'])
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual(['submit-visible', 'submit-visible', 'submit-b'])
 
     // 排除的控件类型、textarea 与表单外输入框不触发提交。
     for (const selector of ['#chk', '#rad', '#btn-in', '#sub-in', '#ta', '#outside-input']) {
       await page.focus(selector)
       await page.keyboard.press('Enter')
     }
-    assert.deepEqual(await page.evaluate(() => window.__clicks), ['submit-visible', 'submit-visible', 'submit-b'])
+    expect(await page.evaluate(() => window.__clicks)).toStrictEqual(['submit-visible', 'submit-visible', 'submit-b'])
   })
 })
 
-test('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox/listbox', async () => {
+it('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox/listbox', async () => {
   const body = `
     <div id="form" data-kxed-filter-form>
       <input id="plain" type="text">
@@ -118,25 +117,25 @@ test('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))
     })
-    assert.equal(await page.evaluate(() => window.__submits), 0)
+    expect(await page.evaluate(() => window.__submits)).toBe(0)
 
     // 展开的 combobox / .kxed-select-open 放行。
     await page.focus('#combo-open')
     await page.keyboard.press('Enter')
     await page.focus('#sel-open-input')
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate(() => window.__submits), 0)
+    expect(await page.evaluate(() => window.__submits)).toBe(0)
 
     // 展开 searchable select 后在搜索框按 Enter 只选中选项，不触发表单提交。
     await page.click('#open-sel')
     await page.waitForFunction(() => document.activeElement?.id === 'opt-search')
     await page.keyboard.press('Enter')
-    assert.equal(await page.evaluate(() => window.__picked), 1)
-    assert.equal(await page.evaluate(() => window.__submits), 0)
+    expect(await page.evaluate(() => window.__picked)).toBe(1)
+    expect(await page.evaluate(() => window.__submits)).toBe(0)
   })
 })
 
-test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿并发送 $filters 查询', async () => {
+it('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿并发送 $filters 查询', async () => {
   const body = `
     <main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
       <div class="kxed-query-filter" data-kxed-filter-form>
@@ -162,19 +161,16 @@ test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿�
     // 5s 防抖尚未到期，直接按 Enter 必须立即 flush 草稿并触发 $filters submit。
     await page.keyboard.press('Enter')
     await page.locator('[data-livecell-revision="2"]').waitFor()
-    assert.equal(requests.length, 1)
-    assert.deepEqual(requests[0].updates, [{ path: 'field:t.draft_name', value: 'alice' }])
-    assert.deepEqual(
-      requests[0].calls.map(({ method, params }) => ({ method, params })),
-      [{ method: 't.$filters', params: ['submit'] }],
-    )
-    assert.deepEqual(await opened.failures(), [])
+    expect(requests.length).toBe(1)
+    expect(requests[0].updates).toStrictEqual([{ path: 'field:t.draft_name', value: 'alice' }])
+    expect(requests[0].calls.map(({ method, params }) => ({ method, params }))).toStrictEqual([{ method: 't.$filters', params: ['submit'] }])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('即时排布的多选在下拉收起时提交一次，数值区间在焦点离开整组时两端一次提交', async () => {
+it('即时排布的多选在下拉收起时提交一次，数值区间在焦点离开整组时两端一次提交', async () => {
   const picker = `x-data="kxedPicker()" x-on:click.outside="close()"`
   const trigger = 'class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()"'
   const body = `
@@ -213,36 +209,36 @@ test('即时排布的多选在下拉收起时提交一次，数值区间在焦�
     await page.click('#status')
     await page.check('#a')
     await page.check('#b')
-    assert.equal(requests.length, 0)
+    expect(requests.length).toBe(0)
     await page.click('#elsewhere')
     await settled(2)
-    assert.deepEqual(requests[0].updates, [{ path: 'field:t.status', value: ['a', 'b'] }])
+    expect(requests[0].updates).toStrictEqual([{ path: 'field:t.status', value: ['a', 'b'] }])
 
     await page.click('#tag')
     await page.click('#vip')
-    assert.equal(await page.getAttribute('#vip', 'aria-selected'), 'true')
-    assert.equal(requests.length, 1)
+    expect(await page.getAttribute('#vip', 'aria-selected')).toBe('true')
+    expect(requests.length).toBe(1)
     await page.click('#elsewhere')
     await settled(3)
-    assert.deepEqual(requests[1].updates, [{ path: 'field:t.tag', value: ['vip'] }])
+    expect(requests[1].updates).toStrictEqual([{ path: 'field:t.tag', value: ['vip'] }])
 
     await page.fill('#min', '100')
     await page.press('#min', 'Tab')
     await page.fill('#max', '500')
-    assert.equal(requests.length, 2)
+    expect(requests.length).toBe(2)
     await page.click('#elsewhere')
     await settled(4)
-    assert.deepEqual(requests[2].updates, [
+    expect(requests[2].updates).toStrictEqual([
       { path: 'field:t.min', value: '100' },
       { path: 'field:t.max', value: '500' },
     ])
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('多选下拉点选项文字或行内空白都是勾选，焦点落到可聚焦的祖先时下拉不收起', async () => {
+it('多选下拉点选项文字或行内空白都是勾选，焦点落到可聚焦的祖先时下拉不收起', async () => {
   const option = (id) => `<label id="${id}-row" class="kxed-select-check" style="display:block;width:200px"><input id="${id}" type="checkbox" role="option" value="${id}"><span id="${id}-text">${id}</span></label>`
   const body = `
     <main id="lc-p" tabindex="-1" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
@@ -271,21 +267,21 @@ test('多选下拉点选项文字或行内空白都是勾选，焦点落到可�
     await page.waitForFunction(() => document.activeElement?.id === 'weekly')
     await page.click('#weekly-text')
     await page.click('#monthly-row', { position: { x: 190, y: 5 } })
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#panel input')].map((input) => input.checked)), [true, true])
-    assert.equal(await page.isVisible('#panel'), true)
-    assert.equal(requests.length, 0)
+    expect(await page.evaluate(() => [...document.querySelectorAll('#panel input')].map((input) => input.checked))).toStrictEqual([true, true])
+    expect(await page.isVisible('#panel')).toBe(true)
+    expect(requests.length).toBe(0)
 
     await page.focus('#monthly')
     await page.keyboard.press('Tab')
     await page.locator('[data-livecell-revision="2"]').waitFor()
-    assert.deepEqual(requests[0].updates, [{ path: 'field:t.cycle', value: ['weekly', 'monthly'] }])
-    assert.deepEqual(await opened.failures(), [])
+    expect(requests[0].updates).toStrictEqual([{ path: 'field:t.cycle', value: ['weekly', 'monthly'] }])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('高级搜索弹窗从全透明淡入到不透明', async () => {
+it('高级搜索弹窗从全透明淡入到不透明', async () => {
   const shown = 'x-show="kxedOpen()" x-cloak x-transition:enter="kxed-filter-modal-enter" x-transition:enter-start="kxed-filter-modal-enter-start" x-transition:leave="kxed-filter-modal-leave" x-transition:leave-end="kxed-filter-modal-leave-end"'
   const body = `
     <div class="kxed-filter-modal-scope" x-data='kxedDrawer({"path":"$drawer.users-advanced-filters","open":false})' x-effect="kxedSync()">
@@ -308,11 +304,11 @@ test('高级搜索弹窗从全透明淡入到不透明', async () => {
     })
     await page.click('#open')
     await page.waitForFunction(() => ['backdrop', 'modal'].every((id) => getComputedStyle(document.getElementById(id)).opacity === '1' && !document.getElementById(id).className.includes('enter')))
-    assert.deepEqual(await page.evaluate(() => window.__first), { backdrop: '0', modal: '0' })
+    expect(await page.evaluate(() => window.__first)).toStrictEqual({ backdrop: '0', modal: '0' })
   })
 })
 
-test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无裁切并符合几何约定', async () => {
+it('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无裁切并符合几何约定', async () => {
   const body = `
     <div id="root" class="kxed-bar-filter-scope" data-kxed-theme="dark">
       <div id="qf" class="kxed-query-filter" data-kxed-expanded="false">
@@ -399,14 +395,14 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
           barOverflow: bar.scrollWidth > bar.clientWidth,
         }
       })
-      assert.equal(desktop.drawerWidth, 544)
-      assert.equal(desktop.drawerHeight, 800)
-      assert.equal(desktop.drawerRight, 1280)
-      assert.equal(desktop.zIndex, '1000')
-      assert.equal(desktop.cols, 2)
-      assert.equal(desktop.qfCols, 3)
-      assert.ok(desktop.qfMainHeight <= 72, `collapsed QueryFilter height ${desktop.qfMainHeight}`)
-      assert.equal(desktop.barOverflow, false)
+      expect(desktop.drawerWidth).toBe(544)
+      expect(desktop.drawerHeight).toBe(800)
+      expect(desktop.drawerRight).toBe(1280)
+      expect(desktop.zIndex).toBe('1000')
+      expect(desktop.cols).toBe(2)
+      expect(desktop.qfCols).toBe(3)
+      expect(desktop.qfMainHeight <= 72, `折叠的 QueryFilter 高度 ${desktop.qfMainHeight}`).toBeTruthy()
+      expect(desktop.barOverflow).toBe(false)
 
       await page.setViewportSize({ width: 390, height: 844 })
       const narrow = await page.evaluate(() => {
@@ -425,13 +421,13 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
           drawerOverflow: drawerEl.scrollWidth > drawerEl.clientWidth,
         }
       })
-      assert.equal(narrow.drawerWidth, 390)
-      assert.equal(narrow.drawerBottom, 844)
-      assert.ok(Math.abs(parseFloat(narrow.maxHeight) - 844 * 0.85) < 1)
-      assert.ok(narrow.topRadius > 0)
-      assert.equal(narrow.cols, 1)
-      assert.equal(narrow.barOverflow, false)
-      assert.equal(narrow.drawerOverflow, false)
+      expect(narrow.drawerWidth).toBe(390)
+      expect(narrow.drawerBottom).toBe(844)
+      expect(Math.abs(parseFloat(narrow.maxHeight) - 844 * 0.85) < 1).toBeTruthy()
+      expect(narrow.topRadius > 0).toBeTruthy()
+      expect(narrow.cols).toBe(1)
+      expect(narrow.barOverflow).toBe(false)
+      expect(narrow.drawerOverflow).toBe(false)
     },
     { viewport: { width: 1280, height: 800 } },
   )

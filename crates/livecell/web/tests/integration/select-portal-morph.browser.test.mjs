@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 // hub-M132：打开的 Modal 移进 body 末端的 Portal，服务端回写弹窗其他部分后，两个 Select 的触发键仍要显示已选项。
 let browser
@@ -44,32 +43,32 @@ const region = (customDays) => `<div id="lc-demo" data-livecell-id="demo">
   </div>
 </div>`
 
-test('select triggers in a portaled modal keep their labels after the server re-renders the modal', async () => {
+it('移进 Portal 的弹窗经服务端重渲染后，下拉触发键仍显示已选项文字', async () => {
   const opened = await openPage(browser, `<main data-livecell-page="demo" data-livecell-revision="1">${region(false)}</main>`)
   const { page } = opened
   const labels = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-livecell-selected-label]'), (el) => el.textContent.trim()))
   try {
     await page.click('#open')
-    await reaches(page, '#modal', true)
-    assert.equal(await page.evaluate(() => document.getElementById('modal').parentElement.hasAttribute('data-kxed-portal')), true)
-    assert.deepEqual(await labels(), ['Org A', 'Custom days'])
+    await expectReached(page, '#modal', true)
+    expect(await page.evaluate(() => document.getElementById('modal').parentElement.hasAttribute('data-kxed-portal'))).toBe(true)
+    expect(await labels()).toStrictEqual(['Org A', 'Custom days'])
 
     for (const showDays of [true, false, true]) {
       await page.evaluate((html) => window.kxedHooks.morph('demo', document.getElementById('lc-demo'), html), region(showDays))
-      assert.equal(await page.locator('#days').count(), Number(showDays))
-      if (showDays) await reaches(page, '#days', true)
+      expect(await page.locator('#days').count()).toBe(Number(showDays))
+      if (showDays) await expectReached(page, '#days', true)
       await nextFrame(page)
       await nextFrame(page)
-      assert.deepEqual(await labels(), ['Org A', 'Custom days'])
-      assert.deepEqual(await page.evaluate(() => [window.$kxed.fields.get('$modal:transfer.from_group'), window.$kxed.fields.get('$modal:transfer.handover_mode')]), ['org-a', 'custom'])
+      expect(await labels()).toStrictEqual(['Org A', 'Custom days'])
+      expect(await page.evaluate(() => [window.$kxed.fields.get('$modal:transfer.from_group'), window.$kxed.fields.get('$modal:transfer.handover_mode')])).toStrictEqual(['org-a', 'custom'])
     }
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('弹窗移到 Portal 后仍能读写原有作用域，关闭后页面恢复交互', async () => {
+it('弹窗移到 Portal 后仍能读写原有作用域，关闭后页面恢复交互', async () => {
   const body = `<main x-data="{count:0}"><span id="value" x-text="count"></span>
     <div x-data="kxedDisclosure()">
       <button id="show" x-ref="trigger" x-on:click="show('first')">Open</button>
@@ -84,16 +83,16 @@ test('弹窗移到 Portal 后仍能读写原有作用域，关闭后页面恢复
     await main.evaluate((root) => root.setAttribute('data-livecell-page', 'form'))
     for (const value of ['1', '2']) {
       await page.click('#show')
-      await reaches(page, '#increment', true)
-      assert.equal(await page.locator('body > [data-kxed-portal] #increment').count(), 1)
-      assert.equal(await main.evaluate((root) => root.inert), true)
+      await expectReached(page, '#increment', true)
+      expect(await page.locator('body > [data-kxed-portal] #increment').count()).toBe(1)
+      expect(await main.evaluate((root) => root.inert)).toBe(true)
       await page.click('#increment')
-      assert.equal(await page.textContent('#value'), value)
+      expect(await page.textContent('#value')).toBe(value)
       await page.click('#cancel')
-      await reaches(page, '#increment', false)
-      assert.equal(await main.evaluate((root) => root.inert), false)
+      await expectReached(page, '#increment', false)
+      expect(await main.evaluate((root) => root.inert)).toBe(false)
     }
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }

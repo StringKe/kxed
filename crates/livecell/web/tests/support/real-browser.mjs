@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { build } from 'vite-plus'
+import { expect } from 'vite-plus/test'
 import { ASSETS, WEB } from './paths.mjs'
 
 // 真实 Chrome 夹具：按生产顺序 Morph -> runtime -> Alpine CSP 构建加载，页面带与 REQUIRED_CSP 相同的头。
@@ -98,7 +98,7 @@ export function nextFrame(page) {
 
 // x-show 与 $nextTick 的提交晚于事件几个 task，繁忙时晚多少帧没有上限，所以轮询到期望读数为止，超时报告最后一次读数。
 // selector 为空时读当前焦点元素的 id，否则读该元素是否有布局盒（x-show 隐藏时没有）。
-export async function reaches(page, selector, expected, limit = 4_000) {
+export async function expectReached(page, selector, expected, limit = 4_000) {
   const last = await page.evaluate(
     async ([target, wanted, budget]) => {
       const read = () => (target ? document.querySelector(target).getClientRects().length > 0 : document.activeElement?.id || '')
@@ -108,5 +108,5 @@ export async function reaches(page, selector, expected, limit = 4_000) {
     },
     [selector, expected, limit],
   )
-  assert.equal(last, expected, `${selector || 'focus'} did not reach ${expected} within ${limit}ms`)
+  expect(last, `${selector || '焦点'} 在 ${limit}ms 内没有变成 ${expected}`).toBe(expected)
 }

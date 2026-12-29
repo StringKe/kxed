@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { dateRangePlugin, joinRange, pickRangeDate } from '../date-range'
 import { monthDays, shiftYearMonth } from '../date-range-calendar'
 
@@ -124,84 +123,84 @@ function mountRange(options = {}) {
   return { root, start, end, startText, endText, carrier, prev, next, title, body, clear, registeredEvents, fire }
 }
 
-test('pure helpers shift months, build grid and sort two-click range picks', () => {
-  assert.equal(joinRange('2026-02-05', '2026-02-10'), '2026-02-05/2026-02-10')
-  assert.equal(joinRange('', ''), '')
-  assert.equal(shiftYearMonth('2026-12', 1).key, '2027-01')
-  assert.equal(shiftYearMonth('2026-01', -1).key, '2025-12')
+it('辅助纯函数能按月偏移、生成日期网格，两次点选的范围按先后排序', () => {
+  expect(joinRange('2026-02-05', '2026-02-10')).toBe('2026-02-05/2026-02-10')
+  expect(joinRange('', '')).toBe('')
+  expect(shiftYearMonth('2026-12', 1).key).toBe('2027-01')
+  expect(shiftYearMonth('2026-01', -1).key).toBe('2025-12')
   const feb = monthDays(2026, 2, 1)
-  assert.equal(feb.filter((iso) => iso.startsWith('2026-02')).length, 28)
-  assert.equal(feb[0], '2026-01-26', 'weeks are completed with adjacent month days')
-  assert.equal(feb.length % 7, 0)
+  expect(feb.filter((iso) => iso.startsWith('2026-02')).length).toBe(28)
+  expect(feb[0], '周用相邻月份的日期补齐').toBe('2026-01-26')
+  expect(feb.length % 7).toBe(0)
 
   const first = pickRangeDate({ start: '', end: '', picking: false, disableStart: false, disableEnd: false }, '2026-02-15')
-  assert.deepEqual(first, { start: '2026-02-15', end: '', picking: true })
+  expect(first).toStrictEqual({ start: '2026-02-15', end: '', picking: true })
   const reversed = pickRangeDate({ ...first, disableStart: false, disableEnd: false }, '2026-02-05')
-  assert.deepEqual(reversed, { start: '2026-02-05', end: '2026-02-15', picking: false })
+  expect(reversed).toStrictEqual({ start: '2026-02-05', end: '2026-02-15', picking: false })
 })
 
-test('clicking range calendar navigates months, selects sorted ranges and highlights days', () => {
+it('点击范围日历能翻月、选出排好序的范围并高亮日格', () => {
   const { root, start, end, startText, endText, carrier, next, title, registeredEvents, fire } = mountRange({
     month: '2026-02',
     min: '2026-02-05',
     max: '2026-03-20',
   })
-  assert.deepEqual(registeredEvents, ['input', 'change', 'click', 'pointerover', 'pointerout'])
-  assert.equal(title.textContent, 'Feb 2026')
+  expect(registeredEvents).toStrictEqual(['input', 'change', 'click', 'pointerover', 'pointerout'])
+  expect(title.textContent).toBe('Feb 2026')
   const day = (iso) => root.querySelector(`button[data-kxed-range-date="${iso}"]`)
   const stops = () => root.querySelectorAll('button[data-kxed-range-date]').filter((cell) => cell.tabIndex === 0)
-  assert.equal(day('2026-02-04').disabled, true)
-  assert.equal(day('2026-02-05').disabled, false)
-  assert.deepEqual(stops(), [day('2026-02-05')], 'nothing selected: the first enabled day is the only tab stop')
+  expect(day('2026-02-04').disabled).toBe(true)
+  expect(day('2026-02-05').disabled).toBe(false)
+  expect(stops(), '没有选中时，第一个可用日格是唯一的停靠点').toStrictEqual([day('2026-02-05')])
 
   // 第一次点 2026-02-12 设为起点，第二次点更早的 2026-02-08 自动排序为 08..12。
   fire(day('2026-02-12'), 'click')
-  assert.equal(start.value, '2026-02-12')
-  assert.equal(end.value, '')
-  assert.equal(carrier.value, '2026-02-12/')
+  expect(start.value).toBe('2026-02-12')
+  expect(end.value).toBe('')
+  expect(carrier.value).toBe('2026-02-12/')
 
   fire(day('2026-02-08'), 'click')
-  assert.equal(start.value, '2026-02-08')
-  assert.equal(end.value, '2026-02-12')
-  assert.equal(carrier.value, '2026-02-08/2026-02-12')
-  assert.equal(day('2026-02-08').dataset.kxedRangeEdge, 'start')
-  assert.equal(day('2026-02-10').dataset.kxedInRange, 'true')
-  assert.equal(day('2026-02-12').dataset.kxedRangeEdge, 'end')
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
-  assert.deepEqual([startText.textContent, endText.textContent], ['2026-02-08', '2026-02-12'])
-  assert.deepEqual(stops(), [day('2026-02-08')], 'the selected start is the only tab stop')
+  expect(start.value).toBe('2026-02-08')
+  expect(end.value).toBe('2026-02-12')
+  expect(carrier.value).toBe('2026-02-08/2026-02-12')
+  expect(day('2026-02-08').dataset.kxedRangeEdge).toBe('start')
+  expect(day('2026-02-10').dataset.kxedInRange).toBe('true')
+  expect(day('2026-02-12').dataset.kxedRangeEdge).toBe('end')
+  expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
+  expect([startText.textContent, endText.textContent]).toStrictEqual(['2026-02-08', '2026-02-12'])
+  expect(stops(), '选中的起点是唯一的停靠点').toStrictEqual([day('2026-02-08')])
 
   // 翻到下月，2026-03-21 超过 max 被禁用。
   fire(next, 'click')
-  assert.equal(title.textContent, 'Mar 2026')
-  assert.equal(day('2026-03-20').disabled, false)
-  assert.equal(day('2026-03-21').disabled, true)
+  expect(title.textContent).toBe('Mar 2026')
+  expect(day('2026-03-20').disabled).toBe(false)
+  expect(day('2026-03-21').disabled).toBe(true)
 })
 
-test('restored part values, single-end disable and static clear button stay synchronized', () => {
+it('恢复出的两端值、单端禁用与静态清除键保持同步', () => {
   const { root, start, end, startText, carrier, clear, fire } = mountRange({ month: '2026-02' })
   start.value = '2026-02-03'
   fire(start, 'input')
   end.value = '2026-02-07'
   fire(end, 'change')
-  assert.equal(carrier.value, '2026-02-03/2026-02-07')
+  expect(carrier.value).toBe('2026-02-03/2026-02-07')
 
   start.disabled = true
   const d10 = root.querySelector('button[data-kxed-range-date="2026-02-10"]')
   fire(d10, 'click')
-  assert.equal(start.value, '2026-02-03')
-  assert.equal(end.value, '2026-02-10')
+  expect(start.value).toBe('2026-02-03')
+  expect(end.value).toBe('2026-02-10')
 
   start.disabled = false
   fire(clear, 'click')
-  assert.equal(start.value, '')
-  assert.equal(end.value, '')
-  assert.equal(carrier.value, '')
-  assert.equal(startText.textContent, 'Start')
-  assert.equal(startText.classList.contains('kxed-date-input-placeholder'), true)
+  expect(start.value).toBe('')
+  expect(end.value).toBe('')
+  expect(carrier.value).toBe('')
+  expect(startText.textContent).toBe('Start')
+  expect(startText.classList.contains('kxed-date-input-placeholder')).toBe(true)
 })
 
-test('clicking a preset button writes start/end inputs, dispatches input/change and syncs carrier offline', () => {
+it('离线时点击预设按钮写入起止输入、派发 input 与 change 并同步载体', () => {
   const { root, start, end, carrier, fire } = mountRange({ month: '2026-02' })
   const today = new MiniElement('button', {
     kxedRangePreset: 'today',
@@ -223,21 +222,21 @@ test('clicking a preset button writes start/end inputs, dispatches input/change 
   root.append(today, last7, disabledPreset)
 
   fire(last7, 'click')
-  assert.equal(start.value, '2026-04-09')
-  assert.equal(end.value, '2026-04-15')
-  assert.equal(carrier.value, '2026-04-09/2026-04-15')
-  assert.deepEqual(start.events.slice(-2), ['input', 'change'])
-  assert.deepEqual(end.events.slice(-2), ['input', 'change'])
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
-  assert.equal(last7.getAttribute('aria-pressed'), 'true')
-  assert.equal(today.getAttribute('aria-pressed'), 'false')
+  expect(start.value).toBe('2026-04-09')
+  expect(end.value).toBe('2026-04-15')
+  expect(carrier.value).toBe('2026-04-09/2026-04-15')
+  expect(start.events.slice(-2)).toStrictEqual(['input', 'change'])
+  expect(end.events.slice(-2)).toStrictEqual(['input', 'change'])
+  expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
+  expect(last7.getAttribute('aria-pressed')).toBe('true')
+  expect(today.getAttribute('aria-pressed')).toBe('false')
 
   fire(disabledPreset, 'click')
-  assert.equal(start.value, '2026-04-09')
-  assert.equal(end.value, '2026-04-15')
+  expect(start.value).toBe('2026-04-09')
+  expect(end.value).toBe('2026-04-15')
 })
 
-test('picking state previews hovered range and auto-closes picker when both ends are valid', () => {
+it('选取中悬停会预览范围，两端都有效时自动收起选择器', () => {
   const scope = { open: true }
   vi.stubGlobal('window', { Alpine: { $data: () => scope } })
   try {
@@ -246,45 +245,45 @@ test('picking state previews hovered range and auto-closes picker when both ends
 
     // First click enters picking phase and keeps popover open
     fire(day('2026-02-10'), 'click')
-    assert.equal(root.dataset.kxedRangePhase, 'picking')
-    assert.equal(scope.open, true)
+    expect(root.dataset.kxedRangePhase).toBe('picking')
+    expect(scope.open).toBe(true)
 
     // Hovering a later date previews the candidate range
     fire(day('2026-02-14'), 'pointerover')
-    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'start')
-    assert.equal(day('2026-02-12').dataset.kxedInRange, 'true')
-    assert.equal(day('2026-02-14').dataset.kxedRangeEdge, 'end')
+    expect(day('2026-02-10').dataset.kxedRangeEdge).toBe('start')
+    expect(day('2026-02-12').dataset.kxedInRange).toBe('true')
+    expect(day('2026-02-14').dataset.kxedRangeEdge).toBe('end')
 
     // Hovering an earlier date reverses the preview cleanly
     fire(day('2026-02-07'), 'pointerover')
-    assert.equal(day('2026-02-07').dataset.kxedRangeEdge, 'start')
-    assert.equal(day('2026-02-08').dataset.kxedInRange, 'true')
-    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'end')
-    assert.equal(day('2026-02-12').dataset.kxedInRange, undefined)
+    expect(day('2026-02-07').dataset.kxedRangeEdge).toBe('start')
+    expect(day('2026-02-08').dataset.kxedInRange).toBe('true')
+    expect(day('2026-02-10').dataset.kxedRangeEdge).toBe('end')
+    expect(day('2026-02-12').dataset.kxedInRange).toBe(undefined)
 
     // Leaving calendar body clears temporary preview back to anchor
     fire(day('2026-02-07'), 'pointerout', { relatedTarget: root })
-    assert.equal(day('2026-02-10').dataset.kxedRangeEdge, 'start')
-    assert.equal(day('2026-02-08').dataset.kxedInRange, undefined)
+    expect(day('2026-02-10').dataset.kxedRangeEdge).toBe('start')
+    expect(day('2026-02-08').dataset.kxedInRange).toBe(undefined)
 
     // Selecting second date with no error closes the popover
     fire(day('2026-02-15'), 'click')
-    assert.equal(start.value, '2026-02-10')
-    assert.equal(end.value, '2026-02-15')
-    assert.equal(scope.open, false)
+    expect(start.value).toBe('2026-02-10')
+    expect(end.value).toBe('2026-02-15')
+    expect(scope.open).toBe(false)
 
     // When carrier is marked aria-invalid, completing range does NOT auto-close
     scope.open = true
     carrier.setAttribute('aria-invalid', 'true')
     fire(day('2026-02-11'), 'click')
     fire(day('2026-02-13'), 'click')
-    assert.equal(scope.open, true)
+    expect(scope.open).toBe(true)
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
-test('dual-key mode updates start/end inputs without a hidden carrier', () => {
+it('双键模式没有隐藏载体时直接更新起止输入', () => {
   vi.stubGlobal('Element', MiniElement)
   vi.stubGlobal('document', { createElement: (tag) => new MiniElement(tag) })
   const scope = { open: true }
@@ -324,23 +323,23 @@ test('dual-key mode updates start/end inputs without a hidden carrier', () => {
     fire(next, 'click')
     fire(prev, 'click')
     fire(last7, 'click')
-    assert.equal(start.value, '2026-04-09')
-    assert.equal(end.value, '2026-04-15')
-    assert.deepEqual(start.events.slice(-2), ['input', 'change'])
-    assert.deepEqual(end.events.slice(-2), ['input', 'change'])
-    assert.equal(scope.open, false)
+    expect(start.value).toBe('2026-04-09')
+    expect(end.value).toBe('2026-04-15')
+    expect(start.events.slice(-2)).toStrictEqual(['input', 'change'])
+    expect(end.events.slice(-2)).toStrictEqual(['input', 'change'])
+    expect(scope.open).toBe(false)
 
     fire(clear, 'click')
-    assert.equal(start.value, '')
-    assert.equal(end.value, '')
-    assert.deepEqual(start.events.slice(-2), ['input', 'change'])
-    assert.deepEqual(end.events.slice(-2), ['input', 'change'])
+    expect(start.value).toBe('')
+    expect(end.value).toBe('')
+    expect(start.events.slice(-2)).toStrictEqual(['input', 'change'])
+    expect(end.events.slice(-2)).toStrictEqual(['input', 'change'])
   } finally {
     vi.unstubAllGlobals()
   }
 })
 
-test('dual-key live-change mode batches both ends atomically on range completion, preset, and clear', () => {
+it('双键 live-change 模式在范围选完、点预设与清除时把两端合成一个批次提交', () => {
   vi.stubGlobal('Element', MiniElement)
   vi.stubGlobal('document', { createElement: (tag) => new MiniElement(tag) })
   const scope = { open: true }
@@ -402,27 +401,27 @@ test('dual-key live-change mode batches both ends atomically on range completion
         day14.dataset.kxedRangeDate = second
         scope.open = true
         fire(day12, 'click')
-        assert.equal(root.dataset.kxedRangePhase, 'picking')
-        assert.equal(scope.open, true)
-        assert.equal(start.value, first)
-        assert.equal(end.value, '')
-        assert.equal(batches.length, count)
-        assert.equal(start.events.includes('change'), false)
+        expect(root.dataset.kxedRangePhase).toBe('picking')
+        expect(scope.open).toBe(true)
+        expect(start.value).toBe(first)
+        expect(end.value).toBe('')
+        expect(batches.length).toBe(count)
+        expect(start.events.includes('change')).toBe(false)
         fire(day14, 'click')
         const [from, to] = [first, second].sort()
-        assert.equal(root.dataset.kxedRangePhase, undefined)
-        assert.equal(scope.open, false)
-        assert.deepEqual([start.value, end.value], [from, to])
-        assert.equal(batches.length, count + 1)
-        assert.deepEqual(batches.at(-1), {
+        expect(root.dataset.kxedRangePhase).toBe(undefined)
+        expect(scope.open).toBe(false)
+        expect([start.value, end.value]).toStrictEqual([from, to])
+        expect(batches.length).toBe(count + 1)
+        expect(batches.at(-1)).toStrictEqual({
           updates: [
             { path: start.dataset.livecellModel, value: from },
             { path: end.dataset.livecellModel, value: to },
           ],
           calls: [],
         })
-        assert.equal(start.events.includes('change'), false)
-        assert.equal(end.events.includes('change'), false)
+        expect(start.events.includes('change')).toBe(false)
+        expect(end.events.includes('change')).toBe(false)
       }
     }
     day12.dataset.kxedRangeDate = '2026-12-12'
@@ -431,8 +430,8 @@ test('dual-key live-change mode batches both ends atomically on range completion
     // 快捷预设：单次 batch 同时提交起止两端。
     scope.open = true
     fire(last7, 'click')
-    assert.equal(scope.open, false)
-    assert.deepEqual(batches.at(-1), {
+    expect(scope.open).toBe(false)
+    expect(batches.at(-1)).toStrictEqual({
       updates: [
         { path: 'field:$table.audit_logs.f_created_at_from', value: '2026-12-09' },
         { path: 'field:$table.audit_logs.f_created_at_to', value: '2026-12-15' },
@@ -442,9 +441,9 @@ test('dual-key live-change mode batches both ends atomically on range completion
 
     // 行内清除：单次 batch 同时清空起止两端。
     fire(clear, 'click')
-    assert.equal(start.value, '')
-    assert.equal(end.value, '')
-    assert.deepEqual(batches.at(-1), {
+    expect(start.value).toBe('')
+    expect(end.value).toBe('')
+    expect(batches.at(-1)).toStrictEqual({
       updates: [
         { path: 'field:$table.audit_logs.f_created_at_from', value: '' },
         { path: 'field:$table.audit_logs.f_created_at_to', value: '' },
@@ -460,12 +459,12 @@ test('dual-key live-change mode batches both ends atomically on range completion
     const beforeDraftCount = batches.length
     scope.open = true
     fire(day12, 'click')
-    assert.equal(root.dataset.kxedRangePhase, 'picking')
-    assert.equal(batches.length, beforeDraftCount)
-    assert.equal(start.events.includes('input'), false)
+    expect(root.dataset.kxedRangePhase).toBe('picking')
+    expect(batches.length).toBe(beforeDraftCount)
+    expect(start.events.includes('input')).toBe(false)
     fire(day14, 'click')
-    assert.equal(scope.open, false)
-    assert.deepEqual(batches.at(-1), {
+    expect(scope.open).toBe(false)
+    expect(batches.at(-1)).toStrictEqual({
       updates: [
         { path: 'field:$table.orders.draft_placed_at_from', value: '2026-12-12' },
         { path: 'field:$table.orders.draft_placed_at_to', value: '2026-12-14' },

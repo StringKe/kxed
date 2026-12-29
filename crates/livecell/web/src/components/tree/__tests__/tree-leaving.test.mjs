@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { holdCollapsedGroups } from '../tree-leaving'
 
 // 只实现收起离场用到的 DOM 面：父子关系、属性、dataset、style、inert、animationend 监听、动画进度与子层的查询。
@@ -48,14 +47,14 @@ class FakeNode {
   }
   // 离场逻辑与通知共用，会找外层的通知栈，树里没有。
   closest(selector) {
-    assert.equal(selector, '.kxed-notifications')
+    expect(selector).toBe('.kxed-notifications')
     return null
   }
   fire(target = this) {
     for (const handler of this.listeners) handler({ target })
   }
   querySelectorAll(selector) {
-    assert.equal(selector, '[role="treeitem"][aria-expanded="true"] > .kxed-tree-group, .kxed-tree-group[data-state="leaving"]')
+    expect(selector).toBe('[role="treeitem"][aria-expanded="true"] > .kxed-tree-group, .kxed-tree-group[data-state="leaving"]')
     const held = (child) => child.group && (child.parentElement.attributes['aria-expanded'] === 'true' || child.dataset.state === 'leaving')
     return this.children.flatMap((child) => [...(held(child) ? [child] : []), ...child.querySelectorAll(selector)])
   }
@@ -75,43 +74,43 @@ function openTree(duration) {
   return { root, item, group, collapse }
 }
 
-test('a collapsed group is put back to leave and removed when its own animation ends', () => {
+it('收起的子层放回原处做离场，自身动画结束时移除', () => {
   const { root, item, group, collapse } = openTree('0.1s')
   const restore = holdCollapsedGroups(root)
   collapse()
   restore()
-  assert.equal(group.parentElement, item, 'put back under its item')
-  assert.equal(group.dataset.state, 'leaving')
-  assert.equal(group.inert, true, 'the leaving copy takes no focus or clicks')
-  assert.equal(group.style.height, '64px', 'height collapses from its measured start')
+  expect(group.parentElement, '放回所属节点下').toBe(item)
+  expect(group.dataset.state).toBe('leaving')
+  expect(group.inert, '离场中的副本不接收焦点与点击').toBe(true)
+  expect(group.style.height, '高度从量得的起点收起').toBe('64px')
   group.fire(new FakeNode())
-  assert.equal(group.isConnected, true, 'an animation of a child does not end the group')
+  expect(group.isConnected, '子节点的动画不结束整个子层').toBe(true)
   group.fire()
-  assert.equal(group.isConnected, false)
+  expect(group.isConnected).toBe(false)
 })
 
-test('with zero-length motion the collapsed group goes at once', () => {
+it('动效时长为零时收起的子层立即移除', () => {
   const { root, group, collapse } = openTree('0s')
   const restore = holdCollapsedGroups(root)
   collapse()
   restore()
-  assert.equal(group.isConnected, false)
+  expect(group.isConnected).toBe(false)
 })
 
-test('a group that stays open or a node that the morph replaced is left alone', () => {
+it('仍展开的子层与被 morph 换掉的节点不处理', () => {
   const kept = openTree('0.1s')
   holdCollapsedGroups(kept.root)()
-  assert.equal(kept.group.dataset.state, undefined)
+  expect(kept.group.dataset.state).toBe(undefined)
 
   const replaced = openTree('0.1s')
   const restore = holdCollapsedGroups(replaced.root)
   replaced.item.remove()
   restore()
-  assert.equal(replaced.group.isConnected, false)
-  assert.equal(replaced.group.dataset.state, undefined)
+  expect(replaced.group.isConnected).toBe(false)
+  expect(replaced.group.dataset.state).toBe(undefined)
 })
 
-test('another morph while leaving puts the group back and resumes its animation', () => {
+it('离场中又发生 morph 时子层放回原处，动画接着播', () => {
   const { root, item, group, collapse } = openTree('0.1s')
   const restore = holdCollapsedGroups(root)
   collapse()
@@ -120,14 +119,14 @@ test('another morph while leaving puts the group back and resumes its animation'
   const again = holdCollapsedGroups(root)
   group.remove()
   again()
-  assert.equal(group.parentElement, item, 'the second morph does not cut the animation short')
-  assert.equal(group.dataset.state, 'leaving')
-  assert.equal(group.animation.currentTime, 40, 'the animation continues from where it was')
+  expect(group.parentElement, '第二次 morph 不打断动画').toBe(item)
+  expect(group.dataset.state).toBe('leaving')
+  expect(group.animation.currentTime, '动画从原进度继续').toBe(40)
   group.fire()
-  assert.equal(group.isConnected, false, 'removed once when its animation ends')
+  expect(group.isConnected, '动画结束时移除一次').toBe(false)
 })
 
-test('expanding again while leaving keeps the group the morph reused', () => {
+it('离场中重新展开时保留被 morph 复用的子层', () => {
   const { root, item, group, collapse } = openTree('0.1s')
   const restore = holdCollapsedGroups(root)
   collapse()
@@ -135,5 +134,5 @@ test('expanding again while leaving keeps the group the morph reused', () => {
   item.attributes['aria-expanded'] = 'true'
   delete group.dataset.state
   group.fire()
-  assert.equal(group.parentElement, item)
+  expect(group.parentElement).toBe(item)
 })

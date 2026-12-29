@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { KxedHooks } from '../hooks'
 
 // 只实现离场逻辑用到的 DOM 面：父子关系、兄弟、dataset、style、事件监听、CSS 动画与按类名和 key 的查询。
@@ -64,12 +63,12 @@ class FakeNode {
   }
   querySelectorAll(selector) {
     const matches = { '.kxed-notification[data-livecell-key]': (node) => node.key, '.kxed-notification[data-livecell-runtime]': (node) => node.runtime }[selector]
-    assert.ok(matches, selector)
+    expect(matches, selector).toBeTruthy()
     return this.children.flatMap((child) => [...(matches(child) ? [child] : []), ...child.querySelectorAll(selector)])
   }
   querySelector(selector) {
     if (selector === 'script[type="application/json"][data-kx-hydrate]') return null
-    assert.equal(selector, '.kxed-notifications')
+    expect(selector).toBe('.kxed-notifications')
     for (const child of this.children) {
       const found = child.stack ? child : child.querySelector(selector)
       if (found) return found
@@ -77,7 +76,7 @@ class FakeNode {
     return null
   }
   closest(selector) {
-    assert.equal(selector, '.kxed-notifications')
+    expect(selector).toBe('.kxed-notifications')
     return this.stack ? this : (this.parentElement?.closest(selector) ?? null)
   }
 }
@@ -111,74 +110,68 @@ function notificationsPage(duration, keys = ['a', 'b']) {
 
 const only = (...keys) => `<div id="lc-livecell-notifications"><section>${keys.map((key) => `<div data-livecell-key="notification:${key}"></div>`).join('')}</section></div>`
 
-test('a notification the server removed leaves in place first and is detached when its animation ends', () => {
+it('服务端移除的通知先在原位离场，动画结束后摘除', () => {
   const { root, list, first, second } = notificationsPage('0.2s')
   const hooks = new KxedHooks()
   hooks.morph('livecell-notifications', root, only('b'))
-  assert.deepEqual(list.children, [first, second], 'put back in its own place')
-  assert.equal(first.dataset.state, 'leaving')
-  assert.equal(first.style.height, '48px', 'the collapse starts from the measured height')
+  expect(list.children, '放回原来的位置').toStrictEqual([first, second])
+  expect(first.dataset.state).toBe('leaving')
+  expect(first.style.height, '收起从量到的高度开始').toBe('48px')
   first.animations[0].currentTime = 120
   hooks.morph('livecell-notifications', root, only('b'))
-  assert.deepEqual(list.children, [first, second], 'a second morph keeps one leaving copy')
-  assert.equal(first.animations[0].currentTime, 120, 'the fade resumes where the second morph found it')
+  expect(list.children, '第二次 morph 只保留一份离场节点').toStrictEqual([first, second])
+  expect(first.animations[0].currentTime, '淡出从第二次 morph 时的进度接着走').toBe(120)
   first.fire('animationend', new FakeNode())
-  assert.equal(first.isConnected, true, 'an animation of a child does not end the notification')
+  expect(first.isConnected, '子节点的动画结束不算通知结束').toBe(true)
   first.fire('animationend')
-  assert.deepEqual(list.children, [second])
+  expect(list.children).toStrictEqual([second])
 })
 
-test('with zero-length motion the removed notification goes at once and a returning key is not removed later', () => {
+it('动画时长为零时移除的通知立即消失，回来的 key 之后不会被移除', () => {
   const still = notificationsPage('0s')
   new KxedHooks().morph('livecell-notifications', still.root, only('b'))
-  assert.deepEqual(still.list.children, [still.second])
+  expect(still.list.children).toStrictEqual([still.second])
 
   const back = notificationsPage('0.2s')
   const hooks = new KxedHooks()
   hooks.morph('livecell-notifications', back.root, only('b'))
-  assert.equal(back.first.dataset.state, 'leaving')
+  expect(back.first.dataset.state).toBe('leaving')
   hooks.morph('livecell-notifications', back.root, only('a', 'b'))
-  assert.equal(back.first.dataset.state, undefined)
+  expect(back.first.dataset.state).toBe(undefined)
   back.first.fire('animationend')
-  assert.deepEqual(back.list.children, [back.first, back.second])
+  expect(back.list.children).toStrictEqual([back.first, back.second])
 })
 
-test('leaving notifications keep their order and stay above a notification that took their place', () => {
+it('离场中的通知保持原有顺序，并排在顶替它位置的通知上面', () => {
   const arriving = notificationsPage('0.2s')
   new KxedHooks().morph('livecell-notifications', arriving.root, only('c', 'b'))
-  assert.deepEqual(
-    arriving.list.children.map((node) => node.key),
-    ['notification:a', 'notification:c', 'notification:b'],
-  )
+  expect(arriving.list.children.map((node) => node.key)).toStrictEqual(['notification:a', 'notification:c', 'notification:b'])
 
   const run = notificationsPage('0.2s', ['a', 'b', 'd'])
   new KxedHooks().morph('livecell-notifications', run.root, only('d'))
-  assert.deepEqual(run.list.children, run.nodes)
-  assert.deepEqual(
-    run.nodes.map((node) => node.dataset.state),
-    ['leaving', 'leaving', undefined],
-  )
+  expect(run.list.children).toStrictEqual(run.nodes)
+  expect(run.nodes.map((node) => node.dataset.state)).toStrictEqual(['leaving', 'leaving', undefined])
 })
 
-test('a runtime notice in the stack is put back after the server morphs the notifications', () => {
+it('服务端 morph 通知区后，栈里的 runtime 通知会放回去', () => {
   const { root, list, first, second } = notificationsPage('0.2s')
   list.stack = true
   const notice = new FakeNode()
   notice.runtime = true
   list.append(notice)
   new KxedHooks().morph('livecell-notifications', root, only('a', 'b'))
-  assert.deepEqual(list.children, [first, second, notice])
-  assert.equal(notice.dataset.state, undefined, 'the runtime notice does not start leaving')
+  expect(list.children).toStrictEqual([first, second, notice])
+  expect(notice.dataset.state, 'runtime 通知不进入离场').toBe(undefined)
 })
 
-test('other morph targets are not scanned for leaving notifications', () => {
+it('morph 其他目标时不扫描离场通知', () => {
   const { root, list, first, second } = notificationsPage('0.2s')
   new KxedHooks().morph('page-a', root, only('b'))
-  assert.deepEqual(list.children, [second])
-  assert.equal(first.dataset.state, undefined)
+  expect(list.children).toStrictEqual([second])
+  expect(first.dataset.state).toBe(undefined)
 })
 
-test('core hooks always run before ordered extension hooks', () => {
+it('core 钩子总是先于按优先级排序的扩展钩子执行', () => {
   const order = []
   globalThis.CustomEvent = class {
     constructor(type, options = {}) {
@@ -195,10 +188,10 @@ test('core hooks always run before ordered extension hooks', () => {
   hooks.hook('message.received', () => order.push('low'), { priority: -100 })
   hooks.emit('message.received')
 
-  assert.deepEqual(order, ['core', 'high', 'normal', 'low'])
+  expect(order).toStrictEqual(['core', 'high', 'normal', 'low'])
 })
 
-test('morph keys preserve one region but replace a different page region', () => {
+it('morph 的 key 保留同一区域，换掉另一个页面的区域', () => {
   let options
   globalThis.CustomEvent = class {
     constructor(type, value = {}) {
@@ -219,9 +212,9 @@ test('morph keys preserve one region but replace a different page region', () =>
   new KxedHooks().morph('page-a', {}, '<main id="lc-page-b"></main>')
 
   const element = (attributes, id = '') => ({ id, getAttribute: (name) => attributes[name] || null })
-  assert.equal(options.key(element({ 'data-kx-key': 'kx:1', 'data-livecell-key': 'row:1' }, 'lc-region')), 'kx:1')
-  assert.equal(options.key(element({ 'data-livecell-key': 'row:1', 'data-livecell-id': 'region' }, 'lc-region')), 'row:1')
-  assert.equal(options.key(element({ 'data-livecell-id': 'page-a' }, 'lc-page-a')), 'page-a')
-  assert.equal(options.key(element({}, 'control')), 'control')
-  assert.equal(options.key(element({})), null)
+  expect(options.key(element({ 'data-kx-key': 'kx:1', 'data-livecell-key': 'row:1' }, 'lc-region'))).toBe('kx:1')
+  expect(options.key(element({ 'data-livecell-key': 'row:1', 'data-livecell-id': 'region' }, 'lc-region'))).toBe('row:1')
+  expect(options.key(element({ 'data-livecell-id': 'page-a' }, 'lc-page-a'))).toBe('page-a')
+  expect(options.key(element({}, 'control'))).toBe('control')
+  expect(options.key(element({}))).toBe(null)
 })

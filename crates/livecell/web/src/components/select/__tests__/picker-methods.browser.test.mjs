@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 // 标记照服务端输出写：指令只调 kxedPicker 的方法。
 const HEAD = `<style>[x-cloak]{display:none!important}${['tokens.css', 'pickers.css', 'select-dropdown.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
@@ -19,7 +18,7 @@ async function withPage(body, run) {
   const opened = await openPage(browser, body, { head: HEAD })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -43,26 +42,26 @@ const SEARCHABLE = `
       </div>
     </div>`
 
-test('local search filters options and groups and shows the empty notice', async () => {
+it('本地搜索过滤选项与分组，全部不匹配时显示空提示', async () => {
   await withPage(SEARCHABLE, async (page) => {
     await page.click('#label')
-    await reaches(page, '#popup', true)
-    await reaches(page, '#empty', false)
+    await expectReached(page, '#popup', true)
+    await expectReached(page, '#empty', false)
 
     await page.fill('#search', 'DUB')
-    await reaches(page, '#sharjah', false)
-    await reaches(page, '#dubai', true)
-    await reaches(page, '#uae', true)
-    await reaches(page, '#uk', false)
-    await reaches(page, '#empty', false)
+    await expectReached(page, '#sharjah', false)
+    await expectReached(page, '#dubai', true)
+    await expectReached(page, '#uae', true)
+    await expectReached(page, '#uk', false)
+    await expectReached(page, '#empty', false)
 
     await page.fill('#search', 'zzz')
-    await reaches(page, '#uae', false)
-    await reaches(page, '#empty', true)
+    await expectReached(page, '#uae', false)
+    await expectReached(page, '#empty', true)
   })
 })
 
-test('options patched in by the server during a search update the filter, its groups and the empty notice', async () => {
+it('搜索中服务端补丁带来新选项时，过滤结果、分组与空提示随之更新', async () => {
   await withPage(SEARCHABLE, async (page) => {
     const patch = (from, to) =>
       page.evaluate(
@@ -73,53 +72,53 @@ test('options patched in by the server during a search update the filter, its gr
         [from, to],
       )
     await page.click('#label')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.fill('#search', 'fuj')
-    await reaches(page, '#empty', true)
-    await reaches(page, '#uae', false)
+    await expectReached(page, '#empty', true)
+    await expectReached(page, '#uae', false)
 
     // 加载更多：新选项落进已有分组。
     await patch('<button id="dubai"', `${option('fujairah', 'Fujairah')}<button id="dubai"`)
-    await reaches(page, '#fujairah', true)
-    await reaches(page, '#empty', false)
-    await reaches(page, '#dubai', false)
+    await expectReached(page, '#fujairah', true)
+    await expectReached(page, '#empty', false)
+    await expectReached(page, '#dubai', false)
 
     await page.fill('#search', 'leeds')
-    await reaches(page, '#empty', true)
+    await expectReached(page, '#empty', true)
     await patch('data-livecell-label="London"', 'data-livecell-label="Leeds"')
-    await reaches(page, '#london', true)
-    await reaches(page, '#empty', false)
+    await expectReached(page, '#london', true)
+    await expectReached(page, '#empty', false)
   })
 })
 
-test('a select trigger toggles by click and keyboard, while its clear key never opens it', async () => {
+it('选择触发键可用点击与键盘开合，清除键从不打开浮层', async () => {
   await withPage(SEARCHABLE, async (page) => {
     await page.click('#clear-icon')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     await page.click('#label')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     // 标签移除键在展开时点下去会收起浮层。每个键只点一次：点过的键会等服务端回应而停用。
     await page.click('#remove')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
 
     for (const key of ['Enter', 'Space', 'ArrowDown']) {
       await page.focus('#trigger')
       await page.keyboard.press(key)
-      await reaches(page, '#popup', true)
-      await reaches(page, '#dubai', true)
+      await expectReached(page, '#popup', true)
+      await expectReached(page, '#dubai', true)
       await page.click('#outside')
-      await reaches(page, '#popup', false)
+      await expectReached(page, '#popup', false)
     }
 
     await page.click('#label')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.focus('#trigger')
     await page.keyboard.press('Enter')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
   })
 })
 
-test('a search trigger opens on click and typing, not from its clear key, and closes on Tab', async () => {
+it('搜索触发框点击或输入时打开，清除键不打开，按 Tab 收起', async () => {
   const body = `
     <div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker({search:''})" x-on:click.outside="close()">
       <div class="kxed-select-trigger kxed-select-search-trigger" x-on:click="showFromTrigger($event)">
@@ -130,24 +129,24 @@ test('a search trigger opens on click and typing, not from its clear key, and cl
     </div>`
   await withPage(body, async (page) => {
     await page.click('#clear')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     await page.click('#input')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.keyboard.press('Tab')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     // Tab 进入即展开；收起后直接打字再展开。
     await page.keyboard.press('Shift+Tab')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.keyboard.press('Tab')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     await page.focus('#input')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     await page.keyboard.press('a')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
   })
 })
 
-test('picking closes the popup only for options marked data-kxed-close', async () => {
+it('只有带 data-kxed-close 的选项被点击时才收起浮层', async () => {
   const body = `
     <div class="kxed-picker-root" x-data="kxedPicker()">
       <button id="trigger" type="button" x-on:click="toggle()">Region</button>
@@ -161,12 +160,12 @@ test('picking closes the popup only for options marked data-kxed-close', async (
   await withPage(body, async (page) => {
     await page.click('#trigger')
     await page.click('#branch')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.click('#leaf-label')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
     await page.click('#trigger')
-    await reaches(page, '#popup', true)
+    await expectReached(page, '#popup', true)
     await page.click('#trigger')
-    await reaches(page, '#popup', false)
+    await expectReached(page, '#popup', false)
   })
 })

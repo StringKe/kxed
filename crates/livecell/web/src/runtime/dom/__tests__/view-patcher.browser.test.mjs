@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { isSafeAttrName, isSafeUrl, checkTemplateId } from '../patch-guards'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
-import { assertReportBoundaries, EMPTY_FULL_SYNC_CASES, evalReportBoundaries, REPORT_EDGE_CASES } from './view-patcher-cases.mjs'
+import { EMPTY_FULL_SYNC_CASES, evalReportBoundaries, expectReportBoundaries, REPORT_EDGE_CASES } from './view-patcher-cases.mjs'
 
 let browser
 beforeAll(async () => {
@@ -12,32 +11,32 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('XSS guards reject unsafe attribute names and dangerous URLs', () => {
-  assert.equal(isSafeAttrName('class'), true)
-  assert.equal(isSafeAttrName('data-kx-key'), true)
-  assert.equal(isSafeAttrName('aria-expanded'), true)
-  assert.equal(isSafeAttrName('onclick'), false)
-  assert.equal(isSafeAttrName('ONERROR'), false)
-  assert.equal(isSafeAttrName('srcdoc'), false)
-  assert.equal(isSafeAttrName('a"b'), false)
+it('XSS 防护拒绝不安全的属性名与危险 URL', () => {
+  expect(isSafeAttrName('class')).toBe(true)
+  expect(isSafeAttrName('data-kx-key')).toBe(true)
+  expect(isSafeAttrName('aria-expanded')).toBe(true)
+  expect(isSafeAttrName('onclick')).toBe(false)
+  expect(isSafeAttrName('ONERROR')).toBe(false)
+  expect(isSafeAttrName('srcdoc')).toBe(false)
+  expect(isSafeAttrName('a"b')).toBe(false)
 
-  assert.equal(isSafeUrl('/admin/users'), true)
-  assert.equal(isSafeUrl('https://example.com/a?b=1'), true)
-  assert.equal(isSafeUrl('mailto:hi@example.com'), true)
-  assert.equal(isSafeUrl('data:image/png;base64,iVBORw0KGgo='), true)
-  assert.equal(isSafeUrl('javascript:alert(1)'), false)
-  assert.equal(isSafeUrl('  \x00java\tscript:alert(1)'), false)
-  assert.equal(isSafeUrl('vbscript:msgbox(1)'), false)
-  assert.equal(isSafeUrl('data:text/html,<script>alert(1)</script>'), false)
-  assert.equal(isSafeUrl('data:image/svg+xml,<svg onload=alert(1)>'), false)
+  expect(isSafeUrl('/admin/users')).toBe(true)
+  expect(isSafeUrl('https://example.com/a?b=1')).toBe(true)
+  expect(isSafeUrl('mailto:hi@example.com')).toBe(true)
+  expect(isSafeUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true)
+  expect(isSafeUrl('javascript:alert(1)')).toBe(false)
+  expect(isSafeUrl('  \x00java\tscript:alert(1)')).toBe(false)
+  expect(isSafeUrl('vbscript:msgbox(1)')).toBe(false)
+  expect(isSafeUrl('data:text/html,<script>alert(1)</script>')).toBe(false)
+  expect(isSafeUrl('data:image/svg+xml,<svg onload=alert(1)>')).toBe(false)
 
-  assert.equal(checkTemplateId(4294967295), 4294967295)
-  assert.equal(checkTemplateId('tpl_v1'), 'tpl_v1')
-  assert.throws(() => checkTemplateId(Number.MAX_SAFE_INTEGER + 2), RangeError)
-  assert.throws(() => checkTemplateId(-1), RangeError)
+  expect(checkTemplateId(4294967295)).toBe(4294967295)
+  expect(checkTemplateId('tpl_v1')).toBe('tpl_v1')
+  expect(() => checkTemplateId(Number.MAX_SAFE_INTEGER + 2)).toThrow(RangeError)
+  expect(() => checkTemplateId(-1)).toThrow(RangeError)
 })
 
-test('kxed-view-patcher fixes C5 text anchor hydration, empty text, blocks, keyed Move, XSS & form protection in real Chromium without Alpine.morph', async () => {
+it('真实 Chromium 中不用 Alpine.morph，kxed-view-patcher 正确处理 C5 文本锚点 hydrate、空文本、区块、按 key 移动、XSS 与表单保护', async () => {
   const body = `
     <div id="view-root">
       <span id="counter"><!--kx:t-->0<!--/kx:t--></span>
@@ -117,29 +116,29 @@ test('kxed-view-patcher fixes C5 text anchor hydration, empty text, blocks, keye
       }
     })
     await nextFrame(page)
-    assert.equal(result.hasAlpineMorph, false, 'Alpine.morph must be completely removed')
-    assert.equal(result.slot0Type, 3)
-    assert.equal(result.counterText, '5')
-    assert.equal(result.emptyType, 3)
-    assert.equal(result.emptyMid, 'hello')
-    assert.equal(result.emptyEnd, '')
-    assert.equal(result.condText, 'updated')
-    assert.equal(result.blockedOnclick, false)
-    assert.equal(result.blockedJsHref, false)
-    assert.equal(result.linkHref, '/safe')
-    assert.equal(result.keptValue, 'typing')
-    assert.equal(result.keptCaret, 3)
-    assert.equal(result.forcedValue, '')
-    assert.equal(result.firstKey, 'r1')
-    assert.equal(result.sameNode, true)
-    assert.equal(result.focusKept, true)
-    assert.deepEqual(await opened.failures(), [])
+    expect(result.hasAlpineMorph, 'Alpine.morph 必须彻底移除').toBe(false)
+    expect(result.slot0Type).toBe(3)
+    expect(result.counterText).toBe('5')
+    expect(result.emptyType).toBe(3)
+    expect(result.emptyMid).toBe('hello')
+    expect(result.emptyEnd).toBe('')
+    expect(result.condText).toBe('updated')
+    expect(result.blockedOnclick).toBe(false)
+    expect(result.blockedJsHref).toBe(false)
+    expect(result.linkHref).toBe('/safe')
+    expect(result.keptValue).toBe('typing')
+    expect(result.keptCaret).toBe(3)
+    expect(result.forcedValue).toBe('')
+    expect(result.firstKey).toBe('r1')
+    expect(result.sameNode).toBe(true)
+    expect(result.focusKept).toBe(true)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrates manifest, and applies SetText + FullSync frames end-to-end', async () => {
+it('真实 Chromium 解码 Rust 序列化的 Effect::Patch 响应，按清单自动 hydrate，端到端应用 SetText 与 FullSync 帧', async () => {
   const body = `
     <div data-livecell-page="pg" data-livecell-connection="conn-1" data-livecell-csrf="csrf-1" data-livecell-revision="0" data-livecell-endpoint="/_livecell" data-livecell-push="none">
       <div id="lc-pg" data-livecell-id="pg">
@@ -239,7 +238,7 @@ test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrat
       title: document.getElementById('note-title').textContent,
       status: document.getElementById('note-status').textContent,
     }))
-    assert.deepEqual(afterPatch1, { title: 'Updated Title & <Safe>', status: 'draft' })
+    expect(afterPatch1).toStrictEqual({ title: 'Updated Title & <Safe>', status: 'draft' })
 
     await page.evaluate(() => window.$kxed.send('sync'))
     await nextFrame(page)
@@ -248,7 +247,7 @@ test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrat
       status: document.getElementById('note-status').textContent,
       nestedWrappers: document.querySelectorAll('#lc-pg').length,
     }))
-    assert.deepEqual(afterFullSync, { title: 'Synced Title', status: 'published', nestedWrappers: 1 })
+    expect(afterFullSync).toStrictEqual({ title: 'Synced Title', status: 'published', nestedWrappers: 1 })
 
     await page.evaluate(() => window.$kxed.send('archive'))
     await nextFrame(page)
@@ -256,15 +255,15 @@ test('real Chromium decodes Rust-serialized Effect::Patch responses, auto-hydrat
       title: document.getElementById('note-title').textContent,
       status: document.getElementById('note-status').textContent,
     }))
-    assert.deepEqual(afterPatch3, { title: 'Synced Title', status: 'archived' })
+    expect(afterPatch3).toStrictEqual({ title: 'Synced Title', status: 'archived' })
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('real Chromium fixes all 4 silent-mispatch counterexamples, dynamic attr slots, follow-up updates after InsertBefore, large keys, and half-frame FullSync recovery', async () => {
+it('真实 Chromium 中 4 个静默打错补丁的反例、动态属性槽、InsertBefore 后的更新、大数 key 与半帧失败后的 FullSync 恢复都结果正确', async () => {
   const body = `
     <div id="case-list"><ul><!--kx:b:0--><!--kx:k:1--><li><!--kx:t-->AAA<!--/kx:t--></li><!--/kx:k:1--><!--kx:k:2--><li><!--kx:t-->BBB<!--/kx:t--></li><!--/kx:k:2--><!--kx:k:3--><li><!--kx:t-->CCC<!--/kx:t--></li><!--/kx:k:3--><!--/kx:b:0--></ul></div>
     <div id="case-table"><table><tbody><!--kx:b:0--><!--kx:k:1--><tr data-kx-s="0" data-id="1"><td><!--kx:t-->1<!--/kx:t--></td><td><!--kx:t-->AAA<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:1--><!--kx:k:2--><tr data-kx-s="0" data-id="2"><td><!--kx:t-->2<!--/kx:t--></td><td><!--kx:t-->BBB<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:2--><!--kx:k:3--><tr data-kx-s="0" data-id="3"><td><!--kx:t-->3<!--/kx:t--></td><td><!--kx:t-->CCC<!--/kx:t--></td><td><!--kx:t-->next<!--/kx:t--></td></tr><!--/kx:k:3--><!--/kx:b:0--></tbody></table></div>
@@ -442,49 +441,49 @@ test('real Chromium fixes all 4 silent-mispatch counterexamples, dynamic attr sl
     })
     await nextFrame(page)
 
-    assert.deepEqual(result.listRes1, { ok: true, seq: 1 })
-    assert.equal(result.listAfter1, '<ul><li>AAA</li><li>changed</li><li>CCC</li></ul>')
-    assert.deepEqual(result.listRes2, { ok: true, seq: 2 })
-    assert.deepEqual(result.listRes3, { ok: true, seq: 3 })
-    assert.equal(result.listAfter3, '<ul><li>big-v2</li><li>AAA</li><li>changed</li><li>CCC</li><li>DDD-v2</li></ul>')
-    assert.deepEqual(result.dupInsertRes, { ok: false, reason: 'op_failed' })
+    expect(result.listRes1).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.listAfter1).toBe('<ul><li>AAA</li><li>changed</li><li>CCC</li></ul>')
+    expect(result.listRes2).toStrictEqual({ ok: true, seq: 2 })
+    expect(result.listRes3).toStrictEqual({ ok: true, seq: 3 })
+    expect(result.listAfter3).toBe('<ul><li>big-v2</li><li>AAA</li><li>changed</li><li>CCC</li><li>DDD-v2</li></ul>')
+    expect(result.dupInsertRes).toStrictEqual({ ok: false, reason: 'op_failed' })
 
-    assert.deepEqual(result.tableRes, { ok: true, seq: 1 })
-    assert.equal(result.tableAfter, '<table><tbody><tr data-kx-s="0" data-id="1"><td>1</td><td>AAA</td><td>next</td></tr><tr data-kx-s="0" data-id="2"><td>2</td><td>changed</td><td>next</td></tr><tr data-kx-s="0" data-id="3"><td>3</td><td>CCC</td><td>next</td></tr></tbody></table>')
+    expect(result.tableRes).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.tableAfter).toBe('<table><tbody><tr data-kx-s="0" data-id="1"><td>1</td><td>AAA</td><td>next</td></tr><tr data-kx-s="0" data-id="2"><td>2</td><td>changed</td><td>next</td></tr><tr data-kx-s="0" data-id="3"><td>3</td><td>CCC</td><td>next</td></tr></tbody></table>')
 
-    assert.deepEqual(result.nestedRes1, { ok: true, seq: 1 })
-    assert.equal(result.nestedAfter1, '<div><b>parent</b><span>changed</span><p>tail</p></div>')
-    assert.deepEqual(result.nestedRes2, { ok: true, seq: 2 })
-    assert.equal(result.nestedAfter2, '<div><b>parent</b><span>changed</span><p>tail-2</p></div>')
-    assert.deepEqual(result.nestedMissingRes, { ok: false, reason: 'op_failed' })
-    assert.equal(result.nestedSeqAfterMissing, 2)
+    expect(result.nestedRes1).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.nestedAfter1).toBe('<div><b>parent</b><span>changed</span><p>tail</p></div>')
+    expect(result.nestedRes2).toStrictEqual({ ok: true, seq: 2 })
+    expect(result.nestedAfter2).toBe('<div><b>parent</b><span>changed</span><p>tail-2</p></div>')
+    expect(result.nestedMissingRes).toStrictEqual({ ok: false, reason: 'op_failed' })
+    expect(result.nestedSeqAfterMissing).toBe(2)
 
-    assert.deepEqual(result.escapedRes, { ok: true, seq: 1 })
-    assert.equal(result.escapedText, 'C & D <E>')
-    assert.equal(result.escapedAfter, '<p>C &amp; D &lt;E&gt;</p>')
+    expect(result.escapedRes).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.escapedText).toBe('C & D <E>')
+    expect(result.escapedAfter).toBe('<p>C &amp; D &lt;E&gt;</p>')
 
-    assert.deepEqual(result.attrRes1, { ok: true, seq: 1 })
-    assert.equal(result.attrAfter, '<p data-kx-s="0,1" title="new">second</p>')
+    expect(result.attrRes1).toStrictEqual({ ok: true, seq: 1 })
+    expect(result.attrAfter).toBe('<p data-kx-s="0,1" title="new">second</p>')
 
-    assert.deepEqual(result.halfFail, { ok: false, reason: 'op_failed' })
-    assert.equal(result.seqAfterHalfFail, 0)
-    assert.deepEqual(result.blockedAfterDesync, { ok: false, reason: 'desynced' })
-    assert.deepEqual(result.recovered, { ok: true, seq: 2 })
-    assert.deepEqual(result.afterRecoveryPatch, { ok: true, seq: 3 })
-    assert.equal(result.halfFinal, '<div><span>healthy</span></div>')
+    expect(result.halfFail).toStrictEqual({ ok: false, reason: 'op_failed' })
+    expect(result.seqAfterHalfFail).toBe(0)
+    expect(result.blockedAfterDesync).toStrictEqual({ ok: false, reason: 'desynced' })
+    expect(result.recovered).toStrictEqual({ ok: true, seq: 2 })
+    expect(result.afterRecoveryPatch).toStrictEqual({ ok: true, seq: 3 })
+    expect(result.halfFinal).toBe('<div><span>healthy</span></div>')
 
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('real Chromium passes all 12 report edge cases, nested atomic desync recovery, and extended boundary invariants', async () => {
+it('真实 Chromium 通过全部 12 个报告边界用例、嵌套原子失步恢复与扩展边界不变量', async () => {
   const opened = await openPage(browser, '<div id="boundary-host"></div>')
   try {
     const res = await opened.page.evaluate(evalReportBoundaries, { edgeCases: REPORT_EDGE_CASES, fullSyncCases: EMPTY_FULL_SYNC_CASES })
-    assertReportBoundaries(assert, res)
-    assert.deepEqual(await opened.failures(), [])
+    expectReportBoundaries(res)
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -30,7 +29,7 @@ const page = `
     <div class="kxed-field kxed-field-inline-label">${label('beside')}${control('beside')}</div>
   </form>`
 
-test('a form label row sits 6px above its control, and inline_label puts it beside the control', async () => {
+it('表单标签行在控件上方 6px，inline_label 时与控件并排', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -58,13 +57,13 @@ test('a form label row sits 6px above its control, and inline_label puts it besi
         besideRow: rect('beside-control').top - rect('beside-label').top,
       }
     })
-    const near = (actual, expected, name) => assert.ok(Math.abs(actual - expected) <= 0.5, `${name}: ${actual}, expected ${expected}; ${JSON.stringify(gaps)}`)
-    for (const name of ['plain', 'titled', 'header', 'helperToControl']) near(gaps[name], 6, name)
-    for (const name of ['labelToHelper', 'controlToError', 'bar']) near(gaps[name], 4, name)
-    assert.equal(gaps.inlineMargin, '0px')
-    near(gaps.besideColumn, 16, 'besideColumn')
-    near(gaps.besideRow, 0, 'besideRow')
-    assert.deepEqual(await opened.failures(), [])
+    const expectNear = (actual, expected, name) => expect(Math.abs(actual - expected) <= 0.5, `${name}：实际 ${actual}，应为 ${expected}；${JSON.stringify(gaps)}`).toBeTruthy()
+    for (const name of ['plain', 'titled', 'header', 'helperToControl']) expectNear(gaps[name], 6, name)
+    for (const name of ['labelToHelper', 'controlToError', 'bar']) expectNear(gaps[name], 4, name)
+    expect(gaps.inlineMargin).toBe('0px')
+    expectNear(gaps.besideColumn, 16, 'besideColumn')
+    expectNear(gaps.besideRow, 0, 'besideRow')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

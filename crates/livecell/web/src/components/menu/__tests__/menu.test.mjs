@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { menuItems, menuPlugin, typeaheadIndex } from '../menu-keys'
 
 class FakeElement {
@@ -54,8 +53,8 @@ function mountMenu() {
   let handler
   menuPlugin.setup({
     directive(name, events, callback) {
-      assert.equal(name, 'menu')
-      assert.deepEqual(events, ['keydown'])
+      expect(name).toBe('menu')
+      expect(events).toStrictEqual(['keydown'])
       handler = callback
       return () => {}
     },
@@ -81,62 +80,62 @@ function mountMenu() {
   return { fire, trigger, panel, edit, duplicate, move, nested, inbox, open }
 }
 
-test('items belong to their own menu level and disabled items are skipped', () => {
+it('菜单项只属于自己所在的层级，禁用项被跳过', () => {
   const { panel, edit, duplicate, move, nested, inbox, open } = mountMenu()
-  assert.deepEqual(menuItems(panel), [edit, duplicate, move, open])
-  assert.deepEqual(menuItems(nested), [inbox])
+  expect(menuItems(panel)).toStrictEqual([edit, duplicate, move, open])
+  expect(menuItems(nested)).toStrictEqual([inbox])
 })
 
-test('typeahead searches after the current item and wraps around', () => {
+it('首字母查找从当前项之后开始，到末尾后绕回', () => {
   const labels = ['Edit', 'Duplicate', 'Delete', 'Open']
-  assert.equal(typeaheadIndex(labels, 1, 'd'), 2)
-  assert.equal(typeaheadIndex(labels, 2, 'D'), 1)
-  assert.equal(typeaheadIndex(labels, -1, 'o'), 3)
-  assert.equal(typeaheadIndex(labels, 0, 'x'), -1)
+  expect(typeaheadIndex(labels, 1, 'd')).toBe(2)
+  expect(typeaheadIndex(labels, 2, 'D')).toBe(1)
+  expect(typeaheadIndex(labels, -1, 'o')).toBe(3)
+  expect(typeaheadIndex(labels, 0, 'x')).toBe(-1)
 })
 
-test('arrow keys, home and end rove through one level and wrap', () => {
+it('方向键、Home 与 End 在同一层内移动焦点并首尾循环', () => {
   const { fire, edit, duplicate, move, open } = mountMenu()
   const down = fire(edit, 'ArrowDown')
-  assert.equal(down.preventDefault.mock.calls.length, 1)
-  assert.equal(globalThis.focused, duplicate)
+  expect(down.preventDefault.mock.calls.length).toBe(1)
+  expect(globalThis.focused).toBe(duplicate)
   fire(duplicate, 'ArrowDown')
-  assert.equal(globalThis.focused, move)
+  expect(globalThis.focused).toBe(move)
   fire(open, 'ArrowDown')
-  assert.equal(globalThis.focused, edit)
+  expect(globalThis.focused).toBe(edit)
   fire(edit, 'ArrowUp')
-  assert.equal(globalThis.focused, open)
+  expect(globalThis.focused).toBe(open)
   fire(move, 'Home')
-  assert.equal(globalThis.focused, edit)
+  expect(globalThis.focused).toBe(edit)
   fire(edit, 'End')
-  assert.equal(globalThis.focused, open)
+  expect(globalThis.focused).toBe(open)
 })
 
-test('submenu items rove inside the submenu only', () => {
+it('子菜单项只在子菜单内移动焦点', () => {
   const { fire, inbox } = mountMenu()
   globalThis.focused = null
   fire(inbox, 'ArrowDown')
-  assert.equal(globalThis.focused, inbox)
+  expect(globalThis.focused).toBe(inbox)
 })
 
-test('space activates links while buttons keep their native activation', () => {
+it('空格键激活链接项，按钮项保留原生激活', () => {
   const { fire, edit, open } = mountMenu()
   const onLink = fire(open, ' ')
-  assert.equal(onLink.preventDefault.mock.calls.length, 1)
-  assert.equal(open.clicked, 1)
+  expect(onLink.preventDefault.mock.calls.length).toBe(1)
+  expect(open.clicked).toBe(1)
   const onButton = fire(edit, ' ')
-  assert.equal(onButton.preventDefault.mock.calls.length, 0)
-  assert.equal(edit.clicked, 0)
+  expect(onButton.preventDefault.mock.calls.length).toBe(0)
+  expect(edit.clicked).toBe(0)
 })
 
-test('keys outside menu items, handled keys and modified keys are left alone', () => {
+it('菜单项之外的按键、已处理的按键与带修饰键的按键不处理', () => {
   const { fire, trigger, edit } = mountMenu()
   globalThis.focused = null
-  assert.equal(fire(trigger, 'ArrowDown').preventDefault.mock.calls.length, 0)
-  assert.equal(fire(edit, 'ArrowDown', { defaultPrevented: true }).preventDefault.mock.calls.length, 0)
-  assert.equal(fire(edit, 'd', { ctrlKey: true }).preventDefault.mock.calls.length, 0)
-  assert.equal(globalThis.focused, null)
+  expect(fire(trigger, 'ArrowDown').preventDefault.mock.calls.length).toBe(0)
+  expect(fire(edit, 'ArrowDown', { defaultPrevented: true }).preventDefault.mock.calls.length).toBe(0)
+  expect(fire(edit, 'd', { ctrlKey: true }).preventDefault.mock.calls.length).toBe(0)
+  expect(globalThis.focused).toBe(null)
   const typed = fire(edit, 'd')
-  assert.equal(typed.preventDefault.mock.calls.length, 1)
-  assert.equal(globalThis.focused.textContent, 'Duplicate')
+  expect(typed.preventDefault.mock.calls.length).toBe(1)
+  expect(globalThis.focused.textContent).toBe('Duplicate')
 })

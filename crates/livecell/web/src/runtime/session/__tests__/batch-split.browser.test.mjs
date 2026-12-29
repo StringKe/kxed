@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { batchBytes, batchLimits, splitBatch } from '../batch-split'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
@@ -11,10 +10,10 @@ afterAll(async () => {
   await browser?.close()
 })
 
-test('splitBatch fills each message up to the limits, keeps the order and leaves a fitting batch alone', () => {
+it('splitBatch 按上限填满每条消息并保持顺序，本来放得下的批次不拆', () => {
   const updates = Array.from({ length: 9 }, (_, index) => ({ path: `field:f${index}`, value: '长"'.repeat(index * 3) }))
   const whole = { operations: 10, requestBytes: batchBytes(updates, [1], { a: 1 }) }
-  assert.deepEqual(splitBatch(updates, [1], { a: 1 }, whole), [updates])
+  expect(splitBatch(updates, [1], { a: 1 }, whole)).toStrictEqual([updates])
   for (const limits of [
     { ...whole, requestBytes: whole.requestBytes - 1 },
     { ...whole, operations: 9 },
@@ -22,36 +21,36 @@ test('splitBatch fills each message up to the limits, keeps the order and leaves
     { operations: 128, requestBytes: 240 },
   ]) {
     const batches = splitBatch(updates, [1], { a: 1 }, limits)
-    assert.deepEqual(batches.flat(), updates)
-    assert.deepEqual(batches.at(-1), [])
+    expect(batches.flat()).toStrictEqual(updates)
+    expect(batches.at(-1)).toStrictEqual([])
     for (const [index, batch] of batches.slice(0, -1).entries()) {
-      assert.ok(batch.length > 0 && batch.length <= limits.operations && batchBytes(batch) <= limits.requestBytes)
+      expect(batch.length > 0 && batch.length <= limits.operations && batchBytes(batch) <= limits.requestBytes).toBeTruthy()
       const following = batches[index + 1][0]
-      if (following) assert.ok(batch.length === limits.operations || batchBytes([...batch, following]) > limits.requestBytes, 'a batch ends only when the next update does not fit')
+      if (following) expect(batch.length === limits.operations || batchBytes([...batch, following]) > limits.requestBytes, '只有下一条更新放不下时批次才结束').toBeTruthy()
     }
   }
 })
 
-test('splitBatch sends interface state ahead of form values, so an early render keeps the open drawer open', () => {
+it('splitBatch 先发界面状态再发表单值，前面消息的渲染不会关掉打开的抽屉', () => {
   const title = { path: 'field:title', value: 'a' }
   const body = { path: 'field:body', value: 'b' }
   const drawer = { path: 'field:$drawer.edit', value: true }
-  assert.deepEqual(splitBatch([title, body, drawer], [], {}, { operations: 2, requestBytes: 1024 }), [[drawer, title], [body], []])
+  expect(splitBatch([title, body, drawer], [], {}, { operations: 2, requestBytes: 1024 })).toStrictEqual([[drawer, title], [body], []])
 })
 
-test('splitBatch refuses when one update or the action itself cannot fit a message', () => {
+it('单条更新或动作本身放不进一条消息时 splitBatch 返回 null', () => {
   const small = { path: 'field:a', value: 'a' }
   const large = { path: 'field:b', value: 'b'.repeat(300) }
   const limits = { operations: 128, requestBytes: 256 }
-  assert.equal(splitBatch([small, large], [], {}, limits), null)
-  assert.equal(splitBatch([small], ['p'.repeat(300)], {}, limits), null)
-  assert.equal(splitBatch([], [], { note: 'm'.repeat(300) }, limits), null)
+  expect(splitBatch([small, large], [], {}, limits)).toBe(null)
+  expect(splitBatch([small], ['p'.repeat(300)], {}, limits)).toBe(null)
+  expect(splitBatch([], [], { note: 'm'.repeat(300) }, limits)).toBe(null)
 })
 
-test('a 60 KiB value fits one message under the default limit, and a lowered limit still leaves room for the envelope', () => {
+it('默认上限下 60 KiB 的值放得进一条消息，调低上限后仍给信封留出空间', () => {
   const body = { path: 'field:body', value: 'b'.repeat(60 * 1024) }
-  assert.deepEqual(splitBatch([body], [], {}, batchLimits()), [[body]])
-  assert.deepEqual(batchLimits(8, 4096), { operations: 8, requestBytes: 3072 })
+  expect(splitBatch([body], [], {}, batchLimits())).toStrictEqual([[body]])
+  expect(batchLimits(8, 4096)).toStrictEqual({ operations: 8, requestBytes: 3072 })
 })
 
 async function splitPage(requestBytes = 65_536) {
@@ -101,7 +100,7 @@ async function splitPage(requestBytes = 65_536) {
   return { ...opened, requests, take, edit, save, values, idle }
 }
 
-test('an oversized action sends its updates first, message by message, and the action last', async () => {
+it('超限的动作先逐条消息发送字段更新，最后才发动作', async () => {
   const { page, requests, take, edit, save, values, idle, failures, close } = await splitPage()
   try {
     await edit('a', '1')
@@ -110,41 +109,35 @@ test('an oversized action sends its updates first, message by message, and the a
     await save()
 
     const first = await take()
-    assert.deepEqual(first.request.updates, [
+    expect(first.request.updates).toStrictEqual([
       { path: 'field:a', value: '1' },
       { path: 'field:b', value: '2' },
     ])
-    assert.deepEqual(first.request.calls, [])
+    expect(first.request.calls).toStrictEqual([])
     await first.render({ a: '1', b: '2' })
 
     const second = await take()
-    assert.equal((await values()).c, '3', 'a value still waiting its turn survives the render of an earlier message')
-    assert.deepEqual(second.request.updates, [{ path: 'field:c', value: '3' }])
-    assert.deepEqual(second.request.calls, [])
+    expect((await values()).c, '还在排队的值不被前一条消息的渲染覆盖').toBe('3')
+    expect(second.request.updates).toStrictEqual([{ path: 'field:c', value: '3' }])
+    expect(second.request.calls).toStrictEqual([])
     await second.render({ a: '1', b: '2', c: '3' })
 
     const action = await take()
-    assert.equal(await page.getAttribute('#save', 'data-kxed-busy'), 'true')
-    assert.deepEqual(action.request.updates, [])
-    assert.deepEqual(
-      action.request.calls.map((call) => call.method),
-      ['save'],
-    )
+    expect(await page.getAttribute('#save', 'data-kxed-busy')).toBe('true')
+    expect(action.request.updates).toStrictEqual([])
+    expect(action.request.calls.map((call) => call.method)).toStrictEqual(['save'])
     await action.render({})
     await idle()
-    assert.deepEqual(await values(), { a: '', b: '', c: '' }, 'values cleared by the action land with its own response')
-    assert.deepEqual(
-      requests.map((request) => request.revision),
-      [0, 1, 2],
-    )
-    assert.equal(new Set(requests.map((request) => request.event_id)).size, 3)
-    assert.deepEqual(await failures(), [])
+    expect(await values(), '动作清空的值随动作自己的响应生效').toStrictEqual({ a: '', b: '', c: '' })
+    expect(requests.map((request) => request.revision)).toStrictEqual([0, 1, 2])
+    expect(new Set(requests.map((request) => request.event_id)).size).toBe(3)
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('the action is not sent when a message ahead of it fails, and the next attempt sends everything again', async () => {
+it('动作前面的某条消息失败时不发动作，下次尝试全部重发', async () => {
   const { page, requests, take, edit, save, values, idle, close } = await splitPage()
   try {
     for (const [name, value] of [
@@ -157,19 +150,19 @@ test('the action is not sent when a message ahead of it fails, and the next atte
     await (await take()).fail()
     await idle()
     await nextFrame(page)
-    assert.equal(requests.length, 1)
-    assert.deepEqual(await values(), { a: '1', b: '2', c: '3' })
+    expect(requests.length).toBe(1)
+    expect(await values()).toStrictEqual({ a: '1', b: '2', c: '3' })
 
     await save()
     const retried = await take()
-    assert.deepEqual(retried.request.updates, requests[0].updates)
-    assert.deepEqual(retried.request.calls, [])
+    expect(retried.request.updates).toStrictEqual(requests[0].updates)
+    expect(retried.request.calls).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('validation errors ahead of the action stop it, and the next attempt sends only what was not delivered', async () => {
+it('动作前面的消息返回校验错误时不发动作，下次尝试只发未送达的部分', async () => {
   const { page, requests, take, edit, save, values, idle, failures, close } = await splitPage()
   try {
     for (const [name, value] of [
@@ -182,26 +175,23 @@ test('validation errors ahead of the action stop it, and the next attempt sends 
     await (await take()).render({ a: '1', b: '2' }, { kind: 'validation', errors: { a: ['too short'] } })
     await idle()
     await nextFrame(page)
-    assert.equal(requests.length, 1)
-    assert.equal(await page.locator('#lc-livecell-command-failed').count(), 0)
-    assert.deepEqual(await values(), { a: '1', b: '2', c: '3' })
+    expect(requests.length).toBe(1)
+    expect(await page.locator('#lc-livecell-command-failed').count()).toBe(0)
+    expect(await values()).toStrictEqual({ a: '1', b: '2', c: '3' })
 
     await save()
     const retried = await take()
-    assert.deepEqual(retried.request.updates, [{ path: 'field:c', value: '3' }])
-    assert.deepEqual(
-      retried.request.calls.map((call) => call.method),
-      ['save'],
-    )
+    expect(retried.request.updates).toStrictEqual([{ path: 'field:c', value: '3' }])
+    expect(retried.request.calls.map((call) => call.method)).toStrictEqual(['save'])
     await retried.render({})
     await idle()
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('nothing is sent when a single field cannot fit a message', async () => {
+it('单个字段放不进一条消息时什么都不发', async () => {
   const { page, requests, edit, save, values, close } = await splitPage(400)
   try {
     const long = 'x'.repeat(400)
@@ -210,8 +200,8 @@ test('nothing is sent when a single field cannot fit a message', async () => {
     await save()
     await page.getByRole('alertdialog').waitFor()
     await nextFrame(page)
-    assert.equal(requests.length, 0)
-    assert.deepEqual(await values(), { a: '1', b: long, c: '' })
+    expect(requests.length).toBe(0)
+    expect(await values()).toStrictEqual({ a: '1', b: long, c: '' })
   } finally {
     await close()
   }

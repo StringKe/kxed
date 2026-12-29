@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const head = `${['tokens', 'tokens-components', 'livecell', 'rating'].map((name) => `<style>${readFileSync(ASSETS + name + '.css', 'utf8')}</style>`).join('')}<style>*{transition:none!important}</style>`
@@ -26,7 +25,7 @@ async function within(body, run) {
   const opened = await openPage(browser, body, { head, runtime: false })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -41,56 +40,53 @@ const stars = (page) =>
 const lit = async (page) => (await stars(page)).map((star) => Number(star.lit)).join('')
 const value = (page) => page.evaluate(() => document.querySelector('input:checked').value)
 
-test('右方向键与下方向键把 3 分加到 4 分、5 分，点亮随之向高分延伸', async () => {
+it('右方向键与下方向键把 3 分加到 4 分、5 分，点亮随之向高分延伸', async () => {
   await within(rating(), async (page) => {
-    assert.equal(await lit(page), '11100')
+    expect(await lit(page)).toBe('11100')
     await page.focus('#r-3')
     await page.keyboard.press('ArrowRight')
-    assert.equal(await value(page), '4')
-    assert.equal(await lit(page), '11110')
+    expect(await value(page)).toBe('4')
+    expect(await lit(page)).toBe('11110')
     await page.keyboard.press('ArrowDown')
-    assert.equal(await value(page), '5')
+    expect(await value(page)).toBe('5')
   })
 })
 
-test('清除后全部星熄灭，清除键仍排在最左', async () => {
+it('清除后全部星熄灭，清除键仍排在最左', async () => {
   await within(rating(), async (page) => {
     const clear = await page.locator('.kxed-rating-clear').boundingBox()
-    assert.ok((await stars(page)).every((star) => star.x > clear.x))
+    expect((await stars(page)).every((star) => star.x > clear.x)).toBeTruthy()
     await page.locator('.kxed-rating-clear').click()
     await page.mouse.move(500, 500)
-    assert.equal(await value(page), '0')
-    assert.equal(await lit(page), '00000')
+    expect(await value(page)).toBe('0')
+    expect(await lit(page)).toBe('00000')
   })
 })
 
-test('悬停任一半星：点亮到指针所在的一半，同一颗星的两半一起放大', async () => {
+it('悬停任一半星：点亮到指针所在的一半，同一颗星的两半一起放大', async () => {
   await within(rating({ half: true, checked: 1 }), async (page) => {
     for (const [hovered, expected] of [
       ['2.5', '1111100000'],
       ['3', '1111110000'],
     ]) {
       await page.locator(`label[for="r-${hovered}"]`).hover()
-      assert.equal(await lit(page), expected, hovered)
-      assert.equal((await stars(page)).map((star) => Number(star.scaled)).join(''), '0000110000', hovered)
+      expect(await lit(page), hovered).toBe(expected)
+      expect((await stars(page)).map((star) => Number(star.scaled)).join(''), hovered).toBe('0000110000')
     }
   })
 })
 
-test('从右到左时分值自右向左排列，左方向键与下方向键加分', async () => {
+it('从右到左时分值自右向左排列，左方向键与下方向键加分', async () => {
   await within(rating({ dir: 'rtl' }), async (page) => {
     const positions = (await stars(page)).map((star) => star.x)
-    assert.deepEqual(
-      positions,
-      [...positions].sort((a, b) => b - a),
-    )
-    assert.ok((await page.locator('.kxed-rating-clear').boundingBox()).x > positions[0])
-    assert.equal(await lit(page), '11100')
+    expect(positions).toStrictEqual([...positions].sort((a, b) => b - a))
+    expect((await page.locator('.kxed-rating-clear').boundingBox()).x > positions[0]).toBeTruthy()
+    expect(await lit(page)).toBe('11100')
     await page.focus('#r-3')
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await value(page), '4')
+    expect(await value(page)).toBe('4')
     await page.keyboard.press('ArrowDown')
-    assert.equal(await value(page), '5')
-    assert.equal(await lit(page), '11111')
+    expect(await value(page)).toBe('5')
+    expect(await lit(page)).toBe('11111')
   })
 })

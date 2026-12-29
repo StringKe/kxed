@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -36,7 +35,7 @@ async function openShort(height, index = 5) {
   })
 }
 
-test('多次缩放和切换入口后，当前项都完整落在视口内', async () => {
+it('多次缩放和切换入口后，当前项都完整落在视口内', async () => {
   const { page, close } = await openShort(600)
   try {
     for (const [height, index] of [
@@ -69,18 +68,18 @@ test('多次缩放和切换入口后，当前项都完整落在视口内', async
   }
 })
 
-test('加载后窗口才缩矮到侧栏要滚动时，当前项跟着滚进可见区', async () => {
+it('加载后窗口才缩矮到侧栏要滚动时，当前项跟着滚进可见区', async () => {
   const opened = await openShort(600)
   try {
     const { page } = opened
     await page.setViewportSize({ width: 1280, height: 130 })
-    await page.waitForFunction(revealed)
+    await expect(page.waitForFunction(revealed)).resolves.not.toThrow()
   } finally {
     await opened.close()
   }
 })
 
-test('站内导航换了当前项后，新的当前项滚进可见区', async () => {
+it('站内导航换了当前项后，新的当前项滚进可见区', async () => {
   const opened = await openShort(130)
   try {
     const { page } = opened
@@ -93,13 +92,13 @@ test('站内导航换了当前项后，新的当前项滚进可见区', async ()
       first.id = 'current'
       first.setAttribute('aria-current', 'page')
     })
-    await page.waitForFunction(revealed)
+    await expect(page.waitForFunction(revealed)).resolves.not.toThrow()
   } finally {
     await opened.close()
   }
 })
 
-test('侧栏当前项在视口外时加载后滚进可见区，整页不滚', async () => {
+it('侧栏当前项在视口外时加载后滚进可见区，整页不滚', async () => {
   const opened = await openPage(browser, body, {
     head: '<link rel="stylesheet" href="/ux.css">',
     files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'panel.css') } },
@@ -107,13 +106,13 @@ test('侧栏当前项在视口外时加载后滚进可见区，整页不滚', as
   })
   try {
     const { page } = opened
-    await page.waitForFunction(revealed)
+    await expect(page.waitForFunction(revealed)).resolves.not.toThrow()
   } finally {
     await opened.close()
   }
 })
 
-test('不同矮视口与初始选项下只滚侧栏中段，页头与整页保持位置', async () => {
+it('不同矮视口与初始选项下只滚侧栏中段，页头与整页保持位置', async () => {
   for (const height of [130, 155, 180]) {
     for (const index of [0, 5]) {
       const opened = await openShort(height, index)
@@ -130,7 +129,7 @@ test('不同矮视口与初始选项下只滚侧栏中段，页头与整页保�
             { timeout: 2000 },
           )
           .toEqual([true, index === 5, true, 12, 0, 0])
-        assert.deepEqual(await opened.failures(), [])
+        expect(await opened.failures()).toStrictEqual([])
       } finally {
         await opened.close()
       }

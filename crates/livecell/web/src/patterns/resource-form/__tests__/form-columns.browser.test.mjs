@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'collection.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css']
@@ -35,7 +34,7 @@ const page = `
   <div id="outside" style="width: 60rem"><div class="kxed-section-body">${field('loose')}${field('tail', 'kxed-field-wide')}</div>
     <div class="kxed-infolist"><div class="kxed-infolist-entry" id="entry">a</div><div class="kxed-infolist-entry" id="next">b</div></div></div>`
 
-test('forms lay fields out in two columns when they fit and one when they do not', async () => {
+it('表单放得下时字段排两列，放不下时排一列', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     viewport: { width: 1440, height: 900 },
@@ -68,17 +67,17 @@ test('forms lay fields out in two columns when they fit and one when they do not
       )
     for (const width of ['720px', '723.3px', '850.7px', '999.9px']) {
       const got = await read(width)
-      assert.ok(got.pair && got.repeater && got.longFull && got.noteFull, `${width}: ${JSON.stringify(got)}`)
-      assert.ok(Math.abs(got.half - got.one) < 1, `${width}: a long field spanning one column is a half`)
-      assert.equal(got.hidden, false, 'an unselected tab panel stays hidden')
-      assert.equal(got.gap, '12px', 'a compact section keeps its own gap')
-      assert.equal(got.outside, false, 'nothing outside a form host changes')
+      expect(got.pair && got.repeater && got.longFull && got.noteFull, `${width}: ${JSON.stringify(got)}`).toBeTruthy()
+      expect(Math.abs(got.half - got.one) < 1, `${width}: 只占一列的长字段应是半宽`).toBeTruthy()
+      expect(got.hidden, '未选中的页签面板保持隐藏').toBe(false)
+      expect(got.gap, '紧凑分区保持自己的间距').toBe('12px')
+      expect(got.outside, '表单宿主之外的布局不受影响').toBe(false)
     }
     const narrow = await read('500px')
-    assert.ok(!narrow.pair && !narrow.repeater, JSON.stringify(narrow))
+    expect(!narrow.pair && !narrow.repeater, JSON.stringify(narrow)).toBeTruthy()
     const single = await read('900px', '1')
-    assert.ok(!single.pair && !single.repeater, JSON.stringify(single))
-    assert.deepEqual(await opened.failures(), [])
+    expect(!single.pair && !single.repeater, JSON.stringify(single)).toBeTruthy()
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

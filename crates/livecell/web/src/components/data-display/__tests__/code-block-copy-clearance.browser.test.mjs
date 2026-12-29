@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 结构与 sdui/display/code.rs 的 Code::block(..).copyable() 渲染一致；放进 flex 行里让块收缩到内容宽，与卡片内的实际排版一样。
@@ -18,7 +17,7 @@ afterAll(async () => {
 const block = `<div style="display:flex"><div class="kxed-code-block"><pre class="kxed-code-pre"><code id="code">http://localhost:18040</code></pre><button type="button" class="kxed-action-icon" id="copy" data-kxed-copy-button aria-label="Copy">c</button></div></div>`
 
 for (const dir of ['ltr', 'rtl']) {
-  test(`可复制代码块的复制键不压住短内容末尾（${dir}）`, async () => {
+  it(`可复制代码块的复制键不压住短内容末尾（${dir}）`, async () => {
     const opened = await openPage(browser, `<div dir="${dir}">${block}</div>`, {
       runtime: false,
       head: '<link rel="stylesheet" href="/ux.css">',
@@ -33,8 +32,8 @@ for (const dir of ['ltr', 'rtl']) {
         const b = document.getElementById('copy').getBoundingClientRect()
         return { text: { left: t.left, right: t.right }, button: { left: b.left, right: b.right } }
       })
-      if (dir === 'ltr') assert.ok(text.right <= button.left, `文字 ${text.right} 压到复制键 ${button.left}`)
-      else assert.ok(text.left >= button.right, `文字 ${text.left} 压到复制键 ${button.right}`)
+      if (dir === 'ltr') expect(text.right <= button.left, `文字 ${text.right} 压到复制键 ${button.left}`).toBeTruthy()
+      else expect(text.left >= button.right, `文字 ${text.left} 压到复制键 ${button.right}`).toBeTruthy()
     } finally {
       await opened.close()
     }

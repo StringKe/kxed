@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 const hash = '0123456789abcdef'
@@ -74,12 +73,9 @@ const range = `<div data-livecell-field="stay"><div data-livecell-date-range x-d
 async function save(page, writes, path, value) {
   await page.getByRole('button', { name: '保存' }).click()
   await page.locator('[data-livecell-revision="2"]').waitFor()
-  assert.equal(writes.length, 1)
-  assert.deepEqual(
-    writes[0].calls.map((call) => call.method),
-    ['save'],
-  )
-  assert.deepEqual(writes[0].updates, [{ path, value }])
+  expect(writes.length).toBe(1)
+  expect(writes[0].calls.map((call) => call.method)).toStrictEqual(['save'])
+  expect(writes[0].updates).toStrictEqual([{ path, value }])
 }
 
 for (const [name, fields, oldValue, edits, expected] of /** @type {Array<[string, string, string, Array<[string, string]>, string]>} */ ([
@@ -95,30 +91,30 @@ for (const [name, fields, oldValue, edits, expected] of /** @type {Array<[string
     '8204',
   ],
 ])) {
-  test(`${name} blocks a stale save after an empty widgets script and retries in place with the edited value`, async () => {
+  it(`widgets 脚本为空时 ${name} 拦下带旧值的保存，原地重试后送出改过的值`, async () => {
     const { page, writes, downloads, close, failures } = await openForm(fields)
     try {
       const ready = page.locator(`script[data-kxed-asset="${key}"][data-kxed-ready]`)
-      assert.equal(await page.locator(`script[src="${url}"]`).count(), 1)
-      assert.equal(await ready.count(), 0)
+      expect(await page.locator(`script[src="${url}"]`).count()).toBe(1)
+      expect(await ready.count()).toBe(0)
       for (const [selector, value] of edits) await page.fill(selector, value)
-      assert.equal(await page.inputValue(`#${name}-value`), oldValue)
-      assert.deepEqual(downloads, [])
+      expect(await page.inputValue(`#${name}-value`)).toBe(oldValue)
+      expect(downloads).toStrictEqual([])
       await page.getByRole('button', { name: '保存' }).click()
       const dialog = page.getByRole('alertdialog')
       await dialog.waitFor()
-      assert.match(await dialog.innerText(), /try again/i)
+      expect(await dialog.innerText()).toMatch(/try again/i)
       await ready.waitFor({ state: 'attached' })
-      assert.equal(await ready.getAttribute('data-kxed-asset-order'), 'before_alpine')
-      assert.deepEqual(downloads, [url])
-      assert.deepEqual(writes, [])
+      expect(await ready.getAttribute('data-kxed-asset-order')).toBe('before_alpine')
+      expect(downloads).toStrictEqual([url])
+      expect(writes).toStrictEqual([])
       await dialog.getByRole('button').click()
-      for (const [selector, value] of edits) assert.equal(await page.inputValue(selector), value)
+      for (const [selector, value] of edits) expect(await page.inputValue(selector)).toBe(value)
       await save(page, writes, `field:${name}`, expected)
-      assert.equal(await page.inputValue(`#${name}-value`), expected)
-      if (name === 'phone') assert.equal(await page.inputValue('#phone'), '139 1234 5678')
-      assert.deepEqual(downloads, [url])
-      assert.deepEqual(await failures(), [])
+      expect(await page.inputValue(`#${name}-value`)).toBe(expected)
+      if (name === 'phone') expect(await page.inputValue('#phone')).toBe('139 1234 5678')
+      expect(downloads).toStrictEqual([url])
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
@@ -129,34 +125,34 @@ for (const [name, fields, selector, first, carried, next, original] of [
   ['phone', phone, '#phone', '13912345678', '13912345678', '13712345678', '138 0000 0000'],
   ['pin', pin, '#pin-0', '8', '8234', '9999', '1'],
 ]) {
-  test(`${name} submits the last $set even after the editor was touched`, async () => {
+  it(`${name} 编辑器被改过之后，提交的仍是最后一次 $set 的值`, async () => {
     const { page, writes, close, failures } = await openForm(fields, '', widgets)
     try {
       await page.fill(selector, first)
-      assert.equal(await page.inputValue(`#${name}-value`), carried)
+      expect(await page.inputValue(`#${name}-value`)).toBe(carried)
       await page.evaluate(([field, value]) => window.$kxed.fields.set(field, value), [name, next])
       await save(page, writes, `field:${name}`, next)
-      assert.deepEqual(await failures(), [])
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 
   for (const edits of [[], [original], [original, first]]) {
-    test(`${name} submits the last write after widgets recover with ${edits.length} edits following $set`, async () => {
+    it(`$set 之后再编辑 ${edits.length} 次时，${name} 在 widgets 恢复后提交最后一次写入`, async () => {
       const { page, writes, close, failures } = await openForm(fields)
       try {
         const initial = await page.inputValue(`#${name}-value`)
         await page.fill(selector, first)
         await page.evaluate(([field, value]) => window.$kxed.fields.set(field, value), [name, next])
         for (const value of edits) await page.fill(selector, value)
-        assert.equal(await page.inputValue(`#${name}-value`), next)
+        expect(await page.inputValue(`#${name}-value`)).toBe(next)
         await page.getByRole('button', { name: '保存' }).click()
         await page.locator(`script[data-kxed-asset="${key}"][data-kxed-ready]`).waitFor({ state: 'attached' })
         await page.getByRole('alertdialog').getByRole('button').click()
-        assert.deepEqual(writes, [])
+        expect(writes).toStrictEqual([])
         await save(page, writes, `field:${name}`, [next, initial, carried][edits.length])
-        assert.deepEqual(await failures(), [])
+        expect(await failures()).toStrictEqual([])
       } finally {
         await close()
       }
@@ -164,7 +160,7 @@ for (const [name, fields, selector, first, carried, next, original] of [
   }
 }
 
-test('ordinary hidden inputs and a masked field in a different form do not delay submission or load widgets', async () => {
+it('普通 hidden 输入与另一个表单里的掩码字段不推迟提交，也不加载 widgets', async () => {
   const fields = `<input type="hidden" name="version" value="1" data-livecell-bind="field:version">
     <input type="hidden" data-kxed-carrier data-livecell-bind="field:range" value="">
     <input id="title" type="text" data-livecell-bind="field:title">`
@@ -172,9 +168,9 @@ test('ordinary hidden inputs and a masked field in a different form do not delay
   try {
     await page.fill('#title', 'Updated')
     await save(page, writes, 'field:title', 'Updated')
-    assert.equal(await page.getByRole('alertdialog').count(), 0)
-    assert.deepEqual(downloads, [])
-    assert.deepEqual(await failures(), [])
+    expect(await page.getByRole('alertdialog').count()).toBe(0)
+    expect(downloads).toStrictEqual([])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
@@ -182,46 +178,46 @@ test('ordinary hidden inputs and a masked field in a different form do not delay
 
 const assignedRange = '2026-05-01/2026-05-31'
 
-test('a late change on blur after $set does not overwrite the assigned range', async () => {
+it('$set 之后失焦时迟到的 change 不覆盖已赋的范围', async () => {
   const { page, writes, close, failures } = await openForm(range, '', widgets, components)
   try {
     await page.fill('#start', '2026-04-04')
-    assert.equal(await page.inputValue('#stay-value'), '2026-04-04/2026-04-30')
+    expect(await page.inputValue('#stay-value')).toBe('2026-04-04/2026-04-30')
     await page.evaluate((value) => window.$kxed.fields.set('stay', value), assignedRange)
     await save(page, writes, 'field:stay', assignedRange)
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('save retries a failed focus download and leaves the enabled end editable', async () => {
+it('聚焦时下载失败，保存时重试下载，可用的结束日期仍可编辑', async () => {
   const { page, writes, close, failures } = await openForm(range.replace('id="start"', 'id="start" disabled'), '', widgets, '')
   try {
     const focusRetry = page.waitForResponse(`**${componentUrl}`)
     await page.fill('#end', '2026-04-24')
     await (await focusRetry).finished()
     await page.waitForFunction((key) => document.querySelectorAll(`script[data-kxed-asset="${key}"]`).length === 1, componentKey)
-    assert.equal(await page.inputValue('#stay-value'), '2026-04-01/2026-04-30')
+    expect(await page.inputValue('#stay-value')).toBe('2026-04-01/2026-04-30')
     await page.route(`**${componentUrl}`, (route) => route.fulfill({ contentType: 'text/javascript', body: components }))
     await page.getByRole('button', { name: '保存' }).click()
     await page.locator(`script[data-kxed-asset="${componentKey}"][data-kxed-ready]`).waitFor({ state: 'attached' })
     await page.getByRole('alertdialog').getByRole('button').click()
-    assert.deepEqual(writes, [])
+    expect(writes).toStrictEqual([])
     await page.fill('#end', '2026-04-18')
     await save(page, writes, 'field:stay', '2026-04-01/2026-04-18')
-    assert.deepEqual(await failures(), [])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
 for (const [name, set, edit, expected] of [
-  ['editing both dates', false, '2026-04-27', '2026-04-04/2026-04-27'],
-  ['a final $set', true, null, assignedRange],
-  ['reverting a date after $set', true, '2026-04-01', '2026-04-01/2026-04-30'],
+  ['两个日期都改过', false, '2026-04-27', '2026-04-04/2026-04-27'],
+  ['最后一步是 $set', true, null, assignedRange],
+  ['$set 之后把日期改回原值', true, '2026-04-01', '2026-04-01/2026-04-30'],
 ]) {
-  test(`a range with unavailable components blocks saving and recovers after ${name}`, async () => {
+  it(`组件脚本不可用时范围字段拦下保存，恢复后按操作结果提交：${name}`, async () => {
     const { page, writes, close, failures } = await openForm(range, '', widgets, '')
     const retry = Promise.withResolvers()
     let downloads = 0
@@ -236,18 +232,18 @@ for (const [name, set, edit, expected] of [
       await focused
       if (set) await page.evaluate((value) => window.$kxed.fields.set('stay', value), assignedRange)
       if (edit) await page.fill(set ? '#start' : '#end', edit)
-      assert.equal(await page.inputValue('#stay-value'), set ? assignedRange : '2026-04-01/2026-04-30')
+      expect(await page.inputValue('#stay-value')).toBe(set ? assignedRange : '2026-04-01/2026-04-30')
       await page.getByRole('button', { name: '保存' }).click()
       const dialog = page.getByRole('alertdialog')
-      assert.match(await dialog.innerText(), /try again/i)
-      assert.deepEqual(writes, [])
+      expect(await dialog.innerText()).toMatch(/try again/i)
+      expect(writes).toStrictEqual([])
       retry.resolve()
       await page.locator(`script[data-kxed-asset="${componentKey}"][data-kxed-ready]`).waitFor({ state: 'attached' })
       await dialog.getByRole('button').click()
       await save(page, writes, 'field:stay', expected)
-      assert.equal(await page.inputValue('#stay-value'), expected)
-      assert.equal(downloads, 1)
-      assert.deepEqual(await failures(), [])
+      expect(await page.inputValue('#stay-value')).toBe(expected)
+      expect(downloads).toBe(1)
+      expect(await failures()).toStrictEqual([])
     } finally {
       retry.resolve()
       await close()

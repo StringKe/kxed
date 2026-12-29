@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css']
@@ -32,7 +31,7 @@ const page = `
     ${form('nested', `<section class="kxed-section" data-kxed-surface="auto"><div class="kxed-section-body">${tabs('<dl class="kxed-infolist" data-kxed-surface="auto"><dt>k</dt></dl>')}</div></section>`)}
   </div></div>`
 
-test('only a form of bare fields gets its own frame, and top-level containers share spacing and a single surface', async () => {
+it('只有纯字段表单带自己的边框，顶层容器间距一致且只有一层表面', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     viewport: { width: 1440, height: 900 },
@@ -60,24 +59,20 @@ test('only a form of bare fields gets its own frame, and top-level containers sh
       })
     const wide = await read()
     const dump = JSON.stringify(wide)
-    assert.deepEqual(
-      [wide.frame, wide.footLine],
-      [
-        [1, 0, 0, 0],
-        [1, 0, 0, 0],
-      ],
-      dump,
-    )
-    assert.ok(Math.abs(wide.direct - wide.wrapped) < 0.5, `a layout wrapper keeps the section at full width: ${dump}`)
-    assert.ok(wide.sections[0] > 0, dump)
-    assert.deepEqual(wide.mixed, [wide.sections[0], wide.sections[0]], dump)
-    assert.deepEqual(wide.surfaces, [1, 0, 0], dump)
+    expect([wide.frame, wide.footLine], dump).toStrictEqual([
+      [1, 0, 0, 0],
+      [1, 0, 0, 0],
+    ])
+    expect(Math.abs(wide.direct - wide.wrapped) < 0.5, `布局包裹层不改变分区的整宽: ${dump}`).toBeTruthy()
+    expect(wide.sections[0] > 0, dump).toBeTruthy()
+    expect(wide.mixed, dump).toStrictEqual([wide.sections[0], wide.sections[0]])
+    expect(wide.surfaces, dump).toStrictEqual([1, 0, 0])
     await opened.page.setViewportSize({ width: 390, height: 800 })
     const narrow = await read()
-    assert.equal(narrow.padding[0], 16, JSON.stringify(narrow))
-    assert.equal(narrow.padding[2], narrow.padding[1], JSON.stringify(narrow))
-    assert.ok(narrow.overflow <= 0.5, `wide tab content does not widen the tabs: ${JSON.stringify(narrow)}`)
-    assert.deepEqual(await opened.failures(), [])
+    expect(narrow.padding[0], JSON.stringify(narrow)).toBe(16)
+    expect(narrow.padding[2], JSON.stringify(narrow)).toBe(narrow.padding[1])
+    expect(narrow.overflow <= 0.5, `过宽的页签内容不撑宽页签: ${JSON.stringify(narrow)}`).toBeTruthy()
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

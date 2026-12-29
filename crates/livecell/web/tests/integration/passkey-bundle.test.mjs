@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { createPasskeyEnv, fakeCredential, FakeElement } from '#tests/passkey-harness'
 
 afterEach(() => {
@@ -29,7 +28,7 @@ function loginPage() {
   return { ...env, click, calls, button }
 }
 
-test('a static login page runs conditional and explicit passkey login once even with duplicate scripts, and allows retry after cancellation', async () => {
+it('静态登录页重复加载脚本时，条件式与点击触发的 passkey 登录各只执行一次，取消后可以重试', async () => {
   const { assignedUrls, calls, fakeDocument, credentials, click, button, reportedErrors } = loginPage()
   const added = vi.spyOn(fakeDocument, 'addEventListener')
   credentials.get
@@ -40,26 +39,23 @@ test('a static login page runs conditional and explicit passkey login once even 
   await import('../../src/entries/passkey')
   vi.resetModules()
   await import('../../src/entries/passkey')
-  await vi.waitFor(() => assert.equal(credentials.get.mock.calls.length, 1))
-  assert.equal(credentials.get.mock.calls[0][0].mediation, 'conditional')
-  assert.equal(added.mock.calls.filter(([event]) => event === 'click').length, 1)
-  assert.equal(window.__kxedPending?.length ?? 0, 0)
+  await vi.waitFor(() => expect(credentials.get.mock.calls.length).toBe(1))
+  expect(credentials.get.mock.calls[0][0].mediation).toBe('conditional')
+  expect(added.mock.calls.filter(([event]) => event === 'click').length).toBe(1)
+  expect(window.__kxedPending?.length ?? 0).toBe(0)
   click()
-  assert.equal(calls[0].signal.aborted, true)
-  await vi.waitFor(() => assert.equal(button.disabled, false))
-  assert.equal(assignedUrls.length, 0)
+  expect(calls[0].signal.aborted).toBe(true)
+  await vi.waitFor(() => expect(button.disabled).toBe(false))
+  expect(assignedUrls.length).toBe(0)
   click()
-  await vi.waitFor(() => assert.deepEqual(assignedUrls, ['/admin']))
-  assert.deepEqual(
-    calls.map((call) => call.url),
-    ['/passkey/start', '/passkey/start', '/passkey/start', '/passkey/finish'],
-  )
-  assert.ok(calls.every((call) => call.headers['X-CSRF-Token'] === 'token' && call.credentials === 'same-origin'))
-  assert.equal(calls.at(-1).body.credential.id, 'cred')
-  assert.deepEqual(reportedErrors, [])
+  await vi.waitFor(() => expect(assignedUrls).toStrictEqual(['/admin']))
+  expect(calls.map((call) => call.url)).toStrictEqual(['/passkey/start', '/passkey/start', '/passkey/start', '/passkey/finish'])
+  expect(calls.every((call) => call.headers['X-CSRF-Token'] === 'token' && call.credentials === 'same-origin')).toBeTruthy()
+  expect(calls.at(-1).body.credential.id).toBe('cred')
+  expect(reportedErrors).toStrictEqual([])
 })
 
-test('an explicit click while conditional support is pending suppresses the late conditional challenge', async () => {
+it('条件式登录是否可用还没查明时点击登录，之后不再发起条件式请求', async () => {
   const { calls, fakeDocument, listeners, click, credentials, button } = loginPage()
   fakeDocument.readyState = 'loading'
   const check = Promise.withResolvers()
@@ -69,11 +65,8 @@ test('an explicit click while conditional support is pending suppresses the late
   listeners.get('DOMContentLoaded')()
   click()
   check.resolve(true)
-  await vi.waitFor(() => assert.equal(button.disabled, false))
-  assert.deepEqual(
-    calls.map((call) => call.url),
-    ['/passkey/start'],
-  )
-  assert.equal(credentials.get.mock.calls.length, 1)
-  assert.equal(credentials.get.mock.calls[0][0].mediation, undefined)
+  await vi.waitFor(() => expect(button.disabled).toBe(false))
+  expect(calls.map((call) => call.url)).toStrictEqual(['/passkey/start'])
+  expect(credentials.get.mock.calls.length).toBe(1)
+  expect(credentials.get.mock.calls[0][0].mediation).toBe(undefined)
 })

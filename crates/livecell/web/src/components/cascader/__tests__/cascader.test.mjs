@@ -1,25 +1,24 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { cascaderPlugin, cascaderRequest } from '../cascader'
 
-test('cascader expansion and selection travel in one request', () => {
-  assert.deepEqual(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '' }), {
+it('级联的展开与选中在同一个请求里发送', () => {
+  expect(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '' })).toStrictEqual({
     updates: [{ path: 'field:region:active', value: ['zj'] }],
     calls: [],
   })
-  assert.deepEqual(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '', kxedPick: '["zj"]' }), {
+  expect(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '', kxedPick: '["zj"]' })).toStrictEqual({
     updates: [{ path: 'field:region:active', value: ['zj'] }],
     calls: [{ method: '$field.select', params: ['region', ['zj']] }],
   })
-  assert.deepEqual(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '' }, '[["zj","hz"]]'), {
+  expect(cascaderRequest('region', { kxedPath: '["zj"]', kxedExpand: '' }, '[["zj","hz"]]')).toStrictEqual({
     updates: [],
     calls: [{ method: '$field.select', params: ['region', [['zj', 'hz']]] }],
   })
-  assert.equal(cascaderRequest('region', { kxedPath: '["zj"]' }), null)
-  assert.equal(cascaderRequest('', { kxedPath: '["zj"]', kxedPick: '["zj"]' }), null)
+  expect(cascaderRequest('region', { kxedPath: '["zj"]' })).toBe(null)
+  expect(cascaderRequest('', { kxedPath: '["zj"]', kxedPick: '["zj"]' })).toBe(null)
 })
 
-test('cascader plugin sends the batch built from the clicked option', async () => {
+it('点击选项时插件按该选项组装批量请求并发送', async () => {
   class FakeElement {
     constructor(dataset, parent = null) {
       this.dataset = dataset
@@ -48,10 +47,10 @@ test('cascader plugin sends the batch built from the clicked option', async () =
   })
   handler(root, { target: label })
   await Promise.resolve()
-  assert.deepEqual(batches, [{ updates: [], calls: [{ method: '$field.select', params: ['region', ['zj', 'hz']] }] }])
+  expect(batches).toStrictEqual([{ updates: [], calls: [{ method: '$field.select', params: ['region', ['zj', 'hz']] }] }])
 
   option.attributes['aria-disabled'] = 'true'
   handler(root, { target: label })
   await Promise.resolve()
-  assert.equal(batches.length, 1)
+  expect(batches.length).toBe(1)
 })

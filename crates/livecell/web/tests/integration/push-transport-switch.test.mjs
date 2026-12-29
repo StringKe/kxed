@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { bootstrap } from '#runtime/session/bootstrap'
 import { ClientRegistry, HttpClient, SseClient, WebTransportClient, WsClient, clients, composeClient } from '#sdk'
 import { PageSession } from '#runtime/session/page-session'
@@ -44,7 +43,7 @@ const navResponse = (request, nextPage, nextPush, revision = 0) => ({
   }),
 })
 
-test('data-livecell-push="none" opens zero long-lived connections and sends commands over HTTP POST', async () => {
+it('data-livecell-push="none" 时不建任何长连接，命令走 HTTP POST', async () => {
   const root = makePushRoot('none')
   const { httpRequests, events } = bootPushBrowser(root)
   const origFetch = globalThis.fetch
@@ -57,26 +56,26 @@ test('data-livecell-push="none" opens zero long-lived connections and sends comm
   new PageSession(new KxedHooks()).start()
   await flush()
 
-  assert.equal(FakeWebSocket.instances.length, 0)
-  assert.equal(streamUrls.length, 0)
-  assert.equal(connected(events), 1)
+  expect(FakeWebSocket.instances.length).toBe(0)
+  expect(streamUrls.length).toBe(0)
+  expect(connected(events)).toBe(1)
 
   const pending = window.$kxed.send('save')
-  assert.equal(httpRequests.length, 1)
-  assert.equal(httpRequests[0].request.kind, 'event')
+  expect(httpRequests.length).toBe(1)
+  expect(httpRequests[0].request.kind).toBe('event')
   httpRequests[0].resolve({
     ok: true,
     json: async () => ({ version: 1, page: 'page-a', event_id: httpRequests[0].request.event_id, revision: 4, returns: ['saved'], assets: [], effects: [] }),
   })
-  assert.equal((await pending).value, 'saved')
-  assert.equal(FakeWebSocket.instances.length, 0)
-  assert.equal(streamUrls.length, 0)
-  assert.equal(events.filter((e) => e.type === 'livecell:offline' || e.type === 'livecell:disconnected').length, 0)
+  expect((await pending).value).toBe('saved')
+  expect(FakeWebSocket.instances.length).toBe(0)
+  expect(streamUrls.length).toBe(0)
+  expect(events.filter((e) => e.type === 'livecell:offline' || e.type === 'livecell:disconnected').length).toBe(0)
 })
 
 const rebindCases = [...Array.from({ length: 8 }, (_, mask) => ['sse', mask]), ['webtransport', 0]]
 
-test.each(rebindCases)('%s via SSE dispatches connected exactly once per open stream, rebind mask %i', async (mode, mask) => {
+it.each(rebindCases)('%s 经 SSE 推送时每条打开的流只派发一次 connected，rebind 掩码 %i', async (mode, mask) => {
   const root = makePushRoot(mode, { livecellGuard: 'admin' })
   const { events, morphs, httpRequests } = bootPushBrowser(root)
   const origFetch = globalThis.fetch
@@ -94,25 +93,25 @@ test.each(rebindCases)('%s via SSE dispatches connected exactly once per open st
 
   let opens = 0
   async function open(page) {
-    assert.equal(streams.length, opens + 1)
-    assert.equal(connected(events), opens)
+    expect(streams.length).toBe(opens + 1)
+    expect(connected(events)).toBe(opens)
     const { headers, resolve } = streams.at(-1)
-    assert.equal(headers['X-Livecell-Page'], page)
+    expect(headers['X-Livecell-Page']).toBe(page)
     const { readable, writable } = new TransformStream()
     resolve(new Response(readable, { headers: { 'x-livecell-stream-id': `sse-${++opens}`, 'content-type': 'text/event-stream' } }))
     await flush()
-    assert.equal(connected(events), opens)
+    expect(connected(events)).toBe(opens)
     return writable.getWriter()
   }
 
   new PageSession(new KxedHooks()).start()
   await flush()
   let writer = await open('page-a')
-  assert.equal(FakeWebSocket.instances.length, 0)
-  assert.equal(streams[0].headers['X-Livecell-Connection'], 'connection-a')
-  assert.equal(streams[0].headers['X-Livecell-Csrf'], 'csrf-a')
-  assert.equal(streams[0].headers['X-Livecell-Revision'], '3')
-  assert.equal(streams[0].headers['X-Livecell-Guard'], 'admin')
+  expect(FakeWebSocket.instances.length).toBe(0)
+  expect(streams[0].headers['X-Livecell-Connection']).toBe('connection-a')
+  expect(streams[0].headers['X-Livecell-Csrf']).toBe('csrf-a')
+  expect(streams[0].headers['X-Livecell-Revision']).toBe('3')
+  expect(streams[0].headers['X-Livecell-Guard']).toBe('admin')
 
   const connect = { version: 1, page: 'page-a', event_id: 'sse-connect', revision: 3, returns: [], assets: [], effects: [] }
   const push = { version: 1, page: 'page-a', revision: 4, returns: [], assets: [], effects: [{ kind: 'morph', target: 'page-a', html: '<div id="lc-page-a">推送🍵</div>' }] }
@@ -120,9 +119,9 @@ test.each(rebindCases)('%s via SSE dispatches connected exactly once per open st
   const width = mask + 1
   for (let i = 0; i < frames.length; i += width) await writer.write(frames.subarray(i, i + width))
   await settleFrames()
-  assert.equal(root.dataset.livecellRevision, '4')
-  assert.equal(morphs.filter((m) => m.html.includes('推送🍵')).length, 1)
-  assert.equal(connected(events), 1)
+  expect(root.dataset.livecellRevision).toBe('4')
+  expect(morphs.filter((m) => m.html.includes('推送🍵')).length).toBe(1)
+  expect(connected(events)).toBe(1)
 
   const unauthorized = encoder.encode('event: kxed.unauthorized\ndata: unauthorized\n\n')
   let denied = 0
@@ -140,31 +139,31 @@ test.each(rebindCases)('%s via SSE dispatches connected exactly once per open st
     await nav
     await flush()
     if (mode === 'sse') {
-      assert.equal(rebinds.length, index + 1)
+      expect(rebinds.length).toBe(index + 1)
       const { method, headers } = rebinds.at(-1)
-      assert.equal(method, 'POST')
-      assert.equal(headers['X-Livecell-Stream-Id'], `sse-${opens}`)
-      assert.equal(headers['X-Livecell-Page'], page)
+      expect(method).toBe('POST')
+      expect(headers['X-Livecell-Stream-Id']).toBe(`sse-${opens}`)
+      expect(headers['X-Livecell-Page']).toBe(page)
     } else {
-      assert.equal(rebinds.length, 0)
+      expect(rebinds.length).toBe(0)
     }
     if (!rebound) {
       await writer.write(unauthorized)
       writer = await open(page)
     }
-    assert.equal(denied, 0)
-    assert.equal(streams.length, opens)
-    assert.equal(connected(events), opens)
+    expect(denied).toBe(0)
+    expect(streams.length).toBe(opens)
+    expect(connected(events)).toBe(opens)
   }
   await writer.write(unauthorized)
   await flush()
-  assert.equal(denied, 1)
-  assert.equal(streams.length, opens)
-  assert.equal(connected(events), opens)
-  assert.equal(events.filter((e) => e.type === 'livecell:error').length, 0)
+  expect(denied).toBe(1)
+  expect(streams.length).toBe(opens)
+  expect(connected(events)).toBe(opens)
+  expect(events.filter((e) => e.type === 'livecell:error').length).toBe(0)
 })
 
-test('SPA navigation dynamically switches push transport across none -> websocket -> none', async () => {
+it('SPA 导航时推送传输按 none -> websocket -> none 动态切换', async () => {
   const root = makePushRoot('none')
   const { httpRequests } = bootPushBrowser(root)
 
@@ -177,27 +176,27 @@ test('SPA navigation dynamically switches push transport across none -> websocke
     return out
   }
   await flush()
-  assert.equal(FakeWebSocket.instances.length, 0)
+  expect(FakeWebSocket.instances.length).toBe(0)
 
   // none -> websocket：自动建连 WS
   const navToWs = window.$kxed.navigate('/dashboard')
   httpRequests.at(-1).resolve(navResponse(httpRequests.at(-1).request, 'page-dash', 'websocket', 0))
   await navToWs
   await settleFrames()
-  assert.equal(FakeWebSocket.instances.length, 1)
+  expect(FakeWebSocket.instances.length).toBe(1)
   const ws = FakeWebSocket.instances[0]
-  assert.notEqual(ws.readyState, FakeWebSocket.CLOSING)
+  expect(ws.readyState).not.toBe(FakeWebSocket.CLOSING)
 
   // websocket -> none：自动关闭并释放 WS
   const navToNone = window.$kxed.navigate('/list')
   httpRequests.at(-1).resolve(navResponse(httpRequests.at(-1).request, 'page-list', 'none', 0))
   await navToNone
   await settleFrames()
-  assert.equal(ws.readyState, FakeWebSocket.CLOSING)
-  assert.equal(FakeWebSocket.instances.length, 1)
+  expect(ws.readyState).toBe(FakeWebSocket.CLOSING)
+  expect(FakeWebSocket.instances.length).toBe(1)
 })
 
-test('bootstrap exposes window.Kxed.clients with all protocol clients and default shared registry', async () => {
+it('bootstrap 在 window.Kxed.clients 上暴露全部协议客户端与默认共享注册表', async () => {
   const root = makePushRoot('none')
   bootPushBrowser(root)
   globalThis.document.querySelectorAll = () => []
@@ -215,15 +214,15 @@ test('bootstrap exposes window.Kxed.clients with all protocol clients and defaul
   bootstrap([])
   await import('../../src/entries/clients')
 
-  assert.ok(window.Kxed?.clients)
-  assert.equal(window.Kxed.clients.HttpClient, HttpClient)
-  assert.equal(window.Kxed.clients.SseClient, SseClient)
-  assert.equal(window.Kxed.clients.WsClient, WsClient)
-  assert.equal(window.Kxed.clients.WebTransportClient, WebTransportClient)
-  assert.equal(window.Kxed.clients.ClientRegistry, ClientRegistry)
-  assert.equal(window.Kxed.clients.composeClient, composeClient)
-  assert.equal(window.Kxed.clients.clients, clients)
-  assert.equal(typeof window.Kxed.clients.acquire, 'function')
-  assert.equal(typeof window.Kxed.clients.createStandalone, 'function')
-  assert.equal(typeof window.Kxed.clients.closeAll, 'function')
+  expect(window.Kxed?.clients).toBeTruthy()
+  expect(window.Kxed.clients.HttpClient).toBe(HttpClient)
+  expect(window.Kxed.clients.SseClient).toBe(SseClient)
+  expect(window.Kxed.clients.WsClient).toBe(WsClient)
+  expect(window.Kxed.clients.WebTransportClient).toBe(WebTransportClient)
+  expect(window.Kxed.clients.ClientRegistry).toBe(ClientRegistry)
+  expect(window.Kxed.clients.composeClient).toBe(composeClient)
+  expect(window.Kxed.clients.clients).toBe(clients)
+  expect(typeof window.Kxed.clients.acquire).toBe('function')
+  expect(typeof window.Kxed.clients.createStandalone).toBe('function')
+  expect(typeof window.Kxed.clients.closeAll).toBe('function')
 })

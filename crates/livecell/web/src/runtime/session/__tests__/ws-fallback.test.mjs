@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { deferAlpine } from '#tests/alpine-boot'
@@ -14,7 +13,7 @@ async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-test('auto mutation POSTs the same event_id once when WebSocket is not ready', async () => {
+it('WebSocket 未就绪时，自动写操作用同一个 event_id 只 POST 一次', async () => {
   const requests = []
   const errors = []
   const timers = new Map()
@@ -101,32 +100,29 @@ test('auto mutation POSTs the same event_id once when WebSocket is not ready', a
   deferAlpine(globalThis.window, globalThis.document)
   const session = new PageSession(new KxedHooks())
   session.start()
-  assert.equal(FakeWebSocket.instances.length, 1)
-  assert.equal(FakeWebSocket.instances[0].readyState, 0)
-  assert.equal(FakeWebSocket.instances[0].sent.length, 0)
+  expect(FakeWebSocket.instances.length).toBe(1)
+  expect(FakeWebSocket.instances[0].readyState).toBe(0)
+  expect(FakeWebSocket.instances[0].sent.length).toBe(0)
 
   const pending = window.$kxed.send('save')
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].method, 'POST')
-  assert.equal(requests[0].request.target, 'save')
-  assert.equal('guard' in requests[0].request, false)
+  expect(requests.length).toBe(1)
+  expect(requests[0].method).toBe('POST')
+  expect(requests[0].request.target).toBe('save')
+  expect('guard' in requests[0].request).toBe(false)
   const eventId = requests[0].request.event_id
-  assert.equal(typeof eventId, 'string')
-  assert.ok(eventId)
-  assert.equal(FakeWebSocket.instances[0].sent.length, 0)
+  expect(typeof eventId).toBe('string')
+  expect(eventId).toBeTruthy()
+  expect(FakeWebSocket.instances[0].sent.length).toBe(0)
 
   await flush()
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].request.event_id, eventId)
-  assert.equal(requests[0].body, JSON.stringify(requests[0].request))
-  assert.equal(
-    FakeWebSocket.instances[0].sent.some((frame) => frame.event_id === eventId),
-    false,
-  )
+  expect(requests.length).toBe(1)
+  expect(requests[0].request.event_id).toBe(eventId)
+  expect(requests[0].body).toBe(JSON.stringify(requests[0].request))
+  expect(FakeWebSocket.instances[0].sent.some((frame) => frame.event_id === eventId)).toBe(false)
 
   requests[0].resolve(response(requests[0].request, 1))
   await flush()
-  assert.deepEqual(await pending, { value: 'save', returns: ['save'], revision: 1 })
-  assert.equal(requests.length, 1)
-  assert.equal(errors.length, 0)
+  expect(await pending).toStrictEqual({ value: 'save', returns: ['save'], revision: 1 })
+  expect(requests.length).toBe(1)
+  expect(errors.length).toBe(0)
 })

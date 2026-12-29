@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { deferAlpine } from '#tests/alpine-boot'
 
-test('runtime keeps page scope, extensions, plugins and returns coherent', async () => {
+it('runtime 在切页前后让页面作用域、扩展、插件与返回值保持一致', async () => {
   const listeners = new Map()
   const errors = []
   const morphs = []
@@ -191,7 +190,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
   const socket = FakeWebSocket.instances[0]
   socket.emit('open')
   const connect = socket.sent[0]
-  assert.equal(connect.guard, 'admin')
+  expect(connect.guard).toBe('admin')
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect.event_id, revision: 3, assets: [], effects: [] }) })
   await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -215,14 +214,14 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     },
   }
   const disposePlugin = window.$kxed.use(plugin)
-  assert.equal(window.$kxed.use(plugin), disposePlugin)
+  expect(window.$kxed.use(plugin)).toBe(disposePlugin)
   listeners.get('change')({ target: new FakeInput() })
   pendingInput = new FakeInput()
   listeners.get('input')({ target: pendingInput })
   const navigationResult = window.$kxed.navigate('/b')
   const navigate = socket.sent[1]
-  assert.equal(navigate.kind, 'navigate')
-  assert.equal(socket.sent.length, 2)
+  expect(navigate.kind).toBe('navigate')
+  expect(socket.sent.length).toBe(2)
   socket.emit('message', {
     data: JSON.stringify({
       version: 1,
@@ -242,30 +241,30 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
   })
 
   await new Promise((resolve) => setTimeout(resolve, 40))
-  assert.deepEqual(await navigationResult, { value: 'page-b', returns: ['page-b'], revision: 0 })
+  expect(await navigationResult).toStrictEqual({ value: 'page-b', returns: ['page-b'], revision: 0 })
 
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(root.dataset.livecellRevision, '0')
-  assert.deepEqual(historyUrls, ['/b'])
-  assert.equal(morphs.length, 2)
-  assert.deepEqual(applicationOrder.slice(0, 3), ['asset:style:file:page-b', 'morph', 'morph'])
-  assert.equal(morphs[1].target, notifications)
-  assert.equal(morphs[1].html.includes('data-notification-id'), false)
-  assert.equal(errors.length, 0)
-  assert.equal(socket.sent.length, 2)
-  assert.equal(received, 1)
-  assert.equal(directiveExpression, 'ready')
-  assert.equal(pluginSetups, 1)
+  expect(root.dataset.livecellPage).toBe('page-b')
+  expect(root.dataset.livecellRevision).toBe('0')
+  expect(historyUrls).toStrictEqual(['/b'])
+  expect(morphs.length).toBe(2)
+  expect(applicationOrder.slice(0, 3)).toStrictEqual(['asset:style:file:page-b', 'morph', 'morph'])
+  expect(morphs[1].target).toBe(notifications)
+  expect(morphs[1].html.includes('data-notification-id')).toBe(false)
+  expect(errors.length).toBe(0)
+  expect(socket.sent.length).toBe(2)
+  expect(received).toBe(1)
+  expect(directiveExpression).toBe('ready')
+  expect(pluginSetups).toBe(1)
   disposePlugin()
-  assert.equal(pluginCleanups, 1)
+  expect(pluginCleanups).toBe(1)
 
-  assert.deepEqual(await window.$kxed.request.get(), { protocol: 1, transport: ['get', 'query', 'post', 'websocket'] })
-  assert.equal((await window.$kxed.request.post({ calls: [{ method: 'save' }] })).value, 'POST')
-  assert.equal((await window.$kxed.request.query({ calls: [{ method: 'lookup' }] })).value, 'QUERY')
+  expect(await window.$kxed.request.get()).toStrictEqual({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] })
+  expect((await window.$kxed.request.post({ calls: [{ method: 'save' }] })).value).toBe('POST')
+  expect((await window.$kxed.request.query({ calls: [{ method: 'lookup' }] })).value).toBe('QUERY')
   const wsResult = window.$kxed.request.websocket({ calls: [{ method: 'refresh' }] })
   const wsRequest = socket.sent.at(-1)
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-b', event_id: wsRequest.event_id, revision: 2, returns: ['WS'], assets: [], effects: [] }) })
-  assert.equal((await wsResult).value, 'WS')
+  expect((await wsResult).value).toBe('WS')
   const batchResult = window.$kxed.request.batch(
     {
       updates: [{ path: 'filters.status', value: 'active' }],
@@ -274,10 +273,10 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     { transport: 'websocket' },
   )
   const batchRequest = socket.sent.at(-1)
-  assert.deepEqual(batchRequest.updates, [{ path: 'filters.status', value: 'active' }])
-  assert.deepEqual(batchRequest.calls, [{ method: 'refresh', params: [142, { page: 2 }], metadata: { source: 'test' } }])
+  expect(batchRequest.updates).toStrictEqual([{ path: 'filters.status', value: 'active' }])
+  expect(batchRequest.calls).toStrictEqual([{ method: 'refresh', params: [142, { page: 2 }], metadata: { source: 'test' } }])
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-b', event_id: batchRequest.event_id, revision: 3, returns: ['BATCH'], assets: [], effects: [] }) })
-  assert.equal((await batchResult).value, 'BATCH')
+  expect((await batchResult).value).toBe('BATCH')
 
   const failedCommand = window.$kxed.request.websocket({ calls: [{ method: 'first' }, { method: 'fail' }] })
   const failedCommandRequest = socket.sent.at(-1)
@@ -293,9 +292,9 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       effects: [{ kind: 'morph', target: 'page-b', html: '<main id="lc-page-b">failed state</main>' }],
     }),
   })
-  await assert.rejects(failedCommand, (error) => error.name === 'KxedCommandError' && error.code === 'component_error' && error.operationIndex === 1 && error.target === 'fail' && error.revision === 4 && error.returns[0] === 1)
-  assert.equal(root.dataset.livecellRevision, '4')
-  assert.equal(morphs.at(-1).html.includes('failed state'), true)
+  await expect(failedCommand).rejects.toSatisfy((error) => error.name === 'KxedCommandError' && error.code === 'component_error' && error.operationIndex === 1 && error.target === 'fail' && error.revision === 4 && error.returns[0] === 1)
+  expect(root.dataset.livecellRevision).toBe('4')
+  expect(morphs.at(-1).html.includes('failed state')).toBe(true)
 
   const morphCount = morphs.length
   const errorCount = errors.length
@@ -316,10 +315,10 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       ],
     }),
   })
-  await assert.rejects(failedNavigation, /failed to load/)
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(morphs.length, morphCount)
-  assert.equal(errors.length, errorCount + 1)
-  assert.deepEqual(assignedUrls, ['http://example.test/broken'])
-  assert.deepEqual(httpRequests, ['GET', 'POST', 'QUERY'])
+  await expect(failedNavigation).rejects.toThrow(/failed to load/)
+  expect(root.dataset.livecellPage).toBe('page-b')
+  expect(morphs.length).toBe(morphCount)
+  expect(errors.length).toBe(errorCount + 1)
+  expect(assignedUrls).toStrictEqual(['http://example.test/broken'])
+  expect(httpRequests).toStrictEqual(['GET', 'POST', 'QUERY'])
 })

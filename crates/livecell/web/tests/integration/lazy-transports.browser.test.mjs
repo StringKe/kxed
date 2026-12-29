@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage, PAGE_CSP } from '#tests/real-browser'
 
 const hash = '0123456789abcdef'
@@ -65,24 +64,24 @@ async function open(push, { sdkBody = clients, url, init = recordConnections, he
 }
 
 for (const [order, options] of Object.entries({
-  'before runtime': { head: clientsTag + runtimeTag },
-  'after runtime': { application: clientsTag },
-  'on demand': {},
+  'SDK 在运行时之前执行': { head: clientsTag + runtimeTag },
+  'SDK 在运行时之后执行': { application: clientsTag },
+  'SDK 按需加载': {},
 })) {
-  test(`WebTransport opens first without a transient SSE connection when the SDK runs ${order}`, async () => {
+  it(`${order}时直接建立 WebTransport，不先开临时的 SSE 连接`, async () => {
     const { page, close, failures } = await open('webtransport', options)
     try {
       await page.waitForFunction(() => window.connections.length)
-      assert.deepEqual(await page.evaluate(() => window.connections), [wtUrl])
-      assert.equal(await page.locator('script[src$="/kxed-clients.js"]').count(), 1)
-      assert.deepEqual(await failures(), [])
+      expect(await page.evaluate(() => window.connections)).toStrictEqual([wtUrl])
+      expect(await page.locator('script[src$="/kxed-clients.js"]').count()).toBe(1)
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 }
 
-test('missing URL, unsupported platform or an unregistered SDK uses SSE without waiting for a WebTransport handshake', async () => {
+it('缺少 URL、平台不支持或 SDK 未注册时直接用 SSE，不等 WebTransport 握手', async () => {
   for (const options of [
     { url: '' },
     {
@@ -102,9 +101,9 @@ test('missing URL, unsupported platform or an unregistered SDK uses SSE without 
     const { page, close, failures } = await open('webtransport', options)
     try {
       await page.waitForFunction(() => window.connections.length)
-      assert.deepEqual(await page.evaluate(() => window.connections), ['/custom/stream'])
-      if (options.sdkBody !== '') assert.equal(await page.locator('script[src$="/kxed-clients.js"]').count(), 0)
-      assert.deepEqual(await failures(), [])
+      expect(await page.evaluate(() => window.connections)).toStrictEqual(['/custom/stream'])
+      if (options.sdkBody !== '') expect(await page.locator('script[src$="/kxed-clients.js"]').count()).toBe(0)
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
@@ -121,7 +120,7 @@ async function routeCommands(page, handle) {
   })
 }
 
-test('switching push modes while the clients script downloads does not reopen an obsolete stream', async () => {
+it('clients 脚本下载期间切换推送模式时，不重开已作废的流', async () => {
   const { page, close, failures } = await open('none')
   try {
     const ready = Promise.withResolvers()
@@ -137,11 +136,11 @@ test('switching push modes while the clients script downloads does not reopen an
     await change('none')
     ready.resolve()
     await page.waitForFunction(() => window.Kxed.clients !== undefined)
-    assert.deepEqual(await page.evaluate(() => window.connections), [])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([])
     await change('webtransport')
     await change('none')
-    assert.deepEqual(await page.evaluate(() => window.connections), [wtUrl, 'close'])
-    assert.deepEqual(await failures(), [])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([wtUrl, 'close'])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
@@ -174,51 +173,51 @@ async function openNavigation(sdkBody) {
   return { ...fixture, requests }
 }
 
-test('SPA navigation reads the new region override and returns to the layout default without replacing the outer page', async () => {
+it('SPA 导航读取新区域的推送覆盖，回到布局默认值时不替换外层页面', async () => {
   const { page, close, failures } = await openNavigation()
   try {
     const navigate = (url) => page.evaluate((url) => window.$kxed.navigate(url), url)
-    assert.deepEqual(await page.evaluate(() => window.connections), [])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([])
     await navigate('/b')
     await page.waitForFunction(() => window.connections.length > 0)
-    assert.deepEqual(await page.evaluate(() => window.connections), [wtUrl])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([wtUrl])
     await navigate('/c')
-    assert.deepEqual(await page.evaluate(() => window.connections), [wtUrl, 'close', '/custom/stream'])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([wtUrl, 'close', '/custom/stream'])
     await navigate('/d')
     await navigate('/e')
-    assert.deepEqual(await page.evaluate(() => window.connections), [wtUrl, 'close', '/custom/stream', wtUrl])
-    assert.equal(await page.locator('[data-livecell-page]').getAttribute('data-livecell-push'), 'none')
-    assert.equal(await page.locator('[data-livecell-page] > [data-livecell-id]').textContent(), 'e')
-    assert.deepEqual(await failures(), [])
+    expect(await page.evaluate(() => window.connections)).toStrictEqual([wtUrl, 'close', '/custom/stream', wtUrl])
+    expect(await page.locator('[data-livecell-page]').getAttribute('data-livecell-push')).toBe('none')
+    expect(await page.locator('[data-livecell-page] > [data-livecell-id]').textContent()).toBe('e')
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
 for (const save of [false, true]) {
-  test(`a missing WebTransport SDK falls back to SSE after ${save ? 'save' : 'navigation'} without losing page credentials`, async () => {
+  it(`缺少 WebTransport SDK 时，${save ? '保存' : '导航'}之后回退到 SSE，页面凭据不丢`, async () => {
     const { page, close, failures, requests } = await openNavigation('')
     try {
-      if (save) assert.equal(await page.evaluate(async () => (await window.$kxed.request.call('save')).value), 'saved')
+      if (save) expect(await page.evaluate(async () => (await window.$kxed.request.call('save')).value)).toBe('saved')
       else await page.evaluate(() => window.$kxed.navigate('/b'))
       await page.waitForFunction(() => window.connections.length)
-      assert.deepEqual(await page.evaluate(() => window.connections), ['/custom/stream'])
-      assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/kxed-clients.js'))), true)
-      assert.equal(await page.evaluate(() => location.pathname), '/b')
-      assert.equal(await page.locator('#lc-b').evaluate((el) => getComputedStyle(el).getPropertyValue('--ready')), 'yes')
+      expect(await page.evaluate(() => window.connections)).toStrictEqual(['/custom/stream'])
+      expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/kxed-clients.js')))).toBe(true)
+      expect(await page.evaluate(() => location.pathname)).toBe('/b')
+      expect(await page.locator('#lc-b').evaluate((el) => getComputedStyle(el).getPropertyValue('--ready'))).toBe('yes')
       await page.evaluate(() => window.$kxed.navigate('/d'))
-      assert.deepEqual(requests, [
+      expect(requests).toStrictEqual([
         ['a', 'c', 't'],
         ['b', 'c-b', 't-b'],
       ])
-      assert.deepEqual(await failures(), [])
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 }
 
-test('request.upload loads its own script on a page without widgets, retries registration failure and commits the uploaded file', async () => {
+it('没有 widgets 的页面上 request.upload 自行加载脚本，注册失败后重试并提交上传的文件', async () => {
   const { page, close, failures } = await open('none')
   try {
     const stored = { token: 'saved', name: 'test.txt', content_type: 'text/plain', size: 4 }
@@ -235,28 +234,25 @@ test('request.upload loads its own script on a page without widgets, retries reg
       return []
     })
     const submit = () => page.evaluate(() => window.$kxed.request.upload('field:file', [new File(['test'], 'test.txt', { type: 'text/plain' })]))
-    assert.equal(await page.evaluate(() => typeof window.Kxed.createUploadTransport), 'undefined')
-    await assert.rejects(submit(), /upload/)
-    assert.equal(sent.length, 0)
-    assert.equal(updates.length, 0)
+    expect(await page.evaluate(() => typeof window.Kxed.createUploadTransport)).toBe('undefined')
+    await expect(submit()).rejects.toThrow(/upload/)
+    expect(sent.length).toBe(0)
+    expect(updates.length).toBe(0)
     await submit()
-    assert.equal(loads, 2)
-    assert.deepEqual(sent, [['test', 'p']])
-    assert.deepEqual(updates, [[{ path: 'field:file', value: { url: null, ...stored } }]])
-    assert.deepEqual(await failures(), [])
+    expect(loads).toBe(2)
+    expect(sent).toStrictEqual([['test', 'p']])
+    expect(updates).toStrictEqual([[{ path: 'field:file', value: { url: null, ...stored } }]])
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('a request ID stays selectable after missing or denied clipboard access and can be copied on retry with only the runtime', async () => {
+it('剪贴板缺失或被拒绝时请求 ID 仍可选中，只加载运行时也能重试复制', async () => {
   const { page, close, failures } = await open('none')
   try {
     await page.route('**/custom', (route) => route.fulfill({ status: 500, headers: { 'x-request-id': 'trace-123' }, json: { error: 'app_error' } }))
-    await assert.rejects(
-      page.evaluate(() => window.$kxed.request.call('save')),
-      /HTTP 500/,
-    )
+    await expect(page.evaluate(() => window.$kxed.request.call('save'))).rejects.toThrow(/HTTP 500/)
     const copy = page.locator('.kxed-command-notice-copy')
     const result = page.locator('.kxed-command-notice-copy-result')
     for (const deny of [false, true]) {
@@ -265,30 +261,27 @@ test('a request ID stays selectable after missing or denied clipboard access and
         Object.defineProperty(navigator, 'clipboard', { value, configurable: true })
       }, deny)
       await copy.click()
-      assert.equal(await copy.getAttribute('data-kxed-copied'), 'false')
-      assert.match(await result.textContent(), /Select the text and copy it by hand/)
+      expect(await copy.getAttribute('data-kxed-copied')).toBe('false')
+      expect(await result.textContent()).toMatch(/Select the text and copy it by hand/)
       const selected = await page.locator('[data-request-id]').evaluate((element) => {
         const text = element.firstChild
         const start = text.textContent.indexOf('trace-123')
         getSelection().setBaseAndExtent(text, start, text, text.length)
         return getSelection().toString()
       })
-      assert.equal(selected, 'trace-123')
+      expect(selected).toBe('trace-123')
     }
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => (window.copied = text) } }))
     await copy.click()
-    assert.equal(await page.evaluate(() => window.copied), 'trace-123')
-    assert.equal(await copy.getAttribute('data-kxed-copied'), 'true')
-    assert.deepEqual(
-      (await failures()).filter((failure) => !failure.includes('500')),
-      [],
-    )
+    expect(await page.evaluate(() => window.copied)).toBe('trace-123')
+    expect(await copy.getAttribute('data-kxed-copied')).toBe('true')
+    expect((await failures()).filter((failure) => !failure.includes('500'))).toStrictEqual([])
   } finally {
     await close()
   }
 })
 
-test('a static login form without Alpine or Livecell starts a conditional challenge and lets a user cancel and retry from the login button', async () => {
+it('不带 Alpine 与 Livecell 的静态登录表单发起条件式请求，点击登录键可取消后重试', async () => {
   const passkey = await bundle('src/entries/passkey.ts')
   const page = await browser.newPage()
   const errors = []
@@ -334,19 +327,16 @@ test('a static login form without Alpine or Livecell starts a conditional challe
     })
     await page.goto('https://kxed.test/')
     await page.waitForFunction(() => !!window.conditional)
-    assert.equal(await page.evaluate(() => !!(window.Alpine || window.Kxed || window.__kxedPending)), false)
+    expect(await page.evaluate(() => !!(window.Alpine || window.Kxed || window.__kxedPending))).toBe(false)
     await page.click('button')
     await page.waitForSelector('button:enabled')
-    assert.equal(await page.evaluate(() => window.conditional.aborted), true)
+    expect(await page.evaluate(() => window.conditional.aborted)).toBe(true)
     await page.click('button')
     await page.waitForURL('https://kxed.test/admin')
-    assert.deepEqual(
-      calls.map(([path]) => path),
-      ['/start', '/start', '/start', '/finish'],
-    )
-    assert.ok(calls.every(([, body, token]) => body.csrf === 'token' && token === 'token'))
-    assert.equal(calls.at(-1)[1].credential.id, 'cred')
-    assert.deepEqual(errors, [])
+    expect(calls.map(([path]) => path)).toStrictEqual(['/start', '/start', '/start', '/finish'])
+    expect(calls.every(([, body, token]) => body.csrf === 'token' && token === 'token')).toBeTruthy()
+    expect(calls.at(-1)[1].credential.id).toBe('cred')
+    expect(errors).toStrictEqual([])
   } finally {
     await page.close()
   }

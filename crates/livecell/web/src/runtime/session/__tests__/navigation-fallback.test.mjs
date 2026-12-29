@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedInteractions } from '../interactions'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -14,7 +13,7 @@ function startSession() {
   return browser
 }
 
-test('data-livecell-base lets links outside the panel prefix perform native navigation', () => {
+it('设了 data-livecell-base 时，面板前缀之外的链接走浏览器原生跳转', () => {
   const listeners = new Map()
   const navigations = []
   const assigned = []
@@ -30,24 +29,24 @@ test('data-livecell-base lets links outside the panel prefix perform native navi
   link.href = 'http://example.test/admin'
   const rootMatch = clickEvent(link)
   listeners.get('click')(rootMatch)
-  assert.equal(rootMatch.prevented, 1)
+  expect(rootMatch.prevented).toBe(1)
 
   link.href = 'http://example.test/admin/users?page=2'
   const inside = clickEvent(link)
   listeners.get('click')(inside)
-  assert.equal(inside.prevented, 1)
+  expect(inside.prevented).toBe(1)
 
   for (const outsideHref of ['http://example.test/sitemap.xml', 'http://example.test/', 'http://example.test/administrator']) {
     link.href = outsideHref
     const event = clickEvent(link)
     listeners.get('click')(event)
-    assert.equal(event.prevented, 0, `${outsideHref} must not be intercepted`)
+    expect(event.prevented, `${outsideHref} 不能被拦截`).toBe(0)
   }
-  assert.deepEqual(navigations, ['/admin', '/admin/users?page=2'])
-  assert.deepEqual(assigned, [])
+  expect(navigations).toStrictEqual(['/admin', '/admin/users?page=2'])
+  expect(assigned).toStrictEqual([])
 })
 
-test('interactions click falls back to window.location.assign when host.navigate rejects with a non-Livecell response', async () => {
+it('点击后 host.navigate 因非 Livecell 响应而拒绝时，回退到 window.location.assign', async () => {
   const listeners = new Map()
   const assigned = []
   installGlobals(listeners, assigned)
@@ -64,18 +63,18 @@ test('interactions click falls back to window.location.assign when host.navigate
 
   const event = clickEvent(link)
   listeners.get('click')(event)
-  assert.equal(event.prevented, 1)
+  expect(event.prevented).toBe(1)
   await flush()
-  assert.deepEqual(assigned, ['http://example.test/docs?lang=zh'])
+  expect(assigned).toStrictEqual(['http://example.test/docs?lang=zh'])
 })
 
-test('navigate falls back to full-page navigation on HTML and XML non-Livecell responses', async () => {
+it('navigate 收到 HTML 或 XML 等非 Livecell 响应时回退为整页跳转', async () => {
   for (const [path, contentType, body] of [
     ['/docs', 'text/html; charset=utf-8', '<!doctype html><html><body>SSR</body></html>'],
     ['/sitemap.xml', 'application/xml; charset=utf-8', '<?xml version="1.0"?><urlset/>'],
   ]) {
     const { httpRequests, assigned } = startSession()
-    const failure = assert.rejects(window.$kxed.navigate(path), /not JSON/)
+    const failure = expect(window.$kxed.navigate(path)).rejects.toThrow(/not JSON/)
     httpRequests[0].resolve({
       ok: true,
       status: 200,
@@ -84,13 +83,13 @@ test('navigate falls back to full-page navigation on HTML and XML non-Livecell r
     })
     await failure
     await flush()
-    assert.deepEqual(assigned, [`http://example.test${path}`])
+    expect(assigned).toStrictEqual([`http://example.test${path}`])
   }
 })
 
-test('navigate falls back to full-page navigation when JSON response lacks Livecell markers', async () => {
+it('navigate 收到不带 Livecell 标记的 JSON 响应时回退为整页跳转', async () => {
   const { httpRequests, assigned } = startSession()
-  const failure = assert.rejects(window.$kxed.navigate('/api/status'))
+  const failure = expect(window.$kxed.navigate('/api/status')).rejects.toThrow()
   httpRequests[0].resolve({
     ok: true,
     status: 200,
@@ -99,10 +98,10 @@ test('navigate falls back to full-page navigation when JSON response lacks Livec
   })
   await failure
   await flush()
-  assert.deepEqual(assigned, ['http://example.test/api/status'])
+  expect(assigned).toStrictEqual(['http://example.test/api/status'])
 })
 
-test('navigate falls back on websocket not_found and HTTP 404 but keeps current page on 403', async () => {
+it('navigate 遇到 websocket 的 not_found 或 HTTP 404 时回退为整页跳转', async () => {
   const wsBrowser = startSession()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
@@ -112,9 +111,9 @@ test('navigate falls back on websocket not_found and HTTP 404 but keeps current 
   })
   await flush()
 
-  const wsFailure = assert.rejects(window.$kxed.navigate('/outside'), (error) => {
-    assert.equal(error.name, 'KxedCommandError')
-    assert.equal(error.code, 'not_found')
+  const wsFailure = expect(window.$kxed.navigate('/outside')).rejects.toSatisfy((error) => {
+    expect(error.name).toBe('KxedCommandError')
+    expect(error.code).toBe('not_found')
     return true
   })
   const nav = socket.sent.at(-1)
@@ -131,10 +130,10 @@ test('navigate falls back on websocket not_found and HTTP 404 but keeps current 
   })
   await wsFailure
   await flush()
-  assert.deepEqual(wsBrowser.assigned, ['http://example.test/outside'])
+  expect(wsBrowser.assigned).toStrictEqual(['http://example.test/outside'])
 
   const httpBrowser = startSession()
-  const notFound = assert.rejects(window.$kxed.navigate('/legacy'))
+  const notFound = expect(window.$kxed.navigate('/legacy')).rejects.toThrow()
   httpBrowser.httpRequests[0].resolve({
     ok: false,
     status: 404,
@@ -143,7 +142,7 @@ test('navigate falls back on websocket not_found and HTTP 404 but keeps current 
   })
   await notFound
   await flush()
-  assert.deepEqual(httpBrowser.assigned, ['http://example.test/legacy'])
+  expect(httpBrowser.assigned).toStrictEqual(['http://example.test/legacy'])
 })
 
 class FakeElement {

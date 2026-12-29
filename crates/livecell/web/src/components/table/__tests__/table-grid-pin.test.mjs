@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { syncPinnedColumns } from '../table-grid-pin'
 
 class FakeCell {
@@ -90,7 +89,7 @@ function createFakeTable(rowsData, { headRows = 1, log = [] } = {}) {
   }
 }
 
-test('syncPinnedColumns strictly separates layout reads from DOM writes with zero interleaved reflows', () => {
+it('syncPinnedColumns 把布局读取全部排在 DOM 写入之前，中间不穿插强制回流', () => {
   const log = []
   globalThis.HTMLElement = FakeCell
   globalThis.window = {
@@ -116,28 +115,28 @@ test('syncPinnedColumns strictly separates layout reads from DOM writes with zer
   syncPinnedColumns(table)
 
   const firstWrite = log.findIndex((entry) => entry.startsWith('write:'))
-  assert.ok(firstWrite > 0, 'expected layout reads before writes')
+  expect(firstWrite > 0, '写入之前应先有布局读取').toBeTruthy()
   const readsAfterWrite = log.slice(firstWrite).filter((entry) => entry.startsWith('read:'))
-  assert.deepEqual(readsAfterWrite, [], 'write phase must not trigger any layout reads / forced reflows')
+  expect(readsAfterWrite, '写入阶段不得触发布局读取或强制回流').toStrictEqual([])
 
-  assert.equal(h0.style.getPropertyValue('--kxed-pin-offset'), '')
-  assert.equal(h1.style.getPropertyValue('--kxed-pin-offset'), '60px')
-  assert.equal(h1.getAttribute('data-pin-edge'), 'start')
-  assert.equal(r1.style.getPropertyValue('--kxed-pin-offset'), '60px')
-  assert.equal(h3.style.getPropertyValue('--kxed-pin-offset'), '')
-  assert.equal(h3.getAttribute('data-pin-edge'), 'end')
+  expect(h0.style.getPropertyValue('--kxed-pin-offset')).toBe('')
+  expect(h1.style.getPropertyValue('--kxed-pin-offset')).toBe('60px')
+  expect(h1.getAttribute('data-pin-edge')).toBe('start')
+  expect(r1.style.getPropertyValue('--kxed-pin-offset')).toBe('60px')
+  expect(h3.style.getPropertyValue('--kxed-pin-offset')).toBe('')
+  expect(h3.getAttribute('data-pin-edge')).toBe('end')
 
   // Removing all pins from a previously pinned table still cleans up old offsets and edges.
   log.length = 0
   for (const cell of [h0, h1, h3, r0, r1, r3]) cell.removeAttribute('data-pin')
   log.length = 0
   syncPinnedColumns(table)
-  assert.equal(h1.style.getPropertyValue('--kxed-pin-offset'), '')
-  assert.equal(h1.getAttribute('data-pin-edge'), null)
-  assert.equal(r1.style.getPropertyValue('--kxed-pin-offset'), '')
+  expect(h1.style.getPropertyValue('--kxed-pin-offset')).toBe('')
+  expect(h1.getAttribute('data-pin-edge')).toBe(null)
+  expect(r1.style.getPropertyValue('--kxed-pin-offset')).toBe('')
 })
 
-test('syncPinnedColumns returns early when a table has no pinned columns and no prior pin offsets', () => {
+it('表格没有固定列、也没有遗留的固定偏移时，syncPinnedColumns 直接返回', () => {
   const log = []
   globalThis.HTMLElement = FakeCell
   globalThis.window = {
@@ -150,6 +149,6 @@ test('syncPinnedColumns returns early when a table has no pinned columns and no 
   for (const headRows of [1, 2]) {
     const cells = () => [createFakeCell({ pin: null, width: 120, log }), createFakeCell({ pin: null, width: 180, log })]
     syncPinnedColumns(createFakeTable([cells(), cells(), cells()], { headRows, log }))
-    assert.deepEqual(log, [], `unpinned table with ${headRows} header rows and no prior pin offsets should do zero reads and zero writes`)
+    expect(log, `${headRows} 行表头、无固定列且无遗留偏移的表格应零读取、零写入`).toStrictEqual([])
   }
 })

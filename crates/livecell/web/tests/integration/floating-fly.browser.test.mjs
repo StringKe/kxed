@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -48,13 +47,13 @@ async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upward without transient scrollHeight growth', async () => {
+it('25 行的 Fly 列表页滚到底部时，分页下拉向上翻开，scrollHeight 全程不增长', async () => {
   const rows = Array.from({ length: 28 }, (_, idx) => `<tr class="kxed-table-row"><td class="kxed-table-cell">${idx + 1}</td><td class="kxed-table-cell">AI Reading Record ${idx + 1}</td><td class="kxed-table-cell">Completed</td></tr>`).join('')
   const options = ['10 条/页', '25 条/页', '50 条/页', '100 条/页']
     .map((label, idx) => `<button id="fly-opt-${idx}" type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="${idx === 1}" data-kxed-value="${[10, 25, 50, 100][idx]}" data-kxed-label="${label}" x-on:click="close()">${label}</button>`)
@@ -116,7 +115,7 @@ test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upw
       })
 
       await page.click('#fly-size-trigger')
-      await reaches(page, '#fly-size-popup', true)
+      await expectReached(page, '#fly-size-popup', true)
       await page.waitForFunction(() => document.getElementById('fly-size-popup').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
 
@@ -135,18 +134,18 @@ test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upw
         }
       })
 
-      assert.equal(metrics.floating, 'true')
-      assert.equal(metrics.placement, 'top')
-      assert.ok(metrics.panelRect.bottom <= metrics.trigger.top + 2, `expected panel bottom ${metrics.panelRect.bottom} <= trigger top ${metrics.trigger.top} + 2`)
-      assert.ok(metrics.panelRect.top >= 0, `expected panel top ${metrics.panelRect.top} >= 0`)
-      assert.equal(metrics.scrollHeight, beforeScrollHeight)
-      assert.equal(metrics.maxScrollHeight, beforeScrollHeight, 'dropdown must not even transiently expand scrollHeight on first frame')
+      expect(metrics.floating).toBe('true')
+      expect(metrics.placement).toBe('top')
+      expect(metrics.panelRect.bottom <= metrics.trigger.top + 2, `面板底边 ${metrics.panelRect.bottom} 应不超过触发键顶边 ${metrics.trigger.top} + 2`).toBeTruthy()
+      expect(metrics.panelRect.top >= 0, `面板顶边 ${metrics.panelRect.top} 应不小于 0`).toBeTruthy()
+      expect(metrics.scrollHeight).toBe(beforeScrollHeight)
+      expect(metrics.maxScrollHeight, '下拉在首帧也不得短暂撑高 scrollHeight').toBe(beforeScrollHeight)
     },
     { viewport: { width: 1280, height: 720 } },
   )
 })
 
-test('floating dropdown inside .kxed-widgets and transformed ancestor compensates fixed containing block', async () => {
+it('下拉位于带 transform 祖先的 .kxed-widgets 内时，按 fixed 定位块补偿位置', async () => {
   const options = ['10 条/页', '25 条/页', '50 条/页', '100 条/页'].map((label, idx) => `<button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="${idx}">${label}</button>`).join('')
   const body = `
     <div style="height:260px"></div>
@@ -165,7 +164,7 @@ test('floating dropdown inside .kxed-widgets and transformed ancestor compensate
     body,
     async (page) => {
       await page.click('#t-trigger')
-      await reaches(page, '#t-popup', true)
+      await expectReached(page, '#t-popup', true)
       await page.waitForFunction(() => document.getElementById('t-popup').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
       for (let n = 0; n < 8; n++) {
@@ -181,15 +180,15 @@ test('floating dropdown inside .kxed-widgets and transformed ancestor compensate
           panel: document.getElementById('t-popup').getBoundingClientRect(),
         }))
         const gap = metrics.trigger.top - metrics.panel.bottom
-        assert.ok(gap >= -2 && gap <= 10, JSON.stringify({ n, gap }))
-        assert.ok(Math.abs(metrics.panel.left - metrics.trigger.left) <= 2, JSON.stringify({ n, metrics }))
+        expect(gap >= -2 && gap <= 10, JSON.stringify({ n, gap })).toBeTruthy()
+        expect(Math.abs(metrics.panel.left - metrics.trigger.left) <= 2, JSON.stringify({ n, metrics })).toBeTruthy()
       }
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('color picker popup does not stretch to 100vw when floating fixed', async () => {
+it('颜色选择器浮层改为 fixed 定位时不拉伸到 100vw', async () => {
   const body = `
     <div style="padding:24px">
       <div id="cp" class="kxed-picker-root" style="width:120px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
@@ -202,17 +201,17 @@ test('color picker popup does not stretch to 100vw when floating fixed', async (
     body,
     async (page) => {
       await page.click('#cp-trigger')
-      await reaches(page, '#cp-popup', true)
+      await expectReached(page, '#cp-popup', true)
       await page.waitForFunction(() => document.getElementById('cp-popup').getAttribute('data-kxed-floating') === 'true')
       await nextFrame(page)
       const width = await page.evaluate(() => document.getElementById('cp-popup').getBoundingClientRect().width)
-      assert.ok(width <= 260, `color popover stretched to ${width}px`)
+      expect(width <= 260, `颜色浮层被拉伸到 ${width}px`).toBeTruthy()
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('bottom light-filter disclosure panel flips upward without growing document scrollHeight', async () => {
+it('底部的轻量筛选浮层向上翻开，不撑高文档 scrollHeight', async () => {
   const body = `
     <div style="height:540px"></div>
     <div class="kxed-light-filter" style="padding:8px 16px">
@@ -230,7 +229,7 @@ test('bottom light-filter disclosure panel flips upward without growing document
     async (page) => {
       const beforeScrollHeight = await page.evaluate(() => document.documentElement.scrollHeight)
       await page.click('#lf-trigger')
-      await reaches(page, '#lf-panel', true)
+      await expectReached(page, '#lf-panel', true)
       await page.waitForFunction(() => document.getElementById('lf-panel').getAttribute('data-kxed-placement') === 'top')
       await nextFrame(page)
       const metrics = await page.evaluate(() => ({
@@ -238,15 +237,15 @@ test('bottom light-filter disclosure panel flips upward without growing document
         trigger: document.getElementById('lf-trigger').getBoundingClientRect(),
         panel: document.getElementById('lf-panel').getBoundingClientRect(),
       }))
-      assert.ok(metrics.panel.bottom <= metrics.trigger.top + 2)
-      assert.ok(metrics.panel.top >= 0)
-      assert.equal(metrics.scrollHeight, beforeScrollHeight)
+      expect(metrics.panel.bottom <= metrics.trigger.top + 2).toBeTruthy()
+      expect(metrics.panel.top >= 0).toBeTruthy()
+      expect(metrics.scrollHeight).toBe(beforeScrollHeight)
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('dynamic option growth triggers ResizeObserver and flips dropdown upward automatically', async () => {
+it('选项动态增多时经 ResizeObserver 自动把下拉翻到上方', async () => {
   const body = `
     <div style="height:460px"></div>
     <div style="padding:8px 16px">
@@ -262,7 +261,7 @@ test('dynamic option growth triggers ResizeObserver and flips dropdown upward au
     body,
     async (page) => {
       await page.click('#dyn-trigger')
-      await reaches(page, '#dyn-popup', true)
+      await expectReached(page, '#dyn-popup', true)
       await page.waitForFunction(() => document.getElementById('dyn-popup').getAttribute('data-kxed-placement') === 'bottom')
 
       await page.evaluate(() => {
@@ -282,14 +281,14 @@ test('dynamic option growth triggers ResizeObserver and flips dropdown upward au
         trigger: document.getElementById('dyn-trigger').getBoundingClientRect(),
         panel: document.getElementById('dyn-popup').getBoundingClientRect(),
       }))
-      assert.ok(metrics.panel.bottom <= metrics.trigger.top + 2)
-      assert.ok(metrics.panel.top >= 0)
+      expect(metrics.panel.bottom <= metrics.trigger.top + 2).toBeTruthy()
+      expect(metrics.panel.top >= 0).toBeTruthy()
     },
     { viewport: { width: 960, height: 600 } },
   )
 })
 
-test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to visible trigger, and match trigger width 1:1', async () => {
+it('表单里的 Select 与 TreeSelect 忽略隐藏的 .kxed-input 载体，锚定到可见触发键且宽度一致', async () => {
   const body = `
     <div style="display:grid;grid-template-columns:240px 1fr;min-height:100vh">
       <aside style="border-right:1px solid #ddd;padding:16px">Sidebar</aside>
@@ -331,7 +330,7 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
         const selector = `#${id}-popup`
         const popup = page.locator(selector)
         await trigger.click()
-        await reaches(page, selector, true)
+        await expectReached(page, selector, true)
         await page.waitForFunction((id) => document.getElementById(id + '-popup').hasAttribute('data-kxed-placement'), id)
         await popup.evaluate((panel) => Promise.all(panel.getAnimations().map((a) => a.finished)))
         for (const width of [420, 260, 360, 500, 300]) {
@@ -346,22 +345,22 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
           await nextFrame(page)
           const [anchor, panel] = await Promise.all([trigger.boundingBox(), popup.boundingBox()])
           const label = JSON.stringify({ id, width, anchor, panel })
-          assert.equal(await popup.getAttribute('data-kxed-width-locked'), 'true', label)
-          assert.ok(anchor.x > 240 && Math.abs(panel.x - anchor.x) <= 2, label)
-          assert.ok(Math.abs(panel.y - (anchor.y + anchor.height + 8)) <= 2, label)
-          assert.ok(Math.abs(panel.width - anchor.width) <= 2, label)
+          expect(await popup.getAttribute('data-kxed-width-locked'), label).toBe('true')
+          expect(anchor.x > 240 && Math.abs(panel.x - anchor.x) <= 2, label).toBeTruthy()
+          expect(Math.abs(panel.y - (anchor.y + anchor.height + 8)) <= 2, label).toBeTruthy()
+          expect(Math.abs(panel.width - anchor.width) <= 2, label).toBeTruthy()
         }
         await page.keyboard.press('Escape')
-        await reaches(page, selector, false)
+        await expectReached(page, selector, false)
         await page.waitForFunction((id) => !document.getElementById(id + '-popup').hasAttribute('data-kxed-floating'), id)
-        assert.deepEqual(await popup.evaluate((panel) => [panel.style.width, panel.getAttribute('data-kxed-width-locked')]), ['', null])
+        expect(await popup.evaluate((panel) => [panel.style.width, panel.getAttribute('data-kxed-width-locked')])).toStrictEqual(['', null])
       }
     },
     { viewport: { width: 1280, height: 720 } },
   )
 })
 
-test('Cascader releases width lock when multi-column view renders and staged panels stay hidden until positioned', async () => {
+it('Cascader 渲染多列视图时解除宽度锁定，面板定位完成后可见且清掉暂存标记', async () => {
   const body = `
     <div style="padding:40px 60px">
       <div id="cas" class="kxed-picker-root kxed-cascader-root" style="width:220px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
@@ -376,7 +375,7 @@ test('Cascader releases width lock when multi-column view renders and staged pan
     body,
     async (page) => {
       await page.click('#cas-trigger')
-      await reaches(page, '#cas-popup', true)
+      await expectReached(page, '#cas-popup', true)
       await page.waitForFunction(() => document.getElementById('cas-popup').getAttribute('data-kxed-placement') === 'bottom')
       await nextFrame(page)
 
@@ -398,11 +397,11 @@ test('Cascader releases width lock when multi-column view renders and staged pan
           visibility: getComputedStyle(panel).visibility,
           staging: panel.getAttribute('data-kxed-staging'),
         }))
-        assert.equal(state.locked, columns === 0 ? 'true' : null)
-        assert.equal(state.staging, null)
-        assert.equal(state.visibility, 'visible')
-        if (columns === 0) assert.ok(Math.abs(state.width - state.trigger) <= 2)
-        else assert.ok(state.width >= columns * 160, JSON.stringify({ columns, state }))
+        expect(state.locked).toBe(columns === 0 ? 'true' : null)
+        expect(state.staging).toBe(null)
+        expect(state.visibility).toBe('visible')
+        if (columns === 0) expect(Math.abs(state.width - state.trigger) <= 2).toBeTruthy()
+        else expect(state.width >= columns * 160, JSON.stringify({ columns, state })).toBeTruthy()
       }
     },
     { viewport: { width: 1280, height: 720 } },

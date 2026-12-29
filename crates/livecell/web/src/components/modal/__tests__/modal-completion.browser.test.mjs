@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 function modal(id) {
   const path = '$ui:modal:rename:' + id
@@ -23,7 +22,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-test.each([
+it.each([
   ['1', '2'],
   ['21', '22'],
   ['9', '10'],
@@ -49,18 +48,15 @@ test.each([
       await page.fill(`#draft-${submitted}`, '重试时保留')
       await page.click(`#submit-${submitted}`)
       await page.locator('[data-livecell-revision="2"]').waitFor({ state: 'attached' })
-      await reaches(page, `#modal-${other}`, true)
-      await reaches(page, `#modal-${submitted}`, true)
-      assert.equal(await page.inputValue(`#draft-${submitted}`), '重试时保留')
+      await expectReached(page, `#modal-${other}`, true)
+      await expectReached(page, `#modal-${submitted}`, true)
+      expect(await page.inputValue(`#draft-${submitted}`)).toBe('重试时保留')
       await page.click(`#submit-${submitted}`)
-      await reaches(page, `#modal-${submitted}`, false)
-      assert.equal(await page.isVisible(`#modal-${other}`), true)
-      assert.equal(await page.inputValue(`#draft-${other}`), `draft-${other}`)
-      assert.deepEqual(
-        calls.map((call) => call.params),
-        [[submitted], [submitted]],
-      )
-      assert.deepEqual(await opened.failures(), [])
+      await expectReached(page, `#modal-${submitted}`, false)
+      expect(await page.isVisible(`#modal-${other}`)).toBe(true)
+      expect(await page.inputValue(`#draft-${other}`)).toBe(`draft-${other}`)
+      expect(calls.map((call) => call.params)).toStrictEqual([[submitted], [submitted]])
+      expect(await opened.failures()).toStrictEqual([])
     } finally {
       await opened.close()
     }

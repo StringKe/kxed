@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { treePlugin } from '../tree'
 import { dropPosition, treeKeyAction } from '../tree-keys'
 
@@ -9,43 +8,43 @@ const items = [
   { id: 'src', level: 1, expanded: false },
 ]
 
-test('arrow keys move through visible items and stop at the ends', () => {
-  assert.deepEqual(treeKeyAction(items, 0, 'ArrowDown'), { kind: 'focus', index: 1 })
-  assert.deepEqual(treeKeyAction(items, 1, 'ArrowUp'), { kind: 'focus', index: 0 })
-  assert.equal(treeKeyAction(items, 2, 'ArrowDown'), null)
-  assert.equal(treeKeyAction(items, 0, 'ArrowUp'), null)
-  assert.deepEqual(treeKeyAction(items, 1, 'Home'), { kind: 'focus', index: 0 })
-  assert.deepEqual(treeKeyAction(items, 0, 'End'), { kind: 'focus', index: 2 })
+it('上下方向键在可见节点间移动，到两端停住', () => {
+  expect(treeKeyAction(items, 0, 'ArrowDown')).toStrictEqual({ kind: 'focus', index: 1 })
+  expect(treeKeyAction(items, 1, 'ArrowUp')).toStrictEqual({ kind: 'focus', index: 0 })
+  expect(treeKeyAction(items, 2, 'ArrowDown')).toBe(null)
+  expect(treeKeyAction(items, 0, 'ArrowUp')).toBe(null)
+  expect(treeKeyAction(items, 1, 'Home')).toStrictEqual({ kind: 'focus', index: 0 })
+  expect(treeKeyAction(items, 0, 'End')).toStrictEqual({ kind: 'focus', index: 2 })
 })
 
-test('right expands a closed node or enters an open one, left collapses or climbs to the parent', () => {
-  assert.deepEqual(treeKeyAction(items, 2, 'ArrowRight'), { kind: 'call', operation: 'expand', id: 'src' })
-  assert.deepEqual(treeKeyAction(items, 0, 'ArrowRight'), { kind: 'focus', index: 1 })
-  assert.equal(treeKeyAction(items, 1, 'ArrowRight'), null)
-  assert.deepEqual(treeKeyAction(items, 0, 'ArrowLeft'), { kind: 'call', operation: 'collapse', id: 'docs' })
-  assert.deepEqual(treeKeyAction(items, 1, 'ArrowLeft'), { kind: 'focus', index: 0 })
-  assert.equal(treeKeyAction(items, 2, 'ArrowLeft'), null)
+it('右键展开收起的节点或进入已展开的节点，左键收起或回到父节点', () => {
+  expect(treeKeyAction(items, 2, 'ArrowRight')).toStrictEqual({ kind: 'call', operation: 'expand', id: 'src' })
+  expect(treeKeyAction(items, 0, 'ArrowRight')).toStrictEqual({ kind: 'focus', index: 1 })
+  expect(treeKeyAction(items, 1, 'ArrowRight')).toBe(null)
+  expect(treeKeyAction(items, 0, 'ArrowLeft')).toStrictEqual({ kind: 'call', operation: 'collapse', id: 'docs' })
+  expect(treeKeyAction(items, 1, 'ArrowLeft')).toStrictEqual({ kind: 'focus', index: 0 })
+  expect(treeKeyAction(items, 2, 'ArrowLeft')).toBe(null)
 })
 
-test('in rtl left expands or enters and right collapses or climbs', () => {
-  assert.deepEqual(treeKeyAction(items, 2, 'ArrowLeft', true), { kind: 'call', operation: 'expand', id: 'src' })
-  assert.deepEqual(treeKeyAction(items, 0, 'ArrowLeft', true), { kind: 'focus', index: 1 })
-  assert.deepEqual(treeKeyAction(items, 0, 'ArrowRight', true), { kind: 'call', operation: 'collapse', id: 'docs' })
-  assert.deepEqual(treeKeyAction(items, 1, 'ArrowRight', true), { kind: 'focus', index: 0 })
+it('rtl 下左键展开或进入，右键收起或回到父节点', () => {
+  expect(treeKeyAction(items, 2, 'ArrowLeft', true)).toStrictEqual({ kind: 'call', operation: 'expand', id: 'src' })
+  expect(treeKeyAction(items, 0, 'ArrowLeft', true)).toStrictEqual({ kind: 'focus', index: 1 })
+  expect(treeKeyAction(items, 0, 'ArrowRight', true)).toStrictEqual({ kind: 'call', operation: 'collapse', id: 'docs' })
+  expect(treeKeyAction(items, 1, 'ArrowRight', true)).toStrictEqual({ kind: 'focus', index: 0 })
 })
 
-test('enter selects and space checks, other keys are left to the browser', () => {
-  assert.deepEqual(treeKeyAction(items, 0, 'Enter'), { kind: 'activate', target: 'label' })
-  assert.deepEqual(treeKeyAction(items, 0, ' '), { kind: 'activate', target: 'checkbox' })
-  assert.equal(treeKeyAction(items, 0, 'a'), null)
-  assert.equal(treeKeyAction(items, 5, 'ArrowDown'), null)
+it('Enter 选中、空格勾选，其他按键交还给浏览器', () => {
+  expect(treeKeyAction(items, 0, 'Enter')).toStrictEqual({ kind: 'activate', target: 'label' })
+  expect(treeKeyAction(items, 0, ' ')).toStrictEqual({ kind: 'activate', target: 'checkbox' })
+  expect(treeKeyAction(items, 0, 'a')).toBe(null)
+  expect(treeKeyAction(items, 5, 'ArrowDown')).toBe(null)
 })
 
-test('drop position splits the row into before, inside and after bands', () => {
-  assert.equal(dropPosition(2, 32), 'before')
-  assert.equal(dropPosition(16, 32), 'inside')
-  assert.equal(dropPosition(30, 32), 'after')
-  assert.equal(dropPosition(5, 0), 'inside')
+it('放置位置把一行分成 before、inside、after 三段', () => {
+  expect(dropPosition(2, 32)).toBe('before')
+  expect(dropPosition(16, 32)).toBe('inside')
+  expect(dropPosition(30, 32)).toBe('after')
+  expect(dropPosition(5, 0)).toBe('inside')
 })
 
 class FakeElement {
@@ -118,8 +117,8 @@ function mountTree() {
   let handler
   const kxed = {
     directive(name, events, callback) {
-      assert.equal(name, 'tree')
-      assert.ok(events.includes('keydown') && events.includes('drop'))
+      expect(name).toBe('tree')
+      expect(events.includes('keydown') && events.includes('drop')).toBeTruthy()
       handler = callback
       return () => {}
     },
@@ -139,32 +138,32 @@ function mountTree() {
   return { calls, fire, docs, readme, src }
 }
 
-test('keyboard moves the roving tabindex, expands through the server and activates rows', () => {
+it('键盘移动漫游 tabindex，展开经服务端，并能激活行', () => {
   const { calls, fire, docs, readme, src } = mountTree()
   const down = fire('keydown', docs.item, { key: 'ArrowDown' })
-  assert.equal(down.preventDefault.mock.calls.length, 1)
-  assert.equal(globalThis.focused, readme.item)
-  assert.equal(readme.item.tabIndex, 0)
-  assert.equal(docs.item.tabIndex, -1)
+  expect(down.preventDefault.mock.calls.length).toBe(1)
+  expect(globalThis.focused).toBe(readme.item)
+  expect(readme.item.tabIndex).toBe(0)
+  expect(docs.item.tabIndex).toBe(-1)
 
   fire('keydown', src.item, { key: 'ArrowRight' })
-  assert.deepEqual(calls, [['$tree.files.$expand', ['src']]])
+  expect(calls).toStrictEqual([['$tree.files.$expand', ['src']]])
 
   fire('keydown', readme.item, { key: 'Enter' })
-  assert.equal(readme.label.clicked, 1)
+  expect(readme.label.clicked).toBe(1)
   const typed = fire('keydown', readme.label, { key: 'ArrowDown' })
-  assert.equal(typed.preventDefault.mock.calls.length, 0, '焦点不在 treeitem 本身时不拦截')
+  expect(typed.preventDefault.mock.calls.length, '焦点不在 treeitem 本身时不拦截').toBe(0)
 })
 
-test('dropping onto a row proposes a move with the hovered band', () => {
+it('放到某行上时按悬停的区段提出移动', () => {
   const { calls, fire, readme, src } = mountTree()
   fire('dragstart', readme.item, { dataTransfer: { setData: vi.fn() } })
-  assert.equal(readme.item.dataset.kxedDragging, 'true')
+  expect(readme.item.dataset.kxedDragging).toBe('true')
   const over = fire('dragover', src.item, { clientY: 102, dataTransfer: {} })
-  assert.equal(over.preventDefault.mock.calls.length, 1)
-  assert.equal(src.item.dataset.kxedDrop, 'before')
+  expect(over.preventDefault.mock.calls.length).toBe(1)
+  expect(src.item.dataset.kxedDrop).toBe('before')
   fire('drop', src.item, { clientY: 102 })
-  assert.deepEqual(calls, [['$tree.files.$move', ['readme', 'src', 'before']]])
-  assert.equal(src.item.dataset.kxedDrop, undefined)
-  assert.equal(readme.item.dataset.kxedDragging, undefined)
+  expect(calls).toStrictEqual([['$tree.files.$move', ['readme', 'src', 'before']]])
+  expect(src.item.dataset.kxedDrop).toBe(undefined)
+  expect(readme.item.dataset.kxedDragging).toBe(undefined)
 })

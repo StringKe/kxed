@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { registerPlugin, TestNode } from '#tests/test-node'
 import { quantizeSlider, sliderPercent, sliderPlugin } from '../slider'
 
@@ -7,12 +6,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('sliderPlugin supports slider pointer drag, RTL and keyboard', () => {
-  assert.equal(quantizeSlider(0.30000000004, 0, 1, 0.1), '0.3')
-  assert.equal(sliderPercent(25, 20, 40), 25)
+it('sliderPlugin 支持指针拖动、RTL 与键盘操作', () => {
+  expect(quantizeSlider(0.30000000004, 0, 1, 0.1)).toBe('0.3')
+  expect(sliderPercent(25, 20, 40)).toBe(25)
 
   const dirs = registerPlugin(sliderPlugin)
-  assert.equal(sliderPlugin.name, 'kxed:slider')
+  expect(sliderPlugin.name).toBe('kxed:slider')
 
   let direction = 'ltr'
   vi.stubGlobal('getComputedStyle', () => ({ direction }))
@@ -28,22 +27,22 @@ test('sliderPlugin supports slider pointer drag, RTL and keyboard', () => {
   slider.append(carrier, track)
 
   dirs.slider.callback(slider, { type: 'pointerdown', target: track, pointerId: 7, clientX: 150 }, '')
-  assert.equal(carrier.value, '75')
-  assert.equal(slider.styleMap['--kxed-slider-fill'], '75%')
-  assert.equal(mark50.dataset.kxedFilled, 'true')
-  assert.equal(tip.textContent, '75')
+  expect(carrier.value).toBe('75')
+  expect(slider.styleMap['--kxed-slider-fill']).toBe('75%')
+  expect(mark50.dataset.kxedFilled).toBe('true')
+  expect(tip.textContent).toBe('75')
   dirs.slider.callback(slider, { type: 'pointerup', target: track, pointerId: 7, clientX: 150 }, '')
-  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+  expect(carrier.events.slice(-2)).toStrictEqual(['input', 'change'])
 
   // 键盘步进与 RTL 反转方向。
   const keyRight = { type: 'keydown', target: thumb, key: 'ArrowRight', preventDefault: vi.fn() }
   dirs.slider.callback(slider, keyRight, '')
-  assert.equal(carrier.value, '80')
+  expect(carrier.value).toBe('80')
   direction = 'rtl'
   dirs.slider.callback(slider, { type: 'keydown', target: thumb, key: 'ArrowRight', preventDefault: vi.fn() }, '')
-  assert.equal(carrier.value, '75')
+  expect(carrier.value).toBe('75')
   dirs.slider.callback(slider, { type: 'keydown', target: thumb, key: 'Home', preventDefault: vi.fn() }, '')
-  assert.equal(carrier.value, '0')
+  expect(carrier.value).toBe('0')
   dirs.slider.callback(slider, { type: 'keydown', target: thumb, key: 'End', preventDefault: vi.fn() }, '')
-  assert.equal(carrier.value, '100')
+  expect(carrier.value).toBe('100')
 })

@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { bootBrowser, flush, makeRoot, manualTimers, remountResponse } from '#tests/remount-harness'
 
-test('remount restores a missing page id only on the original root before applying its morph', async () => {
+it('重挂载只在原根节点上补回缺失的页面 id，再应用 morph', async () => {
   const root = makeRoot('{}', [])
   delete root.dataset.livecellId
   const nested = { dataset: { livecellId: 'page-a' }, closest: () => root }
@@ -18,15 +17,15 @@ test('remount restores a missing page id only on the original root before applyi
   await flush()
   const post = httpRequests.find((entry) => entry.request.kind === 'remount')
   post.resolve(remountResponse(post.request))
-  assert.equal(await settled, true)
-  assert.equal(morphs.length, 1)
-  assert.equal(morphs[0].target, region)
-  assert.equal(region.id, 'lc-page-a')
-  assert.equal(root.id, undefined)
-  assert.equal(root.dataset.livecellPage, 'page-b')
+  expect(await settled).toBe(true)
+  expect(morphs.length).toBe(1)
+  expect(morphs[0].target).toBe(region)
+  expect(region.id).toBe('lc-page-a')
+  expect(root.id).toBe(undefined)
+  expect(root.dataset.livecellPage).toBe('page-b')
 })
 
-test('a remount must replace the previous page before it can confirm recovery', async () => {
+it('重挂载必须替换掉前一个页面才算恢复成功', async () => {
   for (const effects of [[], [{ kind: 'morph', target: 'livecell-notifications', html: '1' }], [{ kind: 'morph', target: 'page-b', html: 'wrong page' }]]) {
     const root = makeRoot('{}', [])
     const { events, httpRequests, morphs } = bootBrowser(root)
@@ -38,18 +37,15 @@ test('a remount must replace the previous page before it can confirm recovery', 
     const post = httpRequests.find((entry) => entry.request.kind === 'remount')
     const response = await remountResponse(post.request).json()
     post.resolve({ ok: true, json: async () => ({ ...response, effects }) })
-    assert.equal(await settled, false)
-    assert.equal(morphs.length, 0)
-    assert.equal(root.dataset.livecellPage, 'page-a')
-    assert.equal(root.dataset.livecellCsrf, 'csrf-a')
-    assert.equal(
-      events.some((e) => e.type === 'livecell:remounted'),
-      false,
-    )
+    expect(await settled).toBe(false)
+    expect(morphs.length).toBe(0)
+    expect(root.dataset.livecellPage).toBe('page-a')
+    expect(root.dataset.livecellCsrf).toBe('csrf-a')
+    expect(events.some((e) => e.type === 'livecell:remounted')).toBe(false)
   }
 })
 
-test('remount rejects a conflicting target or stale root before committing page credentials', async () => {
+it('目标冲突或根节点过期时，重挂载在提交页面凭据前就拒绝', async () => {
   for (const mode of ['occupied', 'stale', 'replaced', 'missing', 'duplicate', 'no-region', 'nested-page']) {
     const root = makeRoot('{}', [])
     root.id = 'changed'
@@ -73,10 +69,10 @@ test('remount rejects a conflicting target or stale root before committing page 
       document.querySelector = (selector) => (mode === 'replaced' && selector === '[data-livecell-page]' ? other : null)
     }
     post.resolve(remountResponse(post.request))
-    assert.equal(await settled, false, mode)
-    assert.equal(morphs.length, 0, mode)
-    assert.equal(root.id, 'changed', mode)
-    assert.equal(root.dataset.livecellConnection, 'connection-a', mode)
-    assert.equal(other.dataset.livecellConnection, 'connection-a', mode)
+    expect(await settled, mode).toBe(false)
+    expect(morphs.length, mode).toBe(0)
+    expect(root.id, mode).toBe('changed')
+    expect(root.dataset.livecellConnection, mode).toBe('connection-a')
+    expect(other.dataset.livecellConnection, mode).toBe('connection-a')
   }
 })

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { picker } from '../picker'
 import { customSelectPlugin } from '../custom-select'
 import { selectKeysPlugin } from '../select-keys'
@@ -133,8 +132,8 @@ function setupPlugin(scope) {
   let handler
   const dispose = customSelectPlugin.setup({
     directive(name, events, callback) {
-      assert.equal(name, 'custom-select')
-      assert.deepEqual(events, ['click'])
+      expect(name).toBe('custom-select')
+      expect(events).toStrictEqual(['click'])
       handler = callback
       return () => {}
     },
@@ -146,43 +145,43 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('customSelectPlugin syncs hidden input, label, aria-selected, closes picker and bubbles input/change', () => {
+it('customSelectPlugin 选中后同步隐藏输入框、标签与 aria-selected，收起选择器并派发冒泡的 input 与 change', () => {
   const { root, input, label, options } = buildSelect({ selected: '10' })
   const inner = options[1].append(new FakeElement('span', { text: '20 / page' }))
   const scope = { open: true }
   const { click, dispose } = setupPlugin(scope)
 
   click(root, inner)
-  assert.equal(input.value, '20')
-  assert.equal(label.textContent, '20 / page')
-  assert.equal(options[0].getAttribute('aria-selected'), 'false')
-  assert.equal(options[1].getAttribute('aria-selected'), 'true')
-  assert.equal(scope.open, false)
-  assert.deepEqual(input.events, [
+  expect(input.value).toBe('20')
+  expect(label.textContent).toBe('20 / page')
+  expect(options[0].getAttribute('aria-selected')).toBe('false')
+  expect(options[1].getAttribute('aria-selected')).toBe('true')
+  expect(scope.open).toBe(false)
+  expect(input.events).toStrictEqual([
     { type: 'input', bubbles: true },
     { type: 'change', bubbles: true },
   ])
   dispose()
 })
 
-test('customSelectPlugin ignores disabled options and disabled hidden inputs', () => {
+it('customSelectPlugin 忽略禁用选项与禁用的隐藏输入框', () => {
   const { root, input, label, options } = buildSelect({ selected: '10' })
   const scope = { open: true }
   const { click } = setupPlugin(scope)
 
   click(root, options[2])
-  assert.equal(input.value, '10')
-  assert.equal(label.textContent, '10 / page')
-  assert.equal(scope.open, true)
-  assert.deepEqual(input.events, [])
+  expect(input.value).toBe('10')
+  expect(label.textContent).toBe('10 / page')
+  expect(scope.open).toBe(true)
+  expect(input.events).toStrictEqual([])
 
   const locked = buildSelect({ selected: '10', disabledInput: true })
   click(locked.root, locked.options[1])
-  assert.equal(locked.input.value, '10')
-  assert.deepEqual(locked.input.events, [])
+  expect(locked.input.value).toBe('10')
+  expect(locked.input.events).toStrictEqual([])
 })
 
-test('searchless kxedPicker focuses selected or first option, roams with arrow keys and restores focus on Escape', async () => {
+it('没有搜索框的 kxedPicker 打开时聚焦已选项或第一项，方向键移动，Escape 归还焦点', async () => {
   const { root, trigger, options } = buildSelect({ selected: '20' })
   vi.stubGlobal('Element', FakeElement)
   vi.stubGlobal('HTMLElement', FakeElement)
@@ -220,31 +219,31 @@ test('searchless kxedPicker focuses selected or first option, roams with arrow k
 
   setOpen(true)
   await Promise.resolve()
-  assert.equal(doc.activeElement, options[1], '打开时自动聚焦已选项')
+  expect(doc.activeElement, '打开时自动聚焦已选项').toBe(options[1])
 
   const press = (key) => {
     let prevented = false
     keydownListener({ key, target: doc.activeElement, defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault: () => (prevented = true) })
     return prevented
   }
-  assert.equal(press('ArrowDown'), true)
-  assert.equal(doc.activeElement, options[3], '方向键跳过禁用项 50 落到 100')
-  assert.equal(press('Home'), true)
-  assert.equal(doc.activeElement, options[0])
-  assert.equal(press('End'), true)
-  assert.equal(doc.activeElement, options[3])
+  expect(press('ArrowDown')).toBe(true)
+  expect(doc.activeElement, '方向键跳过禁用项 50 落到 100').toBe(options[3])
+  expect(press('Home')).toBe(true)
+  expect(doc.activeElement).toBe(options[0])
+  expect(press('End')).toBe(true)
+  expect(doc.activeElement).toBe(options[3])
 
   let stopped = false
   component.escape({ target: doc.activeElement, stopPropagation: () => (stopped = true), preventDefault: () => {} })
   watchers.get('open')(component.open)
-  assert.equal(stopped, true)
-  assert.equal(component.open, false)
-  assert.equal(doc.activeElement, trigger, 'Escape 关闭后焦点归还触发器')
+  expect(stopped).toBe(true)
+  expect(component.open).toBe(false)
+  expect(doc.activeElement, 'Escape 关闭后焦点归还触发器').toBe(trigger)
 
   // 无已选项时回退聚焦第一个可用选项。
   options[1].setAttribute('aria-selected', 'false')
   setOpen(true)
   await Promise.resolve()
-  assert.equal(doc.activeElement, options[0])
+  expect(doc.activeElement).toBe(options[0])
   disposeKeys()
 })

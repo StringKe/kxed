@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { WebSocketTransport } from '../websocket'
 
 function harness(jitter) {
@@ -73,7 +72,7 @@ function harness(jitter) {
   const closeOnce = () => {
     const before = backoffs().length
     FakeWebSocket.instances.at(-1).emit('close')
-    assert.equal(backoffs().length, before + 1)
+    expect(backoffs().length).toBe(before + 1)
     return backoffs().at(-1).delay
   }
 
@@ -88,7 +87,7 @@ function harness(jitter) {
 
 const HANDSHAKE_TIMEOUT_MS = 10000
 
-test('reconnect backoff uses full jitter under an exponential base with a hard cap', () => {
+it('重连退避按指数上限做全抖动，并有硬上限', () => {
   const high = harness(() => 1)
   high.transport.start()
   const delays = []
@@ -96,79 +95,73 @@ test('reconnect backoff uses full jitter under an exponential base with a hard c
     delays.push(high.closeOnce())
     high.fireBackoff()
   }
-  assert.deepEqual(delays, [250, 500, 1000, 2000, 4000, 8000, 16000, 30000])
+  expect(delays).toStrictEqual([250, 500, 1000, 2000, 4000, 8000, 16000, 30000])
   high.transport.stop()
 
   const low = harness(() => 0)
   low.transport.start()
-  assert.equal(low.closeOnce(), 0)
+  expect(low.closeOnce()).toBe(0)
   low.transport.stop()
 
   const middle = harness(() => 0.5)
   middle.transport.start()
-  assert.equal(middle.closeOnce(), 125)
+  expect(middle.closeOnce()).toBe(125)
   middle.transport.stop()
 })
 
-test('reconnect gives up into http-only mode and keeps retrying from a shorter backoff', () => {
+it('重连放弃后降级为 HTTP-only，并从更短的退避继续重试', () => {
   const { transport, events, FakeWebSocket, closeOnce, fireBackoff } = harness(() => 1)
   transport.start()
   for (let attempt = 0; attempt < 8; attempt += 1) {
     closeOnce()
     fireBackoff()
   }
-  assert.deepEqual(events.exhausted, [])
+  expect(events.exhausted).toStrictEqual([])
   // 第 9 次失败触发 exhausted：只降级为 HTTP-only，attempt 重置为上限的一半，退避从 4s 档继续。
-  assert.equal(closeOnce(), 4000)
-  assert.deepEqual(events.exhausted, [8])
-  assert.equal(transport.currentState(), 'backoff')
+  expect(closeOnce()).toBe(4000)
+  expect(events.exhausted).toStrictEqual([8])
+  expect(transport.currentState()).toBe('backoff')
   fireBackoff()
-  assert.equal(FakeWebSocket.instances.length, 10)
-  assert.equal(closeOnce(), 8000)
+  expect(FakeWebSocket.instances.length).toBe(10)
+  expect(closeOnce()).toBe(8000)
   transport.stop()
 })
 
-test('online and visibility reset the backoff and reconnect after a spread of up to one second', () => {
+it('online 与可见性变化时重置退避，在最多一秒的打散后重连', () => {
   const { transport, backoffs, windowListeners, documentListeners, FakeWebSocket, closeOnce, fireBackoff } = harness(() => 0.5)
   transport.start()
   closeOnce()
-  assert.equal(backoffs().length, 1)
+  expect(backoffs().length).toBe(1)
   windowListeners.get('online')?.()
-  assert.deepEqual(
-    backoffs().map((entry) => entry.delay),
-    [500],
-  )
-  assert.equal(FakeWebSocket.instances.length, 1)
+  expect(backoffs().map((entry) => entry.delay)).toStrictEqual([500])
+  expect(FakeWebSocket.instances.length).toBe(1)
   fireBackoff()
-  assert.equal(FakeWebSocket.instances.length, 2)
-  assert.equal(transport.currentState(), 'connecting')
+  expect(FakeWebSocket.instances.length).toBe(2)
+  expect(transport.currentState()).toBe('connecting')
 
   closeOnce()
   documentListeners.get('visibilitychange')?.()
-  assert.deepEqual(
-    backoffs().map((entry) => entry.delay),
-    [500],
-  )
+  expect(backoffs().map((entry) => entry.delay)).toStrictEqual([500])
   fireBackoff()
-  assert.equal(FakeWebSocket.instances.length, 3)
+  expect(FakeWebSocket.instances.length).toBe(3)
   transport.stop()
 })
 
-test('the first interaction after degrading probes the websocket without a spread', () => {
+it('降级后第一次交互不做打散，直接探测 websocket', () => {
   const { transport, backoffs, documentListeners, FakeWebSocket, closeOnce, fireBackoff } = harness(() => 1)
   transport.start()
   for (let attempt = 0; attempt < 9; attempt += 1) {
     closeOnce()
     if (attempt < 8) fireBackoff()
   }
-  assert.equal(transport.isDegraded(), true)
+  expect(transport.isDegraded()).toBe(true)
   documentListeners.get('pointerdown')?.()
-  assert.equal(backoffs().length, 0)
-  assert.equal(FakeWebSocket.instances.length, 10)
+  expect(backoffs().length).toBe(0)
+  expect(FakeWebSocket.instances.length).toBe(10)
   transport.stop()
 })
 
-test('a socket that never opens or never answers the handshake is abandoned at the deadline', () => {
+it('socket 一直没打开或一直没回握手时，到期限放弃', () => {
   const { transport, scheduled, events, FakeWebSocket } = harness(() => 1)
   transport.start()
   const deadline = () => scheduled.find((entry) => entry.delay === HANDSHAKE_TIMEOUT_MS)
@@ -178,32 +171,32 @@ test('a socket that never opens or never answers the handshake is abandoned at t
     entry.callback()
   }
   fireDeadline()
-  assert.equal(FakeWebSocket.instances[0].readyState, FakeWebSocket.CLOSING)
-  assert.equal(events.disconnected, 1)
-  assert.equal(transport.currentState(), 'backoff')
+  expect(FakeWebSocket.instances[0].readyState).toBe(FakeWebSocket.CLOSING)
+  expect(events.disconnected).toBe(1)
+  expect(transport.currentState()).toBe('backoff')
 
   transport.stop()
   transport.start()
   const socket = FakeWebSocket.instances.at(-1)
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
-  assert.equal(deadline(), undefined, 'open clears the connecting deadline')
-  assert.equal(transport.send({ kind: 'connect', event_id: 'connect' }), true)
+  expect(deadline(), 'open 清除建连期限').toBe(undefined)
+  expect(transport.send({ kind: 'connect', event_id: 'connect' })).toBe(true)
   fireDeadline()
-  assert.equal(socket.readyState, FakeWebSocket.CLOSING)
-  assert.equal(events.disconnected, 2)
+  expect(socket.readyState).toBe(FakeWebSocket.CLOSING)
+  expect(events.disconnected).toBe(2)
   transport.stop()
 })
 
-test('remount never rides the websocket even when ready', () => {
+it('即使 websocket 已就绪，remount 也不走 websocket', () => {
   const { transport, FakeWebSocket } = harness(() => 0)
   transport.start()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
-  assert.equal(transport.send({ kind: 'connect', event_id: 'connect' }), true)
-  assert.equal(transport.markReady(), true)
-  assert.equal(transport.send({ kind: 'event', event_id: 'one' }), true)
-  assert.equal(transport.send({ kind: 'remount', event_id: 'two' }), false)
+  expect(transport.send({ kind: 'connect', event_id: 'connect' })).toBe(true)
+  expect(transport.markReady()).toBe(true)
+  expect(transport.send({ kind: 'event', event_id: 'one' })).toBe(true)
+  expect(transport.send({ kind: 'remount', event_id: 'two' })).toBe(false)
   transport.stop()
 })

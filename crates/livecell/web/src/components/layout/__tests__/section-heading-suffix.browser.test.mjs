@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -43,7 +42,7 @@ const page = `
 
 const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'choice.css', 'layouts.css', 'surface.css', 'admin.css']
 
-test('a toggle in the section title bar sits beside the heading and the body opens with it in the same frame', async () => {
+it('分节标题栏里的开关与标题同行，正文随开关显隐', async () => {
   const opened = await openPage(browser, page, {
     head: '<link rel="stylesheet" href="/ux.css">',
     files: { '/ux.css': { type: 'text/css', body: css(...STYLES) } },
@@ -73,39 +72,39 @@ test('a toggle in the section title bar sits beside the heading and the body ope
         }
         return { plain: one('plain'), sms: one('sms'), long: one('long'), page: document.documentElement.scrollWidth - innerWidth }
       })
-    const check = async (label) => {
+    const expectTitleBar = async (label) => {
       const got = await read()
       const dump = `${label}: ${JSON.stringify(got)}`
       for (const id of ['sms', 'long']) {
-        assert.ok(got[id].centerDelta <= 1, `${id} toggle is vertically centred on the heading; ${dump}`)
-        assert.ok(got[id].inside && got[id].overflow <= 0, `${id} keeps the toggle inside the title bar; ${dump}`)
-        assert.ok(got[id].gap >= 8 && Math.abs(got[id].endGap) <= 0.5, `${id} toggle sits at the end of the title bar; ${dump}`)
+        expect(got[id].centerDelta <= 1, `${id} 的开关与标题垂直居中；${dump}`).toBeTruthy()
+        expect(got[id].inside && got[id].overflow <= 0, `${id} 的开关不超出标题栏；${dump}`).toBeTruthy()
+        expect(got[id].gap >= 8 && Math.abs(got[id].endGap) <= 0.5, `${id} 的开关靠标题栏行尾；${dump}`).toBeTruthy()
       }
-      assert.ok(got.page <= 0, `no horizontal page scroll; ${dump}`)
+      expect(got.page <= 0, `页面不出现横向滚动；${dump}`).toBeTruthy()
       return { got, dump }
     }
 
-    const closed = await check('closed')
+    const closed = await expectTitleBar('closed')
     // 开关不撑高标题栏；收起时根只剩标题栏和上下两条边框，没有正文的内边距和分隔线。
-    assert.ok(Math.abs(closed.got.sms.headerHeight - closed.got.plain.headerHeight) <= 0.5, closed.dump)
-    assert.ok(Math.abs(closed.got.sms.rootHeight - closed.got.sms.headerHeight - 2) <= 0.5, closed.dump)
-    assert.equal(closed.got.sms.bodyShown, false, closed.dump)
-    assert.equal(closed.got.sms.toggleName, 'Enable SMS code', closed.dump)
+    expect(Math.abs(closed.got.sms.headerHeight - closed.got.plain.headerHeight) <= 0.5, closed.dump).toBeTruthy()
+    expect(Math.abs(closed.got.sms.rootHeight - closed.got.sms.headerHeight - 2) <= 0.5, closed.dump).toBeTruthy()
+    expect(closed.got.sms.bodyShown, closed.dump).toBe(false)
+    expect(closed.got.sms.toggleName, closed.dump).toBe('Enable SMS code')
 
     await opened.page.click('#sms_enabled')
     await opened.page.waitForSelector('#sms_name', { state: 'visible' })
-    const open = await check('open')
-    assert.equal(open.got.sms.bodyShown, true, open.dump)
-    assert.equal(open.got.long.bodyShown, false, 'the other section keeps its own state')
+    const open = await expectTitleBar('open')
+    expect(open.got.sms.bodyShown, open.dump).toBe(true)
+    expect(open.got.long.bodyShown, '另一个分节保持自己的状态').toBe(false)
 
     await opened.page.click('#sms_enabled')
     await opened.page.waitForSelector('#sms_name', { state: 'hidden' })
-    assert.equal((await read()).sms.bodyShown, false)
+    expect((await read()).sms.bodyShown).toBe(false)
 
     await opened.page.evaluate(() => (document.getElementById('host').style.width = '358px'))
     await opened.page.setViewportSize({ width: 390, height: 800 })
-    await check('390px')
-    assert.deepEqual(await opened.failures(), [])
+    await expectTitleBar('390px')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

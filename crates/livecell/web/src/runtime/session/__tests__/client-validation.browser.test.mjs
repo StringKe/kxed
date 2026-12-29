@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -18,7 +17,7 @@ async function within(body, run) {
   try {
     await opened.page.waitForFunction(() => window.kxedLocal !== undefined)
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
@@ -56,24 +55,24 @@ const error = (page, id) =>
 
 const calls = (page) => page.evaluate(() => window.kxedLocal.calls.map((call) => call.target))
 
-test('a field is judged when it loses focus, edited or not, and cleared as soon as the value passes', async () => {
+it('字段失去焦点时无论改没改过都校验，值一通过就清除错误', async () => {
   await within(form(), async (page) => {
-    assert.equal((await error(page, 'name')).hidden, true, 'a field nobody visited stays quiet')
+    expect((await error(page, 'name')).hidden, '没访问过的字段不提示').toBe(true)
     await page.focus('#name')
     await page.locator('#name').blur()
-    assert.equal((await error(page, 'name')).text, 'Name required', 'tabbing past an empty required field reports it')
+    expect((await error(page, 'name')).text, '用 Tab 跳过空的必填字段也要报错').toBe('Name required')
     for (const value of ['a', 'ab']) {
       await page.fill('#name', value)
-      assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' }, 'a shown error is re-judged while typing')
+      expect(await error(page, 'name'), '已显示的错误随输入重新判定').toStrictEqual({ text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' })
     }
-    assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint name-error')
+    expect(await page.getAttribute('#name', 'aria-describedby')).toBe('hint name-error')
     await page.fill('#name', 'abc')
-    assert.deepEqual(await error(page, 'name'), { text: '', hidden: true, client: null, invalid: null, field: null })
-    assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint')
+    expect(await error(page, 'name')).toStrictEqual({ text: '', hidden: true, client: null, invalid: null, field: null })
+    expect(await page.getAttribute('#name', 'aria-describedby')).toBe('hint')
   })
 })
 
-test('leaving an empty required field by mouse keeps the click on the control below it', async () => {
+it('用鼠标离开空的必填字段时，下方控件的点击不丢失', async () => {
   const below = '<button id="below" type="button" style="display:block;height:12px;padding:0">below</button>'
   await within(form(below), async (page) => {
     await page.evaluate(() => document.getElementById('below').addEventListener('click', (event) => (event.currentTarget.dataset.clicked = '1')))
@@ -81,47 +80,47 @@ test('leaving an empty required field by mouse keeps the click on the control be
     const box = await page.locator('#below').boundingBox()
     await page.mouse.move(box.x + 5, box.y + 6)
     await page.mouse.down()
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'below', 'the press already moved the focus')
-    assert.equal((await error(page, 'name')).hidden, true, 'nothing moves while the button is held')
+    expect(await page.evaluate(() => document.activeElement?.id), '按下时焦点已经移走').toBe('below')
+    expect((await error(page, 'name')).hidden, '鼠标按住期间版面不移动').toBe(true)
     await page.mouse.up()
     await page.waitForFunction(() => document.getElementById('name-error').textContent === 'Name required')
-    assert.equal(await page.getAttribute('#below', 'data-clicked'), '1')
+    expect(await page.getAttribute('#below', 'data-clicked')).toBe('1')
   })
 })
 
-test('a validated action stops at the first error, shows every visible one and focuses the first field', async () => {
+it('带校验的动作遇到错误时不发送，显示所有可见字段的错误并聚焦第一个字段', async () => {
   await within(form(), async (page) => {
     await page.click('#save')
-    assert.deepEqual(await calls(page), [])
-    assert.equal((await error(page, 'name')).text, 'Name required')
-    assert.equal((await error(page, 'role')).text, 'Role required')
-    assert.equal(await page.evaluate(() => document.getElementById('later-error').hidden), true, 'a field that is not displayed is skipped')
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'name')
-    assert.equal(await page.getAttribute('#trigger', 'aria-invalid'), 'true')
+    expect(await calls(page)).toStrictEqual([])
+    expect((await error(page, 'name')).text).toBe('Name required')
+    expect((await error(page, 'role')).text).toBe('Role required')
+    expect(await page.evaluate(() => document.getElementById('later-error').hidden), '没有显示的字段跳过校验').toBe(true)
+    expect(await page.evaluate(() => document.activeElement.id)).toBe('name')
+    expect(await page.getAttribute('#trigger', 'aria-invalid')).toBe('true')
 
     await page.fill('#name', 'Ada')
     await page.click('#admin')
-    assert.equal((await error(page, 'role')).hidden, true, 'an optimistic pick passes the rule at once')
-    assert.equal(await page.getAttribute('#trigger', 'aria-invalid'), null)
+    expect((await error(page, 'role')).hidden, '乐观选中的值立刻通过规则').toBe(true)
+    expect(await page.getAttribute('#trigger', 'aria-invalid')).toBe(null)
     await page.click('#save')
-    assert.deepEqual(await calls(page), ['$field.select', 'save'])
+    expect(await calls(page)).toStrictEqual(['$field.select', 'save'])
   })
 })
 
-test('a server rendered error is never overwritten or cleared by the client', async () => {
+it('服务端渲染的错误不被客户端覆盖或清除', async () => {
   const taken = `<div data-livecell-field><input id="mail" type="text" data-livecell-bind="field:mail" value="nope" data-livecell-rules='${rules([{ rule: 'email', message: 'Not an email' }])}'><p id="mail-error" data-livecell-error-for="mail">Already taken</p></div>`
   await within(form(taken), async (page) => {
     await page.fill('#name', 'Ada')
     await page.click('#admin')
     await page.click('#save')
-    assert.deepEqual(await calls(page), ['$field.select'], 'the client rule still blocks the send')
-    assert.deepEqual(await error(page, 'mail'), { text: 'Already taken', hidden: false, client: null, invalid: null, field: null })
+    expect(await calls(page), '客户端规则仍然拦住发送').toStrictEqual(['$field.select'])
+    expect(await error(page, 'mail')).toStrictEqual({ text: 'Already taken', hidden: false, client: null, invalid: null, field: null })
     await page.fill('#mail', 'ada@example.test')
-    assert.deepEqual(await error(page, 'mail'), { text: 'Already taken', hidden: false, client: null, invalid: null, field: null }, 'the error row that carries the look stays until the server answers')
+    expect(await error(page, 'mail'), '承载外观的错误行保留到服务端答复').toStrictEqual({ text: 'Already taken', hidden: false, client: null, invalid: null, field: null })
   })
 })
 
-test('client errors survive a morph that redraws the error slot', async () => {
+it('morph 重画错误槽后客户端错误仍然显示', async () => {
   await within(form(), async (page) => {
     await page.click('#save')
     await page.evaluate(() => {
@@ -132,42 +131,42 @@ test('client errors survive a morph that redraws the error slot', async () => {
       document.getElementById('name').removeAttribute('aria-invalid')
       window.kxedLocal.hooks.emit('morph.updated', {})
     })
-    assert.equal((await error(page, 'name')).text, 'Name required')
-    assert.equal((await error(page, 'name')).invalid, 'true')
+    expect((await error(page, 'name')).text).toBe('Name required')
+    expect((await error(page, 'name')).invalid).toBe('true')
   })
 })
 
-test('a hidden text carrier is judged on submit and on blur through its visible editing cell', async () => {
+it('隐藏的文本载体在提交与失焦时经可见的编辑格校验', async () => {
   const pin = `<div data-livecell-field id="code-field"><input id="code-cell" type="text" data-kxed-pin-index="0"><input id="code" type="text" hidden data-kxed-carrier data-livecell-model="field:code" data-livecell-rules='${rules([required('Code required')])}'><p id="code-error" data-livecell-error-for="code" hidden></p></div>`
   await within(`<form>${pin}<button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button></form>`, async (page) => {
     await page.click('#save')
-    assert.deepEqual(await calls(page), [])
-    assert.equal((await error(page, 'code')).text, 'Code required')
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'code-cell', 'focus goes to the visible cell, not the hidden carrier')
+    expect(await calls(page)).toStrictEqual([])
+    expect((await error(page, 'code')).text).toBe('Code required')
+    expect(await page.evaluate(() => document.activeElement.id), '焦点落在可见的编辑格，不是隐藏载体').toBe('code-cell')
     await page.evaluate(() => {
       const carrier = document.getElementById('code')
       carrier.value = '123'
       carrier.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    assert.equal((await error(page, 'code')).hidden, true)
+    expect((await error(page, 'code')).hidden).toBe(true)
     await page.click('#save')
-    assert.deepEqual(await calls(page), ['save'])
+    expect(await calls(page)).toStrictEqual(['save'])
   })
 })
 
-test('a submit button carrying the validate marker blocks the form submit until the fields pass', async () => {
+it('带校验标记的提交按钮在字段通过前拦住表单提交', async () => {
   const body = `<form data-livecell-submit="save"><div data-livecell-field><input id="name" type="text" data-livecell-bind="field:name" data-livecell-rules='${rules([required('Name required')])}'><p id="name-error" data-livecell-error-for="name" hidden></p></div><button id="go" type="submit" data-livecell-validate>go</button></form>`
   await within(body, async (page) => {
     await page.click('#go')
-    assert.deepEqual(await calls(page), [])
-    assert.equal((await error(page, 'name')).text, 'Name required')
+    expect(await calls(page)).toStrictEqual([])
+    expect((await error(page, 'name')).text).toBe('Name required')
     await page.fill('#name', 'Ada')
     await page.click('#go')
-    assert.deepEqual(await calls(page), ['save'])
+    expect(await calls(page)).toStrictEqual(['save'])
   })
 })
 
-test('control constraint rules enforce relative step and date bounds before submit', async () => {
+it('控件约束规则在提交前校验相对步长与日期范围', async () => {
   const stepRules = rules([
     { rule: 'numeric', message: 'Must be a number' },
     { rule: 'min', value: 1, message: 'At least 1' },
@@ -192,20 +191,20 @@ test('control constraint rules enforce relative step and date bounds before subm
       const levelIssue = level < 1 ? 'At least 1' : level > 10 ? 'At most 10' : level !== 10 && level % 2 === 0 ? 'Step mismatch' : ''
       const dateIssue = day < 1 ? 'Before min' : day > 31 ? 'After max' : day === 15 ? 'Date disabled' : ''
       if (!levelIssue && !dateIssue) expected.push('save')
-      assert.deepEqual(await calls(page), expected, JSON.stringify({ level, date }))
+      expect(await calls(page), JSON.stringify({ level, date })).toStrictEqual(expected)
       for (const [field, issue] of [
         ['level', levelIssue],
         ['due', dateIssue],
       ]) {
         const state = await error(page, field)
-        assert.equal(state.hidden, !issue, JSON.stringify({ level, date, field }))
-        if (issue) assert.equal(state.text, issue)
+        expect(state.hidden, JSON.stringify({ level, date, field })).toBe(!issue)
+        if (issue) expect(state.text).toBe(issue)
       }
     }
   })
 })
 
-test('replacing form key on morph updates real DOM inputValue while same key preserves focus', async () => {
+it('morph 时表单 key 变了就更新输入框的值，key 不变时保留焦点', async () => {
   const initial = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-0" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="INIT"></form></div>`
   const normalized = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-1" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="TRIMMED LIVE"></form></div>`
   const steady = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-1" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="STEADY"></form></div>`
@@ -217,22 +216,22 @@ test('replacing form key on morph updates real DOM inputValue while same key pre
   try {
     await opened.page.waitForFunction(() => typeof window.kxedApplyEffects === 'function')
     await opened.page.fill('#title', '  trimmed live  ')
-    assert.equal(await opened.page.inputValue('#title'), '  trimmed live  ')
+    expect(await opened.page.inputValue('#title')).toBe('  trimmed live  ')
     await opened.page.evaluate((html) => window.kxedApplyEffects([{ kind: 'morph', target: 'page', html }]), normalized)
-    assert.equal(await opened.page.inputValue('#title'), 'TRIMMED LIVE')
+    expect(await opened.page.inputValue('#title')).toBe('TRIMMED LIVE')
 
     await opened.page.focus('#title')
     await opened.page.fill('#title', 'STEADY')
     await opened.page.evaluate((html) => window.kxedApplyEffects([{ kind: 'morph', target: 'page', html }]), steady)
-    assert.equal(await opened.page.inputValue('#title'), 'STEADY')
-    assert.equal(await opened.page.evaluate(() => document.activeElement?.id), 'title')
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.page.inputValue('#title')).toBe('STEADY')
+    expect(await opened.page.evaluate(() => document.activeElement?.id)).toBe('title')
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 })
 
-test('both client check and server livecell:validation smoothly scroll to center and focus with preventScroll', async () => {
+it('客户端校验与服务端 livecell:validation 都平滑滚动到中央，并以 preventScroll 聚焦', async () => {
   await within(form(), async (page) => {
     await page.evaluate(() => {
       window.__focusLog = []
@@ -250,7 +249,7 @@ test('both client check and server livecell:validation smoothly scroll to center
     })
     // Client-side validation check()
     await page.click('#save')
-    assert.deepEqual(await page.evaluate(() => window.__focusLog), [
+    expect(await page.evaluate(() => window.__focusLog)).toStrictEqual([
       ['scroll', { block: 'center', behavior: 'smooth' }],
       ['focus', { preventScroll: true }],
     ])
@@ -262,7 +261,7 @@ test('both client check and server livecell:validation smoothly scroll to center
       window.dispatchEvent(new CustomEvent('livecell:validation'))
     })
     await page.waitForFunction(() => window.__focusLog.length === 2)
-    assert.deepEqual(await page.evaluate(() => window.__focusLog), [
+    expect(await page.evaluate(() => window.__focusLog)).toStrictEqual([
       ['scroll', { block: 'center', behavior: 'smooth' }],
       ['focus', { preventScroll: true }],
     ])

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { guardedPage } from './guarded-page.mjs'
 
 // 带 value / defaultValue 的替身控件：defaultValue 是服务端最近一次渲染的取值。
@@ -20,17 +19,17 @@ function guarded() {
   return { ...harness, input, guardedNow }
 }
 
-test('typing a field back to its rendered value withdraws the unsaved input', () => {
+it('字段改回渲染值时撤销未保存状态', () => {
   const page = guarded()
   const title = control(page, { livecellModel: 'field:title' }, { value: 'Desk', defaultValue: 'Lamp' })
   page.input(title)
-  assert.equal(page.guardedNow(), true)
+  expect(page.guardedNow()).toBe(true)
   title.value = 'Lamp'
   page.input(title)
-  assert.equal(page.guardedNow(), false)
+  expect(page.guardedNow()).toBe(false)
 })
 
-test('a checkbox group counts as reverted only when every box is back to its rendered state', () => {
+it('复选框组要全部回到渲染状态才算改回', () => {
   for (let size = 1; size <= 5; size++) {
     const page = guarded()
     const model = { livecellModel: 'field:tags' }
@@ -47,20 +46,20 @@ test('a checkbox group counts as reverted only when every box is back to its ren
       const box = boxes[index]
       box.checked = !box.checked
       page.input(box)
-      assert.equal(page.guardedNow(), changes !== 0, JSON.stringify({ size, step, changes }))
+      expect(page.guardedNow(), JSON.stringify({ size, step, changes })).toBe(changes !== 0)
       previous = changes
     }
   }
 })
 
-test('hidden carriers cannot tell their rendered value apart and stay unsaved', () => {
+it('隐藏载体分辨不出渲染值，保持未保存', () => {
   const page = guarded()
   const carrier = control(page, { livecellBind: 'field:status' }, { type: 'hidden', value: 'a', defaultValue: 'a' })
   page.input(carrier)
-  assert.equal(page.guardedNow(), true)
+  expect(page.guardedNow()).toBe(true)
 })
 
-test('value-changing $field actions count as unsaved input until their batch is answered', () => {
+it('改值的 $field 操作在批次收到应答前算未保存输入', () => {
   for (const [method, params] of [
     ['$field.select', ['status', 'b']],
     ['$field.toggle', ['tags', 'y']],
@@ -74,14 +73,14 @@ test('value-changing $field actions count as unsaved input until their batch is 
     const page = guarded()
     page.hooks.emit('message.sent', { event_id: 'pick', target: method, updates: [], calls: [{ method, params, metadata: {} }] })
     page.flush()
-    assert.equal(page.guardedNow(), true, method)
+    expect(page.guardedNow(), method).toBe(true)
     page.hooks.emit('message.received', { event_id: 'pick' })
     page.flush()
-    assert.equal(page.guardedNow(), false, method)
+    expect(page.guardedNow(), method).toBe(false)
   }
 })
 
-test('steps, page loads and framework namespaces are not unsaved input', () => {
+it('步骤切换、加载更多与框架命名空间不算未保存输入', () => {
   for (const [method, params] of /** @type {Array<[string, [string, ...unknown[]]]>} */ ([
     ['$field.next', ['flow']],
     ['$field.prev', ['flow']],
@@ -92,6 +91,6 @@ test('steps, page loads and framework namespaces are not unsaved input', () => {
     const page = guarded()
     page.hooks.emit('message.sent', { event_id: 'view', target: method, updates: [], calls: [{ method, params, metadata: {} }] })
     page.flush()
-    assert.equal(page.guardedNow(), false, `${method} ${params[0]}`)
+    expect(page.guardedNow(), `${method} ${params[0]}`).toBe(false)
   }
 })

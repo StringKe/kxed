@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 结构与 sdui/panel/tests/layouts/shells.rs 的服务端渲染断言一致：裸文本页尾包在 .kxed-panel-sidebar-footer-content 里。
@@ -22,7 +21,7 @@ for (const [name, footer, visible] of [
   ['下游页尾与启动器链接并存时桌面宽度显示页尾', `${launcher}<div class="kxed-panel-sidebar-footer-content" id="mark">演示数据</div>`, true],
   ['只有启动器链接时桌面宽度隐藏页尾', launcher, false],
 ]) {
-  test(name, async () => {
+  it(name, async () => {
     const opened = await openPage(browser, panel(footer), {
       runtime: false,
       head: '<link rel="stylesheet" href="/ux.css">',
@@ -31,8 +30,8 @@ for (const [name, footer, visible] of [
     })
     try {
       const shown = await opened.page.evaluate(() => getComputedStyle(document.getElementById('footer')).display !== 'none')
-      assert.equal(shown, visible)
-      if (visible) assert.ok((await opened.page.locator('#mark').boundingBox()).height > 0, '页尾内容不可见')
+      expect(shown).toBe(visible)
+      if (visible) expect((await opened.page.locator('#mark').boundingBox()).height > 0, '页尾内容不可见').toBeTruthy()
     } finally {
       await opened.close()
     }

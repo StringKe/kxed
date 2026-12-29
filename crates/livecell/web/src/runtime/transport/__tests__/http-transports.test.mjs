@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterEach, test, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { GetTransport } from '../get'
 import { HttpChannel } from '../http'
 import { PostTransport } from '../post'
@@ -11,7 +10,7 @@ function message(eventId, target, kind = 'event') {
   return { version: 1, connection: 'connection', page: 'page', csrf: 'csrf', revision: 0, event_id: eventId, kind, target, payload: {}, updates: [], calls: [] }
 }
 
-test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
+it('GET、QUERY、POST 适配器各自处理自己的 HTTP 行为', async () => {
   const requests = []
   let firstQuerySignal
   let rejectFirstQuery
@@ -36,20 +35,20 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
 
   const firstCapabilities = await get.capabilities()
   const secondCapabilities = await get.capabilities()
-  assert.equal(firstCapabilities, secondCapabilities)
-  assert.equal(requests.filter(({ method }) => method === 'GET').length, 1)
+  expect(firstCapabilities).toBe(secondCapabilities)
+  expect(requests.filter(({ method }) => method === 'GET').length).toBe(1)
 
   const replaced = query.send(message('query-one', 'lookup', 'query'))
   const latest = query.send(message('query-two', 'lookup', 'query'))
-  await assert.rejects(replaced, { name: 'AbortError' })
-  assert.equal(firstQuerySignal.aborted, true)
-  assert.equal(rejectFirstQuery instanceof Function, true)
-  assert.deepEqual(await latest, { method: 'QUERY' })
-  assert.deepEqual(await post.send(message('post-one', 'save')), { method: 'POST' })
-  assert.equal(requests.at(-1).headers['x-csrf-token'], 'csrf')
+  await expect(replaced).rejects.toMatchObject({ name: 'AbortError' })
+  expect(firstQuerySignal.aborted).toBe(true)
+  expect(rejectFirstQuery instanceof Function).toBe(true)
+  expect(await latest).toStrictEqual({ method: 'QUERY' })
+  expect(await post.send(message('post-one', 'save'))).toStrictEqual({ method: 'POST' })
+  expect(requests.at(-1).headers['x-csrf-token']).toBe('csrf')
 })
 
-test('HttpChannel attaches x-request-id from response header or error body to LivecellHttpError', async () => {
+it('HttpChannel 把响应头或错误体里的 x-request-id 带到 LivecellHttpError 上', async () => {
   const channel = new HttpChannel(() => '/_livecell')
   for (const header of ['req-hdr-42', '   ', null]) {
     for (const body of [' req-body-99 ', '', null]) {
@@ -62,13 +61,13 @@ test('HttpChannel attaches x-request-id from response header or error body to Li
         if (status === 503) headers.set('retry-after', '2')
         vi.stubGlobal('fetch', async () => ({ ok: false, status, headers, json: async () => ({ error: code, request_id: body }) }))
         const requestId = header === 'req-hdr-42' ? header : body ? 'req-body-99' : ''
-        await assert.rejects(channel.get(), { name: 'LivecellHttpError', status, code, requestId, retryAfter: status === 503, retryAfterMs: status === 503 ? 2000 : 0 })
+        await expect(channel.get()).rejects.toMatchObject({ name: 'LivecellHttpError', status, code, requestId, retryAfter: status === 503, retryAfterMs: status === 503 ? 2000 : 0 })
       }
     }
   }
 })
 
-test('响应缺少 headers 时，HTTP 错误仍保留状态码、业务码与请求编号', async () => {
+it('响应缺少 headers 时，HTTP 错误仍保留状态码、业务码与请求编号', async () => {
   const channel = new HttpChannel(() => '/_livecell')
   for (const headers of [undefined, null]) {
     for (const [status, code] of [
@@ -76,7 +75,7 @@ test('响应缺少 headers 时，HTTP 错误仍保留状态码、业务码与请
       [503, 'unavailable'],
     ]) {
       vi.stubGlobal('fetch', async () => ({ ok: false, status, headers, json: async () => ({ error: code, request_id: 'req-body' }) }))
-      await assert.rejects(channel.get(), { name: 'LivecellHttpError', status, code, requestId: 'req-body', retryAfter: false, retryAfterMs: 0 })
+      await expect(channel.get()).rejects.toMatchObject({ name: 'LivecellHttpError', status, code, requestId: 'req-body', retryAfter: false, retryAfterMs: 0 })
     }
   }
 })

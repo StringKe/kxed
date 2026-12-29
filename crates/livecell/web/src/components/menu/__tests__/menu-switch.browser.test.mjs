@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 beforeAll(async () => {
@@ -41,58 +40,58 @@ async function within(run) {
   const opened = await openPage(browser, body, { head: `<style>[x-cloak]{display:none!important}${styles}</style>` })
   try {
     await run(opened.page)
-    assert.deepEqual(await opened.failures(), [])
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
 }
 
-test('ArrowDown and ArrowUp switch between topbar menus without returning focus to the old trigger', async () => {
+it('按 ArrowDown 与 ArrowUp 在顶栏菜单间切换，焦点不回到原触发键', async () => {
   await within(async (page) => {
     await page.click('#layout')
-    await reaches(page, '', 'layout-panel')
+    await expectReached(page, '', 'layout-panel')
     await page.focus('#account')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'account-first')
-    assert.equal(await page.getAttribute('#layout', 'aria-expanded'), 'false')
-    await reaches(page, '#layout-panel', false)
+    await expectReached(page, '', 'account-first')
+    expect(await page.getAttribute('#layout', 'aria-expanded')).toBe('false')
+    await expectReached(page, '#layout-panel', false)
     await page.focus('#theme')
     await page.keyboard.press('ArrowUp')
-    await reaches(page, '', 'theme-last')
-    await reaches(page, '#account-panel', false)
+    await expectReached(page, '', 'theme-last')
+    await expectReached(page, '#account-panel', false)
     await page.keyboard.press('Escape')
-    await reaches(page, '', 'theme')
-    await reaches(page, '#theme-panel', false)
+    await expectReached(page, '', 'theme')
+    await expectReached(page, '#theme-panel', false)
   })
 })
 
-test('a submenu stays inside its root and resets when switching away and back', async () => {
+it('子菜单留在所属根菜单内，切走再切回时复位', async () => {
   await within(async (page) => {
     await page.click('#layout')
-    await reaches(page, '', 'layout-panel')
+    await expectReached(page, '', 'layout-panel')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'layout-first')
+    await expectReached(page, '', 'layout-first')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'more')
+    await expectReached(page, '', 'more')
     await page.keyboard.press('ArrowRight')
-    await reaches(page, '', 'inner')
-    assert.equal(await page.getAttribute('#layout', 'aria-expanded'), 'true')
+    await expectReached(page, '', 'inner')
+    expect(await page.getAttribute('#layout', 'aria-expanded')).toBe('true')
     await page.focus('#account')
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'account-first')
-    await reaches(page, '#sub', false)
+    await expectReached(page, '', 'account-first')
+    await expectReached(page, '#sub', false)
     await page.focus('#layout')
     await page.keyboard.press('ArrowUp')
-    await reaches(page, '', 'layout-last')
-    assert.equal(await page.getAttribute('#more', 'aria-expanded'), 'false')
-    await reaches(page, '#sub', false)
+    await expectReached(page, '', 'layout-last')
+    expect(await page.getAttribute('#more', 'aria-expanded')).toBe('false')
+    await expectReached(page, '#sub', false)
   })
 })
 
-test('switching menus never paints two root panels, including during the leave animation', async () => {
+it('切换菜单时任何一帧都不同时画出两个根面板，淡出期间也一样', async () => {
   await within(async (page) => {
     await page.click('#layout')
-    await reaches(page, '', 'layout-panel')
+    await expectReached(page, '', 'layout-panel')
     await page.evaluate(() => {
       window.overlap = []
       function sample() {
@@ -103,45 +102,45 @@ test('switching menus never paints two root panels, including during the leave a
       sample()
     })
     await page.click('#theme')
-    await reaches(page, '', 'theme-panel')
-    await reaches(page, '#layout-panel', false)
+    await expectReached(page, '', 'theme-panel')
+    await expectReached(page, '#layout-panel', false)
     await page.click('#layout')
-    await reaches(page, '', 'layout-panel')
-    await reaches(page, '#theme-panel', false)
-    assert.deepEqual(await page.evaluate(() => window.overlap), [])
+    await expectReached(page, '', 'layout-panel')
+    await expectReached(page, '#theme-panel', false)
+    expect(await page.evaluate(() => window.overlap)).toStrictEqual([])
     await page.keyboard.press('Tab')
-    await reaches(page, '', 'account')
-    await reaches(page, '#layout-panel', false)
+    await expectReached(page, '', 'account')
+    await expectReached(page, '#layout-panel', false)
     await page.keyboard.press('ArrowDown')
-    await reaches(page, '', 'account-first')
+    await expectReached(page, '', 'account-first')
     await page.click('#outside')
-    await reaches(page, '', 'outside')
-    await reaches(page, '#account-panel', false)
+    await expectReached(page, '', 'outside')
+    await expectReached(page, '#account-panel', false)
   })
 })
 
-test('only the last menu in the same frame takes focus', async () => {
+it('同一帧内打开多个菜单时只有最后一个取得焦点', async () => {
   await within(async (page) => {
     await page.evaluate(() => {
       document.querySelector('#layout').click()
       document.querySelector('#account').click()
       document.querySelector('#theme').click()
     })
-    await reaches(page, '', 'theme-panel')
-    await reaches(page, '#layout-panel', false)
-    await reaches(page, '#account-panel', false)
-    assert.equal(await page.getAttribute('#theme', 'aria-expanded'), 'true')
+    await expectReached(page, '', 'theme-panel')
+    await expectReached(page, '#layout-panel', false)
+    await expectReached(page, '#account-panel', false)
+    expect(await page.getAttribute('#theme', 'aria-expanded')).toBe('true')
   })
 })
 
-test('同级菜单切换时，前一个面板在本帧退出布局', async () => {
+it('同级菜单切换时，前一个面板在本帧退出布局', async () => {
   await within(async (page) => {
     const ids = ['layout', 'account', 'theme']
     for (const first of ids) {
       for (const last of ids) {
         if (first === last) continue
         await page.evaluate((id) => document.getElementById(id).click(), first)
-        await reaches(page, '#' + first + '-panel', true)
+        await expectReached(page, '#' + first + '-panel', true)
         const previous = await page.evaluate(
           ([first, last]) => {
             document.getElementById(last).click()
@@ -149,10 +148,10 @@ test('同级菜单切换时，前一个面板在本帧退出布局', async () =>
           },
           [first, last],
         )
-        assert.equal(previous, 0, `${first} → ${last}`)
-        await reaches(page, '#' + last + '-panel', true)
+        expect(previous, `${first} → ${last}`).toBe(0)
+        await expectReached(page, '#' + last + '-panel', true)
         await page.evaluate((id) => document.getElementById(id).click(), last)
-        await reaches(page, '#' + last + '-panel', false)
+        await expectReached(page, '#' + last + '-panel', false)
       }
     }
   })

@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
-import { bundle, launchBrowser, openPage, reaches } from '#tests/real-browser'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { bundle, expectReached, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 let components
@@ -44,7 +43,7 @@ function drawerRegion(open) {
 }
 
 for (const cold of [false, true]) {
-  test(`drawer and nested modal share the runtime stack through morph and Escape when components load ${cold ? 'on navigation' : 'before runtime'}`, async () => {
+  it(`组件包${cold ? '在导航时' : '在 runtime 之前'}加载时，抽屉与嵌套弹窗经 morph 与 Escape 仍共用 runtime 的层栈`, async () => {
     const body = `<main data-livecell-bundles="sdui-components:0123456789abcdef" data-livecell-page="${cold ? 'a' : 'b'}" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-push="none" data-livecell-revision="0">
       ${cold ? '<div id="lc-a" data-livecell-id="a">Home</div>' : drawerRegion(false)}
     </main>`
@@ -69,24 +68,24 @@ for (const cold of [false, true]) {
       })
       if (cold) await page.evaluate(() => window.$kxed.navigate('/b'))
       await page.click('#open')
-      await reaches(page, '', 'confirm')
+      await expectReached(page, '', 'confirm')
       await page.evaluate(() => window.$kxed.request.call('refresh'))
-      await reaches(page, '', 'confirm')
-      assert.equal(await page.locator('[data-kxed-portal] #status').textContent(), 'updated')
-      assert.equal(await page.locator('#drawer').count(), 1)
+      await expectReached(page, '', 'confirm')
+      expect(await page.locator('[data-kxed-portal] #status').textContent()).toBe('updated')
+      expect(await page.locator('#drawer').count()).toBe(1)
       await page.click('#confirm')
-      await reaches(page, '', 'ok')
-      assert.equal(await page.locator('.kxed-drawer').evaluate((drawer) => drawer.inert), true)
+      await expectReached(page, '', 'ok')
+      expect(await page.locator('.kxed-drawer').evaluate((drawer) => drawer.inert)).toBe(true)
       await page.keyboard.press('Escape')
-      await reaches(page, '', 'confirm')
-      await reaches(page, '#modal', false)
-      await reaches(page, '#drawer', true)
+      await expectReached(page, '', 'confirm')
+      await expectReached(page, '#modal', false)
+      await expectReached(page, '#drawer', true)
       await page.keyboard.press('Escape')
-      await reaches(page, '', 'open')
-      await reaches(page, '#drawer', false)
-      assert.equal(await page.locator('main').evaluate((main) => main.inert), false)
-      assert.equal(await page.locator('script[src$="/kxed-sdui-components.js"]').count(), 1)
-      assert.deepEqual(await failures(), [])
+      await expectReached(page, '', 'open')
+      await expectReached(page, '#drawer', false)
+      expect(await page.locator('main').evaluate((main) => main.inert)).toBe(false)
+      expect(await page.locator('script[src$="/kxed-sdui-components.js"]').count()).toBe(1)
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
@@ -94,7 +93,7 @@ for (const cold of [false, true]) {
 }
 
 for (const native of [true, false]) {
-  test(`a focused input keeps focus and selection when a morph moves its drawer ${native ? 'with' : 'without'} moveBefore`, async () => {
+  it(`${native ? '有' : '没有'} moveBefore 时，morph 移动抽屉后聚焦中的输入框保留焦点与选区`, async () => {
     const region = (status) => drawerRegion(false).replace('<span id="status">initial</span>', `<span id="status">${status}</span><input id="name" value="hello world">`)
     const body = `<main data-livecell-bundles="sdui-components:0123456789abcdef" data-livecell-page="b" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-push="none" data-livecell-revision="0">${region('initial')}</main>`
     const { page, failures, close } = await openPage(browser, body, {
@@ -123,11 +122,11 @@ for (const native of [true, false]) {
       })
       await page.evaluate(() => window.$kxed.request.call('refresh'))
       await expect.poll(() => page.textContent('[data-kxed-portal] #status')).toBe('updated')
-      await reaches(page, '', 'name')
-      assert.deepEqual(await input.evaluate((node) => [document.activeElement === node, node.selectionStart, node.selectionEnd]), [true, 2, 7])
+      await expectReached(page, '', 'name')
+      expect(await input.evaluate((node) => [document.activeElement === node, node.selectionStart, node.selectionEnd])).toStrictEqual([true, 2, 7])
       // 原子移动连 focusout 都不触发；退回路径靠补焦点的微任务，期间会失焦一次。
-      if (await page.evaluate(() => 'moveBefore' in Element.prototype)) assert.equal(await page.evaluate(() => window.__blurred), 0)
-      assert.deepEqual(await failures(), [])
+      if (await page.evaluate(() => 'moveBefore' in Element.prototype)) expect(await page.evaluate(() => window.__blurred)).toBe(0)
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
@@ -154,7 +153,7 @@ async function openComponents(fields, scripts, loaded) {
   return opened
 }
 
-test('a failed form bundle retries on focus and keeps the original input and its value', async () => {
+it('表单组件包加载失败后在聚焦时重试，保留原输入框与它的值', async () => {
   for (const count of [1, 2, 4]) {
     const fields = Array.from({ length: count }, (_, i) => tags(`tags-${i}`)).join('') + '<span id="picker" x-data="kxedPicker({search:\'typed\'})" x-text="search"></span>'
     const { page, close, failures } = await openComponents(fields, [widget])
@@ -166,13 +165,13 @@ test('a failed form bundle retries on focus and keeps the original input and its
         const value = `first-${index}`
         await input.fill(value)
         await expect.poll(() => ready(page, widget).count(), { timeout: 2200 }).toBe(1)
-        await reaches(page, '', id)
-        assert.ok(await original.evaluate((node) => document.activeElement === node))
+        await expectReached(page, '', id)
+        expect(await original.evaluate((node) => document.activeElement === node)).toBeTruthy()
         await page.keyboard.press('Enter')
-        assert.equal(await input.inputValue(), value + ',')
-        assert.equal(await page.textContent('#picker'), 'typed')
+        expect(await input.inputValue()).toBe(value + ',')
+        expect(await page.textContent('#picker')).toBe('typed')
       }
-      assert.deepEqual(await failures(), [])
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
@@ -185,7 +184,7 @@ for (const [picker, field, option, expected] of [
   ['time-picker', '<div class="kxed-input-wrap"><input id="value" type="text" hidden data-kxed-carrier></div>', 'data-kxed-time-preset="12:30"', '12:30'],
   ['date-picker', '<div class="kxed-input-wrap"><input id="value" type="text" hidden data-kxed-carrier></div>', 'data-kxed-time-preset="2026-04-10"', '2026-04-10'],
 ]) {
-  test(`${picker} retries its directives on pointerdown without deferring or replacing the working Alpine picker`, async () => {
+  it(`${picker} 在 pointerdown 时重试加载它的指令，不推迟也不替换已在工作的 Alpine picker`, async () => {
     const fields = `<div data-livecell-${picker} x-data="kxedPicker()">
       ${field}
       <button id="toggle" x-on:click="toggle()" x-bind:aria-expanded="open">Open</button>
@@ -193,31 +192,31 @@ for (const [picker, field, option, expected] of [
     </div>`
     const { page, close, failures } = await openComponents(fields, [widget, asset], widget)
     try {
-      assert.equal(await page.getAttribute('#toggle', 'aria-expanded'), 'false')
-      assert.equal(await ready(page, asset).count(), 0)
+      expect(await page.getAttribute('#toggle', 'aria-expanded')).toBe('false')
+      expect(await ready(page, asset).count()).toBe(0)
       await page.dispatchEvent('#toggle', 'pointerdown')
       await ready(page, asset).waitFor({ state: 'attached' })
       await page.click('#toggle')
       await page.click('#choice')
-      assert.equal(await page.inputValue('#value'), expected)
-      assert.equal(await page.locator('script[src$="/kxed-form-widgets.js"]').count(), 1)
-      assert.deepEqual(await failures(), [])
+      expect(await page.inputValue('#value')).toBe(expected)
+      expect(await page.locator('script[src$="/kxed-form-widgets.js"]').count()).toBe(1)
+      expect(await failures()).toStrictEqual([])
     } finally {
       await close()
     }
   })
 }
 
-test('one focus inside two failed bundles retries both, then initializes the original child within the parent scope', async () => {
+it('两个加载失败的包内一次聚焦同时重试两者，随后在父作用域里初始化原有子元素', async () => {
   const fields = `<div x-data="kxedPicker({search:'parent'})"><div x-data="kxedDisclosure()"><span id="scope" x-text="search"></span>${tags('nested')}</div></div>`
   const { page, close, failures } = await openComponents(fields, [asset, widget])
   try {
     await page.fill('#nested', 'draft')
     for (const item of [asset, widget]) await ready(page, item).waitFor({ state: 'attached' })
-    assert.equal(await page.textContent('#scope'), 'parent')
+    expect(await page.textContent('#scope')).toBe('parent')
     await page.keyboard.press('Enter')
-    assert.equal(await page.inputValue('#nested'), 'draft,')
-    assert.deepEqual(await failures(), [])
+    expect(await page.inputValue('#nested')).toBe('draft,')
+    expect(await failures()).toStrictEqual([])
   } finally {
     await close()
   }
@@ -225,7 +224,7 @@ test('one focus inside two failed bundles retries both, then initializes the ori
 
 for (const first of [asset, widget]) {
   for (const loaded of [false, true]) {
-    test(`${first.source.url} registers ${loaded ? 'initially' : 'on retry'} without releasing the other group in a nested tree`, async () => {
+    it(`${first.source.url} ${loaded ? '首次加载' : '重试'}注册时，不放行嵌套树里另一组`, async () => {
       const second = first === asset ? widget : asset
       const fields = `${tags('single')}<div x-data="kxedDisclosure()">
         <button id="toggle" x-on:click="toggle()" x-text="open"></button>
@@ -237,24 +236,24 @@ for (const first of [asset, widget]) {
           await page.fill('#single', 'hello')
           await ready(page, widget).waitFor({ state: 'attached' })
           await page.keyboard.press('Enter')
-          assert.equal(await page.inputValue('#single'), 'hello,')
+          expect(await page.inputValue('#single')).toBe('hello,')
         } else {
           if (!loaded) await page.dispatchEvent('#toggle', 'pointerdown')
           await ready(page, asset).waitFor({ state: 'attached' })
           await page.click('#toggle')
-          assert.equal(await page.textContent('#toggle'), 'true')
+          expect(await page.textContent('#toggle')).toBe('true')
         }
-        assert.equal(await ready(page, second).count(), 0)
-        assert.deepEqual(await failures(), [])
+        expect(await ready(page, second).count()).toBe(0)
+        expect(await failures()).toStrictEqual([])
         await page.fill('#nested', 'second')
         await ready(page, second).waitFor({ state: 'attached' })
-        await reaches(page, '', 'nested')
+        await expectReached(page, '', 'nested')
         await page.keyboard.press('Enter')
-        assert.equal(await page.inputValue('#nested'), 'second,')
+        expect(await page.inputValue('#nested')).toBe('second,')
         await page.click('#toggle')
-        assert.equal(await page.textContent('#toggle'), first === widget ? 'true' : 'false')
-        for (const item of [first, second]) assert.equal(await ready(page, item).count(), 1)
-        assert.deepEqual(await failures(), [])
+        expect(await page.textContent('#toggle')).toBe(first === widget ? 'true' : 'false')
+        for (const item of [first, second]) expect(await ready(page, item).count()).toBe(1)
+        expect(await failures()).toStrictEqual([])
       } finally {
         await close()
       }

@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, manualTimers } from '#tests/remount-harness'
@@ -29,7 +28,7 @@ function captureBeacons() {
   return beacons
 }
 
-test('a beforeunload that never unloads the document leaves the page live', async () => {
+it('beforeunload 之后文档没有卸载时，页面继续可用', async () => {
   const { socket, windowEvents } = await connectedSession()
   const beacons = captureBeacons()
   // 导航最终成为下载，或被其他 beforeunload 处理器取消：文档留在原处。
@@ -37,29 +36,29 @@ test('a beforeunload that never unloads the document leaves the page live', asyn
 
   const pending = window.$kxed.send('save')
   const request = socket.sent.at(-1)
-  assert.equal(request.kind, 'event')
-  assert.equal(request.calls[0].method, 'save')
+  expect(request.kind).toBe('event')
+  expect(request.calls[0].method).toBe('save')
   socket.emit('message', { data: JSON.stringify(wireResponse(request, 4)) })
-  assert.equal((await pending).value, 'save')
-  assert.equal(beacons.length, 0)
+  expect((await pending).value).toBe('save')
+  expect(beacons.length).toBe(0)
 })
 
-test('pagehide drops the server page and a back-forward cache restore loads the document again', async () => {
+it('pagehide 时丢弃服务端页面，从往返缓存恢复时重新加载文档', async () => {
   const { windowEvents, assigned } = await connectedSession()
   const beacons = captureBeacons()
   windowEvents.fire('pageshow', { persisted: false })
-  assert.deepEqual(assigned, [])
+  expect(assigned).toStrictEqual([])
 
   windowEvents.fire('pagehide', { persisted: true })
-  assert.equal(beacons.length, 1)
+  expect(beacons.length).toBe(1)
   const drop = JSON.parse(await beacons[0].text())
-  assert.equal(drop.kind, 'drop')
-  assert.equal(drop.page, 'page-a')
+  expect(drop.kind).toBe('drop')
+  expect(drop.page).toBe('page-a')
 
   windowEvents.fire('pageshow', { persisted: true })
-  assert.deepEqual(assigned, ['http://example.test/a'])
+  expect(assigned).toStrictEqual(['http://example.test/a'])
   windowEvents.fire('pagehide', { persisted: false })
-  assert.equal(beacons.length, 1, 'a page is dropped once')
+  expect(beacons.length, '一个页面只丢弃一次').toBe(1)
 })
 
 const httpError = (status, body = { error: 'app_error', message: 'rejected', status }) => ({ ok: false, status, headers: new Headers(), json: async () => body })
@@ -72,61 +71,61 @@ function httpSession() {
   return { ...browser, session }
 }
 
-test('a dropped page rejects the command in flight, sends nothing more and refuses to remount', async () => {
+it('页面丢弃后，在途命令被拒绝，不再发送任何请求，也拒绝重挂载', async () => {
   const { httpRequests, windowEvents, session } = httpSession()
   const beacons = captureBeacons()
-  const inflight = assert.rejects(window.$kxed.send('save'), /Livecell page closed/)
-  assert.equal(httpRequests.length, 1)
+  const inflight = expect(window.$kxed.send('save')).rejects.toThrow(/Livecell page closed/)
+  expect(httpRequests.length).toBe(1)
 
   windowEvents.fire('pagehide', { persisted: false })
   await inflight
-  assert.equal(beacons.length, 1)
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
-  assert.equal(await session.remount(), false)
+  expect(beacons.length).toBe(1)
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
+  expect(await session.remount()).toBe(false)
   await flush()
-  assert.equal(httpRequests.length, 1, 'neither the command nor a remount goes out after the drop')
+  expect(httpRequests.length, '丢弃之后命令与重挂载都不再发出').toBe(1)
 })
 
-test('a page that failed closed still drops once on pagehide and reloads from the back-forward cache', async () => {
+it('失败关闭的页面在 pagehide 时仍丢弃一次，从往返缓存恢复时重新加载', async () => {
   const { httpRequests, events, assigned, windowEvents, session } = httpSession()
-  const failure = assert.rejects(window.$kxed.send('save'))
+  const failure = expect(window.$kxed.send('save')).rejects.toThrow()
   httpRequests[0].resolve(httpError(404, { error: 'page_gone', message: 'gone', status: 404 }))
   await failure
   await flush()
-  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
-  assert.equal(await session.remount(), false)
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
-  assert.equal(httpRequests.length, 1, 'a failed page sends neither commands nor remounts')
+  expect(events.filter((event) => event.type === 'livecell:expired').length).toBe(1)
+  expect(await session.remount()).toBe(false)
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
+  expect(httpRequests.length, '失败的页面既不发命令也不重挂载').toBe(1)
 
   const beacons = captureBeacons()
   windowEvents.fire('pagehide', { persisted: true })
-  assert.equal(beacons.length, 1, 'failing closed does not skip the drop beacon')
-  assert.deepEqual(assigned, [])
+  expect(beacons.length, '失败关闭不影响发出 drop beacon').toBe(1)
+  expect(assigned).toStrictEqual([])
   windowEvents.fire('pageshow', { persisted: true })
-  assert.deepEqual(assigned, ['http://example.test/a'])
+  expect(assigned).toStrictEqual(['http://example.test/a'])
   windowEvents.fire('pagehide', { persisted: false })
-  assert.equal(beacons.length, 1)
+  expect(beacons.length).toBe(1)
 })
 
-test('a remount rejected with 403 settles false and its retry never fires once the page failed closed', async () => {
+it('重挂载被 403 拒绝时以 false 结束，页面失败关闭后不再重试', async () => {
   const { httpRequests, session } = httpSession()
   const timers = manualTimers()
   const settled = session.remount()
   await flush()
-  assert.equal(remountPosts(httpRequests).length, 1)
+  expect(remountPosts(httpRequests).length).toBe(1)
 
   remountPosts(httpRequests)[0].resolve(httpError(403))
-  assert.equal(await settled, false)
+  expect(await settled).toBe(false)
   timers.fire()
   await flush()
-  assert.equal(remountPosts(httpRequests).length, 1, 'the failure backoff must not remount a closed page')
-  await assert.rejects(window.$kxed.send('later'), /Livecell page closed/)
+  expect(remountPosts(httpRequests).length, '失败退避不能重挂载已关闭的页面').toBe(1)
+  await expect(window.$kxed.send('later')).rejects.toThrow(/Livecell page closed/)
 })
 
 const morphResponse = (request, revision, html) => ({ ok: true, json: async () => wireResponse(request, revision, { effects: [{ kind: 'morph', target: 'page-a', html }] }) })
 
 for (const code of ['page_gone', 'unauthorized']) {
-  test(`a ${code} answer applied only after pagehide neither notifies, reloads nor sends`, async () => {
+  it(`pagehide 之后才应用的 ${code} 回执不通知、不重新加载、不发请求`, async () => {
     const { httpRequests, events, assigned, windowEvents } = bootBrowser(makeRoot('{}', []))
     const frames = []
     globalThis.requestAnimationFrame = (callback) => frames.push(callback)
@@ -139,7 +138,7 @@ for (const code of ['page_gone', 'unauthorized']) {
     const saved = window.$kxed.send('save').catch(() => undefined)
     httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
     await flush()
-    assert.equal(frames.length, 1)
+    expect(frames.length).toBe(1)
     socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect.event_id, revision: 3, assets: [], effects: [], error: { code, message: 'rejected', operation_index: 0, target: '$runtime' } }) })
     captureBeacons()
     windowEvents.fire('pagehide', { persisted: false })
@@ -147,13 +146,13 @@ for (const code of ['page_gone', 'unauthorized']) {
     await saved
     await flush()
 
-    assert.equal(events.filter((event) => event.type === 'livecell:expired' || event.type === 'livecell:unauthorized').length, 0)
-    assert.deepEqual(assigned, [])
-    assert.equal(httpRequests.length, 1)
+    expect(events.filter((event) => event.type === 'livecell:expired' || event.type === 'livecell:unauthorized').length).toBe(0)
+    expect(assigned).toStrictEqual([])
+    expect(httpRequests.length).toBe(1)
   })
 }
 
-test('a page that failed closed before its root appeared never opens the push connection', async () => {
+it('根节点出现前页面就已失败关闭时，不再建立推送连接', async () => {
   const { httpRequests, events } = bootBrowser(makeRoot('{}', []))
   const findRoot = document.querySelector.bind(document)
   document.querySelector = () => null
@@ -166,23 +165,23 @@ test('a page that failed closed before its root appeared never opens the push co
   }
   const session = new PageSession(new KxedHooks())
   session.start()
-  assert.equal(FakeWebSocket.instances.length, 0)
+  expect(FakeWebSocket.instances.length).toBe(0)
 
   document.querySelector = findRoot
   // capabilities 先读一次根节点上的凭据，命令才会带上当前 page。
   await session.capabilities()
-  const failure = assert.rejects(session.send('save'))
+  const failure = expect(session.send('save')).rejects.toThrow()
   httpRequests[0].resolve(httpError(404, { error: 'page_gone', message: 'gone', status: 404 }))
   await failure
   await flush()
-  assert.equal(events.filter((event) => event.type === 'livecell:expired').length, 1)
+  expect(events.filter((event) => event.type === 'livecell:expired').length).toBe(1)
 
   alpineInit()
   await flush()
-  assert.equal(FakeWebSocket.instances.length, 0, 'a closed page must not connect once Alpine starts')
+  expect(FakeWebSocket.instances.length, '已关闭的页面在 Alpine 启动后不能建连').toBe(0)
 })
 
-test('a hidden tab applies consecutive responses without waiting for a paint frame', async () => {
+it('隐藏的标签页连续应用多个响应，不等绘制帧', async () => {
   const root = makeRoot('{}', [])
   const { httpRequests, events, morphs } = bootBrowser(root)
   const timers = manualTimers()
@@ -194,23 +193,20 @@ test('a hidden tab applies consecutive responses without waiting for a paint fra
   const first = window.$kxed.send('save')
   httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
   await flush()
-  assert.equal(frames.length, 0, 'a hidden tab never paints, so the morph must not wait for a frame')
-  assert.equal((await first).value, 'save')
+  expect(frames.length, '隐藏的标签页不会绘制，morph 不能等帧').toBe(0)
+  expect((await first).value).toBe('save')
 
   const second = window.$kxed.send('next')
-  assert.equal(httpRequests.length, 2, 'the queue moves on without a frame')
+  expect(httpRequests.length, '队列不需要帧就能前进').toBe(2)
   httpRequests[1].resolve(morphResponse(httpRequests[1].request, 5, '<main id="lc-page-a">next</main>'))
-  assert.equal((await second).value, 'next')
+  expect((await second).value).toBe('next')
   timers.fire(8000)
-  assert.equal(httpRequests.length, 2, 'a completed command is never replayed')
-  assert.deepEqual(
-    morphs.map((morph) => morph.html),
-    ['<main id="lc-page-a">saved</main>', '<main id="lc-page-a">next</main>'],
-  )
-  assert.equal(events.filter((event) => event.type === 'livecell:error').length, 0)
+  expect(httpRequests.length, '已完成的命令不重放').toBe(2)
+  expect(morphs.map((morph) => morph.html)).toStrictEqual(['<main id="lc-page-a">saved</main>', '<main id="lc-page-a">next</main>'])
+  expect(events.filter((event) => event.type === 'livecell:error').length).toBe(0)
 })
 
-test('a morph frame still pending when the tab hides commits at once', async () => {
+it('标签页隐藏时，还在等帧的 morph 立即提交', async () => {
   const root = makeRoot('{}', [])
   const { httpRequests, morphs, documentEvents } = bootBrowser(root)
   manualTimers()
@@ -221,19 +217,16 @@ test('a morph frame still pending when the tab hides commits at once', async () 
   const pending = window.$kxed.send('save')
   httpRequests[0].resolve(morphResponse(httpRequests[0].request, 4, '<main id="lc-page-a">saved</main>'))
   await flush()
-  assert.equal(frames.length, 1, 'a visible tab commits the morph on the next paint')
-  assert.equal(morphs.length, 0)
+  expect(frames.length, '可见的标签页在下一次绘制时提交 morph').toBe(1)
+  expect(morphs.length).toBe(0)
 
   document.visibilityState = 'hidden'
   documentEvents.fire('visibilitychange')
-  assert.equal((await pending).value, 'save')
-  assert.deepEqual(
-    morphs.map((morph) => morph.html),
-    ['<main id="lc-page-a">saved</main>'],
-  )
+  expect((await pending).value).toBe('save')
+  expect(morphs.map((morph) => morph.html)).toStrictEqual(['<main id="lc-page-a">saved</main>'])
 })
 
-test('remount falls back to default restore limits when the capabilities GET never answers', async () => {
+it('capabilities 的 GET 一直不应答时，重挂载改用默认的恢复上限', async () => {
   let gets = 0
   const { socket, httpRequests, timers } = await connectedSession(() => {
     const timers = manualTimers()
@@ -246,24 +239,21 @@ test('remount falls back to default restore limits when the capabilities GET nev
     }
     return { timers }
   })
-  assert.equal(gets, 1, 'the first screen asks for the capabilities once')
+  expect(gets, '首屏只请求一次 capabilities').toBe(1)
 
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'remount', reason: 'gone' }] }) })
   await flush()
-  assert.equal(gets, 1)
-  assert.equal(
-    httpRequests.some((entry) => entry.request.kind === 'remount'),
-    false,
-  )
+  expect(gets).toBe(1)
+  expect(httpRequests.some((entry) => entry.request.kind === 'remount')).toBe(false)
 
   timers.fire()
   await flush()
   const remount = httpRequests.find((entry) => entry.request.kind === 'remount')
-  assert.ok(remount, 'the remount POST must go out once the capabilities deadline passes')
-  assert.deepEqual(remount.request.updates, [{ path: 'field:name', value: 'alice' }])
+  expect(remount, 'capabilities 到期限后重挂载的 POST 必须发出').toBeTruthy()
+  expect(remount.request.updates).toStrictEqual([{ path: 'field:name', value: 'alice' }])
 })
 
-test('a command timeout after the websocket is declared unavailable resumes HTTP-only at once', async () => {
+it('宣告 websocket 不可用后命令超时，队列立即只走 HTTP 继续', async () => {
   const root = makeRoot('{}', [])
   const { httpRequests, events, documentEvents } = bootBrowser(root)
   const timers = manualTimers()
@@ -274,21 +264,21 @@ test('a command timeout after the websocket is declared unavailable resumes HTTP
     timers.fire()
   }
   FakeWebSocket.instances.at(-1).emit('close')
-  assert.equal(events.filter((event) => event.type === 'livecell:offline').length, 1)
+  expect(events.filter((event) => event.type === 'livecell:offline').length).toBe(1)
   // 降级后的首次交互立即再探一次 WS，探测失败不能抹掉「WS 不可用」的结论。
   const sockets = FakeWebSocket.instances.length
   documentEvents.fire('pointerdown')
-  assert.equal(FakeWebSocket.instances.length, sockets + 1)
+  expect(FakeWebSocket.instances.length).toBe(sockets + 1)
   FakeWebSocket.instances.at(-1).emit('close')
 
   const first = window.$kxed.send('save')
-  const firstFailure = assert.rejects(first, /timed out/)
+  const firstFailure = expect(first).rejects.toThrow(/timed out/)
   timers.fire(8000)
   timers.fire(8000)
   await firstFailure
-  assert.equal(httpRequests.length, 2)
+  expect(httpRequests.length).toBe(2)
 
   void window.$kxed.send('later').catch(() => undefined)
-  assert.equal(httpRequests.length, 3, 'the queue must continue over HTTP without waiting for another backoff cycle')
-  assert.equal(httpRequests[2].request.calls[0].method, 'later')
+  expect(httpRequests.length, '队列必须直接经 HTTP 继续，不等下一轮退避').toBe(3)
+  expect(httpRequests[2].request.calls[0].method).toBe('later')
 })

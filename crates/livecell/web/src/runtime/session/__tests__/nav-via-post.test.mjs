@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { PageSession } from '../page-session'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import { FakeWebSocket, bootBrowser, flush, makeRoot, settleFrames } from '#tests/remount-harness'
@@ -60,7 +59,7 @@ function bootNavBrowser(root) {
 
 const named = (events, type) => events.filter((event) => event.type === type)
 
-test('default command transport routes navigate and events over POST even when WS is ready, and rebinds WS in-place', async () => {
+it('命令默认走 POST：WS 已就绪时切页与事件仍经 POST，并在原 WS 上原地换绑', async () => {
   const root = makeNavRoot()
   const { httpRequests, events } = bootNavBrowser(root)
   new PageSession(new KxedHooks()).start()
@@ -70,13 +69,13 @@ test('default command transport routes navigate and events over POST even when W
   socket.emit('open')
   socket.emit('message', connectReply('page-a', socket.sent[0].event_id, 3))
   await flush()
-  assert.equal(named(events, 'livecell:connected').length, 1)
+  expect(named(events, 'livecell:connected').length).toBe(1)
 
   // WS 已就绪，默认模式仍走 HTTP POST 发命令与切页，WS 仅收发 connect 与服务端推送。
   const ev = window.$kxed.send('save')
-  assert.equal(httpRequests.length, 1)
-  assert.equal(httpRequests[0].request.kind, 'event')
-  assert.equal(socket.sent.length, 1)
+  expect(httpRequests.length).toBe(1)
+  expect(httpRequests[0].request.kind).toBe('event')
+  expect(socket.sent.length).toBe(1)
   httpRequests[0].resolve(eventJson(httpRequests[0].request, 'page-a', 4))
   await ev
 
@@ -84,18 +83,18 @@ test('default command transport routes navigate and events over POST even when W
   for (const [index, nextPage] of ['page-b', 'page-c', 'page-d'].entries()) {
     const nav = window.$kxed.navigate(`/${nextPage}`)
     const req = httpRequests.at(-1)
-    assert.equal(req.request.kind, 'navigate')
+    expect(req.request.kind).toBe('navigate')
     req.resolve(navJson(req.request, nextPage, 0))
     await nav
     await flush()
 
-    assert.equal(FakeWebSocket.instances.length, 1, 'same WebSocket reused across POST navigations')
+    expect(FakeWebSocket.instances.length, '多次 POST 切页复用同一条 WebSocket').toBe(1)
     const rebind = socket.sent.at(-1)
-    assert.equal(rebind.kind, 'connect')
-    assert.equal(rebind.page, nextPage)
+    expect(rebind.kind).toBe('connect')
+    expect(rebind.page).toBe(nextPage)
     socket.emit('message', connectReply(nextPage, rebind.event_id, 0))
     await flush()
-    assert.equal(named(events, 'livecell:connected').length, index + 2)
+    expect(named(events, 'livecell:connected').length).toBe(index + 2)
   }
 
   // 显式指定 transport: 'websocket' 的命令仍可走 WS。
@@ -103,17 +102,17 @@ test('default command transport routes navigate and events over POST even when W
     calls: [{ method: 'ping_ws', params: [], metadata: {} }],
   })
   const wsFrame = socket.sent.at(-1)
-  assert.equal(wsFrame.kind, 'event')
-  assert.equal(wsFrame.calls[0].method, 'ping_ws')
+  expect(wsFrame.kind).toBe('event')
+  expect(wsFrame.calls[0].method).toBe('ping_ws')
   socket.emit('message', {
     data: JSON.stringify({ version: 1, page: 'page-d', event_id: wsFrame.event_id, revision: 1, returns: ['pong'], assets: [], effects: [] }),
   })
-  assert.equal((await wsExplicit).value, 'pong')
-  assert.equal(named(events, 'livecell:disconnected').length, 0)
-  assert.equal(named(events, 'livecell:error').length, 0)
+  expect((await wsExplicit).value).toBe('pong')
+  expect(named(events, 'livecell:disconnected').length).toBe(0)
+  expect(named(events, 'livecell:error').length).toBe(0)
 })
 
-test('concurrent WS push and POST response stay ordered by page and revision without clobbering newer POST DOM', async () => {
+it('WS 推送与 POST 响应并发时按页面与 revision 定序，不覆盖 POST 写入的较新 DOM', async () => {
   const root = makeNavRoot()
   const { httpRequests, events, morphs } = bootNavBrowser(root)
   new PageSession(new KxedHooks()).start()
@@ -129,7 +128,7 @@ test('concurrent WS push and POST response stay ordered by page and revision wit
   httpRequests[0].resolve(eventJson(httpRequests[0].request, 'page-a', 4, '<main id="lc-page-a">post-rev-4</main>'))
   await save
   await flush()
-  assert.equal(root.dataset.livecellRevision, '4')
+  expect(root.dataset.livecellRevision).toBe('4')
   const morphsAfterPost = morphs.length
 
   socket.emit('message', {
@@ -142,8 +141,8 @@ test('concurrent WS push and POST response stay ordered by page and revision wit
     }),
   })
   await flush()
-  assert.equal(morphs.length, morphsAfterPost, 'low-revision page morph push must never overwrite newer POST DOM')
-  assert.equal(root.dataset.livecellRevision, '4')
+  expect(morphs.length, '低 revision 的页面 morph 推送不能覆盖 POST 写入的较新 DOM').toBe(morphsAfterPost)
+  expect(root.dataset.livecellRevision).toBe('4')
 
   // 低 revision 推送中的通知区更新仍可送达且不回退 revision。
   socket.emit('message', {
@@ -156,9 +155,9 @@ test('concurrent WS push and POST response stay ordered by page and revision wit
     }),
   })
   await settleFrames()
-  assert.equal(morphs.length, morphsAfterPost + 1)
-  assert.equal(morphs.at(-1).target.id, 'lc-livecell-notifications')
-  assert.equal(root.dataset.livecellRevision, '4')
+  expect(morphs.length).toBe(morphsAfterPost + 1)
+  expect(morphs.at(-1).target.id).toBe('lc-livecell-notifications')
+  expect(root.dataset.livecellRevision).toBe('4')
 
   // 2) 跨页：POST 切到 page-b 后，WS 尚在切绑中，旧 page-a 推送到达时被静默丢弃、不覆盖 DOM 且不报错。
   const nav = window.$kxed.navigate('/page-b')
@@ -177,12 +176,12 @@ test('concurrent WS push and POST response stay ordered by page and revision wit
     }),
   })
   await flush()
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(morphs.length, morphsOnPageB, 'stale cross-page push must be dropped silently')
-  assert.equal(named(events, 'livecell:error').length, 0)
+  expect(root.dataset.livecellPage).toBe('page-b')
+  expect(morphs.length, '过期的跨页推送静默丢弃').toBe(morphsOnPageB)
+  expect(named(events, 'livecell:error').length).toBe(0)
 })
 
-test('WS disconnect does not block user navigation or commands under default HTTP transport', async () => {
+it('默认走 HTTP 时，WS 断开不阻塞用户切页与命令', async () => {
   const root = makeNavRoot()
   const { httpRequests, events } = bootNavBrowser(root)
   new PageSession(new KxedHooks()).start()
@@ -192,14 +191,14 @@ test('WS disconnect does not block user navigation or commands under default HTT
   await flush()
 
   const nav = window.$kxed.navigate('/page-b')
-  assert.equal(httpRequests.length, 1)
+  expect(httpRequests.length).toBe(1)
   httpRequests[0].resolve(navJson(httpRequests[0].request, 'page-b', 0))
   await nav
-  assert.equal(root.dataset.livecellPage, 'page-b')
-  assert.equal(named(events, 'livecell:error').length, 0)
+  expect(root.dataset.livecellPage).toBe('page-b')
+  expect(named(events, 'livecell:error').length).toBe(0)
 })
 
-test('five navigations take one simulated round trip per page, without waiting for WS connection in POST mode', async ({ onTestFinished }) => {
+it('连续五次切页每页只花一个模拟往返，POST 模式不等 WS 连接', async ({ onTestFinished }) => {
   vi.useFakeTimers()
   onTestFinished(() => vi.useRealTimers())
   const WS_CONNECT_MS = 900
@@ -255,10 +254,10 @@ test('five navigations take one simulated round trip per page, without waiting f
       const rtt = mode === 'websocket' ? WS_RTT_MS : POST_RTT_MS
       // DOM 更新由测试环境用嵌套的零延时计时器模拟，虚拟时钟在下一毫秒执行它。
       await vi.advanceTimersByTimeAsync(rtt + 1)
-      assert.equal(perPage.length, index + 1, `${mode} navigation to ${slug} did not finish in one RTT`)
+      expect(perPage.length, `${mode} 模式切到 ${slug} 没有在一个 RTT 内完成`).toBe(index + 1)
       await navigation
-      assert.ok(perPage[index] >= rtt && perPage[index] <= rtt + 1)
-      assert.equal(root.dataset.livecellPage, `page-${slug}`)
+      expect(perPage[index] >= rtt && perPage[index] <= rtt + 1).toBeTruthy()
+      expect(root.dataset.livecellPage).toBe(`page-${slug}`)
     }
     clearTimeout(openTimer)
     return { perPage, total: perPage.reduce((a, b) => a + b, 0), wsInstances: FakeWebSocket.instances.length }
@@ -268,7 +267,7 @@ test('five navigations take one simulated round trip per page, without waiting f
   vi.clearAllTimers()
   const postResult = await measure('http')
 
-  assert.ok(postResult.perPage.every((ms, index) => ms < wsResult.perPage[index]))
-  assert.ok(postResult.total < wsResult.total)
-  assert.equal(postResult.wsInstances, 1, 'POST mode keeps at most 1 WS socket without reconnecting on page switches')
+  expect(postResult.perPage.every((ms, index) => ms < wsResult.perPage[index])).toBeTruthy()
+  expect(postResult.total < wsResult.total).toBeTruthy()
+  expect(postResult.wsInstances, 'POST 模式切页不重连，最多保留 1 条 WS').toBe(1)
 })

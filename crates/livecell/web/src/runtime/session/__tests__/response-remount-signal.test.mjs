@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { LivecellRemountError } from '#runtime/protocol/errors'
 import { ResponseApply } from '../response-apply'
 import { KxedHooks } from '#runtime/behavior/hooks'
@@ -26,30 +25,30 @@ function harness(inflight) {
 const gone = (extra = {}) => ({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'remount', reason: 'gone' }], ...extra })
 const lagged = { version: 1, page: 'page-a', revision: 3, returns: [], assets: [], effects: [], error: { code: 'topic_lagged', message: 'lagged', operation_index: 0, target: '$runtime' } }
 
-test('a late remount signal without event_id leaves the in-flight remount command to its own receipt', async () => {
+it('不带 event_id 的迟到 remount 信号不处置在途的重挂载命令，留给它自己的回执', async () => {
   const { apply, failed, remounts } = harness({ eventId: 'r1', kind: 'remount' })
   await apply.receive(gone())
-  assert.equal(remounts.length, 1)
-  assert.deepEqual(failed, [])
+  expect(remounts.length).toBe(1)
+  expect(failed).toStrictEqual([])
 })
 
-test('a remount signal without event_id fails an in-flight event command as sent but unconfirmed', async () => {
+it('不带 event_id 的 remount 信号让在途的事件命令按已发送但未确认失败', async () => {
   const { apply, failed } = harness({ eventId: 'e1', kind: 'event' })
   await apply.receive(gone())
-  assert.equal(failed.length, 1)
-  assert.equal(failed[0].id, 'e1')
-  assert.ok(failed[0].error instanceof LivecellRemountError && failed[0].error.sent === true)
+  expect(failed.length).toBe(1)
+  expect(failed[0].id).toBe('e1')
+  expect(failed[0].error instanceof LivecellRemountError && failed[0].error.sent === true).toBeTruthy()
 })
 
-test('a signal that echoes the remount command event_id still settles that command', async () => {
+it('回带重挂载命令 event_id 的信号仍结束该命令', async () => {
   const { apply, failed } = harness({ eventId: 'r1', kind: 'remount' })
   await apply.receive(gone({ event_id: 'r1', returns: [] }))
-  assert.equal(failed.length, 1)
-  assert.equal(failed[0].id, 'r1')
+  expect(failed.length).toBe(1)
+  expect(failed[0].id).toBe('r1')
 })
 
-test('a late topic_lagged push does not fail the in-flight remount command either', async () => {
+it('迟到的 topic_lagged 推送同样不让在途的重挂载命令失败', async () => {
   const { apply, failed } = harness({ eventId: 'r1', kind: 'remount' })
   await apply.receive({ ...lagged, event_id: 'late' })
-  assert.deepEqual(failed, [])
+  expect(failed).toStrictEqual([])
 })

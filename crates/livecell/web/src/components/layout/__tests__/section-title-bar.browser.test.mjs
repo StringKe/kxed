@@ -1,7 +1,6 @@
-import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (...names) => names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
@@ -38,7 +37,7 @@ const page = `
     ${disclosure('closed', false)}
   </div>`
 
-test('an outermost bordered Fly section draws its heading as a full-width title bar', async () => {
+it('最外层带边框的 Fly 分节，标题画成通栏标题栏', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -78,18 +77,18 @@ test('an outermost bordered Fly section draws its heading as a full-width title 
     const dump = JSON.stringify(got)
     for (const id of ['auto', 'card', 'tabbed']) {
       const s = got[id]
-      assert.deepEqual([s.rootPad, s.barY, s.barX, s.barEnd, s.line, s.bodyY, s.bodyX, s.barSpans], [0, 12, 24, 24, 1, 20, 24, true], `${id}: ${dump}`)
+      expect([s.rootPad, s.barY, s.barX, s.barEnd, s.line, s.bodyY, s.bodyX, s.barSpans], `${id}: ${dump}`).toStrictEqual([0, 12, 24, 24, 1, 20, 24, true])
     }
     for (const id of ['nested', 'nested-card', 'plain', 'described']) {
-      assert.deepEqual([got[id].barY, got[id].line], [0, 0], `${id} keeps the plain heading: ${dump}`)
+      expect([got[id].barY, got[id].line], `${id} 保持普通标题：${dump}`).toStrictEqual([0, 0])
     }
-    assert.equal(got.bare.line, 0, `a section without a heading has no bar line: ${dump}`)
-    assert.equal(got.bare.rootPad, 24, `a section without a heading keeps the card padding: ${dump}`)
-    assert.deepEqual([got.compact.barY, got.compact.barX, got.compact.bodyY, got.compact.bodyX, got.compact.line], [8, 16, 12, 16, 1], `compact: ${dump}`)
+    expect(got.bare.line, `没有标题的分节没有分隔线：${dump}`).toBe(0)
+    expect(got.bare.rootPad, `没有标题的分节保留卡片内边距：${dump}`).toBe(24)
+    expect([got.compact.barY, got.compact.barX, got.compact.bodyY, got.compact.bodyX, got.compact.line], `compact: ${dump}`).toStrictEqual([8, 16, 12, 16, 1])
     // 折叠分节：行尾给折角多留 32px；收起后根只剩标题栏和上下边框，不留分隔线的位置。
-    assert.deepEqual([got.open.barY, got.open.barX, got.open.barEnd, got.open.line, got.open.bodyY], [12, 24, 56, 1, 20], `open: ${dump}`)
-    assert.ok(Math.abs(got.closed.headerBottomGap - 1) <= 0.5, `a collapsed section ends right under its title bar: ${dump}`)
-    assert.deepEqual(await opened.failures(), [])
+    expect([got.open.barY, got.open.barX, got.open.barEnd, got.open.line, got.open.bodyY], `open: ${dump}`).toStrictEqual([12, 24, 56, 1, 20])
+    expect(Math.abs(got.closed.headerBottomGap - 1) <= 0.5, `收起的分节紧接标题栏下方结束：${dump}`).toBeTruthy()
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }

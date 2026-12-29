@@ -1,8 +1,7 @@
-import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { expect, it, vi } from 'vite-plus/test'
 import { lastRemovable, tagRemovePlugin } from '../tag-remove'
 
-test('Backspace on a picker trigger clicks the last enabled tag remove key and nothing else', () => {
+it('在选择器触发键上按 Backspace 只点击最后一个可用标签的移除键', () => {
   const clicks = []
   const key = (name, disabled = false) => ({ hasAttribute: (attribute) => attribute === 'disabled' && disabled, click: () => clicks.push(name) })
   const tags = { querySelectorAll: (selector) => (selector === '.kxed-tag-close' ? [key('asia'), key('europe'), key('locked', true)] : []) }
@@ -16,12 +15,12 @@ test('Backspace on a picker trigger clicks the last enabled tag remove key and n
     return prevented
   }
 
-  assert.equal(press({}), true)
-  assert.deepEqual(clicks, ['europe'], '禁用的已选项跳过，删掉最后一个可移除的')
-  assert.equal(press({ target: { id: 'region-search' } }), false, '树面板里的搜索框退格不删已选项')
-  assert.equal(press({ key: 'Delete' }), false)
-  assert.equal(press({ metaKey: true }), false)
-  assert.deepEqual(clicks, ['europe'])
-  assert.equal(lastRemovable(null), null)
+  expect(press({})).toBe(true)
+  expect(clicks, '禁用的已选项跳过，删掉最后一个可移除的').toStrictEqual(['europe'])
+  expect(press({ target: { id: 'region-search' } }), '树面板里的搜索框退格不删已选项').toBe(false)
+  expect(press({ key: 'Delete' })).toBe(false)
+  expect(press({ metaKey: true })).toBe(false)
+  expect(clicks).toStrictEqual(['europe'])
+  expect(lastRemovable(null)).toBe(null)
   vi.unstubAllGlobals()
 })

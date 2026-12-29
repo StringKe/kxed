@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
@@ -13,13 +12,13 @@ afterAll(async () => {
 }, 30_000)
 
 for (const [when, body] of [
-  ['assigned in x-init', `<div x-data="{ client: null }" x-init="client = $kxed"><div id="holder" x-data="{ request: null }" x-init="request = $kxed.request"></div></div>`],
-  ['declared in x-data', `<div id="holder" x-data="{ client: $kxed, request: $kxed.request }"></div>`],
+  ['在 x-init 里赋值', `<div x-data="{ client: null }" x-init="client = $kxed"><div id="holder" x-data="{ request: null }" x-init="request = $kxed.request"></div></div>`],
+  ['在 x-data 里声明', `<div id="holder" x-data="{ client: $kxed, request: $kxed.request }"></div>`],
 ]) {
-  test(`$kxed and $kxed.request keep working as Alpine state ${when}`, async () => {
+  it(`$kxed 与 $kxed.request ${when}、存为 Alpine 状态后照常可用`, async () => {
     const opened = await openPage(browser, body)
     try {
-      assert.deepEqual(await opened.failures(), [])
+      expect(await opened.failures()).toStrictEqual([])
       const result = await opened.page.evaluate(async () => {
         const { client, request } = window.Alpine.$data(document.querySelector('#holder'))
         const enqueued = []
@@ -42,7 +41,7 @@ for (const [when, body] of [
           importImage: await failure(() => request.importImage('', 'https://example.test/a.png')),
         }
       })
-      assert.deepEqual(result, {
+      expect(result).toStrictEqual({
         enqueued: ['save', 'publish', 'archive'],
         theme: 'system',
         empty: 'Livecell request must contain an update or call',
