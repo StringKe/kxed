@@ -50,6 +50,7 @@
     font-size: var(--kxed-option-font-size);
     font-weight: var(--kxed-font-weight-regular);
     line-height: var(--kxed-line-height-md);
+    overflow-wrap: anywhere;
     cursor: pointer;
 
     &[aria-disabled="true"] {

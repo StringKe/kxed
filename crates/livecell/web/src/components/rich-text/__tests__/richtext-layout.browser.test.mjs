@@ -317,3 +317,16 @@ test('the stuck toolbar sits below the panel top bar and at the edge inside a di
     })
   }
 })
+
+test('a long image name leaves the image list and its buttons inside a narrow field', async () => {
+  const editor = field('body', { value: `<p><img src="/media/${'a'.repeat(120)}"></p>` })
+  await within(browser, formPage(`<div style="width: 300px">${editor}</div>`), async (page) => {
+    await page.locator('.kxed-richtext-image').waitFor()
+    const size = await page.evaluate(() => {
+      const list = document.querySelector('.kxed-richtext-images')
+      const right = Math.max(...Array.from(list.querySelectorAll('button'), (button) => button.getBoundingClientRect().right))
+      return { scroll: list.scrollWidth, client: list.clientWidth, right, edge: list.getBoundingClientRect().right }
+    })
+    assert.ok(size.scroll <= size.client && size.right <= size.edge, JSON.stringify(size))
+  })
+})

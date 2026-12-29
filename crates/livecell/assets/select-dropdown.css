@@ -140,6 +140,7 @@
 
   .kxed-select-checklist {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-2);
   }
 
@@ -246,6 +247,7 @@
     border-radius: var(--kxed-radius);
     padding-inline: var(--kxed-space-2);
     font-size: var(--kxed-font-size-sm);
+    overflow-wrap: anywhere;
     cursor: pointer;
 
     @media (width < 36rem) {

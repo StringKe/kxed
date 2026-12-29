@@ -171,6 +171,8 @@
 
   .kxed-richtext-images {
     display: grid;
+    /* 隐式列会按不换行的文件名撑宽。 */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-2);
     margin: 0;
     padding: var(--kxed-space-2) var(--kxed-space-3);
