@@ -241,7 +241,7 @@ export class ModalStack {
   }
 
   // 按 Escape 关弹层前问一声：遮罩守卫取消这个事件，表示关掉会丢掉未保存的改动。
-  allowsEscape(entry: StackEntry | null | undefined): boolean {
+  allowsEscape(entry: StackEntry | null | undefined) {
     return entry?.element.dispatchEvent(new CustomEvent(ESCAPE_EVENT, { cancelable: true })) !== false
   }
 
