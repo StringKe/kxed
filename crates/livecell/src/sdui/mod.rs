@@ -44,6 +44,7 @@ pub mod resource;
 pub(crate) mod rich_text;
 mod sanitize;
 pub mod schema;
+pub mod state_catalog;
 pub mod table;
 pub(crate) mod temporal;
 pub mod time;
@@ -230,6 +231,7 @@ pub use schema::{
     SchemaSlot, SchemaSource, Size, StateAttributes, StateAttrs, StateTrigger, Surface,
     SyncFieldHook, TextTransform, ThemeMode, Validator, Variant,
 };
+pub use state_catalog::{StateCatalog, StateSpec};
 pub use table::{
     ActionSelectColumn, ActionToggleColumn, AdvancedSearch, AdvancedSearchPanel,
     AdvancedSearchPresentation, BadgeColumn, BarFilter, BatchKey, BatchTextFilter, BooleanColumn,
