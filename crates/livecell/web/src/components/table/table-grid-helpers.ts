@@ -187,8 +187,10 @@ function measureCellIntrinsicWidth(cell: HTMLElement) {
   const range = document.createRange()
   range.setStartBefore(nodes[0])
   range.setEndAfter(nodes[nodes.length - 1])
-  const contentWidth = range.getBoundingClientRect().width
-  return Math.ceil(contentWidth + extras)
+  // 按列宽截断的取值量到的只是当前可见宽度，补上被省略的部分才能自适应到全文。
+  const cut = cell.querySelector('.kxed-table-truncate-text')
+  const hidden = cut ? cut.scrollWidth - cut.clientWidth : 0
+  return Math.ceil(range.getBoundingClientRect().width + hidden + extras)
 }
 
 export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement) {

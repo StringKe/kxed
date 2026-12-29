@@ -1,5 +1,6 @@
 //! 列的通用外壳：`Column` 承载所有列共用的状态，本身不是列。它只持有 label、排序、宽度、说明文字与可见性这类状态，单元格 HTML 由持有它的列自己渲染。
 
+use super::length::css_length;
 use crate::sdui::infolist::EntryWeight;
 use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
@@ -95,6 +96,7 @@ pub struct Column {
     pub grow: bool,
     pub wrap: bool,
     pub nowrap: bool,
+    pub truncate: bool,
     pub resizable: bool,
     pub fixed: Option<ColumnFixed>,
     pub cell_kind: ElementKind,
@@ -159,6 +161,7 @@ impl Column {
             grow: false,
             wrap: false,
             nowrap: false,
+            truncate: false,
             resizable: true,
             fixed: None,
             cell_kind: kind,
@@ -320,30 +323,4 @@ impl Column {
         }
         attributes
     }
-}
-
-/// 只放行能安全写进 inline style 的长度：数字加单位，或纯字母与连字符的关键字。
-/// 放开任意字符串等于让 `10px;position:fixed` 这类声明直接进样式。
-pub(crate) fn css_length(raw: &str) -> Option<&str> {
-    let text = raw.trim();
-    if text.is_empty() || text.len() > 24 {
-        return None;
-    }
-    if text
-        .bytes()
-        .all(|byte| byte.is_ascii_alphabetic() || byte == b'-')
-    {
-        return Some(text);
-    }
-    let mut digits = 0usize;
-    let mut unit = 0usize;
-    for byte in text.bytes() {
-        match byte {
-            b'0'..=b'9' | b'.' if unit == 0 => digits += 1,
-            b'%' => unit += 1,
-            byte if byte.is_ascii_alphabetic() => unit += 1,
-            _ => return None,
-        }
-    }
-    (digits > 0 && unit <= 4).then_some(text)
 }

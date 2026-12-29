@@ -16,6 +16,7 @@ mod decorate;
 mod display;
 mod editable;
 mod group;
+mod length;
 mod measure;
 mod money;
 mod number;
@@ -37,7 +38,6 @@ pub use builders::{
     column_builders, column_common_builders, column_edit_builders, column_link_builders,
     column_text_builders,
 };
-pub(crate) use chrome::css_length;
 pub use chrome::{
     Column, ColumnAlign, ColumnFixed, EDIT_SEGMENT, escape_segment, unescape_segment,
 };
@@ -50,6 +50,7 @@ pub use editable::{
 };
 pub use group::ColumnGroup;
 pub(crate) use group::ColumnGroupMeta;
+pub(crate) use length::css_length;
 pub use measure::{ProgressColumn, RatingColumn};
 pub use money::MoneyColumn;
 pub use number::NumberColumn;

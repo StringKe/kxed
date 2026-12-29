@@ -42,10 +42,13 @@ impl Column {
         }
     }
 
-    /// 单元格的悬停说明：显式 tooltip 优先，其次是被截断列的记录原文，因此鼠标悬停仍能读到完整取值。原文不含前后缀，它们是展示装饰而不是数据。
+    /// 单元格的悬停说明：显式 tooltip 优先，其次是被截断列的记录原文，因此鼠标悬停仍能读到完整取值。原文不含前后缀，它们是展示装饰而不是数据。按列宽截断时服务端不知道是否放得下，一律给原文。
     pub(crate) fn cell_title(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         if let Some(tooltip) = &self.tooltip {
             return Some(tooltip.get(ctx));
+        }
+        if self.truncate {
+            return Some(cell_text(ctx.get(&self.name)));
         }
         if self.limit.is_none() && self.words.is_none() {
             return None;
@@ -108,6 +111,7 @@ impl PreparedColumn<'_> {
             && column.cell_action.is_none()
             && !self.has_active_record_link()
             && column.icon.is_none()
+            && !column.truncate
             && !column.copyable.get(self.ctx())
         {
             sink.buf.push_escaped(text);
@@ -119,27 +123,45 @@ impl PreparedColumn<'_> {
     /// 单元格内容的统一出口：先贴图标，再按列 URL 或整行行为包链接，最后挂复制按钮。
     /// 复制按钮留在链接外面，`<a>` 里嵌 `<button>` 不是合法的 HTML。
     pub fn decorated(&self, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
+        // 按列宽截断时取值单独成元素，省略号才不会落到复制按钮上。
+        let truncate = self.column().truncate;
+        if truncate {
+            sink.buf
+                .push_static("<span class=\"kxed-table-truncate-text\">");
+        }
         self.linked(
             Lazy(|sink: &mut RenderSink<'_>| self.attach_icon(&body, sink)),
             sink,
         );
+        if truncate {
+            sink.buf.push_static("</span>");
+        }
         self.write_copy_button(sink);
     }
 
     /// 把列的 `cell_title` 写成单元格内容的 SDUI Tooltip：单根元素（如徽章/链接）直接挂 `data-kxed-tooltip-text` 零额外 DOM 节点，纯文本或多兄弟片段由 `Tooltip` 自动包一层 span。
     pub fn wrap_cell_tooltip(&self, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
         let column = self.column();
-        match column
+        let title = column
             .cell_title(self.ctx())
-            .filter(|text| !text.is_empty())
-        {
-            Some(text) => {
-                let raw_html = sink.capture(|inner| inner.render(body));
-                Tooltip::raw_html(text, raw_html)
-                    .key(format!("cell-{}", hashed_key(&self.field_path())))
-                    .render_schema(self.ctx(), sink);
+            .filter(|text| !text.is_empty());
+        if !column.truncate && title.is_none() {
+            body.render_to(sink);
+            return;
+        }
+        let mut raw_html = sink.capture(|inner| inner.render(body));
+        if column.truncate {
+            // 空内容不套壳，窄屏卡片据此整个省掉空字段。
+            if raw_html.is_empty() {
+                return;
             }
-            None => body.render_to(sink),
+            raw_html = format!("<span class=\"kxed-table-truncate\">{raw_html}</span>");
+        }
+        match title {
+            Some(text) => Tooltip::raw_html(text, raw_html)
+                .key(format!("cell-{}", hashed_key(&self.field_path())))
+                .render_schema(self.ctx(), sink),
+            None => sink.buf.push_raw(&raw_html),
         }
     }
 

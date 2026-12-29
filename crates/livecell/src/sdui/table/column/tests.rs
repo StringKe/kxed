@@ -95,6 +95,29 @@ fn an_untruncated_value_gets_no_tooltip_and_an_explicit_tooltip_wins() {
 }
 
 #[test]
+fn a_truncating_column_wraps_the_value_and_always_publishes_the_full_text() {
+    let html = cell(
+        &TextColumn::make("token").truncate().copyable(),
+        json!({"token": "abc"}),
+    );
+    assert!(
+        html.contains("<span data-kxed-tooltip-text=\"abc\" class=\"kxed-table-truncate\"><span class=\"kxed-table-truncate-text\">abc</span>"),
+        "{html}"
+    );
+    assert!(html.contains("data-livecell-copy=\"abc\""), "{html}");
+
+    let limited = cell(
+        &TextColumn::make("note").limit(4).truncate(),
+        json!({"note": "中文字符串测试"}),
+    );
+    assert!(limited.contains(">中文字符...</span>"), "{limited}");
+    assert!(
+        limited.contains("data-kxed-tooltip-text=\"中文字符串测试\""),
+        "{limited}"
+    );
+}
+
+#[test]
 fn the_copy_button_carries_the_record_value_not_the_decorated_text() {
     let html = cell(
         &TextColumn::make("token")

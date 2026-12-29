@@ -202,7 +202,11 @@ fn cell(
         if let Some(text) = &chrome.description_above {
             write_description(&text.get(ctx), chrome.description_monospace, sink);
         }
-        if chrome.tooltip.is_none() && chrome.limit.is_none() && chrome.words.is_none() {
+        if chrome.tooltip.is_none()
+            && chrome.limit.is_none()
+            && chrome.words.is_none()
+            && !chrome.truncate
+        {
             column.cell(&prepared, sink);
         } else {
             prepared.wrap_cell_tooltip(

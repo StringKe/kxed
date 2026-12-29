@@ -69,6 +69,23 @@ async fn a_nowrap_column_keeps_its_cells_on_one_line() {
 }
 
 #[tokio::test]
+async fn a_truncating_column_wraps_every_row_until_wrap_undoes_it() {
+    let html = render(|table| table.column(TextColumn::make("name").truncate())).await;
+    assert_eq!(
+        html.matches("class=\"kxed-table-truncate\"").count(),
+        2,
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-table-truncate-text\">row 1</span>"),
+        "{html}"
+    );
+
+    let undone = render(|table| table.column(TextColumn::make("name").truncate().wrap())).await;
+    assert!(!undone.contains("kxed-table-truncate"), "{undone}");
+}
+
+#[tokio::test]
 async fn a_width_that_could_smuggle_a_declaration_is_dropped() {
     let html = render(|table| {
         table.column(

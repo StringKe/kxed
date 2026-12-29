@@ -144,6 +144,11 @@
         }
       }
 
+      /* 触屏没有悬停提示，卡片里按列宽截断的取值改为折行显示全文。 */
+      & .kxed-table-truncate-text {
+        white-space: normal;
+      }
+
       & .kxed-table-row-actions {
         flex-wrap: wrap;
         margin-inline-start: calc(-1 * var(--kxed-space-2));

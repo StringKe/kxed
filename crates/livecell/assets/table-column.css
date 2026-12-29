@@ -31,6 +31,51 @@
     color: var(--kxed-muted);
   }
 
+  /* 没有最小宽度，空间被别的列占完时这一列只剩表头宽；不放开上限，缺省的 24rem 会让宽屏空位用不上。 */
+  .kxed-table .kxed-table-cell:has(> .kxed-table-truncate) {
+    min-width: var(--kxed-table-truncate-min-width, 8rem);
+    max-width: none;
+
+    & > .kxed-table-tree-toggle ~ .kxed-table-truncate {
+      max-width: calc(100% - var(--kxed-icon-size-lg) - var(--kxed-space-1));
+    }
+
+    & > .kxed-table-description {
+      contain: inline-size;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* 轨道下限 0 让长文字不撑宽表格，上限 max-content 让空间够时完整显示；行内级盒子让对齐跟着单元格走。 */
+  .kxed-table-truncate {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-template-columns: minmax(0, max-content);
+    align-items: center;
+    column-gap: var(--kxed-space-2);
+    max-width: 100%;
+    vertical-align: middle;
+  }
+
+  .kxed-table-truncate-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    /* 按钮形态的链接是一个整体盒子，省略号要画在它自己身上。 */
+    & > button {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 外扩的焦点框会被省略用的裁切切掉。 */
+    & :focus-visible {
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
+  }
+
   .kxed-table-progress {
     display: inline-flex;
     align-items: center;

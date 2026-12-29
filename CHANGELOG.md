@@ -52,6 +52,7 @@
 
 ### 新增
 
+- **表格列新增 `truncate()`：单元格单行显示，按列实际分到的宽度用省略号截断，悬停看全文，复制仍是原文（`kxed-livecell`：`sdui`、`web`）**。用法见[数值和日期](crates/livecell/docs/SDUI-TABLES.md#数值和日期)。
 - **SeaORM 标准错误分类、事务冲突重试与基于 DB 时钟的 `WorkerLease` 原语**（`kxed-plugins` / `kxed`）：
   - 新增 `is_unique_violation(&DbErr)`、`is_retryable_tx_conflict(&DbErr)`（兼容 MySQL/TiDB `1062`/`1213`/`1205`/`9007`/`8002`、PostgreSQL `23505`/`40001`/`40P01`/`55P03` 与 SQLite `UNIQUE`/`SQLITE_BUSY`/`SQLITE_LOCKED`）以及 `TxRetryConfig` / `with_tx_retry` / `with_tx_retry_with_config` 等幅抖动指数退避事务重试辅助函数。
   - 新增 `WorkerLease` 与 `WorkerLeaseStore`（默认表 `DEFAULT_WORKER_LEASE_TABLE = "kxed_worker_leases"`，支持自定义表名与 `ensure_table`），全链路使用数据库服务端统一时钟避免本机时钟漂移双主，提供 `acquire`、`renew`、`verify_owned`、`release`、单调递增 `fencing_token` 与不删行防 ABA 归属校验。
@@ -1570,6 +1571,9 @@
 
 ### 修复
 
+- **`Code::block(..).copyable()` 的复制键与首行文字中线对齐，不再偏低 3px（`kxed-livecell`：`web`）**。
+- **详情页可复制条目与没有语言标签的 `CodeEntry`，复制键与首行文字中线对齐（`kxed-livecell`：`web`）**。
+- **`code`、`kbd`、`samp`、`pre` 默认用主题等宽字体 `--kxed-font-mono`，代码块里的文字不再落回浏览器默认字体（`kxed-livecell`：`web`）**。
 - **点关闭或到时关闭的通知重新播放离场动画并从页面移除，不再立刻消失后残留隐藏节点（`kxed-livecell`：`web`）**。
 - **弹窗或抽屉里有未保存的改动时，按 Escape 不再直接关掉并丢掉改动，改为与点遮罩一样抖动提示（`kxed-livecell`：`web`）**。
 - **弹窗里只搜索过下拉或表格、只开关过内层弹窗，或带着没改过的富文本时，点遮罩不再被当成有改动而拦下（`kxed-livecell`：`web`）**。

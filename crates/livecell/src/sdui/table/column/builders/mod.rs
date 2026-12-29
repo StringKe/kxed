@@ -79,6 +79,15 @@ macro_rules! column_common_builders {
             pub fn wrap(mut self) -> Self {
                 self.column.wrap = true;
                 self.column.nowrap = false;
+                self.column.truncate = false;
+                self
+            }
+            /// 单行显示，按列实际分到的宽度用省略号截断，悬停给记录原文。撤销 `wrap`。
+            pub fn truncate(mut self) -> Self {
+                self.column.truncate = true;
+                self.column.wrap = false;
+                self.column.assets = std::mem::take(&mut self.column.assets)
+                    .styles([$crate::sdui::table::column::column_style()]);
                 self
             }
             /// 单元格内容保持一行不折，用于编号这类断开就认不出的唯一识别信息；放不下时表格横向滚动。

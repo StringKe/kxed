@@ -538,6 +538,18 @@ Table::make(state)
 - `DatePicker` 和 `DateTimePicker` 支持双向时区转换。`DateRangeFilter` 可按 `ViewerTimezone` 或 IANA 时区转换为 UTC 半开区间。
 - 使用 `viewer_time_zone()` 显示瞬时时刻时，页面已指定的时区优先，包括显式设置的 UTC。未设置面板时区上下文时，由浏览器按本地时区显示，服务端保留 UTC 回退文本。
 - `TextColumn::monospace()` 让单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码；详情里的同类字段用 `TextEntry::monospace()`。只要 `description_above`/`description_below` 的说明文字用等宽字（如名称下方的 slug）时加 `description_monospace()`。
+- **长文本截断**
+  - `limit(n)` 在服务端按字符数切，多宽的屏幕都只给 n 个字符。`truncate()` 让单元格单行显示，宽度取列实际分到的宽度，放不下用省略号，不撑宽表格。
+
+    ```rust
+    TextColumn::make("url").label("链接").monospace().copyable().truncate()
+    ```
+
+  - 悬停说明总是记录原文（显式 `tooltip` 优先）。`copyable()` 的按钮排在文字后面，不参与截断，复制的是原文。
+  - 不需要配 `grow()`：空间够时列按全文宽度分配，不够时与其他截断列一起收窄。一列声明了 `grow()` 时它占走剩余宽度，同表其他截断列只剩最小宽度。
+  - 列不窄于 8rem（`--kxed-table-truncate-min-width`，`min_width()` 可覆盖），拖拽调宽同样受它限制。
+  - 与 `limit(n)` 叠加时先按字符数切，再按宽度截断。`nowrap()` 可以省略；`truncate()` 与 `wrap()` 后声明者生效。
+  - `stacked_on_narrow()` 的表格在窄屏卡片里改为折行显示全文。
 - **安全与扩展** 编号列用 `nowrap()`/`wrap()`，行操作用 `ActionGroup::overflow(2)`。仅 `TextColumn::html` 直出 HTML，链接走 `is_safe_href`。
 - **自定义列** 实现 `TableColumn` 并调 `column_builders!`、`column_link_builders!`、`column_edit_builders!`（见 `examples/livecell-foundation` `/users`）。
 
