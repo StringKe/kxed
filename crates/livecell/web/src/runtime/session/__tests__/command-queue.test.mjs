@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { CommandQueue } from '../command-queue'
-import { getCommandDirtySnapshots, setCommandDirtySnapshots } from '../dirty-snapshots'
+import { setCommandDirtySnapshots, takeCommandDirtySnapshots } from '../dirty-snapshots'
 
 function command(scope, target, value) {
   return { scope, target, payload: { value }, kind: 'event', loading: { value }, replace: true, operation: 'update' }
@@ -103,24 +103,25 @@ test('repeated navigation joins while page state advances before morph commit', 
   assert.equal(queue.empty(), true)
 })
 
-test('coalesced update inherits the latest dirty snapshot version and clears stale ones', () => {
+function coalesce(...updates) {
   const queue = new CommandQueue()
-  const waiter = { resolve() {}, reject() {} }
-  const loading = () => {}
-  const scope = {}
-  const first = command('page-a', 'field:body', 'one')
-  const second = command('page-a', 'field:body', 'two')
-  const staleExplicit = command('page-a', 'field:body', 'one')
-  setCommandDirtySnapshots(first, [{ scope, path: 'field:body', version: 1 }])
-  setCommandDirtySnapshots(second, [{ scope, path: 'field:body', version: 2 }])
-
-  queue.enqueue(first, waiter, loading)
-  queue.enqueue(second, waiter, loading)
-  assert.deepEqual(getCommandDirtySnapshots(first), [{ scope, path: 'field:body', version: 2 }])
-
-  queue.enqueue(staleExplicit, waiter, loading)
-  assert.equal(getCommandDirtySnapshots(first), undefined)
+  for (const [value, snapshots] of updates) {
+    const update = command('page-a', 'field:body', value)
+    setCommandDirtySnapshots(update, snapshots)
+    queue.enqueue(update, { resolve() {}, reject() {} }, () => {})
+  }
   const merged = queue.next('page-a', () => assert.fail('merged command was discarded'))
-  assert.equal(merged.payload.value, 'one')
-  assert.equal(getCommandDirtySnapshots(merged), undefined)
+  assert.equal(queue.empty(), true)
+  return { value: merged.payload.value, snapshots: takeCommandDirtySnapshots(merged) }
+}
+
+test('coalesced update inherits the latest dirty snapshot version', () => {
+  const scope = {}
+  const snapshot = (version) => [{ scope, path: 'field:body', version }]
+  assert.deepEqual(coalesce(['one', snapshot(1)], ['two', snapshot(2)]), { value: 'two', snapshots: snapshot(2) })
+})
+
+test('coalesced update without a snapshot clears the stale one', () => {
+  const scope = {}
+  assert.deepEqual(coalesce(['one', [{ scope, path: 'field:body', version: 1 }]], ['two', undefined]), { value: 'two', snapshots: undefined })
 })

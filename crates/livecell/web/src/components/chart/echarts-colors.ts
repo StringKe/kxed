@@ -4,18 +4,15 @@ const COMPLEX_COLOR_RE = /\b(?:var|light-dark|color-mix)\s*\(/i
 export function detectDarkTheme(mode: string | undefined): boolean {
   if (mode === 'dark') return true
   if (mode === 'light') return false
-  const root = document.documentElement
-  const attr = root.getAttribute('data-kxed-theme')
+  const attr = document.documentElement.getAttribute('data-kxed-theme')
   if (attr === 'dark') return true
   if (attr === 'light') return false
-  if (root.classList.contains('dark')) return true
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
 function themeCacheKey(mode: string | undefined) {
-  const root = document.documentElement
-  const attr = root.getAttribute('data-kxed-theme') || ''
-  return `${detectDarkTheme(mode) ? 'dark' : 'light'}|${attr}|${root.classList.contains('dark') ? '1' : '0'}`
+  const attr = document.documentElement.getAttribute('data-kxed-theme') || ''
+  return `${detectDarkTheme(mode) ? 'dark' : 'light'}|${attr}`
 }
 
 // ECharts 在 canvas 上画，认不得 var()、light-dark() 与 color-mix()，交给它之前换成计算值。

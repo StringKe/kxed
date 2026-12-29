@@ -1,6 +1,6 @@
 import type { KxedHooks } from '#runtime/behavior/hooks'
 import type { Command, WireMessage } from '#runtime/protocol/index'
-import type { TransportManager } from '#runtime/transport/index'
+import type { TransportManager } from '#runtime/transport/manager'
 import type { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。

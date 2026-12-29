@@ -1,5 +1,6 @@
 import { keepsClientOpen } from './deferred-fields'
-import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
+import { clearDirtyFields, ensureFormDirtyTracking, isControlUnconfirmed } from './form-dirty'
+import { formIdentityChanged } from './form-identity'
 import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClearedCloak, isClientFloatingState, isClientOpenState, isClientOwnedAttr, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE, withLiveTransitionClasses } from './patch-guards'
 
 export interface DomPatchOptions {

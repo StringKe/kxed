@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { ASSETS } from '#tests/paths'
-import { launchBrowser, openPage } from '#tests/real-browser'
+import { bundle, launchBrowser, openPage } from '#tests/real-browser'
 
 let browser
 
@@ -35,11 +35,25 @@ const record = () => {
   }).observe(document, { childList: true, subtree: true })
 }
 
+// 缺驱动的宽限期（islands.ts 的 1000ms 定时器）由用例放行，机器快慢都不影响注册与超时的先后。
+const holdGrace = () => {
+  window.__grace = []
+  const real = window.setTimeout
+  window.setTimeout = (handler, delay, ...rest) => (delay === 1_000 ? (window.__grace.push(handler), -1) : real(handler, delay, ...rest))
+}
+
+const expireGrace = async (tab) => {
+  await tab.waitForFunction(() => window.__grace.length > 0)
+  await tab.evaluate(() => {
+    for (const handler of window.__grace.splice(0)) handler()
+  })
+}
+
 const style = (name) => ({ type: 'text/css', body: readFileSync(ASSETS + name, 'utf8') })
 
 function open(body, options = {}) {
   return openPage(browser, page(body), {
-    init: record,
+    init: `(${String(record)})(); (${String(holdGrace)})()`,
     head: '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/tokens-components.css"><link rel="stylesheet" href="/island.css">',
     ...options,
     files: {
@@ -70,6 +84,7 @@ test('a missing driver and a 404 driver script show the localized error without 
     assert.ok(placeholder.height > 0 && placeholder.painted, JSON.stringify(placeholder))
     assert.equal(placeholder.errors, 0)
 
+    await expireGrace(tab)
     assert.equal(await errorOf(tab, 'gone'), '加载不了 gone')
     assert.equal(await errorOf(tab, 'lost'), '加载不了 lost')
     assert.equal(await tab.textContent('#rest'), 'rest of page')
@@ -87,10 +102,9 @@ test('a driver registered shortly after load mounts without ever flashing an err
   const opened = await open(island('late', 'late'))
   try {
     const tab = opened.page
-    await tab.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)))
     // mount 不往槽里加节点时，占位靠 ready 属性撤掉。
     await tab.evaluate(() => window.$kxed.registerIsland('late', { mount: () => null }))
-    await tab.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1_200)))
+    await expireGrace(tab)
     const state = await tab.evaluate(() => ({
       seen: window.__seen,
       reported: window.__reported,
@@ -183,7 +197,7 @@ test('the ECharts driver reports an error when the chart library never loads', a
       window.setTimeout = (handler, delay, ...rest) => real(handler, delay === 50 ? 0 : delay, ...rest)
     },
     application: '<script defer src="/vendor/echarts.min.js"></script><script defer src="/echarts-driver.js"></script>',
-    files: { '/echarts-driver.js': { type: 'text/javascript', body: readFileSync(ASSETS + 'echarts-driver.js', 'utf8') } },
+    files: { '/echarts-driver.js': { type: 'text/javascript', body: await bundle('src/entries/echarts-driver.ts') } },
   })
   try {
     assert.equal(await errorOf(opened.page, 'chart'), '加载不了 chart')

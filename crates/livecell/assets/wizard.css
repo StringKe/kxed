@@ -204,8 +204,8 @@
     justify-content: flex-end;
   }
 
-  /* 窄屏改为竖排，保留每一步的序号、标题、描述与竖向连线；导航式窄屏只展示当前步标题，其余步名称作为按钮可访问名保留。 */
-  @media (width < 36rem) {
+  /* 窄容器改为竖排，保留每一步的序号、标题、描述与竖向连线；导航式只展示当前步标题，其余步名称作为按钮可访问名保留。 */
+  @container kxed (width < 36rem) {
     .kxed-wizard:not(.kxed-wizard-navigation) {
       .kxed-wizard-list {
         flex-direction: column;
@@ -266,7 +266,7 @@
   }
 
   /* 竖排：步骤条居左、面板与动作占右列，连线改到序号下方竖着连到下一步；窄容器回到横排。 */
-  @media (width >= 48rem) {
+  @container kxed (width >= 48rem) {
     .kxed-wizard-vertical {
       grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
       align-items: start;

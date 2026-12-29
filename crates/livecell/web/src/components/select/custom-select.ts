@@ -1,21 +1,12 @@
 import { dispatchFieldEvents } from '#runtime/dom/field-write'
+import { closePicker } from '#runtime/behavior/alpine'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 import { removeSelectTagValue } from './select-sync'
-
-interface PickerScope {
-  open?: unknown
-}
 
 const REMOVE_TAG_SELECTOR = '[data-kxed-select-remove-tag]'
 
 function ownedBy<T extends Element>(element: T | null, root: HTMLElement): T | null {
   return element?.closest('[data-livecell-custom-select]') === root ? element : null
-}
-
-function closePicker(root: HTMLElement) {
-  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => PickerScope | undefined } | undefined) : undefined
-  const scope = alpine?.$data?.(root)
-  if (scope && typeof scope.open === 'boolean') scope.open = false
 }
 
 function handleClick(root: HTMLElement, event: Event) {

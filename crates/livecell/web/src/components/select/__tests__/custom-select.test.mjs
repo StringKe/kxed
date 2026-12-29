@@ -187,6 +187,13 @@ test('searchless kxedPicker focuses selected or first option, roams with arrow k
   vi.stubGlobal('Element', FakeElement)
   vi.stubGlobal('HTMLElement', FakeElement)
   vi.stubGlobal('HTMLInputElement', class {})
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   let keydownListener
   const doc = {
     activeElement: trigger,

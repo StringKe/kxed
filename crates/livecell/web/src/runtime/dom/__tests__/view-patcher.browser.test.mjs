@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { isSafeAttrName, isSafeUrl, checkTemplateId } from '../view-patcher'
+import { isSafeAttrName, isSafeUrl, checkTemplateId } from '../patch-guards'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 import { assertReportBoundaries, EMPTY_FULL_SYNC_CASES, evalReportBoundaries, REPORT_EDGE_CASES } from './view-patcher-cases.mjs'
 

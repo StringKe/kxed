@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { localizeTimes, localTimeText, localTimeTitle, normalizeTimeZone } from '../local-time'
+import { formatLocalTime, localizeTimes, normalizeTimeZone } from '../local-time'
+
+const localTimeText = (...args) => formatLocalTime(...args)?.text ?? null
+const localTimeTitle = (datetime, locale, timeZone) => formatLocalTime(datetime, 'datetime', locale, timeZone).title
 
 test('zoned instants are rewritten in the viewer time zone with the server text shape', () => {
   assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', 'Asia/Shanghai'), '2026-10-19 11:28:05')
@@ -69,7 +72,7 @@ test('localizeTimes respects per-element data-livecell-tz, syncs UTC±HH:MM titl
   }
 })
 
-test('localTimeTitle formats business wall time with UTC±HH:MM offset across zones', () => {
+test('the title formats business wall time with UTC±HH:MM offset across zones', () => {
   assert.equal(localTimeTitle('2026-12-11T23:03:55Z', 'zh-CN', 'Asia/Dubai'), '2026-12-12 03:03:55 UTC+04:00')
   assert.equal(localTimeTitle('2026-12-11T23:03:55Z', 'en-US', 'UTC'), '2026-12-11 23:03:55 UTC+00:00')
   assert.equal(localTimeTitle('2026-09-05T11:22:33Z', 'en-US', 'Asia/Calcutta'), '2026-09-05 16:52:33 UTC+05:30')

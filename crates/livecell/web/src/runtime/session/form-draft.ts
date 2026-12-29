@@ -1,8 +1,6 @@
 import { dispatchFieldEvents as dispatchControlEvents } from '#runtime/dom/field-write'
 import { readCustomSelectLabel, syncCustomSelectUi } from './form-draft-select'
-import { showDraftRestoredToast, TOAST_DURATION_MS } from '#runtime/ui/form-draft-toast'
-
-export { TOAST_DURATION_MS }
+import { showDraftRestoredToast } from '#runtime/ui/form-draft-toast'
 
 const DIRTY_ATTR = 'data-kxed-form-dirty'
 const DRAFT_PREFIX = 'kxed:form-draft:'
@@ -15,7 +13,7 @@ const SEARCH_CONTROL = '.kxed-options-search, .kxed-table-search, [data-kxed-col
 const DIRTY_HOST = 'form, .kxed-modal, .kxed-drawer, [data-livecell-page]'
 const CUSTOM_HIDDEN_HOST = '.kxed-select-panel, .kxed-tree-select, .kxed-picker-root, [data-livecell-slider], [data-livecell-date-range]'
 
-export type DraftEntry = { kind: 'value'; value: string } | { kind: 'hidden'; value: string; label?: string } | { kind: 'checkbox'; checked: boolean } | { kind: 'checkbox-group'; values: string[] } | { kind: 'radio'; value: string } | { kind: 'select-multiple'; values: string[] }
+type DraftEntry = { kind: 'value'; value: string } | { kind: 'hidden'; value: string; label?: string } | { kind: 'checkbox'; checked: boolean } | { kind: 'checkbox-group'; values: string[] } | { kind: 'radio'; value: string } | { kind: 'select-multiple'; values: string[] }
 
 interface DraftPayload {
   savedAt: number
@@ -35,7 +33,7 @@ function isSelect(el: unknown): el is HTMLSelectElement {
   return typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement
 }
 
-export function isSearchControl(element: Element): boolean {
+function isSearchControl(element: Element): boolean {
   return typeof element.matches === 'function' && element.matches(SEARCH_CONTROL)
 }
 

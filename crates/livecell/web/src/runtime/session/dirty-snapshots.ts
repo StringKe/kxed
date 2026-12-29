@@ -1,5 +1,5 @@
 import { beginConfirmedRender } from '#runtime/dom/deferred-fields'
-import { clearDirtyFields, confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '#runtime/dom/form-dirty'
+import { confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '#runtime/dom/form-dirty'
 import { controlGroupValue, type BindableElement } from '#runtime/dom/field-value'
 import type { Command, WireUpdate } from '#runtime/protocol/index'
 
@@ -57,10 +57,6 @@ export function setCommandDirtySnapshots(command: Command, snapshots: DirtyField
   else snapshotsByCommand.delete(command)
 }
 
-export function getCommandDirtySnapshots(command: Command): DirtyFieldSnapshot[] | undefined {
-  return snapshotsByCommand.get(command)
-}
-
 export function transferCommandDirtySnapshots(from: Command, to: Command) {
   setCommandDirtySnapshots(to, snapshotsByCommand.get(from))
 }
@@ -77,5 +73,3 @@ export function confirmDelivered(command: Command) {
   beginConfirmedRender(snapshots)(true)
   confirmDirtyFields(snapshots)
 }
-
-export { beginConfirmedRender, clearDirtyFields, confirmDirtyFields }

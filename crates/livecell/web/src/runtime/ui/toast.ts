@@ -1,6 +1,5 @@
 import { dismissNotification, notificationStack } from './leaving'
-import { closeButton } from './close-button'
-import { node } from '#runtime/dom/node'
+import { closableNotice } from './notice'
 import { noticeText } from './notice-text'
 
 const TOAST_MS = 2000
@@ -10,15 +9,8 @@ export function showCopyResult(source: Element, ok: boolean, done: string) {
   const stack = notificationStack()
   if (!stack) return
   const text = noticeText('copy', source)
-  const toast = node(
-    'div',
-    { className: 'kxed-notification' },
-    { 'data-level': ok ? 'success' : 'danger', 'data-livecell-runtime': '', role: ok ? 'status' : 'alert' },
-    node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: ok ? done : text.failed })),
-  )
-  const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
-  dismiss.addEventListener('click', () => dismissNotification(toast))
-  toast.append(dismiss)
+  const { toast, close } = closableNotice({ title: ok ? done : text.failed, level: ok ? 'success' : 'danger', role: ok ? 'status' : 'alert' }, text.dismiss)
+  close.addEventListener('click', () => dismissNotification(toast))
   stack.append(toast)
   window.setTimeout(() => toast.isConnected && dismissNotification(toast), TOAST_MS)
 }

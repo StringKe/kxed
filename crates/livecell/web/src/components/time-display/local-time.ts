@@ -190,7 +190,9 @@ function formatWallAndTitle(instant: Date, locale: string, timeZone?: string) {
   return { date, hour, minute, second, title }
 }
 
-function formatLocalTime(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): { text: string; title: string } | null {
+// 正文与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
+// 悬停说明与服务端 `TimeDisplay` 同口径：`YYYY-MM-DD HH:mm:ss UTC±HH:MM`。不带时区或无法解析的值返回 null，保留服务端文本。
+export function formatLocalTime(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): { text: string; title: string } | null {
   const parsed = parseZonedInstant(datetime)
   if (!parsed) return null
   const { instant, hasSeconds } = parsed
@@ -207,18 +209,6 @@ function formatLocalTime(datetime: string, style: string, locale: string, timeZo
   }
   const seconds = hasSeconds ? `:${wall.second}` : ''
   return { text: `${wall.date} ${wall.hour}:${wall.minute}${seconds}`, title: wall.title }
-}
-
-// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
-export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): string | null {
-  return formatLocalTime(datetime, style, locale, timeZone, nowMs)?.text ?? null
-}
-
-// 悬停 title 与服务端 `TimeDisplay` 100% 同口径：`YYYY-MM-DD HH:mm:ss UTC±HH:MM`。
-export function localTimeTitle(datetime: string, locale: string, timeZone?: string): string | null {
-  const parsed = parseZonedInstant(datetime)
-  if (!parsed) return null
-  return formatWallAndTitle(parsed.instant, locale, timeZone).title
 }
 
 export function formatFullDateTime(instant: Date, locale: string, timeZone?: string): string {

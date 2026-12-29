@@ -25,7 +25,6 @@ interface SearchState {
 }
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad|iPod/i
-const OPEN_MODAL = '[data-kxed-modal-open],[aria-modal="true"]:not([hidden]):not([x-cloak]),dialog[open]'
 
 // 本地收起记在元素上：结果到达时 morph 改写 x-data 会重建组件，服务端算出的 open 不能把用户刚关掉的面板再打开。
 const dismissed = new WeakSet<Element>()
@@ -79,9 +78,9 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     close() {
       self.open = false
     },
-    // 监听挂在 window 上。带 Shift 或 Alt 的组合属于浏览器或应用；有弹窗打开时搜索框在背景里，不抢焦点。
+    // 监听挂在 window 上。带 Shift 或 Alt 的组合属于浏览器或应用。内置弹窗打开时背景带 inert；dialog[open] 留给应用自己的原生对话框，它不加这个属性。
     focusShortcut(event) {
-      if (event.shiftKey || event.altKey || self.$el.closest('[inert]') || document.querySelector(OPEN_MODAL)) return
+      if (event.shiftKey || event.altKey || self.$el.closest('[inert]') || document.querySelector('dialog[open]')) return
       event.preventDefault()
       const input = self.$refs.input as HTMLInputElement | undefined
       input?.focus()

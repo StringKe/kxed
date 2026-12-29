@@ -1,5 +1,5 @@
-import { closeButton } from './close-button'
 import { node } from '#runtime/dom/node'
+import { closableNotice } from './notice'
 import { noticeText } from './notice-text'
 import { dismissNotification, notificationStack } from './leaving'
 
@@ -36,11 +36,9 @@ export function showDraftRestoredToast(root: Document, onDiscard: () => void) {
   if (typeof root.getElementById === 'function' && root.getElementById(TOAST_ID)) return
   const stack = notificationStack(root)
   if (!stack) return
-  const text = restoredMessage(root)
   const discard = node('button', { type: 'button', className: 'kxed-button', textContent: discardLabel(root) }, { 'data-kxed-size': 'sm', 'data-kxed-draft-discard': '' })
-  const close = closeButton({ label: dismissLabel(root), className: 'kxed-notification-close' })
-  const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text }), node('div', { className: 'kxed-command-notice-actions' }, {}, discard))
-  const toast = node('div', { id: TOAST_ID, className: 'kxed-notification kxed-draft-restored-toast' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
+  const actions = node('div', { className: 'kxed-command-notice-actions' }, {}, discard)
+  const { toast, close } = closableNotice({ id: TOAST_ID, className: 'kxed-draft-restored-toast', title: restoredMessage(root), extras: [actions], level: 'info', role: 'status', polite: true }, dismissLabel(root))
   let timer: ReturnType<typeof setTimeout> | null = null
   let dismissed = false
   let hovered = false

@@ -1,7 +1,10 @@
 use super::css_source::{Segment, segments};
 use std::path::Path;
 
-const SCOPE: &str = "crates/livecell/web/src/";
+const SCOPES: &[&str] = &[
+    "crates/livecell/web/src/",
+    "crates/plugins/src/settings/fly/",
+];
 /// 组件样式按需加载，先到的文件决定层的先后，所以每个文件都以这一句开头。
 const ORDER: &str = "@layer foundation, components, patterns, shell;";
 const LAYERS: &[&str] = &["foundation", "components", "patterns", "shell"];
@@ -35,7 +38,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     let Some(name) = path.to_str() else {
         return Vec::new();
     };
-    if !name.ends_with(".css") || !name.starts_with(SCOPE) {
+    if !name.ends_with(".css") || !SCOPES.iter().any(|scope| name.starts_with(scope)) {
         return Vec::new();
     }
     let mut failures = Vec::new();

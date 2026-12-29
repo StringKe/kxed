@@ -1,4 +1,5 @@
 import { isRtl } from '#runtime/dom/direction'
+import { NARROW } from '#runtime/behavior/breakpoints'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
 import { claimOpen, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
 
@@ -22,11 +23,10 @@ interface AppSwitcherState {
   focusLeave(event: FocusEvent): void
 }
 
-const NARROW_MEDIA = '(width < 48rem)'
 const PANEL_GAP = 4
 
 function isNarrow(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW_MEDIA).matches
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
 }
 
 function setFolderVisual(folder: HTMLElement, expanded: boolean) {

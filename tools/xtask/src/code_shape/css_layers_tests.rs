@@ -92,6 +92,14 @@ fn registered_files_exist() {
 }
 
 #[test]
+fn the_settings_plugin_stylesheet_is_checked() {
+    let path = "crates/plugins/src/settings/fly/flags/features.css";
+    assert!(support::workspace_root().join(path).is_file(), "{path}");
+    let body = "@layer components { .a { color: red; } }";
+    assert_eq!(flagged(path, &[body]), ["1"]);
+}
+
+#[test]
 fn build_outputs_and_other_trees_are_out_of_scope() {
     for path in [
         "crates/livecell/assets/menu.css",

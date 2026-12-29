@@ -1,9 +1,8 @@
 import type { KxedBrowser, KxedDispose } from '#runtime/behavior/contract'
 import type { Component } from '#runtime/behavior/alpine'
+import { NARROW } from '#runtime/behavior/breakpoints'
+import { relayout } from '#runtime/behavior/relayout'
 import { scrollEdges, type ScrollEdges } from '#runtime/behavior/scroll-edges'
-
-// 与 panel-layouts.css 里窄屏断点同一个值：窄屏的入口行在行内滚动，不用「更多」。
-const NARROW = '(width < 48rem)'
 
 // 横排放不下时能留在行内的入口个数。「更多」占一个位置，放得下全部入口时不需要它。
 export function visibleCount(widths: readonly number[], gap: number, moreWidth: number, available: number): number {
@@ -32,10 +31,9 @@ export function topnav(kxed: KxedBrowser): Component<TopnavState> {
   let root: HTMLElement
   let list: HTMLElement
   let edges: ScrollEdges | null = null
-  let observer: ResizeObserver | null = null
   let dispose: KxedDispose | null = null
-  let width = -1
-  const narrow = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
+  // 窄屏的入口行在行内滚动，不用「更多」。
+  const narrow = () => window.matchMedia(NARROW).matches
   const layout = () => {
     const entries = Array.from(list.children).filter((item): item is HTMLElement => item instanceof HTMLElement && !item.classList.contains('kxed-topnav-more'))
     const more = list.querySelector<HTMLElement>(':scope > .kxed-topnav-more')
@@ -45,14 +43,13 @@ export function topnav(kxed: KxedBrowser): Component<TopnavState> {
     if (more) more.hidden = true
     const trigger = more?.querySelector<HTMLElement>('.kxed-topnav-trigger')
     trigger?.removeAttribute('data-kxed-trail')
-    width = root.clientWidth
     edges?.sync()
     if (!more || narrow()) return
     const widths = entries.map((entry) => entry.getBoundingClientRect().width)
     const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0
     more.hidden = false
     const moreWidth = more.getBoundingClientRect().width
-    const count = visibleCount(widths, gap, moreWidth, width)
+    const count = visibleCount(widths, gap, moreWidth, root.clientWidth)
     if (count >= entries.length) {
       more.hidden = true
       return
@@ -74,18 +71,9 @@ export function topnav(kxed: KxedBrowser): Component<TopnavState> {
       if (!found) return
       list = found
       edges = scrollEdges(root, list, narrow)
-      observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.clientWidth !== width && layout()) : null
-      observer?.observe(root)
-      dispose = kxed.hook('morph.updated', (detail) => {
-        const scope = (detail as { scope?: Element } | undefined)?.scope
-        if (scope && !scope.contains(root) && !root.contains(scope)) return
-        if (root.isConnected) layout()
-      })
-      layout()
-      void document.fonts?.ready.then(() => root.isConnected && layout())
+      dispose = relayout(kxed, root, layout)
     },
     destroy() {
-      observer?.disconnect()
       edges?.dispose()
       dispose?.()
       dispose = null

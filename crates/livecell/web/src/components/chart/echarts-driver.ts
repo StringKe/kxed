@@ -1,8 +1,8 @@
 // Livecell ECharts 图表驱动：解析 CSS 设计令牌、跟随暗色主题、morph 保活增量更新并回传交互事件。
 import type * as Echarts from 'echarts'
-import type { KxedChartPayload, KxedIslandContext } from '#runtime/behavior/contract'
+import type { KxedChartPayload, KxedIslandContext, KxedPlugin } from '#runtime/behavior/contract'
+import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
 import { createColorResolver, detectDarkTheme } from './echarts-colors'
-import { installIslandDriver } from './island-driver'
 
 declare global {
   interface Window {
@@ -30,7 +30,7 @@ function resolveOptionColors(resolver: ColorResolver, value: unknown): unknown {
   if (!value || typeof value !== 'object') return value
   const out: Record<string, unknown> = {}
   for (const [key, child] of Object.entries(value)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    if (FORBIDDEN_KEYS.has(key)) continue
     out[key] = resolveOptionColors(resolver, child)
   }
   return out
@@ -165,9 +165,9 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
     if (!disposed && chart && (!payload.theme || payload.theme === 'auto')) render(true)
   }
   const themeObserver = new MutationObserver(followTheme)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-kxed-theme'] })
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-  mediaQuery.addEventListener('change', followTheme)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kxed-theme'] })
+  const lifetime = new AbortController()
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', followTheme, { signal: lifetime.signal })
 
   return {
     update(nextPayload: KxedChartPayload, nextCtx: KxedIslandContext) {
@@ -181,7 +181,7 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
       clearTimeout(resizeTimer)
       resizeObserver.disconnect()
       themeObserver.disconnect()
-      mediaQuery.removeEventListener('change', followTheme)
+      lifetime.abort()
       colorResolver.dispose()
       chart?.dispose()
       chart = null
@@ -189,10 +189,12 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
   }
 }
 
-export function installEchartsDriver() {
-  installIslandDriver<ReturnType<typeof mountChart>, KxedChartPayload>('__kxedEchartsDriverRegistered', 'kxed.echarts', {
-    mount: mountChart,
-    update: (instance, payload, ctx) => instance.update(payload, ctx),
-    unmount: (instance) => instance.dispose(),
-  })
+export const echartsPlugin: KxedPlugin = {
+  name: 'kxed:echarts',
+  setup: (kxed) =>
+    kxed.registerIsland<ReturnType<typeof mountChart>, KxedChartPayload>('kxed.echarts', {
+      mount: mountChart,
+      update: (instance, payload, ctx) => instance.update(payload, ctx),
+      unmount: (instance) => instance.dispose(),
+    }),
 }

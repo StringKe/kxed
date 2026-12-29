@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
 import { KxedHooks } from '#runtime/behavior/hooks'
-import { abortConditionalPasskey, applyPasskeySupport, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, loginPasskey, passkeyPlugin, registerPasskey, startConditionalPasskey } from '../passkey'
+import { abortConditionalPasskey, applyPasskeySupport, loginPasskey, passkeyPlugin, registerPasskey, startConditionalPasskey } from '../passkey'
+import { isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError } from '../passkey-codec'
 import { b64url, createPasskeyEnv, fakeCredential, FakeElement } from '#tests/passkey-harness'
 
 afterEach(() => {

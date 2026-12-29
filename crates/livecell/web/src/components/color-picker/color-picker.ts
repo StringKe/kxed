@@ -1,8 +1,9 @@
+import { clamp } from '#runtime/dom/decimal'
 import { setFieldValue } from '#runtime/dom/field-write'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 自定义取色器（HSV <-> HEX 双向同步），替代浏览器原生 color 弹窗。
-export interface HsvColor {
+interface HsvColor {
   h: number
   s: number
   v: number
@@ -54,10 +55,6 @@ export function hsvToHex(h: number, s: number, v: number): string {
       .toString(16)
       .padStart(2, '0')
   return `#${byte(rf)}${byte(gf)}${byte(bf)}`
-}
-
-function clamp(value: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, value))
 }
 
 function readHsv(root: HTMLElement): HsvColor {

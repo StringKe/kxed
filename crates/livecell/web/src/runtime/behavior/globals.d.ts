@@ -1,7 +1,8 @@
 // 浏览器全局对象的内部声明。runtime 不发布类型，这里只让 TypeScript 认识页面上已经存在的 Alpine 与 runtime 自己挂的 $kxed，不描述对外 SDK。
 import type { WebTransportClient } from '#runtime/transport/webtransport-client'
 import type { ComponentStack } from '#runtime/dom/stack-manager'
-import type { createViewPatcher, patchDomTree } from '#runtime/dom/view-patcher'
+import type { patchDomTree } from '#runtime/dom/dom-tree-patch'
+import type { createViewPatcher } from '#runtime/dom/view-patcher'
 import type { KxedBrowser, KxedDispose, KxedPlugin } from './contract'
 import type { UploadDeadlines, UploadTransport } from '#runtime/transport/upload'
 

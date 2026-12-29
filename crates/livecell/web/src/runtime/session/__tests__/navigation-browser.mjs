@@ -148,6 +148,7 @@ export function fakeBrowser() {
     },
   }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: {
       magic() {},
     },

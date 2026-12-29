@@ -37,13 +37,9 @@ function hasTextSelection(): boolean {
   return typeof text === 'string' && text.length > 0
 }
 
+// 帮助弹窗与抽屉收起时隐藏的是外层，面板自己的 display 不是 none，要连祖先一起看。
 function isVisibleOverlay(element: Element): boolean {
-  if (element.closest('[hidden],[inert]')) return false
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    const style = window.getComputedStyle(element)
-    if (style.display === 'none' || style.visibility === 'hidden') return false
-  }
-  return true
+  return !element.closest('[hidden],[inert]') && element.checkVisibility({ visibilityProperty: true })
 }
 
 function setRowHighlight(row: Element, active: boolean) {

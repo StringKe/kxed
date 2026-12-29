@@ -149,13 +149,11 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
           root.addEventListener('change', onHiddenChange, { signal })
         }
         // 本地过滤读选项节点上的标签，Alpine 跟踪不到节点：服务端补丁增删或改名选项后靠版本号重算。
-        if (typeof MutationObserver === 'function') {
-          const options = new MutationObserver(() => {
-            self.optionsRevision += 1
-          })
-          options.observe(root, { subtree: true, childList: true, attributeFilter: ['data-livecell-label'] })
-          signal.addEventListener('abort', () => options.disconnect(), { once: true })
-        }
+        const changes = new MutationObserver(() => {
+          self.optionsRevision += 1
+        })
+        changes.observe(root, { subtree: true, childList: true, attributeFilter: ['data-livecell-label'] })
+        signal.addEventListener('abort', () => changes.disconnect(), { once: true })
         const alpine = typeof window !== 'undefined' ? window.Alpine : undefined
         if (kxed && typeof alpine?.effect === 'function') {
           let lastSeen: string | null = null

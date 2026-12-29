@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { TransportManager } from '../index'
+import { TransportManager } from '../manager'
 
 function bootWindow() {
   globalThis.document = { addEventListener() {}, visibilityState: 'visible' }

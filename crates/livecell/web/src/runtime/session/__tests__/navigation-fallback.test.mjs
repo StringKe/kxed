@@ -176,6 +176,7 @@ function installGlobals(listeners, assigned) {
     querySelector: (selector) => (selector === '[data-livecell-page]' ? globalThis.document.pageRoot : null),
   }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     location: {
       href: 'http://example.test/admin/dashboard',
       origin: 'http://example.test',

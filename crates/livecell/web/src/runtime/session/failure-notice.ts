@@ -1,5 +1,5 @@
-import { closeButton } from '#runtime/ui/close-button'
 import { node } from '#runtime/dom/node'
+import { closableNotice, notice } from '#runtime/ui/notice'
 import { noticeText, requestIdText, versionMismatchNoticeText } from '#runtime/ui/notice-text'
 import { dismissNotification, notificationStack } from '#runtime/ui/leaving'
 import type { ActiveCommand, Command } from '#runtime/protocol/index'
@@ -24,12 +24,12 @@ export function showVersionMismatchNotice(from: Element | null = null, reload: (
   const reloadBtn = node('button', { type: 'button', className: 'kxed-button kxed-color-primary', textContent: text.action }, { 'data-kxed-size': 'sm' })
   reloadBtn.addEventListener('click', () => reload())
   const laterBtn = node('button', { type: 'button', className: 'kxed-button kxed-button-subtle kxed-color-gray', textContent: text.dismiss }, { 'data-kxed-size': 'sm' })
-  const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
-  const notice = node('div', { id: VERSION_MISMATCH_ID, className: 'kxed-notification kxed-version-mismatch' }, { 'data-level': 'warning', 'data-livecell-runtime': '', role: 'alert' }, content(text, node('div', { className: 'kxed-command-notice-actions' }, {}, reloadBtn, laterBtn)), dismiss)
-  const close = () => dismissNotification(notice)
-  laterBtn.addEventListener('click', close)
-  dismiss.addEventListener('click', close)
-  stack.append(notice)
+  const actions = node('div', { className: 'kxed-command-notice-actions' }, {}, reloadBtn, laterBtn)
+  const { toast, close } = closableNotice({ id: VERSION_MISMATCH_ID, className: 'kxed-version-mismatch', title: text.title, message: text.message, extras: [actions], level: 'warning', role: 'alert' }, text.dismiss)
+  const dismiss = () => dismissNotification(toast)
+  laterBtn.addEventListener('click', dismiss)
+  close.addEventListener('click', dismiss)
+  stack.append(toast)
 }
 // 首段期限到期后命令改走 POST 或重放，这里稍晚半秒再看，期限到点时正好结算的命令不闪一下提示。
 export const WAITING_DELAY_MS = COMMAND_TIMEOUT_MS + 500
@@ -58,7 +58,8 @@ export class FailureNotice {
 
   #waiting(command: ActiveCommand) {
     if (this.#waitingFor !== command.eventId || command.received || !this.#pending(command.eventId) || !document.body) return
-    this.#mount(command, node('div', { id: WAITING_ID, className: 'kxed-notification kxed-command-waiting' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status' }, content(noticeText('command-waiting', command.loading))))
+    const { title, message } = noticeText('command-waiting', command.loading)
+    this.#mount(command, notice({ id: WAITING_ID, className: 'kxed-command-waiting', title, message, level: 'info', role: 'status' }))
   }
 
   #answered(eventId: string) {
@@ -68,15 +69,15 @@ export class FailureNotice {
     if (this.#root?.id === WAITING_ID) this.close()
   }
 
-  #mount(command: Command, notice: HTMLElement) {
+  #mount(command: Command, toast: HTMLElement) {
     const stack = notificationStack()
     if (!stack) return
     const waitingFor = this.#waitingFor
     this.close()
     this.#waitingFor = waitingFor
-    this.#root = notice
+    this.#root = toast
     this.#target = command.target
-    stack.append(notice)
+    stack.append(toast)
   }
 
   sent(command: ActiveCommand) {
@@ -106,8 +107,6 @@ export class FailureNotice {
       this.close()
       this.#retry(resend(command))
     })
-    const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
-    dismiss.addEventListener('click', () => this.close())
     const extras: HTMLElement[] = []
     if (requestId) {
       const reqText = requestIdText(command.loading)
@@ -139,7 +138,9 @@ export class FailureNotice {
       extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton, feedback))
     }
     extras.push(node('div', { className: 'kxed-command-notice-actions' }, {}, retry))
-    this.#mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))
+    const { toast, close } = closableNotice({ id: FAILED_ID, className: 'kxed-command-failed', title: text.title, message: text.message, extras, level: 'danger', role: 'alert' }, text.dismiss)
+    close.addEventListener('click', () => this.close())
+    this.#mount(command, toast)
   }
 
   /** 同一 target 的后续命令收到回执时撤掉提示：失败的那次已由新命令补上。 */
@@ -155,10 +156,6 @@ export class FailureNotice {
     this.#root = null
     this.#target = ''
   }
-}
-
-function content(text: { title: string; message: string }, ...rest: HTMLElement[]) {
-  return node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text.title }), node('p', { className: 'kxed-command-notice-message', textContent: text.message }), ...rest)
 }
 
 // 沿用原 event_id：超时的命令可能已在服务端执行，服务端按 event_id 回放结果，重试不会把它执行两次。

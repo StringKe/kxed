@@ -418,6 +418,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 写法 | 改成 |
 | --- | --- |
 | 指令值里有赋值，或由 `format!`、变量、常量算出来 | 状态改写放进浏览器组件的方法。算出来的只读值与方法调用经 `Directive::directive` 写入，它在 debug 构建里拒绝赋值 |
+| `x-data` 写对象字面量，`{}` 除外 | 状态放进浏览器组件，`x-data` 只写组件调用 |
 | `style` 里有普通属性 | 固定外观写成类。随数据变化的值用 `--kxed-*` 自定义属性传给样式 |
 | 内联 `<script>` 或 `on*=` 事件属性 | 脚本放进 `web/src/`，用 `script!(file:)` 引用。JSON 数据的 `<script>` 不受限 |
 

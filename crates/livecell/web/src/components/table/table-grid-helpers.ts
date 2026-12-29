@@ -1,9 +1,9 @@
 import { isRtl } from '#runtime/dom/direction'
+import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
 
 export const MIN_COL_WIDTH = 72
 const MAX_AUTOFIT_WIDTH = 640
 const STORAGE_PREFIX = 'kxed:table-col-widths:'
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 // 按 storageKey 内存缓存已解析列宽，避免每次 morph.updated 重复读 localStorage 与 JSON.parse。
 const widthsCache = new Map<string, Record<string, number>>()
 let cachedStorage: Storage | null = null
@@ -23,11 +23,6 @@ function syncCacheStorage(): Storage | null {
     cachedStorage = storage
   }
   return storage
-}
-
-export function clearTableWidthsCache() {
-  widthsCache.clear()
-  cachedStorage = null
 }
 
 export function tableStorageKey(table: Element): string | null {

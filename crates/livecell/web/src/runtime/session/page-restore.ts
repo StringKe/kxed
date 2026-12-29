@@ -1,9 +1,9 @@
 import type { WireUpdate } from '#runtime/protocol/index'
-import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, ITEM_SEGMENT, fieldPathWithinLimits, isItemSegment, parseFieldIndex } from '#runtime/dom/field-path'
+import { FIELD_PREFIX, ITEM_REF, ITEM_SEGMENT, fieldPathWithinLimits, isItemSegment, parseFieldIndex } from '#runtime/dom/field-path'
 import { restoreGroupValue, type BindableElement } from '#runtime/dom/field-value'
-import { isFormControl } from '#runtime/dom/patch-guards'
+import { CLIENT_DETAILS, isFormControl } from '#runtime/dom/patch-guards'
 import { PORTAL_ATTR } from '#runtime/dom/stack-manager'
-import { utf8Bytes } from '#runtime/protocol/json'
+import { FORBIDDEN_KEYS, utf8Bytes } from '#runtime/protocol/json'
 import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '#runtime/protocol/limits'
 
 export interface RestoreLimits {
@@ -40,7 +40,7 @@ export function restoreLimits(operations?: number, requestBytes?: number): Resto
 // 与 Rust 的偏离：浏览器侧拒绝原型污染段，防止对普通对象的赋值触发原型 setter；条目身份段只有服务端能解析，不在这里写。
 export function setPath(store: Record<string, unknown> | unknown[], path: string, value: unknown): Record<string, unknown> | unknown[] {
   const segments = path.split('.')
-  if (segments.some((segment, position) => FORBIDDEN_SEGMENTS.has(segment) || isItemSegment(segment, position))) return store
+  if (segments.some((segment, position) => FORBIDDEN_KEYS.has(segment) || isItemSegment(segment, position))) return store
   if (!fieldPathWithinLimits(segments)) return store
   return applySegment(store, segments, value) as Record<string, unknown> | unknown[]
 }
@@ -183,7 +183,7 @@ function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries
 
 // 根层键作为单段路径写入，服务端单段分支不按下标解释，只拒绝 `$ref`；数字根键的子路径会把根建成数组，只能整值写回。
 function rootKey(key: string): boolean {
-  return key !== '' && !key.includes('.') && key !== ITEM_REF && !FORBIDDEN_SEGMENTS.has(key)
+  return key !== '' && !key.includes('.') && key !== ITEM_REF && !FORBIDDEN_KEYS.has(key)
 }
 
 // 以 `@` 开头的子键在服务端会被当成条目身份段，只能随父对象整值写回。
@@ -260,7 +260,6 @@ export function restoreFieldFocus(root: HTMLElement | null, captured: CapturedFo
 
 // 列设置与筛选面板的开合只在浏览器（见 patch-guards 的 isClientOpenState），morph 保得住，整根换页保不住：
 // Fly 列表勾选列后把列集合写进地址会换页。按面板绑定的字段路径认回展开的面板，焦点在面板里时送回同一个勾选框。
-const CLIENT_PANELS = 'details.kxed-table-column-toggle, details.kxed-table-filter-panel'
 const REOPENED = 'data-kxed-reopened'
 
 export interface CapturedPanels {
@@ -273,7 +272,7 @@ export function captureOpenPanels(root: HTMLElement | null): CapturedPanels | nu
   const fields: string[] = []
   let focus: CapturedPanels['focus'] = null
   const active = document.activeElement as HTMLInputElement | null
-  for (const details of root.querySelectorAll<HTMLDetailsElement>(`:is(${CLIENT_PANELS})[open]`)) {
+  for (const details of root.querySelectorAll<HTMLDetailsElement>(`${CLIENT_DETAILS}[open]`)) {
     const field = details.querySelector(':scope > [data-livecell-field]')?.getAttribute('data-livecell-field')
     if (!field) continue
     fields.push(field)
@@ -287,7 +286,7 @@ export function restoreOpenPanels(root: HTMLElement | null, captured: CapturedPa
   for (const field of captured.fields) {
     const body = root.querySelector<HTMLElement>('[data-livecell-field="' + escapeSelector(field) + '"]')
     const details = body?.parentElement
-    if (!(details instanceof HTMLDetailsElement) || !details.matches(CLIENT_PANELS)) continue
+    if (!(details instanceof HTMLDetailsElement) || !details.matches(CLIENT_DETAILS)) continue
     // 面板本来就开着：跳过展开动画，动画期间内容不可聚焦。
     details.setAttribute(REOPENED, '')
     details.open = true

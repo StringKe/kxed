@@ -879,7 +879,7 @@
 - **内置样式按组件重新分文件，删除没有组件输出的旧类（`kxed-livecell`：`web`、`assets`、`page`、`sdui`），破坏性变更**。页面外观不变。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更)。
   - `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，新增 `input.css`、`tag.css`、`button-variants.css`。在 `livecell.assets.local_dir` 里放了同名覆盖文件，或自己按文件名引用它们的应用要改。
   - `layouts.css` 改为每页都加载，不再由分节、分组和折叠面板按需登记。
-  - `Builder` 的样式移到 `collection.css`，随字段登记。
+  - `Builder` 的样式移到 `collection.css`，随字段登记。`Spoiler`、`Cascader`、`Transfer` 的样式移到 `spoiler.css`、`cascader.css`、`transfer.css`，同样随组件登记；按文件名逐个引用样式的应用要补上。
   - 外部前端页的 `__theme.css` 不再包含按钮变体与 `.kxed-link` 的颜色规则。
   - 删除 `.kxed-density-compact`、`.kxed-topbar-clock*`、`.kxed-table-cell-numeric`、`.kxed-table-cell-money`、`.kxed-table-cell-time`、`.kxed-expired`、`.kxed-expired-panel`、`data-kxed-surface-force` 与两段 `kxed-scroll-shadow-*` 关键帧。应用自己用了这些名字的，样式不再生效。
   - 选择器触发框的外框移到 `input.css`，开关文案的排布移到 `components.css`，链接颜色移到 `buttons.css`。使用默认样式清单的页面不用改。
@@ -1570,6 +1570,8 @@
 
 ### 修复
 
+- **横排详情里图片条目的标签不再沉到图片底部（`kxed-livecell`：`web`）**。
+- **窄屏顶栏不再因为面包屑稍长就把右侧按钮挤到第二行（`kxed-livecell`：`web`）**。
 - **默认深色或浅色的后台不再变回跟随系统（`kxed-livecell`：`page`、`web`）**。`PanelTheme::default_mode` 设成深色或浅色时，没有选过配色的用户此前先看到默认配色，脚本加载后又变成系统的配色。迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
   - 跟随系统时，登录页与结果页的 `data-kxed-theme` 是 `system`，页面开着时系统切换深浅色会跟着变。
   - 切换配色时整页一次换完，不再向页面注入 `<style>`。
@@ -1578,6 +1580,14 @@
   - 筛选弹窗、筛选抽屉、窄屏查询面板、保存前确认框、帮助弹窗与窄屏侧栏打开时，背景不能聚焦、不能点击、不能滚动，关闭后恢复。原本就停用的内容保持停用。
   - 弹窗里的气泡收起后，外层弹窗不再失去背景锁定与 Escape。叠着几层弹窗时，按一次 Escape 只关最上一层。
   - 帮助弹窗居中显示，此前排在页头里。
+  - 页面上有收起的帮助弹窗、抽屉或筛选面板时，全局搜索的 Ctrl+K 与 ⌘K 照常可用。应用自己写的模态浮层要挡住这个快捷键，改用内置弹窗组件或原生 `<dialog>`，见[升级指南](docs/how-to/UPGRADING.md#弹窗打开时锁定背景)。
+  - 页面上有收起的弹窗或抽屉时，按 Escape 能清掉表格的单元格焦点标记与行高亮。
+
+- **向导与穿梭框按所在容器的宽度换排（`kxed-livecell`：`web`）**。放进窄弹窗或窄抽屉时改成竖排，此前按窗口宽度判断。
+
+- **高级筛选的分组标题显示为中等字重（`kxed-livecell`：`web`）**。此前按常规字重显示。
+
+- **图表与热力图只按 `data-kxed-theme` 与系统配色判断深浅（`kxed-livecell`：`web`）**。`<html class="dark">` 不再算深色，迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
 
 - **`max_height` 表格与分组表头（`kxed-livecell`：`sdui::table`、`web`）**。
   - 设了 `max_height` 的表格改为整个表头吸顶，双行表头不再依赖脚本量高度。`stacked_on_narrow()` 的表格在 36rem 以下转成卡片后，滚动区里的排序链接条也不吸顶。

@@ -1,10 +1,7 @@
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue, isControlDirty, type BindableElement } from './field-value'
-import { beginVersionRender, changedSince, clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, ensureFormDirtyTracking, hasDirtyControlRecord, isControlUnconfirmed, markControlDirty, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from './form-dirty'
+import { beginVersionRender, changedSince, clearDirtyFields, ensureFormDirtyTracking, hasDirtyControlRecord, markControlDirty, resolveFormScope, SELECTION_PATH, type DirtyFieldSnapshot } from './form-dirty'
 import { isFormControl } from './patch-guards'
-
-export type { DirtyFieldSnapshot }
-export { clearDirtyFields, confirmDirtyFields, confirmDirtyPaths, isControlUnconfirmed, markControlDirty, snapshotDirtyFields }
 
 // 非 live 字段（data-livecell-bind）不逐键回传，当前值随下一次动作批次送达（docs/LIVECELL.md 第 6 节）。
 // 只发用户改过或与渲染值不同的控件：没碰过的字段服务端已有同一取值。type="hidden" 的值载体判不出脏值，靠它冒泡的 input/change 记为改过。

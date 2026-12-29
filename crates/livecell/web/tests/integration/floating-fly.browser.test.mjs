@@ -34,6 +34,7 @@ const STYLES = `<style>
   ${asset('table-view.css')}
   ${asset('pagination.css')}
   ${asset('pickers.css')}
+  ${asset('cascader.css')}
   ${asset('select-dropdown.css')}
   ${asset('color-input.css')}
   ${asset('filter-layout.css')}

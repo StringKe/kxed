@@ -27,6 +27,8 @@ fn calls_reads_custom_properties_data_scripts_and_the_entry_pass() {
         r#"<script type="application/json" data-kx-hydrate>{json}</script>"#,
         r#"// .attr("x-on:click", "open = true")"#,
         r#"let style = self.width.style();"#,
+        r#".attr("x-data", "{}")"#,
+        r#"<div x-data="{}">"#,
         "#[cfg(test)]",
         "mod tests {",
         r#"    const BAD: &str = "<i x-on:click=\"open=false\"></i>";"#,
@@ -53,13 +55,33 @@ fn assignments_computed_values_fixed_styles_and_scripts_are_rejected() {
         r#"    "x-on:click","#,
         r#"    "$wire.$set('a', 1)","#,
         r#")"#,
+        r#".attr("x-data", " { open: false }")"#,
+        r#"<div x-data="{ open: false }">"#,
     ];
     assert_eq!(
         flagged(&lines),
         [
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "13"
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "13", "16", "17"
         ]
     );
+}
+
+#[test]
+fn every_scope_is_checked_and_every_exemption_exists() {
+    let root = support::workspace_root();
+    for scope in frontend_inline::SCOPES {
+        assert!(root.join(scope).is_dir(), "{scope}");
+        let path = format!("{scope}sample.rs");
+        let lines = [r#".attr("x-on:click", "open = true")"#];
+        assert_eq!(
+            frontend_inline::failures(Path::new(&path), &lines).len(),
+            1,
+            "{scope}"
+        );
+    }
+    for file in frontend_inline::EXEMPT {
+        assert!(root.join(file).is_file(), "{file}");
+    }
 }
 
 #[test]

@@ -99,7 +99,7 @@ function setup(limits) {
       }
     },
   )
-  vi.stubGlobal('document', { body, addEventListener: (name, handler) => listeners.set(name, handler), createElement: () => new Shell(), querySelector: () => null })
+  vi.stubGlobal('document', { body, addEventListener: (name, handler) => listeners.set(name, handler), createElement: () => new Shell(), querySelector: () => null, querySelectorAll: () => [] })
   vi.stubGlobal('window', { location: { origin: 'http://example.test' }, dispatchEvent: (event) => (event.type === 'livecell:error' && errors.push(event.detail), true), setTimeout, clearTimeout })
   const interactions = new KxedInteractions({ currentPage: () => 'page-a', call: (...args) => (calls.push(args), Promise.resolve()), update: () => Promise.resolve() })
   if (limits) interactions.limits = limits

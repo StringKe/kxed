@@ -30,6 +30,11 @@ export class FakeElement {
     return null
   }
 
+  closest(selector) {
+    if (selector !== '.kxed-notifications') return null
+    return String(this.className).split(' ').includes('kxed-notifications') ? this : (this.parentElement?.closest(selector) ?? null)
+  }
+
   addEventListener(name, handler) {
     this.listeners.set(name, handler)
   }

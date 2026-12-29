@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
 import { announceExpired } from '../expired-notice'
-import { restoreFormDraft, saveFormDraft, TOAST_DURATION_MS } from '../form-draft'
+import { TOAST_DURATION_MS } from '#runtime/ui/form-draft-toast'
+import { restoreFormDraft, saveFormDraft } from '../form-draft'
 import { bootDocument, FakeElement, focusedElement } from './expired-harness.mjs'
 
 const notices = (body) => body.children.filter((child) => child.getAttribute('role') === 'alertdialog')

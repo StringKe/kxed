@@ -1,9 +1,10 @@
+import { clamp } from '#runtime/dom/decimal'
 import { setFieldValue } from '#runtime/dom/field-write'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 时间与日期时间面板的点击合成：值写进隐藏载体并派发 input/change，触发按钮里的文字同步重画，替代浏览器原生 time/datetime-local 弹窗。
 
-export function parseTimeSeconds(raw: string): number | null {
+function parseTimeSeconds(raw: string): number | null {
   const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw.trim())
   if (!match) return null
   const [h, m, s] = [Number(match[1]), Number(match[2]), match[3] ? Number(match[3]) : 0]
@@ -29,12 +30,8 @@ export function composeDateTime(current: string, fallbackDate: string, time: str
 }
 
 // 与服务端 TemporalKind::display_text 同形：日期时间的 `T` 换成空格，其余按值原样显示。
-export function temporalDisplayText(value: string): string {
+function temporalDisplayText(value: string): string {
   return value.replace('T', ' ')
-}
-
-function clamp(value: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, value))
 }
 
 function readTimeParts(raw: string): { hour: number; minute: number; second: number; hasValue: boolean } {

@@ -1,6 +1,6 @@
 import type { KxedInteractions } from './interactions'
 import type { WireUpdate } from '#runtime/protocol/index'
-import type { TransportManager } from '#runtime/transport/index'
+import type { TransportManager } from '#runtime/transport/manager'
 import { LivecellHttpError, rejectedBeforeExecution } from '#runtime/transport/http'
 import { LivecellTimeoutError } from '#runtime/transport/command-deadline'
 import type { KxedHooks } from '#runtime/behavior/hooks'

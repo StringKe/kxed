@@ -155,21 +155,42 @@ test('a spoiler expands on click and its key is named in the new language after 
 })
 
 test('the search box opens on focus, closes on an outside click, and its shortcut stays quiet behind a dialog', async () => {
-  const body = `<div x-data="kxedSearch({open: false})" x-on:click.outside="close()" x-on:keydown.meta.k.window="focusShortcut($event)" x-on:keydown.ctrl.k.window="focusShortcut($event)"><input id="q" type="search" value="old" x-ref="input" x-on:focus="show()"><div id="results" x-ref="panel" x-show="open">results</div></div>
-    <button id="elsewhere" type="button">elsewhere</button><div id="dialog" role="dialog" aria-modal="true" hidden></div>`
+  const help = `<div class="kxed-page-help" x-data="kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})">
+      <button id="help" type="button" x-ref="kxedActionTrigger" x-on:click="show('entry')">help</button>
+      <div class="kxed-modal" x-show="open" x-bind:data-kxed-open="open" x-cloak="" x-on:keydown.escape.window="escape($event)"><div class="kxed-modal-backdrop" x-on:click="dismiss()"></div>
+        <div id="help-panel" class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="kxedModalPanel" x-on:keydown.tab="trap($event)"><button id="help-ok" type="button">ok</button></div></div></div>`
+  const body = `<main data-livecell-page="p"><div x-data="kxedSearch({open: false})" x-on:click.outside="close()" x-on:keydown.meta.k.window="focusShortcut($event)" x-on:keydown.ctrl.k.window="focusShortcut($event)"><input id="q" type="search" value="old" x-ref="input" x-on:focus="show()"><div id="results" x-ref="panel" x-show="open">results</div></div>
+    <button id="elsewhere" type="button">elsewhere</button>${help}<dialog id="native"><button id="native-ok" type="button">ok</button></dialog></main>`
   await within(body, async (page) => {
+    // 搜索框在停用的背景里时本来就聚焦不了，还要看按键有没有被它截走。
+    await page.evaluate(() => window.addEventListener('keydown', (event) => (window.__taken = event.defaultPrevented)))
+    const shortcut = async () => {
+      await page.keyboard.press('Control+k')
+      return [await focused(page), await page.evaluate(() => window.__taken)]
+    }
+    const taken = async () => {
+      assert.deepEqual(await shortcut(), ['q', true])
+      await page.waitForSelector('#results', { state: 'visible' })
+      assert.equal(await page.evaluate(() => getSelection().toString()), 'old')
+      await page.click('#elsewhere')
+      await page.waitForSelector('#results', { state: 'hidden' })
+    }
     await page.focus('#elsewhere')
     for (const keys of ['Control+Shift+k', 'Control+Alt+k']) await page.keyboard.press(keys)
-    await page.evaluate(() => (document.getElementById('dialog').hidden = false))
-    await page.keyboard.press('Control+k')
     assert.equal(await focused(page), 'elsewhere')
-    await page.evaluate(() => (document.getElementById('dialog').hidden = true))
-    await page.keyboard.press('Control+k')
-    assert.equal(await focused(page), 'q')
-    await page.waitForSelector('#results', { state: 'visible' })
-    assert.equal(await page.evaluate(() => getSelection().toString()), 'old')
-    await page.click('#elsewhere')
-    await page.waitForSelector('#results', { state: 'hidden' })
+    await taken()
+
+    await page.click('#help')
+    await page.waitForFunction(() => document.activeElement.id === 'help-ok')
+    assert.deepEqual(await shortcut(), ['help-ok', false])
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#help-panel', { state: 'hidden' })
+    await taken()
+
+    await page.evaluate(() => document.getElementById('native').show())
+    assert.deepEqual(await shortcut(), ['native-ok', false])
+    await page.evaluate(() => document.getElementById('native').close())
+    await taken()
   })
 })
 

@@ -1,4 +1,4 @@
-import { TransportManager } from '#runtime/transport/index'
+import { TransportManager } from '#runtime/transport/manager'
 import type { TransportFailure, TransportReceiver } from '#runtime/transport/types'
 import type { CommandPump } from './command-pump'
 import { reportError } from '#runtime/protocol/errors'

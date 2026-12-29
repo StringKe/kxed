@@ -1,8 +1,6 @@
 import type { KxedUploadedFile } from '#runtime/protocol/index'
 import { retryAfterMs } from './http'
 
-export type { KxedUploadedFile }
-
 export interface UploadProgress {
   field: string
   file: File

@@ -100,7 +100,10 @@ impl Cascader {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, CASCADER);
         field.wrapper_data = Closure::value(OPEN_SCOPE.to_string());
-        field.assets = std::mem::take(&mut field.assets).styles([picker_style()]);
+        field.assets = std::mem::take(&mut field.assets).styles([
+            picker_style(),
+            crate::sdui::style!(file: "assets/cascader.css"),
+        ]);
         Self {
             field,
             value: Vec::new(),

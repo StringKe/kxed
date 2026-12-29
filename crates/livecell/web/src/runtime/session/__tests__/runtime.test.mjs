@@ -127,6 +127,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     querySelector(selector) {
       return selector === '[data-livecell-page]' ? root : null
     },
+    querySelectorAll: () => [],
     getElementById(id) {
       if (id === 'lc-page-a' || id === `lc-${root.dataset.livecellPage}`) return root
       return id === 'lc-livecell-notifications' ? notifications : null
@@ -141,6 +142,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     configurable: true,
   })
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: {
       magic() {},
     },

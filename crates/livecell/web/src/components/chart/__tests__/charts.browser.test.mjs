@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
+import { bundle, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const asset = (name) => readFileSync(ASSETS + name, 'utf8')
 
@@ -81,8 +81,8 @@ test('real Chromium renders ECharts 6.1 and HeatmapOverlay under strict CSP with
       '/chart.css': { type: 'text/css', body: asset('chart.css') },
       '/heatmap-overlay.css': { type: 'text/css', body: asset('heatmap-overlay.css') },
       '/vendor/echarts.min.js': { type: 'text/javascript', body: asset('vendor/echarts.min.js') },
-      '/echarts-driver.js': { type: 'text/javascript', body: asset('echarts-driver.js') },
-      '/heatmap-overlay.js': { type: 'text/javascript', body: asset('heatmap-overlay.js') },
+      '/echarts-driver.js': { type: 'text/javascript', body: await bundle('src/entries/echarts-driver.ts') },
+      '/heatmap-overlay.js': { type: 'text/javascript', body: await bundle('src/entries/heatmap-overlay.ts') },
       '/_livecell': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['get', 'post'] }) },
     },
   })
@@ -239,8 +239,8 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
       '/chart.css': { type: 'text/css', body: asset('chart.css') },
       '/heatmap-overlay.css': { type: 'text/css', body: asset('heatmap-overlay.css') },
       '/vendor/echarts.min.js': { type: 'text/javascript', body: asset('vendor/echarts.min.js') },
-      '/echarts-driver.js': { type: 'text/javascript', body: asset('echarts-driver.js') },
-      '/heatmap-overlay.js': { type: 'text/javascript', body: asset('heatmap-overlay.js') },
+      '/echarts-driver.js': { type: 'text/javascript', body: await bundle('src/entries/echarts-driver.ts') },
+      '/heatmap-overlay.js': { type: 'text/javascript', body: await bundle('src/entries/heatmap-overlay.ts') },
       '/_livecell': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['get', 'post'] }) },
     },
   })
@@ -369,7 +369,7 @@ test('heatmap reach labels and fold line follow light, dark and system color sch
     application: '<script defer src="/heatmap-overlay.js"></script>',
     files: {
       ...Object.fromEntries(styles.map((name) => [`/${name}`, { type: 'text/css', body: asset(name) }])),
-      '/heatmap-overlay.js': { type: 'text/javascript', body: asset('heatmap-overlay.js') },
+      '/heatmap-overlay.js': { type: 'text/javascript', body: await bundle('src/entries/heatmap-overlay.ts') },
     },
   })
 

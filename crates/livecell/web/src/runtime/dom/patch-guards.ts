@@ -84,9 +84,12 @@ export function isFormControl(node: Node | null | undefined): node is HTMLInputE
   return node?.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName)
 }
 
+/** 表格的列设置与筛选面板。写成 `:is()`，调用方后接的 `[open]` 才对两种面板都生效。 */
+export const CLIENT_DETAILS = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'
+
 // 列设置与筛选面板的开合只存在于浏览器：服务端从不渲染 open，勾选后的重绘不能把用户刚展开的面板收起。
 export function isClientOpenState(el: Element, attrName: string): boolean {
-  return attrName === 'open' && el.matches('details.kxed-table-column-toggle, details.kxed-table-filter-panel')
+  return attrName === 'open' && el.matches(CLIENT_DETAILS)
 }
 
 // 浮层定位属性只由 runtime floating 写入，与它写的内联坐标成对；morph 只删属性会让面板退回 CSS 绝对定位却留着坐标，跳离触发键。

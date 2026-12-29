@@ -2,6 +2,7 @@ import { nextFrame } from '#runtime/dom/frame'
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import { trapTab as cycleTab } from '#runtime/dom/tab-trap'
 import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, visibleFocusables, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { NARROW } from '#runtime/behavior/breakpoints'
 import { watchAttributes } from '#runtime/behavior/watch-attributes'
 
 interface SidebarState {
@@ -19,7 +20,6 @@ interface SidebarState {
   toggleLabel(button: HTMLElement): string
 }
 
-const NARROW_QUERY = '(width < 48rem)'
 const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 
 // 面板骨架的侧栏：宽屏的折叠偏好（desktop，写在 data-kxed-sidebar，读不到时用其服务端默认值）与窄屏的抽屉（sidebar，写在 data-kxed-drawer）分开，跨断点不互相当成折叠。
@@ -64,7 +64,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     init() {
       self = this
       const root: HTMLElement = this.$el
-      const media = window.matchMedia(NARROW_QUERY)
+      const media = window.matchMedia(NARROW)
       self.narrow = media.matches
       self.desktop = (readPreference(storageKey(root)) || root.dataset.kxedSidebar) !== 'collapsed'
       self.sidebar = !self.narrow && self.desktop

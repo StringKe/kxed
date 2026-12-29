@@ -1,2 +1,2 @@
-export { installEchartsDriver } from './echarts-driver'
-export { installHeatmapOverlayDriver } from './heatmap-overlay'
+export { echartsPlugin } from './echarts-driver'
+export { heatmapOverlayPlugin } from './heatmap-overlay'

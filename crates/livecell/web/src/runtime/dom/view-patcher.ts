@@ -1,13 +1,10 @@
 import type { WirePatchFrame, WirePatchOp } from '#runtime/protocol/index'
-import { patchDomTree, type DomPatchOptions } from './dom-tree-patch'
+import { patchDomTree } from './dom-tree-patch'
 import { captureUnconfirmedControls, ensureFormDirtyTracking, isControlUnconfirmed, restoreUnconfirmedControls } from './form-dirty'
 import { applyOpInScope, applyWireOpInScope, type KxedViewPatchOp, type PatchApplyHost } from './patch-apply'
-import { checkTemplateId, ensureGlobalImeTracking, isSafeAttrName, isSafeUrl, parseHtmlFragment } from './patch-guards'
+import { checkTemplateId, ensureGlobalImeTracking, parseHtmlFragment } from './patch-guards'
 import { createSlotScope, hydrateScope, type BlockAnchor, type SlotScope } from './patch-hydrate'
 import { validateWireOpsInScope } from './patch-validate'
-
-export type { DomPatchOptions, KxedViewPatchOp }
-export { checkTemplateId, isSafeAttrName, isSafeUrl, patchDomTree }
 
 export interface HydrateManifest {
   version?: number

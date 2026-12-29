@@ -1,3 +1,4 @@
-import { installEchartsDriver } from '#components/chart'
+import { echartsPlugin } from '#components/chart'
+import { withKxed } from './register'
 
-installEchartsDriver()
+withKxed((api) => api.use?.(echartsPlugin))

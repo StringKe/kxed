@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
-import { abortConditionalPasskey, decodeCreationOptions, decodeRequestOptions, isPasskeySupported, loginPasskey, registerPasskey } from '../passkey'
+import { abortConditionalPasskey, loginPasskey, registerPasskey } from '../passkey'
+import { decodeCreationOptions, decodeRequestOptions, isPasskeySupported } from '../passkey-codec'
 import { b64url, createPasskeyEnv, fakeCredential, FakeElement } from '#tests/passkey-harness'
 
 afterEach(() => {

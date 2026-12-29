@@ -22,7 +22,7 @@ function withoutTransitions(root: HTMLElement, change: () => void) {
 }
 
 // 未知取值退回 system，与 ThemeMode::parse 的行为一致：偏好读坏不该让页面失去配色。
-export function parseThemeMode(value: unknown): KxedThemeMode {
+function parseThemeMode(value: unknown): KxedThemeMode {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
 
@@ -65,12 +65,9 @@ export class KxedTheme {
   }
 
   #watch() {
-    // matchMedia 在非浏览器宿主与测试替身里可能缺席，按能力探测；缺席时跟随档退化为浅色。
-    const query = typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null
-    if (!query) return
-    this.#query = query
+    this.#query = window.matchMedia(DARK_QUERY)
     this.#lifetime = new AbortController()
-    if (typeof query.addEventListener === 'function') query.addEventListener('change', this.#onQueryChange, { signal: this.#lifetime.signal })
+    this.#query.addEventListener('change', this.#onQueryChange, { signal: this.#lifetime.signal })
   }
 
   // 启动时只是把首屏脚本已设的属性对齐，没有可见的配色变化，不需要压制过渡。

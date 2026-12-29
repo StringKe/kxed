@@ -1,4 +1,5 @@
 import { carrierWasSet, needsCarrierSync, setFieldValue } from '#runtime/dom/field-write'
+import { closePicker } from '#runtime/behavior/alpine'
 import type { KxedBrowser, KxedPlugin } from '#runtime/behavior/contract'
 import { refreshHighlights, renderMonth, settleRange, shiftYearMonth } from './date-range-calendar'
 
@@ -6,12 +7,6 @@ import { refreshHighlights, renderMonth, settleRange, shiftYearMonth } from './d
 const PART = 'input[data-kxed-range-part]'
 const CARRIER = 'input[data-kxed-carrier]'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-
-function closePicker(root: HTMLElement) {
-  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => { open?: unknown } | undefined } | undefined) : undefined
-  const scope = alpine?.$data?.(root)
-  if (scope && typeof scope.open === 'boolean') scope.open = false
-}
 
 function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement | null, startVal: string, endVal: string): boolean {
   if (!ISO_DATE.test(startVal) || !ISO_DATE.test(endVal) || startVal > endVal) return true
@@ -27,17 +22,6 @@ export function joinRange(start: string, end: string): string {
   const left = start.trim()
   const right = end.trim()
   return left || right ? `${left}/${right}` : ''
-}
-
-// 规范 ISO 日期的字典序就是时间序，空串表示这一侧没有约束。
-export function laterBound(left: string, right: string): string {
-  if (!left || !right) return left || right
-  return left > right ? left : right
-}
-
-export function earlierBound(left: string, right: string): string {
-  if (!left || !right) return left || right
-  return left < right ? left : right
 }
 
 // 两次点选区间状态机：首点设为起点并清空终点，次点按先后自动排序；单端禁用时只改另一端。

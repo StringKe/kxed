@@ -1,13 +1,14 @@
 import { defineConfig } from 'vite-plus'
 import type { OxlintOverride } from 'vite-plus/lint'
 import { BUNDLES } from './build/bundles.ts'
+import { DOT_PARENT_ESCAPE, PARENT_SEGMENT, RELATIVE_LAYER_SOURCE } from './lint/paths.ts'
 
 // 依赖方向：shell -> patterns -> components -> runtime、foundation，sdk 只引用 runtime。
 // 规则按导入语句里的字符串匹配；绕过 index.ts 的别名解析不到文件，由类型检查报错。
 const deny = (regex: string, message: string) => ({ regex, message })
 const layer = (file: string, ...patterns: object[]): OxlintOverride => ({ files: [file], rules: { 'no-restricted-imports': ['error', { patterns }] } })
 
-const ALIAS = deny('^\\.\\.', '跨目录写 # 别名')
+const ALIAS = deny(PARENT_SEGMENT, '跨目录写 # 别名')
 const ABOVE = {
   foundation: deny('^#(runtime|components|patterns|shell|sdk)(/|$)', 'foundation 不引用其他层'),
   runtime: deny('^#(components|patterns|shell|sdk)(/|$)', 'runtime 不引用上层'),
@@ -119,7 +120,8 @@ export default defineConfig({
       layer('src/entries/**/*.ts', ALIAS),
       ...Object.entries(COMPONENT_DEPS).flatMap(([file, deps]): OxlintOverride[] => [layer(file, ALIAS, ABOVE.components, sibling(...deps)), { files: [file], rules: { 'layers/used-exception': ['error', deps.map((name) => `#components/${name}`)] } }]),
       // entries 没有别名，测试引用它只能写相对路径。
-      layer('src/**/__tests__/**', { group: ['../../**', '!../../**/entries/*'], message: '出了被测目录就写 # 别名' }),
+      layer('src/**/__tests__/**', { group: ['../../**', '!../../**/entries/*'], message: '出了被测目录就写 # 别名' }, deny(DOT_PARENT_ESCAPE, '出了被测目录就写 # 别名')),
+      layer('tests/**', deny(RELATIVE_LAYER_SOURCE, '引用源码写 # 别名')),
     ],
   },
   // 核心 runtime.js 与按需功能包共用同一套 IIFE 打包规则：不发布独立 SDK、不产出 dts，也不开启 clean 以免删掉同目录 vendor 与 CSS。

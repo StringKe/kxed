@@ -1,0 +1,52 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
+  .kxed-spoiler {
+    display: grid;
+    justify-items: start;
+    gap: var(--kxed-space-1);
+  }
+
+  /* 展开与收起在 max-height 上过渡：max-content 要靠根上的 interpolate-size 才能插值，不支持的浏览器直接开合；overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
+  .kxed-spoiler-body {
+    justify-self: stretch;
+    min-width: 0;
+    max-height: max-content;
+    transition:
+      max-height var(--kxed-duration-mid) var(--kxed-ease-in-out),
+      overflow var(--kxed-duration-mid) allow-discrete;
+  }
+
+  .kxed-spoiler-clipped {
+    max-height: var(--kxed-spoiler-max);
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, var(--kxed-black) calc(100% - 2.5rem), transparent);
+  }
+
+  .kxed-spoiler-toggle {
+    border: 0;
+    border-radius: var(--kxed-radius);
+    padding: 0;
+    background: transparent;
+    color: var(--kxed-primary-text);
+    font: inherit;
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-regular);
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+  }
+
+  @media (width < 36rem) {
+    .kxed-spoiler-toggle {
+      min-height: var(--kxed-control-height-sm);
+    }
+  }
+}

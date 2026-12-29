@@ -1,9 +1,13 @@
 use crate::rust_lines::RustLines;
 use std::path::Path;
 
-const SCOPES: &[&str] = &["crates/livecell/src/", "crates/plugins/src/livecell/"];
+pub(super) const SCOPES: &[&str] = &[
+    "crates/livecell/src/",
+    "crates/plugins/src/livecell/",
+    "crates/plugins/src/settings/fly/",
+];
 /// 指令入口本身，以及只喂给检查器与模糊测试的反例。
-const EXEMPT: &[&str] = &[
+pub(super) const EXEMPT: &[&str] = &[
     "crates/livecell/src/sdui/directive.rs",
     "crates/livecell/src/sdui/csp_subset.rs",
     "crates/plugins/src/livecell/fuzz_entry.rs",
@@ -154,7 +158,12 @@ fn rejects(name: &str, value: &str) -> bool {
         return false;
     }
     if name.starts_with("x-") || name.starts_with([':', '@']) {
-        return literal(value).is_none_or(assigns);
+        return literal(value).is_none_or(|expression| {
+            // 对象字面量是写在 Rust 里的状态，里面没有赋值号。
+            let expression = expression.trim();
+            assigns(expression)
+                || name == "x-data" && expression.starts_with('{') && expression != "{}"
+        });
     }
     is_handler(name) && literal(value).is_some()
 }

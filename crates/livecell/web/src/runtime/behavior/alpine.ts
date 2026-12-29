@@ -158,7 +158,14 @@ export function openScope(element: Element): Element | Document {
   return element.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') ?? element.ownerDocument
 }
 
-export interface CompletedDetail {
+// 选好值后由插件收起下拉：插件不在组件的 this 上，经 Alpine 取作用域。
+export function closePicker(root: HTMLElement) {
+  const alpine = typeof window !== 'undefined' ? (window.Alpine as { $data?: (element: Element) => { open?: unknown } | undefined } | undefined) : undefined
+  const scope = alpine?.$data?.(root)
+  if (scope && typeof scope.open === 'boolean') scope.open = false
+}
+
+interface CompletedDetail {
   target?: unknown
   valid?: unknown
   modalPath?: unknown

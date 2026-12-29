@@ -1,6 +1,6 @@
 import { KxedCommandError } from '#runtime/protocol/errors'
 import type { CommandTag, KxedResult } from '#runtime/protocol/index'
-import { confirmDirtyFields, snapshotDirtyFields } from '#runtime/dom/deferred-fields'
+import { confirmDirtyFields, snapshotDirtyFields } from '#runtime/dom/form-dirty'
 import { fieldValue } from '#runtime/dom/field-value'
 import { eventDelay, type EventTiming } from '#runtime/dom/event-timing'
 import type { OptimisticFields } from './optimistic'

@@ -162,6 +162,7 @@ export function setupIslandHarness(initialIslands = []) {
   }
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: {
       magic() {},
     },

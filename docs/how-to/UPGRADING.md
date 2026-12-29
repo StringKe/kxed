@@ -346,7 +346,7 @@ rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|tim
 | --- | --- |
 | `livecell.assets.local_dir` 里有这三个文件的覆盖文件 | 删除它们，按下表把改动搬到新的归属文件 |
 | `livecell.assets.local_dir` 里有其他内置样式的覆盖文件 | 规则换了文件，旧副本会缺规则或重复。从新版重新复制再改 |
-| 自己拼页面，按文件名逐个引用 `assets/` 里的样式 | 去掉这三个文件名。引用 `livecell.css` 的补 `input.css`；引用 `components.css` 的补 `tag.css` 与 `layouts.css`；引用 `color.css` 并用到按钮的补 `button-variants.css`；引用 `collections.css` 并用到 Builder 的补 `collection.css`；引用 `livecell.css` 并用到选择面板或过期提示的补 `collections.css` 与 `notification.css`；引用 `motion.css` 并依赖顶端进度条的补 `route-skeleton.css`；引用 `pickers.css` 的补 `input.css`；引用 `choice.css` 的补 `components.css` |
+| 自己拼页面，按文件名逐个引用 `assets/` 里的样式 | 去掉这三个文件名。引用 `livecell.css` 的补 `input.css`；引用 `components.css` 的补 `tag.css` 与 `layouts.css`；引用 `color.css` 并用到按钮的补 `button-variants.css`；引用 `collections.css` 并用到 Builder 的补 `collection.css`；引用 `livecell.css` 并用到选择面板或过期提示的补 `collections.css` 与 `notification.css`；引用 `motion.css` 并依赖顶端进度条的补 `route-skeleton.css`；引用 `pickers.css` 的补 `input.css`；引用 `choice.css` 的补 `components.css`；引用 `display.css` 并用到 `Spoiler` 的补 `spoiler.css`；引用 `pickers.css` 并用到 `Cascader` 的补 `cascader.css`；用到 `Transfer` 的把 `pickers.css` 换成 `transfer.css`，页面上另有其他选择器时两份都要 |
 | `__frontend/` 外部前端页经 `__theme.css` 使用 `.kxed-button-*` 变体或 `.kxed-link` 的颜色 | `__theme.css` 只剩变量与 `.kxed-color-*`，按钮与链接的颜色要自己写 |
 
 | 原文件里的内容 | 新的归属文件 |
@@ -362,6 +362,9 @@ rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|tim
 | 后台的侧栏、顶栏与页面标题 | `panel-navigation.css`、`panel.css`、`admin.css` |
 | 后台的仪表盘卡片 | `widget.css` |
 | 上传失败说明 | `fileupload.css` |
+| 折叠正文 `Spoiler` | `spoiler.css` |
+| 级联选择的分列、箭头与勾选框 | `cascader.css` |
+| 穿梭框 `Transfer` | `transfer.css` |
 
 `layouts.css` 改为每页都加载，应用不用再自己登记它。
 
@@ -410,7 +413,7 @@ rg -n -e '--kxed-(sidebar-width|sidebar-collapsed|panel-gap|head-row-1-height)' 
 
 ## 栅格按容器宽度分列
 
-`body` 现在是名为 `kxed` 的尺寸容器。栅格、列表网格、详情与时间线按所在容器的宽度换列：页面里看 `body`，抽屉与弹窗里看正文区。先在应用样式里搜索 `body` 规则和对这些列的覆盖：
+`body` 现在是名为 `kxed` 的尺寸容器。栅格、列表网格、详情、时间线、向导与穿梭框按所在容器的宽度换列：页面里看 `body`，抽屉与弹窗里看正文区。先在应用样式里搜索 `body` 规则和对这些列的覆盖：
 
 ```bash
 rg -n -e '^\s*(html,\s*)?body\b' -e 'split\.css' -e 'kxed-query-filter' -e 'kxed-infolist'
@@ -421,7 +424,7 @@ rg -n -e '^\s*(html,\s*)?body\b' -e 'split\.css' -e 'kxed-query-filter' -e 'kxed
 | `body { overflow-x: hidden }` 或其他 `overflow` | `body` 自己变成滚动容器，页面里吸顶的表头和侧栏失效 | 改写到 `:root` |
 | 只给 `body` 设背景，并去掉了 `:root` 的背景 | 短页面下方露出底色 | 背景改写到 `:root` |
 | 改过 `:root` 的字号 | 换列的位置随之变化，断点的 `rem` 按 `:root` 的字号换算 | 按新的位置检查一遍 |
-| 按文件名引用 `split.css` | 文件不存在 | 去掉它。用到 `infolist.css`、`list.css`、`descriptions.css`、`timeline.css` 的页面同时引用 `layout.css`。使用默认样式清单的页面不用改 |
+| 按文件名引用 `split.css` | 文件不存在 | 去掉它。用到 `infolist.css`、`list.css`、`descriptions.css`、`timeline.css`、`wizard.css`、`transfer.css` 的页面同时引用 `layout.css`。使用默认样式清单的页面不用改 |
 | 横排详情依赖 7.5rem 的标签列或各列等宽 | 标签列由同列最长的标签决定，上限 12rem，各列宽度不同 | 用 `label_width` 写固定的标签宽度 |
 | 给查询筛选的字段写过 `grid-column` | 每列现在有标签与控件两条轨道 | 跨度乘 2 |
 | 覆盖查询筛选字段区的 `grid-template-columns` 来改列数 | 会打乱标签与控件的对齐 | 给 `.kxed-query-filter` 赋 `--kxed-query-cols` |
@@ -466,6 +469,7 @@ rg -n 'data-kxed-scroll-lock|alertdialog|kxed-modal|kxed-drawer'
 | --- | --- |
 | 样式或脚本读 `:root[data-kxed-scroll-lock]` | 属性已删除。改成判断弹窗上的 `data-kxed-open`，或读根元素的 `overflow` |
 | 自己拼 `.kxed-modal` 或 `.kxed-drawer` 结构 | 在根上加 `x-bind:data-kxed-open="open"`，抽屉写 `kxedOpen()`，否则打开时不锁背景滚动 |
+| 自己写的浮层只有 `aria-modal="true"`，靠它在打开时挡住全局搜索的 Ctrl+K 与 ⌘K | 改用内置弹窗组件或原生 `<dialog>`，只写这个属性不再生效 |
 | 测试用 `#lc-livecell-leave [role="alertdialog"]` 找离开确认框 | 改成 `#lc-livecell-leave[role="alertdialog"]`，它现在是原生 `<dialog>` |
 | 测试在弹窗打开时点击背景里的元素 | 先关掉弹窗。背景带 `inert`，点击不会命中 |
 
@@ -567,6 +571,7 @@ rg -n -e '--kxed-z-(dropdown|tooltip|notification)' -e 'popover' -e 'kxed-(menu|
 | --- | --- |
 | 样式只写了 `[data-kxed-theme="dark"]` | 系统深色下的登录页和结果页不再命中。优先改用 `light-dark()`，必须写选择器时照下面补上 `system` |
 | 脚本读取 `data-kxed-theme` 判断深浅 | 值为 `system` 时用 `matchMedia('(prefers-color-scheme: dark)')` 判断 |
+| 给 `<html>` 加 `dark` 类，让图表与热力图显示为深色 | 改写 `data-kxed-theme="dark"`，图表不再看这个类 |
 | 自己拼 HTML，输出 `Layout::theme_script()` 或 `Layout::head_tags()` 的脚本标签 | 原样输出整个标签，不要只取 `src`。默认配色写在标签的 `data-kxed-default-theme` 属性上 |
 | `livecell.assets.local_dir` 里放了 `theme.js` 的覆盖文件 | 从新版重新复制，旧副本不认默认配色 |
 

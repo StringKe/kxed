@@ -41,6 +41,7 @@ function createFormHarness() {
     head: { querySelectorAll: () => [] },
     addEventListener() {},
     querySelector: (sel) => (sel === '[data-livecell-page]' ? root : null),
+    querySelectorAll: () => [],
     getElementById: (id) => (id === 'lc-' + root.dataset.livecellPage ? root : null),
   }
   globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(0), 0)
@@ -55,6 +56,7 @@ function createFormHarness() {
     })
   }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: { magic() {} },
     Kxed: { patchDomTree: (target) => target },
     location: { href: 'http://example.test/', origin: 'http://example.test', pathname: '/', search: '', assign() {} },

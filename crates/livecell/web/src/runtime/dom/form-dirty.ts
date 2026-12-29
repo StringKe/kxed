@@ -1,7 +1,5 @@
-import { controlMatchKey, formIdentityChanged, formIdentityKey, rowIdentityKey } from './form-identity'
+import { controlMatchKey, formIdentityKey, rowIdentityKey } from './form-identity'
 import { ELEMENT_NODE, isFormControl, isGlobalComposing } from './patch-guards'
-
-export { formIdentityChanged }
 
 export interface DirtyFieldSnapshot {
   readonly scope: Element | Document

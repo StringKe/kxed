@@ -1,4 +1,4 @@
-//! 内置组件写计算出来的 Alpine 指令的唯一入口。使用者用公开的 `alpine(...)`，不受这里的限制。
+//! 内置组件写计算出来的 Alpine 指令的入口。已有的其他写法列在 xtask 的 frontend_inline.baseline，只减不增。使用者用公开的 `alpine(...)`，不受这里的限制。
 
 use std::borrow::Cow;
 

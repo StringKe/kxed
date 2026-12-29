@@ -46,6 +46,7 @@ test('arrow keys move focus without switching tabs and skip disabled tabs', () =
   tabs[1].attributes.disabled = ''
   for (const tab of tabs) tab.focus = () => (globalThis.document.activeElement = tab)
   vi.stubGlobal('Element', FakeElement)
+  vi.stubGlobal('getComputedStyle', () => ({ direction: 'ltr' }))
   vi.stubGlobal('document', { readyState: 'complete', querySelectorAll: () => [], addEventListener: vi.fn(), removeEventListener: vi.fn() })
   let directive
   tabsPlugin.setup({

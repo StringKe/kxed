@@ -106,7 +106,7 @@ test('a remount requested while another is in flight waits for the same outcome'
 function isolatedWindow(events, scheduled) {
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
-  globalThis.document = { activeElement: null, addEventListener() {} }
+  globalThis.document = { activeElement: null, addEventListener() {}, querySelectorAll: () => [] }
   globalThis.window = {
     location: { pathname: '/a', search: '' },
     scrollX: 0,

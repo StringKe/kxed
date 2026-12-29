@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { CommandPump } from '../command-pump'
-import { TransportManager } from '#runtime/transport/index'
+import { TransportManager } from '#runtime/transport/manager'
 import { LivecellHttpError } from '#runtime/transport/http'
 import { KxedHooks } from '#runtime/behavior/hooks'
 

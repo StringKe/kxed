@@ -127,10 +127,10 @@ function backgroundOf(active: readonly StackEntry[]): Set<Element> {
   const at = active.map((entry) => entry.modal).lastIndexOf(true)
   if (at < 0) return background
   const { element, keep } = active[at]
-  const page = document.querySelector?.('[data-livecell-page]') ?? null
+  const page = document.querySelector('[data-livecell-page]')
   const inPage = containsNode(page, element)
   if (page && !inPage) background.add(page)
-  const root = inPage ? page : (element.closest?.(`[${PORTAL_ATTR}]`) ?? null)
+  const root = inPage ? page : element.closest(`[${PORTAL_ATTR}]`)
   for (let node: Element | null = root && element; node && node !== root; node = node.parentElement) {
     for (const sibling of node.parentElement?.children ?? []) if (sibling !== node && sibling !== keep) background.add(sibling)
   }

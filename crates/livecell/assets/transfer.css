@@ -1,0 +1,146 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
+  /* 高度、内边距与字号读字段外壳按 data-kxed-size 给出的 --kxed-input-*。 */
+  .kxed-transfer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--kxed-space-3);
+    font-size: var(--kxed-input-font-size);
+
+    @container kxed (width < 36rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .kxed-transfer-panel {
+    display: grid;
+    grid-template-rows: auto;
+    align-content: start;
+    gap: var(--kxed-space-2);
+    min-width: 0;
+    border: 1px solid var(--kxed-field-border, var(--kxed-border));
+    border-radius: var(--kxed-radius);
+    padding: var(--kxed-space-2) var(--kxed-input-px);
+    background: var(--kxed-surface);
+  }
+
+  .kxed-transfer-header {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    border-bottom: 1px solid var(--kxed-border);
+    padding-bottom: var(--kxed-space-2);
+    font-weight: var(--kxed-font-weight-medium);
+  }
+
+  .kxed-transfer-count {
+    margin-inline-start: auto;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--kxed-font-weight-regular);
+  }
+
+  .kxed-transfer-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: var(--kxed-dropdown-max-height);
+    overflow-y: auto;
+
+    & li {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      min-height: var(--kxed-row-height-dense);
+      border-radius: var(--kxed-radius);
+      padding: 0 var(--kxed-space-2);
+    }
+
+    & li:hover {
+      background: var(--kxed-default-hover);
+    }
+
+    & label {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      min-width: 0;
+      cursor: pointer;
+    }
+  }
+
+  .kxed-transfer-remove {
+    margin-inline-start: auto;
+  }
+
+  .kxed-transfer-actions {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--kxed-space-2);
+
+    @container kxed (width < 36rem) {
+      flex-direction: row;
+    }
+
+    & button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      min-width: var(--kxed-input-height);
+      min-height: var(--kxed-input-height);
+      border: 1px solid var(--kxed-border);
+      border-radius: var(--kxed-radius);
+      padding: 0 var(--kxed-space-2);
+      background: var(--kxed-surface);
+      color: var(--kxed-text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    & button > svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+      flex-shrink: 0;
+    }
+
+    & button:hover:not(:disabled) {
+      background: var(--kxed-default-hover);
+    }
+
+    & button:disabled {
+      border-color: var(--kxed-disabled-border);
+      background: var(--kxed-disabled);
+      color: var(--kxed-disabled-color);
+      cursor: not-allowed;
+    }
+
+    & button:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+
+    /* 箭头指向另一栏：并排时按书写方向镜像，窄屏上下叠放时转为朝下、朝上，与书写方向无关。 */
+    & button > svg {
+      transform: scaleX(var(--kxed-dir));
+
+      @container kxed (width < 36rem) {
+        transform: rotate(90deg);
+      }
+    }
+  }
+
+  .kxed-transfer-panel > .kxed-select-status {
+    margin: 0;
+    padding: var(--kxed-space-4) var(--kxed-space-2);
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+    text-align: center;
+  }
+}

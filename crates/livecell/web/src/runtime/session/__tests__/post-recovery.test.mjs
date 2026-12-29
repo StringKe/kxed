@@ -62,6 +62,7 @@ test('timed out POST replays once before later revisions advance and then fails 
   }
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: { magic() {}, morph() {} },
     location: { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '', assign() {} },
     history: { pushState() {} },

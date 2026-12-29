@@ -1,8 +1,6 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-
-// :is() 包住选择器列表，后接的 [open] 才作用于两个类，否则只有最后一个类按展开态过滤。
-const SELECTOR = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'
+import { CLIENT_DETAILS } from '#runtime/dom/patch-guards'
 
 // 表格列设置与筛选 <details> 展开后把面板切到 fixed 浮层并右对齐翻转，支持外部点击与 ESC 关闭。
 export const detailsFloatingPlugin: KxedPlugin = {
@@ -37,8 +35,8 @@ export const detailsFloatingPlugin: KxedPlugin = {
           handle.stop(true)
         }
       }
-      const list = [...scope.querySelectorAll<HTMLDetailsElement>(SELECTOR)]
-      if (typeof HTMLDetailsElement !== 'undefined' && scope instanceof HTMLDetailsElement && scope.matches(SELECTOR)) list.push(scope)
+      const list = [...scope.querySelectorAll<HTMLDetailsElement>(CLIENT_DETAILS)]
+      if (typeof HTMLDetailsElement !== 'undefined' && scope instanceof HTMLDetailsElement && scope.matches(CLIENT_DETAILS)) list.push(scope)
       for (const details of list) {
         if (details.open) syncDetails(details)
       }
@@ -47,14 +45,14 @@ export const detailsFloatingPlugin: KxedPlugin = {
     const onToggle = (event: Event) => {
       const target = event.target
       if (typeof HTMLDetailsElement === 'undefined' || !(target instanceof HTMLDetailsElement)) return
-      if (!target.matches(SELECTOR)) return
+      if (!target.matches(CLIENT_DETAILS)) return
       syncDetails(target)
     }
 
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null
       if (target instanceof Element && target.closest('[data-kxed-portal]')) return
-      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${SELECTOR}[open]`)) {
+      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${CLIENT_DETAILS}[open]`)) {
         if (target && details.contains(target)) continue
         details.open = false
         syncDetails(details)
@@ -64,7 +62,7 @@ export const detailsFloatingPlugin: KxedPlugin = {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (document.querySelector('[data-kxed-portal] [data-kxed-floating]')) return
-      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${SELECTOR}[open]`)) {
+      for (const details of document.querySelectorAll<HTMLDetailsElement>(`${CLIENT_DETAILS}[open]`)) {
         details.open = false
         syncDetails(details)
         details.querySelector<HTMLElement>(':scope > summary')?.focus()

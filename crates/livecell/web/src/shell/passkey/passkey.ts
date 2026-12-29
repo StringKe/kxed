@@ -2,8 +2,6 @@ import { reportError } from '#runtime/protocol/errors'
 import type { KxedBrowser, KxedPlugin } from '#runtime/behavior/contract'
 import { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
 
-export { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError }
-
 type PasskeyFinishResult = { ok?: boolean; id?: string; name?: string; redirect?: string; reload?: boolean; message?: string }
 
 function resolveCsrf(trigger: Element): string {

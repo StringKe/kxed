@@ -1,11 +1,11 @@
-import { patchDomTree } from './view-patcher'
+import { patchDomTree } from './dom-tree-patch'
 
 // 列表差量：data-kxed-stream 容器的直接子元素按 data-kxed-stream-key 识别。
 // 服务端不保留已插入的项，整页 morph 只把渲染里带 key 的项按 key 并入，不删浏览器里已有的项。
-export const STREAM_ATTRIBUTE = 'data-kxed-stream'
-export const STREAM_KEY_ATTRIBUTE = 'data-kxed-stream-key'
+const STREAM_ATTRIBUTE = 'data-kxed-stream'
+const STREAM_KEY_ATTRIBUTE = 'data-kxed-stream-key'
 
-export interface StreamInsert {
+interface StreamInsert {
   name: string
   key: string
   html: string

@@ -46,6 +46,11 @@ class FakeNode {
   removeEventListener(_type, handler) {
     this.listeners.delete(handler)
   }
+  // 离场逻辑与通知共用，会找外层的通知栈，树里没有。
+  closest(selector) {
+    assert.equal(selector, '.kxed-notifications')
+    return null
+  }
   fire(target = this) {
     for (const handler of this.listeners) handler({ target })
   }

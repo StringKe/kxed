@@ -76,6 +76,10 @@ class FakeNode {
     }
     return null
   }
+  closest(selector) {
+    assert.equal(selector, '.kxed-notifications')
+    return this.stack ? this : (this.parentElement?.closest(selector) ?? null)
+  }
 }
 
 // 替身 morph 与 Alpine morph 对 key 的处理一致：子节点按新 HTML 的 key 顺序重排，缺的摘掉、新的创建，留下的节点换成服务端属性；服务端 HTML 从不带 data-state，所以留下的节点 data-state 被清掉。

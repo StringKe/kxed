@@ -1,4 +1,4 @@
-import type { PushTransportMode } from '#runtime/transport/index'
+import type { PushTransportMode } from '#runtime/transport/sse-push'
 
 function parsePushTransport(value: string | undefined): PushTransportMode {
   if (value === 'none' || value === 'sse' || value === 'websocket' || value === 'webtransport') return value

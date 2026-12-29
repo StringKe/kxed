@@ -1,7 +1,9 @@
 // Livecell 页面热力图叠加层驱动：零第三方依赖 Canvas 2D，支持点击径向热力、滚动触达色带、受控底图等比缩放、透明度控制与热点事件回传。
-import type { KxedHeatmapPayload, KxedIslandContext } from '#runtime/behavior/contract'
-import { clamp, drawClicks, drawReach, findNearestPoint } from './heatmap-draw'
-import { installIslandDriver } from './island-driver'
+import type { KxedHeatmapPayload, KxedIslandContext, KxedPlugin } from '#runtime/behavior/contract'
+import { clamp } from '#runtime/dom/decimal'
+import { isRtl } from '#runtime/dom/direction'
+import { node } from '#runtime/dom/node'
+import { drawClicks, drawReach, findNearestPoint } from './heatmap-draw'
 
 function isSafeBackdropUrl(url: string) {
   return typeof url === 'string' && !!url && ((url.startsWith('/') && !url.startsWith('//')) || url.startsWith('https://'))
@@ -12,57 +14,42 @@ function shellColor(shell: HTMLElement, name: string, fallback: string) {
   return getComputedStyle(shell).getPropertyValue(name).trim() || fallback
 }
 
-function elOf<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, attrs?: Record<string, string>, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag)
-  if (className) node.className = className
-  for (const [name, value] of Object.entries(attrs ?? {})) node.setAttribute(name, value)
-  if (text !== undefined) node.textContent = text
-  return node
-}
-
 const pointsOf = (payload: KxedHeatmapPayload) => (Array.isArray(payload.points) ? payload.points : [])
 const isClickMode = (payload: KxedHeatmapPayload) => (payload.mode || 'click') === 'click'
 
 function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload, context: KxedIslandContext) {
-  const shell = elOf('div', 'kxed-heatmap-shell')
-  const controls = elOf('div', 'kxed-heatmap-controls')
-  const controlGroup = elOf('div', 'kxed-heatmap-control-group')
+  const toggleInput = node('input', { type: 'checkbox', className: 'kxed-checkbox', checked: true })
+  const toggleLabel = node('label', { className: 'kxed-heatmap-control-label' }, {}, toggleInput, node('span', { textContent: 'Overlay' }))
 
-  const toggleLabel = elOf('label', 'kxed-heatmap-control-label')
-  const toggleInput = elOf('input', 'kxed-checkbox', { type: 'checkbox' })
-  toggleInput.checked = true
-  toggleLabel.append(toggleInput, elOf('span', undefined, undefined, 'Overlay'))
+  const opacityBar = node('div', { className: 'kxed-heatmap-slider-bar' })
+  const opacityThumb = node('div', { className: 'kxed-heatmap-slider-thumb' })
+  const opacityTrack = node(
+    'div',
+    { className: 'kxed-heatmap-slider' },
+    {
+      role: 'slider',
+      tabindex: '0',
+      'aria-label': 'Opacity',
+      'aria-valuemin': '10',
+      'aria-valuemax': '100',
+      'aria-valuenow': '85',
+      'aria-valuetext': '85%',
+    },
+    opacityBar,
+    opacityThumb,
+  )
+  const opacityWrap = node('div', { className: 'kxed-heatmap-control-label' }, {}, node('span', { textContent: 'Opacity' }), opacityTrack)
 
-  const opacityWrap = elOf('div', 'kxed-heatmap-control-label')
-  const opacityTrack = elOf('div', 'kxed-heatmap-slider', {
-    role: 'slider',
-    tabindex: '0',
-    'aria-label': 'Opacity',
-    'aria-valuemin': '10',
-    'aria-valuemax': '100',
-    'aria-valuenow': '85',
-    'aria-valuetext': '85%',
-  })
-  const opacityBar = elOf('div', 'kxed-heatmap-slider-bar')
-  const opacityThumb = elOf('div', 'kxed-heatmap-slider-thumb')
-  opacityTrack.append(opacityBar, opacityThumb)
-  opacityWrap.append(elOf('span', undefined, undefined, 'Opacity'), opacityTrack)
+  const metaText = node('span', { className: 'kxed-heatmap-meta' })
+  const controls = node('div', { className: 'kxed-heatmap-controls' }, {}, node('div', { className: 'kxed-heatmap-control-group' }, {}, toggleLabel, opacityWrap), metaText)
 
-  const metaText = elOf('span', 'kxed-heatmap-meta')
-  controlGroup.append(toggleLabel, opacityWrap)
-  controls.append(controlGroup, metaText)
-
-  const viewport = elOf('div', 'kxed-heatmap-viewport')
-  const sizer = elOf('div', 'kxed-heatmap-sizer')
-  const stage = elOf('div', 'kxed-heatmap-stage')
-  const backdropSlot = elOf('div')
-  const canvas = elOf('canvas', 'kxed-heatmap-canvas')
-  const tooltip = elOf('div', 'kxed-heatmap-tooltip')
-  tooltip.hidden = true
-  stage.append(backdropSlot, canvas)
-  sizer.append(stage)
-  viewport.append(sizer, tooltip)
-  shell.append(controls, viewport)
+  const backdropSlot = node('div', {})
+  const canvas = node('canvas', { className: 'kxed-heatmap-canvas' })
+  const stage = node('div', { className: 'kxed-heatmap-stage' }, {}, backdropSlot, canvas)
+  const sizer = node('div', { className: 'kxed-heatmap-sizer' }, {}, stage)
+  const tooltip = node('div', { className: 'kxed-heatmap-tooltip', hidden: true })
+  const viewport = node('div', { className: 'kxed-heatmap-viewport' }, {}, sizer, tooltip)
+  const shell = node('div', { className: 'kxed-heatmap-shell' }, {}, controls, viewport)
   el.replaceChildren(shell)
 
   let payload = initialPayload ?? ({} as KxedHeatmapPayload)
@@ -84,12 +71,10 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     canvas.style.opacity = toggleInput.checked ? String(percent / 100) : '0'
   }
 
-  const isRtl = () => getComputedStyle(opacityTrack).direction === 'rtl'
-
   function setOpacityFromClientX(clientX: number) {
     const rect = opacityTrack.getBoundingClientRect()
     if (!rect.width) return
-    const offset = isRtl() ? rect.right - clientX : clientX - rect.left
+    const offset = isRtl(opacityTrack) ? rect.right - clientX : clientX - rect.left
     opacity = Math.round(10 + clamp(offset / rect.width, 0, 1) * 90)
     applyOpacity()
   }
@@ -113,14 +98,10 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     stage.setAttribute('data-kxed-backdrop', backdrop.kind || 'blank')
     backdropSlot.replaceChildren()
     if (backdrop.kind === 'iframe' && isSafeBackdropUrl(backdrop.src)) {
-      const frame = elOf('iframe', 'kxed-heatmap-backdrop', { sandbox: backdrop.sandbox || 'allow-same-origin', title: backdrop.title || 'Heatmap target page' })
-      frame.src = backdrop.src
-      frame.referrerPolicy = 'no-referrer'
-      backdropSlot.appendChild(frame)
+      const { src, sandbox, title } = backdrop
+      backdropSlot.append(node('iframe', { className: 'kxed-heatmap-backdrop', title: title || 'Heatmap target page', src, referrerPolicy: 'no-referrer' }, { sandbox: sandbox || 'allow-same-origin' }))
     } else if (backdrop.kind === 'image' && isSafeBackdropUrl(backdrop.src)) {
-      const image = elOf('img', 'kxed-heatmap-backdrop', { alt: backdrop.alt || 'Heatmap backdrop' })
-      image.src = backdrop.src
-      backdropSlot.appendChild(image)
+      backdropSlot.append(node('img', { className: 'kxed-heatmap-backdrop', alt: backdrop.alt || 'Heatmap backdrop', src: backdrop.src }))
     }
   }
 
@@ -193,7 +174,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
   })
 
   opacityTrack.addEventListener('keydown', (event) => {
-    const direction = isRtl() ? -1 : 1
+    const direction = isRtl(opacityTrack) ? -1 : 1
     const steps: Record<string, number> = { ArrowUp: 5, ArrowDown: -5, ArrowRight: 5 * direction, ArrowLeft: -5 * direction }
     const step = steps[event.key]
     const next = event.key === 'Home' ? 10 : event.key === 'End' ? 100 : step === undefined ? null : clamp(opacity + step, 10, 100)
@@ -241,9 +222,9 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     if (!disposed) render()
   }
   const themeObserver = new MutationObserver(redraw)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-kxed-theme'] })
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-  mediaQuery.addEventListener('change', redraw)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kxed-theme'] })
+  const lifetime = new AbortController()
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw, { signal: lifetime.signal })
 
   render()
 
@@ -259,15 +240,17 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
       activeDragCleanup?.()
       resizeObserver.disconnect()
       themeObserver.disconnect()
-      mediaQuery.removeEventListener('change', redraw)
+      lifetime.abort()
     },
   }
 }
 
-export function installHeatmapOverlayDriver() {
-  installIslandDriver<ReturnType<typeof mountHeatmapOverlay>, KxedHeatmapPayload>('__kxedHeatmapOverlayDriverRegistered', 'kxed.heatmap-overlay', {
-    mount: mountHeatmapOverlay,
-    update: (instance, payload, ctx) => instance.update(payload, ctx),
-    unmount: (instance) => instance.dispose(),
-  })
+export const heatmapOverlayPlugin: KxedPlugin = {
+  name: 'kxed:heatmap-overlay',
+  setup: (kxed) =>
+    kxed.registerIsland<ReturnType<typeof mountHeatmapOverlay>, KxedHeatmapPayload>('kxed.heatmap-overlay', {
+      mount: mountHeatmapOverlay,
+      update: (instance, payload, ctx) => instance.update(payload, ctx),
+      unmount: (instance) => instance.dispose(),
+    }),
 }

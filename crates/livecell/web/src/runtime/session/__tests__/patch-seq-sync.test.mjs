@@ -46,6 +46,7 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
     head: { querySelectorAll: () => [] },
     addEventListener() {},
     querySelector: (sel) => (sel === '[data-livecell-page]' ? root : null),
+    querySelectorAll: () => [],
     getElementById: (id) => (id === 'lc-' + root.dataset.livecellId ? root : id === 'lc-livecell-notifications' ? notifications : null),
   }
   globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(0), 0)
@@ -60,6 +61,7 @@ function createSyncHarness({ transport = 'post', revision = 0 } = {}) {
     })
   }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: { magic() {} },
     Kxed: {
       patchDomTree(target, html) {

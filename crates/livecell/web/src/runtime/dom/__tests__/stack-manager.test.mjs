@@ -70,6 +70,10 @@ class MiniNode {
     if (selector === '[data-kxed-asset]') return this.children.filter((c) => c.attributes.has('data-kxed-asset'))
     return []
   }
+  closest(selector) {
+    assert.equal(selector, '[data-kxed-portal]')
+    return this.attributes.has('data-kxed-portal') ? this : (this.parentNode?.closest(selector) ?? null)
+  }
   addEventListener(type, fn) {
     this.listeners.set(type, fn)
   }

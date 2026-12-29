@@ -197,7 +197,7 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
     assert!(html_en.contains(r#"data-launcher-unavailable="true""#));
     assert!(html_en.contains("Unavailable"));
     // 卡片外观只来自这份样式，漏挂时页面退化成无样式链接。
-    assert!(html_en.contains(".kxed-fly-launcher-card {"));
+    assert!(html_en.contains(kxed_livecell::fly::APP_LAUNCHER_STYLE.source.content()));
 
     let html_zh = render_app_launcher_html(
         &Language::from(Locale::parse("zh-CN").unwrap()),

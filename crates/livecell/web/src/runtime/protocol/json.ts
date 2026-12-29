@@ -2,7 +2,8 @@ import { MAX_JSON_ARRAY_ITEMS, MAX_JSON_DEPTH, MAX_JSON_NODES, MAX_JSON_OBJECT_P
 
 type JsonRecord = Record<string, unknown>
 
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+/** 会改到原型链的键名：响应里出现即拒收，按键名写对象的代码也要跳过。 */
+export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
 
 interface AuditBudget {
   bytes: number

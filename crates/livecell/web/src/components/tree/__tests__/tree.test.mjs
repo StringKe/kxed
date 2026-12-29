@@ -113,6 +113,7 @@ function treeItem(tree, id, level, expanded) {
 
 function mountTree() {
   vi.stubGlobal('Element', FakeElement)
+  vi.stubGlobal('getComputedStyle', () => ({ direction: 'ltr' }))
   const calls = []
   let handler
   const kxed = {

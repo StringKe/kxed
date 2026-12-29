@@ -43,7 +43,7 @@ function syncStack(stack: HTMLElement) {
 
 function syncStacks() {
   if (typeof document === 'undefined') return
-  for (const stack of document.querySelectorAll?.<HTMLElement>(STACK) ?? []) syncStack(stack)
+  for (const stack of document.querySelectorAll<HTMLElement>(STACK)) syncStack(stack)
 }
 
 // 等当前这段脚本跑完再看：取到栈的一方接着才放通知，换一条提示时先摘旧的再放新的，中间的空栈不算。
@@ -52,7 +52,7 @@ function syncStackSoon(stack: HTMLElement | null | undefined) {
 }
 
 function removeItem(node: HTMLElement) {
-  const stack = node.closest?.<HTMLElement>(STACK)
+  const stack = node.closest<HTMLElement>(STACK)
   node.remove()
   syncStackSoon(stack)
 }

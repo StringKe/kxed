@@ -9,7 +9,6 @@ mod tests;
 
 pub use source::TransferItem;
 
-use super::autocomplete::listbox::picker_style;
 use super::remote_options;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
@@ -41,7 +40,8 @@ pub struct Transfer {
 impl Transfer {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, TRANSFER);
-        field.assets = std::mem::take(&mut field.assets).styles([picker_style()]);
+        field.assets = std::mem::take(&mut field.assets)
+            .styles([crate::sdui::style!(file: "assets/transfer.css")]);
         let mut transfer = Self {
             field,
             values: Vec::new(),

@@ -143,7 +143,7 @@ function budgetHarness(jitter = () => 1) {
   const state = { enqueued: 0, commands: [] }
   globalThis.CustomEvent = BrowserEvent
   globalThis.HTMLElement = class {}
-  globalThis.document = { activeElement: null, addEventListener() {} }
+  globalThis.document = { activeElement: null, addEventListener() {}, querySelectorAll: () => [] }
   globalThis.window = {
     location: { pathname: '/a', search: '' },
     scrollX: 0,

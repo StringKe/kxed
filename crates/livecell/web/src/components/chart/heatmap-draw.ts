@@ -1,8 +1,7 @@
 import type { KxedHeatmapPayload } from '#runtime/behavior/contract'
+import { clamp } from '#runtime/dom/decimal'
 
 type Point = KxedHeatmapPayload['points'][number]
-
-export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 
 function colorForClick(palette: KxedHeatmapPayload['palette'], weight: number): [string, string] {
   const alpha = (0.25 + 0.6 * weight).toFixed(3)

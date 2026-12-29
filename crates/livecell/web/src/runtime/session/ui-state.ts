@@ -4,10 +4,9 @@ import type { KxedHooks } from '#runtime/behavior/hooks'
 import { dismissNotification, notificationStack } from '#runtime/ui/leaving'
 import type { WireMessage } from '#runtime/protocol/index'
 import { isSameWindowLink, isShiftMultiSort, multiSortUrl } from './link-nav'
-import { closeButton } from '#runtime/ui/close-button'
 import { syncConnectionDataset, syncDisconnectAttrs, syncOfflineScent } from './connection-marks'
 import { ModalDialog } from '#runtime/ui/modal-dialog'
-import { node } from '#runtime/dom/node'
+import { closableNotice } from '#runtime/ui/notice'
 import { connectionNoticeText, noticeText } from '#runtime/ui/notice-text'
 import type { DisconnectDetail } from '#runtime/transport/websocket'
 import { guardPopstate, type PopstateGuard } from './popstate-guard'
@@ -238,9 +237,7 @@ export class KxedUiState {
     if (existing) dismissNotification(existing)
     window.clearTimeout(this.#reconnectedTimer)
     const text = connectionNoticeText(null)
-    const close = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
-    const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: text.reconnected }))
-    const toast = node('div', { id: RECONNECTED_ID, className: 'kxed-notification kxed-reconnected-toast' }, { 'data-level': 'success', 'data-livecell-runtime': '', role: 'status', 'aria-live': 'polite' }, content, close)
+    const { toast, close } = closableNotice({ id: RECONNECTED_ID, className: 'kxed-reconnected-toast', title: text.reconnected, level: 'success', role: 'status', polite: true }, text.dismiss)
     const dismiss = () => {
       window.clearTimeout(this.#reconnectedTimer)
       dismissNotification(toast)

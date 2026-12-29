@@ -1,3 +1,4 @@
-import { installHeatmapOverlayDriver } from '#components/chart'
+import { heatmapOverlayPlugin } from '#components/chart'
+import { withKxed } from './register'
 
-installHeatmapOverlayDriver()
+withKxed((api) => api.use?.(heatmapOverlayPlugin))

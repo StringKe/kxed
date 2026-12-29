@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test, vi } from 'vite-plus/test'
 import { countdown } from '#components/countdown'
 import { isClientOwnedAttr, isUrlAttr } from '#runtime/dom/patch-guards'
-import { ASSETS } from '#tests/paths'
-import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
+import { bundle, launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser
 beforeAll(async () => {
@@ -227,7 +226,7 @@ test('heatmap opacity slider keeps the user value across updates and flips keys 
       },
       application: '<script defer src="/heatmap-overlay.js"></script>',
       files: {
-        '/heatmap-overlay.js': { type: 'text/javascript', body: (await import('node:fs')).readFileSync(ASSETS + 'heatmap-overlay.js', 'utf8') },
+        '/heatmap-overlay.js': { type: 'text/javascript', body: await bundle('src/entries/heatmap-overlay.ts') },
         '/_livecell': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['get', 'post'] }) },
       },
     },

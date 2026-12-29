@@ -120,6 +120,7 @@ export function bootBrowser(root) {
     visibilityState: 'visible',
     activeElement: null,
     querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null),
+    querySelectorAll: () => [],
     getElementById: (id) => (id === 'lc-page-a' || id === 'lc-page-b' ? root : null),
   }
   globalThis.requestAnimationFrame = (callback) => setTimeout(() => callback(0), 0)
@@ -132,6 +133,7 @@ export function bootBrowser(root) {
     })
   }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: {
       magic() {},
     },

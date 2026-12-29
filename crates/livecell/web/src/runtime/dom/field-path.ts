@@ -1,7 +1,7 @@
+import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
 import { MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS } from '#runtime/protocol/limits'
 
 export const FIELD_PREFIX = 'field:'
-export const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
 export const ITEM_REF = '$ref'
 // 条目身份段：`items.@3.note` 指身份为 3 的条目，服务端在应用时换成它此刻的位置（见 docs/LIVECELL.md 7.2）。
 export const ITEM_SEGMENT = '@'
@@ -43,7 +43,7 @@ export function fieldPathWithinLimits(segments: string[]): boolean {
 export function fieldPathSegments(path: string): string[] | undefined {
   if (!path) return undefined
   const segments = path.split('.')
-  if (segments.some((segment) => segment === '' || FORBIDDEN_SEGMENTS.has(segment))) return undefined
+  if (segments.some((segment) => segment === '' || FORBIDDEN_KEYS.has(segment))) return undefined
   return fieldPathWithinLimits(segments) ? segments : undefined
 }
 

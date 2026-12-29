@@ -157,10 +157,12 @@ function installBrowser(errors, assigned) {
     head: { querySelectorAll: () => [], appendChild() {} },
     addEventListener: (name, handler) => documentListeners.set(name, handler),
     querySelector: (selector) => (selector === '[data-livecell-page]' ? currentRoot : null),
+    querySelectorAll: () => [],
     getElementById: (id) => (id === currentRoot.id ? currentRoot : null),
   }
   const location = { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '', assign: (url) => assigned.push(url) }
   globalThis.window = {
+    matchMedia: () => new EventTarget(),
     Alpine: {
       magic() {},
     },

@@ -1,6 +1,5 @@
 //! Spoiler：把长内容折到固定高度，按钮展开与收起。开合是 Alpine 局部状态，内容始终完整在 DOM 里，读屏软件与页内搜索不受折叠影响；内容没有超出高度时不显示按钮。
 
-use super::display_style;
 use super::length::css_length;
 use crate::sdui::layouts::token;
 use crate::sdui::schema::{
@@ -113,7 +112,7 @@ impl Spoiler {
                 </button>
             </div>
         });
-        push_style(sink, display_style());
+        push_style(sink, crate::sdui::style!(file: "assets/spoiler.css"));
     }
 }
 

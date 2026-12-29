@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { dateRangePlugin, earlierBound, joinRange, laterBound, pickRangeDate } from '../date-range'
+import { dateRangePlugin, joinRange, pickRangeDate } from '../date-range'
 import { monthDays, shiftYearMonth } from '../date-range-calendar'
 
 class MiniElement {
@@ -127,8 +127,6 @@ function mountRange(options = {}) {
 test('pure helpers shift months, build grid and sort two-click range picks', () => {
   assert.equal(joinRange('2026-02-05', '2026-02-10'), '2026-02-05/2026-02-10')
   assert.equal(joinRange('', ''), '')
-  assert.equal(earlierBound('2026-02-05', '2026-02-10'), '2026-02-05')
-  assert.equal(laterBound('2026-02-05', '2026-02-10'), '2026-02-10')
   assert.equal(shiftYearMonth('2026-12', 1).key, '2027-01')
   assert.equal(shiftYearMonth('2026-01', -1).key, '2025-12')
   const feb = monthDays(2026, 2, 1)

@@ -4,6 +4,7 @@ import type { KxedPlugin } from '#runtime/behavior/contract'
 import { applyCopyFeedback, writeClipboardText } from '#components/copy'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 import { preparePinnedColumns, syncPinnedColumns } from './table-grid-pin'
+import { hasOpenOverlay } from './table-row-highlight'
 import { rowLinkFor } from './table-row-link'
 
 export { syncPinnedColumns }
@@ -32,7 +33,6 @@ const RESIZING_ATTR = 'data-resizing'
 const INTERACTIVE =
   'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="option"],[role="combobox"],[role="dialog"],.kxed-menu-panel,.kxed-overlay-panel,.kxed-modal,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[data-kxed-copy],[data-livecell-copy],[data-livecell-click],[data-livecell-update],[data-livecell-navigate],[data-kxed-col-resize]'
 const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]'
-const OPEN_OVERLAY = '.kxed-modal:not([x-cloak], .kxed-modal-leave, [hidden]), .kxed-drawer:not([x-cloak], .kxed-drawer-leave, [hidden]), [role="dialog"][aria-modal="true"]:not([hidden])'
 
 function setFocusedCell(cell: HTMLTableCellElement | null) {
   const previous = document.querySelectorAll<HTMLElement>(`:is(td, th)[${FOCUSED_ATTR}="true"]`)
@@ -276,7 +276,7 @@ export const tableGridPlugin: KxedPlugin = {
       const current = document.querySelector<HTMLTableCellElement>(`:is(td, th)[${FOCUSED_ATTR}="true"]`)
       if (!current || !(event.target instanceof Node) || !current.closest('table')?.contains(event.target)) return
       if (event.key === 'Escape') {
-        if (document.querySelector(OPEN_OVERLAY)) return
+        if (hasOpenOverlay()) return
         setFocusedCell(null)
         return
       }

@@ -66,7 +66,7 @@ function ownsKey(event: Event) {
   return layer === root || (layer?.getAttribute('role') === 'menu' && layer.closest(ROOT) === root)
 }
 
-// 开合状态归 Alpine，同层菜单项之间的方向键漫游与首字母跳转在 runtime 的 menu 扩展里。
+// 开合状态归 Alpine，同层菜单项之间的方向键漫游与首字母跳转在 menu-keys.ts。
 export function menu(options: MenuOptions = {}): Component<MenuState> {
   const trigger = options.trigger ?? 'trigger'
   const panel = options.panel ?? 'panel'

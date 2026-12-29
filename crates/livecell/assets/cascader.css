@@ -1,0 +1,98 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
+  /* 级联选择自己的浮层分列、箭头与勾选框。候选列表与选项行和 Autocomplete、Mentions 共用，在 pickers.css。 */
+
+  .kxed-cascader-popup {
+    & .kxed-picker-list {
+      max-height: var(--kxed-cascader-max-height);
+    }
+
+    & .kxed-picker-option[aria-disabled="true"] {
+      color: var(--kxed-muted);
+      opacity: 0.5;
+    }
+  }
+
+  /* 与输入框 ::placeholder 和 TreeSelect 占位同色。 */
+  .kxed-cascader-placeholder {
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
+  }
+
+  .kxed-cascader-columns {
+    display: flex;
+    align-items: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+
+    & > .kxed-picker-list {
+      width: var(--kxed-cascader-column-width);
+      min-width: var(--kxed-cascader-column-width);
+    }
+
+    /* 列宽固定，长标签截断。 */
+    & .kxed-picker-option > span:not(.kxed-cascader-chevron, .kxed-cascader-check) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & > .kxed-picker-list + .kxed-picker-list {
+      border-inline-start: 1px solid var(--kxed-popover-border);
+      padding-inline-start: var(--kxed-space-1);
+    }
+  }
+
+  .kxed-cascader-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    color: var(--kxed-muted);
+
+    & > svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+      flex-shrink: 0;
+    }
+  }
+
+  /* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size，勾与半选横线按边长等比推出。 */
+  .kxed-cascader-check {
+    flex: none;
+    display: inline-grid;
+    place-content: center;
+    width: var(--kxed-check-size);
+    height: var(--kxed-check-size);
+    border: 1px solid var(--kxed-control-border);
+    border-radius: var(--kxed-radius-sm);
+    background: var(--kxed-surface);
+    transition:
+      background-color var(--kxed-duration-fast) var(--kxed-ease-out),
+      border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    &[data-kxed-mark="true"],
+    &[data-kxed-mark="mixed"] {
+      border-color: var(--kxed-primary);
+      background: var(--kxed-primary);
+    }
+
+    &[data-kxed-mark="true"]::before {
+      content: "";
+      width: calc(var(--kxed-check-size) / 4);
+      height: calc(var(--kxed-check-size) / 2);
+      margin-top: calc(var(--kxed-space-half) * -1);
+      border: solid var(--kxed-primary-fg);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+
+    &[data-kxed-mark="mixed"]::before {
+      content: "";
+      width: calc(var(--kxed-check-size) / 2);
+      border-top: 2px solid var(--kxed-primary-fg);
+    }
+  }
+}
