@@ -26,7 +26,7 @@ async function measure(body, width = 1200) {
     const boxes = await opened.page.evaluate(() =>
       Object.fromEntries(
         [...document.querySelectorAll('.kxed-infolist-entry')].map((row) => {
-          const box = (el) => (({ left, right, width, height }) => ({ left, right, width, height }))(el.getBoundingClientRect())
+          const box = (el) => (({ left, right, top, width, height }) => ({ left, right, top, width, height }))(el.getBoundingClientRect())
           return [row.id, { ...box(row), label: box(row.children[0]), value: box(row.children[1]), list: box(row.parentElement) }]
         }),
       ),
@@ -64,6 +64,13 @@ for (const surface of ['card', 'filled']) {
     assert.ok(short.height - short.label.height < 2, `标签格撑满: ${JSON.stringify(short)}`)
   })
 }
+
+test('横排图片条目的标签与图片顶部对齐，文本条目仍按基线对齐', async () => {
+  const image = `<a href="/x"><img class="kxed-infolist-image" alt="Logo" width="160" height="160" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'/%3E"></a>`
+  const got = await measure(list(entry('image', 'Logo', { value: image }) + entry('text', '名称', { value: '<span style="font-size:32px">值</span>' }), { style: '--kxed-cols:1' }))
+  assert.ok(Math.abs(got.image.label.top - got.image.value.top) < 4, JSON.stringify(got.image))
+  assert.ok(got.text.label.top - got.text.value.top > 6, JSON.stringify(got.text))
+})
 
 test('标签列随内容变宽，封顶 12rem', async () => {
   const got = await measure(list(entry('short', '名称'), { style: '--kxed-cols:1' }) + list(entry('long', '很长的标签'.repeat(12)), { style: '--kxed-cols:1' }) + list(entry('word', 'x'.repeat(80)), { style: '--kxed-cols:1' }))

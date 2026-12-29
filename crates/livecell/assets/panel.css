@@ -196,7 +196,7 @@
     flex: none;
   }
 
-  /* 顶栏只有一行高：面包屑不折行，上级保持原宽，当前页放不下时省略。 */
+  /* 顶栏只有一行高：面包屑不折行，上级保持原宽，当前页放不下时省略；48rem 以下上级也收缩。 */
   .kxed-panel-topbar-start {
     & > nav {
       min-width: 0;
@@ -311,7 +311,7 @@
     line-height: var(--kxed-line-height-sm);
   }
 
-  /* 手机宽度的顶栏留直接上级与当前页，中间层级隐藏；上级保持原宽，当前页放不下时用省略号收缩。 */
+  /* 手机宽度的顶栏留直接上级与当前页，中间层级隐藏。 */
   @media (width < 36rem) {
     .kxed-panel-topbar {
       padding-block: var(--kxed-space-1);
@@ -367,6 +367,27 @@
     .kxed-panel-topbar-start {
       flex: 1 1 min-content;
       gap: var(--kxed-space-2);
+
+      /* nav 的固有宽度不能算上面包屑全文，否则右侧工具先换行，省略号轮不到生效。 */
+      & > nav {
+        flex: 1 1 0;
+        min-width: 4rem;
+        contain: inline-size;
+      }
+      & .kxed-breadcrumb-item:not(:last-child) {
+        flex-shrink: 1;
+      }
+      /* 当前页先收缩，但保底可见。 */
+      & .kxed-breadcrumb-item:last-child:not(:first-child) {
+        flex-shrink: 999;
+        min-width: var(--kxed-space-6);
+      }
+      & .kxed-breadcrumb-link {
+        display: block;
+        line-height: var(--kxed-control-height-sm);
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
     .kxed-panel-topbar-end {
       margin-inline-start: auto;

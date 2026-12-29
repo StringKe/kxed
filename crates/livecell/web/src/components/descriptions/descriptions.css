@@ -31,6 +31,11 @@
       align-items: baseline;
       column-gap: var(--kxed-spacing-xs);
 
+      /* 图片没有文字基线，按基线对齐会让标签沉到图片底部。 */
+      &:has(> .kxed-infolist-entry-value .kxed-infolist-image) {
+        align-items: start;
+      }
+
       > .kxed-infolist-entry-label {
         overflow-wrap: anywhere;
       }
