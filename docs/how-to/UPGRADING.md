@@ -513,7 +513,7 @@ rg -n 'data-kxed-scroll-lock|alertdialog|kxed-modal|kxed-drawer'
 | 数组字段用 `checked()` 或 `gt(..)` 判断有没有选中项 | 改成 `filled()` |
 | 测试断言渲染出来的 `$get(..)` 表达式 | 改成断言 `data-kxed-when` 与 `x-show="$when"` |
 
-`Rule::required_if` 仍按文本比较，`1.0` 不等于 `1`。它与 `eq(1)` 配合使用时，把期望值写成字符串。
+`Rule::required_if_equals` 仍按文本比较，`1.0` 不等于 `1`。它与 `eq(1)` 配合使用时，把期望值写成字符串。
 
 ## 浮层与通知进入浏览器顶层
 

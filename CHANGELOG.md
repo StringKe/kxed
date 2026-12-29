@@ -866,7 +866,7 @@
   - 推送改动包含 `crates/livecell/web/` 时，钩子在该目录运行 `vp check`。远端 CI 另跑前端测试，并核对重新打包的结果与仓库一致。
   - 内置浏览器插件按组件拆分，注册名随之改变：`kxed:picker-keys` 拆成 `kxed:select-keys` 与 `kxed:calendar-keys`，`kxed:custom-color-time` 拆成 `kxed:color-picker` 与 `kxed:temporal-picker`，`kxed:custom-slider-number` 拆成 `kxed:slider` 与 `kxed:number-input`。所在的脚本文件和页面行为不变。
   - 运行时与 SDK 的内部成员改为 `#` 私有，页面脚本读不到，例如 `$kxed.hooks`。`$kxed`、`$kxed.request` 与 `$kxed.fields` 不能再添加或改写属性，`window.Kxed.viewPatcher` 返回的实例不能再添加属性。
-  - `$kxed` 可以直接写进 `x-data`，此前会报 `Maximum call stack size exceeded`。Alpine 不再代理 `$kxed`、视图补丁器和 `window.Kxed.clients` 的实例，界面要随客户端状态变化时用 `onState` 订阅。
+  - `$kxed` 可以直接写进 `x-data`，此前会因调用栈溢出报错。Alpine 不再代理 `$kxed`、视图补丁器和 `window.Kxed.clients` 的实例，界面要随客户端状态变化时用 `onState` 订阅。
 
 - **远端 CI 检查客户端 npm 包和 Vite 插件产物（仓库 CI）**。`@kxed/fluent`、`@kxed/solid` 与 `@kxed/game-*` 在 CI 里构建、类型检查并跑测试。Vite 插件另检查格式、lint 和测试，并核对重新打包的结果与仓库一致。使用框架的应用无需改动。
 
