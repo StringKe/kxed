@@ -49,6 +49,8 @@ it('弹窗里的 HTML 代码框：第一次 Escape 只退出编辑，第二次�
     await toHtml(page)
     await expect.poll(() => aceValue(page)).toBe('<p>abc</p>')
     await page.locator('.ace_content').click({ force: true })
+    // Ace 在 mousedown 后还排了一次补焦点的 0ms 定时器：让它先跑完，否则它会把 Escape 移出的焦点拉回代码框。
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
     await page.keyboard.press('Escape')
     await expectReached(page, '#modal', true)
     expect(await page.getByRole('group', { name: 'body htmlMode' }).evaluate((element) => element === document.activeElement)).toBe(true)
