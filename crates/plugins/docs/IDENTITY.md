@@ -236,7 +236,7 @@ impl Command for BootstrapAdmin {
 
 同名用户已存在时命令什么也不改，`created` 为 `false`。初始密码只在这一次返回，首次登录要求改密。`IdentityCliOps` 另有 `import_user`、`list_users`、`revoke_user_sessions`、`rekey_secrets` 和只读的 `dry_run_check`。`import_user` 按第一个标识判断是否已存在，已存在时直接返回原账号，不更新资料。
 
-`bootstrap_admin` 和 `import_user` 内部走自助注册。关掉 `self_registration_enabled` 或打开 `invite_only` 后，两者都返回 `feature_disabled`。这时后台开户改用 `register_by_admin`。
+`bootstrap_admin` 和 `import_user` 内部走 `register_by_admin`，关掉 `self_registration_enabled` 或打开 `invite_only` 后照常开户。
 
 ### 停用、封禁和恢复
 
@@ -283,7 +283,7 @@ impl Command for BootstrapAdmin {
 
 ### 合并重复账号
 
-`merge_users(from, to, evidence_type, reason, actor)` 把来源账号标记为 `merged` 并吊销它的会话。两个账号必须同在一个 Realm 且都处于正常状态，还要开启 `enable_merges_table`。
+`merge_users(from, to, evidence_type, reason, actor)` 把来源账号标记为 `merged` 并吊销它的会话。来源账号的密码、API key 等凭据不吊销，把它改回正常状态后这些凭据恢复可用。两个账号必须同在一个 Realm 且都处于正常状态，还要开启 `enable_merges_table`。
 
 <!-- 不编译：摘自 ../src/identity/tests/cases_15_16.rs，依赖测试夹具 -->
 ```rust,ignore
@@ -412,11 +412,11 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
 
 这个操作与登录共用动态码的时间步和账户失败计数。重复使用同一时间步的动态码或提交恢复码都会返回 401。被拒的恢复码仍可用于一次登录。触发限次时返回 429，按 `Retry-After` 等待后再提交新的动态码。
 
-`POST /api/auth/password/change` 输错当前密码、`POST /api/auth/totp/confirm` 输错动态码，也计入同一份账户失败计数，触发限次时同样返回 429。
+`POST /api/auth/password/change` 输错当前密码、`POST /api/auth/recent-auth/confirm` 输错密码、`POST /api/auth/totp/confirm` 输错动态码，也计入同一份账户失败计数，触发限次时同样返回 429。
 
 ## 指标与错误码
 
-低基数指标包括 `kxed_identity_auth_total`、`kxed_identity_sessions_issue_total` 与 `kxed_identity_sessions_revoke_total`。
+低基数指标包括 `kxed_identity_auth_total`、`kxed_identity_sessions_issue_total`、`kxed_identity_sessions_revoke_total` 与 `kxed_identity_login_limit_saturation_total`。
 
 | 错误码 | 含义 |
 | --- | --- |

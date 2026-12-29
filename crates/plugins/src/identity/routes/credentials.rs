@@ -234,18 +234,17 @@ pub(super) async fn confirm_recent_auth(
             Err(err) => return identity_error_response(err),
         };
         let pwd = SecretString::from(raw_pwd.clone());
-        let ok = match state.handle.password.verify_password_or_dummy(
+        if let Err(err) = state.handle.verify_current_password(
+            current.user.id,
             &pwd,
             existing.first().and_then(|c| c.secret_hash.as_deref()),
         ) {
-            Ok(v) => v.matched,
-            Err(err) => return identity_error_response(err),
-        };
-        if !ok {
-            return identity_error_response(IdentityError::Unauthenticated(
-                "invalid password".to_owned(),
-            ));
+            return identity_error_response(err);
         }
+        state
+            .handle
+            .rate_limiter
+            .clear_user_failures(current.user.id);
     } else if let Some(ref code) = req.totp_code {
         if let Err(err) = state
             .handle

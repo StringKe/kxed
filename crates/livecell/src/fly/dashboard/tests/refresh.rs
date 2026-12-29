@@ -1,9 +1,69 @@
 use super::*;
 use crate::fly::RefreshPolicy;
 use crate::fly::dashboard::{ACTION_RETRY, DashboardFilters, DashboardLoadCtx, DashboardPage};
-use crate::sdui::{EventCtx, LiveComponent, StreamItem};
+use crate::sdui::{
+    ComponentEvent, ComponentOperation, EventCtx, LiveComponent, MountCtx, MountReason, StreamItem,
+    TopicMessage,
+};
 use crate::store::rendered::RenderedCollections;
 use serde_json::json;
+use std::collections::BTreeMap;
+
+#[tokio::test]
+async fn dashboard_topic_deferred_while_modal_open_reloads_on_close() {
+    let card = reading("Direct", Ok(WidgetData::new(7.0)));
+    let mut page = DashboardPage::make(Board(vec![card.clone()]))
+        .refresh_policy(RefreshPolicy::on_topic("metrics.updated"));
+    let viewer = Viewer::authenticated("alice");
+    let mut mount = MountCtx::new(
+        "/admin",
+        Arc::from("/admin"),
+        BTreeMap::new(),
+        None,
+        &viewer,
+        MountReason::Remount,
+    );
+    page.mount(&mut mount).await.unwrap();
+    assert_eq!(card.loads(), 1);
+
+    let ctx_with = |store| {
+        let mut ctx = EventCtx::new(&viewer);
+        ctx.set_fields(Some((
+            Arc::new(store),
+            Arc::new(RenderedCollections::default()),
+        )));
+        ctx
+    };
+    let mut busy = ctx_with(json!({ "$ui:modal:help": true }));
+    page.info(
+        &TopicMessage::new("metrics.updated", "tick", json!({})),
+        &mut busy,
+    )
+    .await
+    .unwrap();
+    page.on_stream(
+        StreamItem::new("$dashboard-refresh.flush".to_owned(), json!(null)),
+        &mut busy,
+    )
+    .await
+    .unwrap();
+    assert_eq!(card.loads(), 1);
+
+    let mut closed = ctx_with(json!({ "$ui:modal:help": false }));
+    page.event(
+        ComponentEvent {
+            target: "field:$ui:modal:help".to_owned(),
+            payload: json!({ "value": false }),
+            operation: ComponentOperation::Update {
+                value: json!(false),
+            },
+        },
+        &mut closed,
+    )
+    .await
+    .unwrap();
+    assert_eq!(card.loads(), 2);
+}
 
 #[derive(Clone)]
 struct RefreshBoard {

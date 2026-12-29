@@ -176,17 +176,23 @@ impl IdentityEventBus {
 
     /// 桥接框架级 [`kxed_core::event_bus::PluginEventBus`]，将身份脱敏事件异步转发至统一事件总线。
     pub fn attach_plugin_event_bus(&self, bus: kxed_core::event_bus::PluginEventBus) {
+        // shortcut: 提交后在后台任务投递，失败只记日志，进程退出时仍可能丢；要保证不丢须改事务内 outbox。
         self.subscribe(move |event| {
             let bus = bus.clone();
             let name = event.event_name();
             let payload = match serde_json::to_value(event) {
                 Ok(value) => value,
-                Err(_) => return,
+                Err(error) => return log_forward_failure(name, &error),
             };
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = bus.emit_json(name, payload).await;
-                });
+            match tokio::runtime::Handle::try_current() {
+                Ok(handle) => {
+                    handle.spawn(async move {
+                        if let Err(error) = bus.emit_json(name, payload).await {
+                            log_forward_failure(name, &error);
+                        }
+                    });
+                }
+                Err(error) => log_forward_failure(name, &error),
             }
         });
     }
@@ -206,6 +212,10 @@ impl IdentityEventBus {
             self.emit(&event);
         }
     }
+}
+
+fn log_forward_failure(event_type: &str, error: &dyn std::fmt::Display) {
+    tracing::error!(event_type, %error, "failed to forward identity event");
 }
 
 /// 外部事务写方法（`*_in_tx`）返回的待派发事件集合；调用方须在 `tx.commit().await?` 成功后调用 `dispatch`，杜绝回滚假触发。

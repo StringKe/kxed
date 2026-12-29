@@ -1,6 +1,7 @@
 //! 仪表盘全局筛选栏：`DashboardFilters` 承载日期范围、租户与业务维度，变更时统一下发给全部 `DashboardWidget` 并发刷新。
 
-use crate::sdui::schema::{ClosureCtx, Schema};
+use crate::sdui::schema::derived::{FieldSet, covers};
+use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema};
 use crate::sdui::{
     Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSsr,
     SchemaComponentExt, SchemaRender, stylesheet,
@@ -111,13 +112,16 @@ impl DashboardFilters {
     }
 }
 
-/// 从 `ACTION_FILTER_APPLY` 或 `$dashboard_filters.<key>` 更新事件中提取新的全局筛选值。
+/// 从 `ACTION_FILTER_APPLY` 或 `field:$dashboard_filters.<key>` 更新事件中提取新的全局筛选值。
 pub(super) fn apply_event(
     event: &ComponentEvent,
     ctx: &EventCtx<'_>,
     current: &DashboardFilters,
 ) -> Option<DashboardFilters> {
-    if let Some(field) = event.target.strip_prefix(&format!("{FILTER_FIELD_ROOT}."))
+    if let Some(field) = event
+        .target
+        .strip_prefix("field:")
+        .and_then(|path| path.strip_prefix(FILTER_FIELD_ROOT)?.strip_prefix('.'))
         && let ComponentOperation::Update { value } = &event.operation
     {
         let mut next = current.clone();
@@ -165,6 +169,8 @@ pub(super) fn closure_ctx<'a>(ctx: &'a RenderCtx<'a>, state: &'a Value) -> Closu
 pub(super) struct FilterBar {
     pub schema: Option<Schema>,
     pub options: Map<String, Value>,
+    /// `.live()` 字段的全名。
+    live: Vec<String>,
 }
 
 impl FilterBar {
@@ -172,7 +178,15 @@ impl FilterBar {
         Self {
             schema,
             options: Map::new(),
+            live: Vec::new(),
         }
+    }
+
+    /// 回写目标是否落在 `.live()` 字段上；其余字段的值等「筛选」时才取数。
+    pub(super) fn is_live(&self, target: &str) -> bool {
+        target
+            .strip_prefix("field:")
+            .is_some_and(|path| self.live.iter().any(|name| covers(name, path)))
     }
 
     pub(super) async fn load(
@@ -190,6 +204,26 @@ impl FilterBar {
             language,
         )
         .await?;
+        let errors = BTreeMap::new();
+        let state = Value::Object(Map::new());
+        let ctx = ClosureCtx::for_render(
+            &errors,
+            &state,
+            viewer,
+            crate::sdui::RenderOperation::Direct,
+            false,
+        )
+        .with_language(language.locale(), language.catalog());
+        let mut fields = FieldSet::default();
+        fields.source(schema.clone().into_schema());
+        fields.include_hidden_containers();
+        fields.keep_namespace(FILTER_FIELD_ROOT);
+        self.live = fields
+            .entries(&ctx)
+            .into_iter()
+            .filter(|entry| entry.field.live.is_some())
+            .map(|entry| entry.name)
+            .collect();
         Ok(())
     }
 }

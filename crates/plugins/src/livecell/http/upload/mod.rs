@@ -135,7 +135,7 @@ impl Body {
     }
 }
 
-/// 外来 page 的上传三段式（plugins/livecell/engine/docs/LIVECELL.md 第 8.2 节）：owner 校验凭据并挂票据，本机执行 handler 写共享存储，最后回 owner 二次校验。
+/// 外来 page 的上传三段式（crates/livecell/docs/LIVECELL.md 第 8.2 节）：owner 校验凭据并挂票据，本机执行 handler 写共享存储，最后回 owner 二次校验。
 /// 文件字节不经过 mesh，mesh 上只传凭据、票据与 UploadedFile 摘要。
 async fn forwarded_upload(
     runtime: &LivecellRuntime,

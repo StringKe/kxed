@@ -250,47 +250,37 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-1",limit="two_factor"}'
+      - series: 'kxed_identity_login_limit_saturation_total{job="kxed",instance="app-1",limit="account"}'
         values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
-      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
+      - series: 'kxed_identity_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
+      - series: 'kxed_identity_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
         values: '_x3 1x10'
-      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-4",limit="two_factor"}'
-        values: '_x3 1 3x8'
     alert_rule_test:
       - eval_time: 2m
-        alertname: KxedFlyLoginLimitSaturated
+        alertname: KxedIdentityLoginLimitSaturated
         exp_alerts: []
       - eval_time: 4m
-        alertname: KxedFlyLoginLimitSaturated
+        alertname: KxedIdentityLoginLimitSaturated
         exp_alerts:
           - exp_labels:
               instance: app-1
               job: kxed
-              limit: two_factor
+              limit: account
               severity: warning
             exp_annotations:
-              summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+              summary: kxed identity account login backoff is saturated
+              description: An identity account (Fly accounts included) reached five or more consecutive password, TOTP or recovery code failures in the last five minutes (limit=account), which usually means password guessing from many sources or a leaked password. The counts live in process memory, not in a table; find the accounts in the user_id field of the warn log "identity account login backoff reached the limit". Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the limit.
           - exp_labels:
               instance: app-3
               job: kxed
               limit: account
               severity: warning
             exp_annotations:
-              summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
-          - exp_labels:
-              instance: app-4
-              job: kxed
-              limit: two_factor
-              severity: warning
-            exp_annotations:
-              summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+              summary: kxed identity account login backoff is saturated
+              description: An identity account (Fly accounts included) reached five or more consecutive password, TOTP or recovery code failures in the last five minutes (limit=account), which usually means password guessing from many sources or a leaked password. The counts live in process memory, not in a table; find the accounts in the user_id field of the warn log "identity account login backoff reached the limit". Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the limit.
       - eval_time: 12m
-        alertname: KxedFlyLoginLimitSaturated
+        alertname: KxedIdentityLoginLimitSaturated
         exp_alerts: []
 
   # AuthPlugin 启动即导出 limit 两个取值的零值。app-1 的账户维度从零值涨到 2 后停住，5 分钟后熄灭；app-2 两个取值一直是零值；

@@ -103,6 +103,18 @@ fn tools() -> Value {
                     },
                     "additionalProperties": false
                 }
+            },
+            {
+                "name": "inspect_panels",
+                "description": "List registered inspect panel descriptors and recent panel traces.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "request_id": { "type": "string", "description": "Exact x-request-id" },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT }
+                    },
+                    "additionalProperties": false
+                }
             }
         ]
     })

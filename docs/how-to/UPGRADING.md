@@ -220,14 +220,13 @@ use kxed::plugins::identity::migrate::{
 let tables = LegacyFlyTables::with_prefix("app")?;
 let db = ctx.db()?;
 let options = LegacyFlyMigrateOptions {
-    scope_key: "global".to_owned(),
     dry_run: true,
     ..Default::default()
 };
 let preview = migrate_legacy_fly(&db, &tables, &options).await?;
 ```
 
-`scope_key` 是用户名的唯一范围，登录时按同一个值查找账户。默认规则是全库唯一，对应 `global`。这一项必须自己写，它的缺省值是 `default`，与默认规则对不上，迁移后旧账户会登录不了。用户名规则改成按 Realm 唯一时，写 `realm:<realm_id>`。
+`scope_key` 是用户名的唯一范围，登录时按同一个值查找账户。默认规则是全库唯一，对应 `global`，也是这一项的缺省值。用户名规则改成按 Realm 唯一时，写 `realm:<realm_id>`；改成固定范围时，写规则里的 `key`。已经按 `default` 迁过、旧账户登录不了的库，把 `<前缀>_user_identities` 里用户名标识的 `scope_key` 改成 `global`。
 
 1. 备份数据库。
 2. 运行 `dry_run`。`detected_legacy` 为 `true` 表示认出了旧表。核对 `users_migrated`、`tenants_migrated`、`memberships_migrated` 与旧表行数。
@@ -236,7 +235,7 @@ let preview = migrate_legacy_fly(&db, &tables, &options).await?;
 5. 确认无误后，备份表由你决定保留多久。框架不删除它们。
 
 - 前缀必须与新版本实际使用的前缀一致。单独安装 `IdentityPlugin` 时，它来自 `identity.table_prefix`。
-- MySQL 与 TiDB 上改表名和建表不在事务里。若中途失败，再次运行会报 `already_migrated` 并跳过，新表却可能是空的。这时删掉新建的用户、租户和成员表，把备份表改回原名，再重新运行。PostgreSQL 与 SQLite 整个过程在一个事务里。
+- MySQL 与 TiDB 上改表名和建表不在事务里。若中途失败，再次运行会返回错误：备份表里有账户，新用户表缺失或一个都没有。这时删掉新建的用户、租户和成员表，把备份表改回原名，再重新运行。PostgreSQL 与 SQLite 整个过程在一个事务里。
 - 旧部署配过 `fly.accounts.totp_key` 时继续用 `FlyAccountPlugin`，它会读这个键。单独的 `IdentityPlugin` 只用 `app.key`，解不开那批动态码密钥。
 - 旧版第三方绑定表与通行密钥表另用 `migrate_legacy_oauth_identities`、`migrate_legacy_passkeys` 导入。两者可重复运行，报告里的 `skipped_unresolved` 是跳过的行数，原因是找不到对应用户，或第三方平台名不认识。`migrate_legacy_oauth_identities` 的最后一个参数也是唯一范围，要与该平台标识规则的范围一致。
 

@@ -1,4 +1,4 @@
-//! 集合条目身份：按钮随 `$field.remove`、`$field.reorder` 与 `$field.duplicate` 发出的身份、morph key 与复制登记键。规则见 plugins/livecell/engine/docs/LIVECELL.md 7.2。
+//! 集合条目身份：按钮随 `$field.remove`、`$field.reorder` 与 `$field.duplicate` 发出的身份、morph key 与复制登记键。规则见 crates/livecell/docs/LIVECELL.md 7.2。
 
 use serde_json::{Map, Value};
 use std::borrow::Cow;

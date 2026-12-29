@@ -72,7 +72,12 @@ async fn inspect_mcp_exposes_requests_errors_and_repeated_sql_diagnostics() {
         .collect();
     assert_eq!(
         names,
-        ["inspect_requests", "inspect_errors", "inspect_slow_sql"]
+        [
+            "inspect_requests",
+            "inspect_errors",
+            "inspect_slow_sql",
+            "inspect_panels"
+        ]
     );
 
     let (_, errors) = mcp_post(

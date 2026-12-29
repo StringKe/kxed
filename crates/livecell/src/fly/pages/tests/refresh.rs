@@ -8,14 +8,15 @@ use crate::fly::parts::{FlyForm, FlyFormRender, FlyTable};
 use crate::fly::{RefreshPolicy, ResourceError};
 use crate::sdui::table::{MemoryRecords, Table, TextColumn};
 use crate::sdui::{
-    ConnectOutcome, ConnectedPage, Effect, EventCtx, HeadTag, Infolist, LiveComponent, LiveTest,
-    LivecellRuntime, PageLanguage, Schema, StreamItem, StreamSpec, TextEntry, TextInput,
-    TopicMessage, Viewer,
+    ComponentEvent, ComponentOperation, ConnectOutcome, ConnectedPage, Effect, EventCtx, HeadTag,
+    Infolist, LiveComponent, LiveTest, LivecellRuntime, MountCtx, MountReason, PageLanguage,
+    Schema, StreamItem, StreamSpec, TextEntry, TextInput, TopicMessage, Viewer,
 };
 use crate::store::rendered::RenderedCollections;
 use futures_util::stream;
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -253,6 +254,69 @@ async fn fly_page_topic_coalesce_refreshes_readonly_without_overwriting_dirty_fo
         !html.contains("SERVER-NEW-55"),
         "server form value must not clobber dirty FlyForm: {html}"
     );
+}
+
+#[tokio::test]
+async fn fly_page_topic_deferred_while_modal_open_refreshes_on_close() {
+    let store = LiveMarketStore::new();
+    let mut page = FlyPage::new(RefreshWorkbenchPage::new(
+        store.clone(),
+        RefreshPolicy::on_topic("market.updated"),
+        false,
+    ));
+    let viewer = Viewer::authenticated("alice");
+    let mut mount = MountCtx::new(
+        "/admin/refresh-workbench",
+        Arc::from("/admin/refresh-workbench"),
+        BTreeMap::new(),
+        None,
+        &viewer,
+        MountReason::Initial,
+    );
+    page.mount(&mut mount).await.unwrap();
+    let mounted = store.syncs.load(Ordering::SeqCst);
+
+    let ctx_with = |fields| {
+        let mut ctx = EventCtx::new(&viewer);
+        ctx.set_fields(Some((
+            Arc::new(fields),
+            Arc::new(RenderedCollections::default()),
+        )));
+        ctx
+    };
+    let mut busy = ctx_with(json!({ "$ui:modal:confirm": true }));
+    page.info(
+        &TopicMessage {
+            topic: "market.updated".to_owned(),
+            name: "changed".to_owned(),
+            payload: Value::Null,
+        },
+        &mut busy,
+    )
+    .await
+    .unwrap();
+    page.on_stream(
+        StreamItem::new("$fly-page-refresh.flush".to_owned(), Value::Null),
+        &mut busy,
+    )
+    .await
+    .unwrap();
+    assert_eq!(store.syncs.load(Ordering::SeqCst), mounted);
+
+    let mut closed = ctx_with(json!({ "$ui:modal:confirm": false }));
+    page.event(
+        ComponentEvent {
+            target: "field:$ui:modal:confirm".to_owned(),
+            payload: json!({ "value": false }),
+            operation: ComponentOperation::Update {
+                value: json!(false),
+            },
+        },
+        &mut closed,
+    )
+    .await
+    .unwrap();
+    assert_eq!(store.syncs.load(Ordering::SeqCst), mounted + 1);
 }
 
 #[tokio::test]

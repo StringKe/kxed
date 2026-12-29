@@ -663,7 +663,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | `Conflict` | 409 | 409，code `fly_account_conflict` | `Conflict` |
 | `UsernameTaken` | 409 | 409，code `username_taken` | `Conflict` |
 | `Referenced` | 409 | 409，code `account_referenced` | `Conflict` |
-| `ProtectedAccount` | 500 | 409，code `fly_account_protected_conflict` | `Conflict` |
+| `ProtectedAccount` | 409 | 409，code `fly_account_protected_conflict` | `Conflict` |
 | `PasswordRejected` | 422 | 422，code `password_too_short`（附最短长度） | `Invalid` |
 | `InvalidName` | 422 | 422，code `fly_invalid_name` | `Invalid` |
 | `RateLimited` | 429（`Retry-After: 30`） | 429，code `rate_limited`（`Retry-After: 30`） | `Failed` |

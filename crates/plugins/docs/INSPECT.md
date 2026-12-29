@@ -92,6 +92,7 @@ curl 'http://127.0.0.1:9090/inspect/requests?min_elapsed_ms=200'
 | `inspect_requests` | 参数同 `GET /inspect/requests` |
 | `inspect_errors` | 状态码至少 400，或存在 WARN、ERROR 日志。可按 `route` 和 `limit` 筛选 |
 | `inspect_slow_sql` | SQL 失败、同类语句次数达到 `min_repeats`（默认 3），或累计 SQL 耗时达到 `min_elapsed_ms`（默认 50） |
+| `inspect_panels` | 已注册的面板描述和最近的面板记录。可按 `request_id` 和 `limit` 筛选 |
 
 以下调用查询最近 5 条包含错误或告警的记录。运维地址需与实际绑定一致。
 

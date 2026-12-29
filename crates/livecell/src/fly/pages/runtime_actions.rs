@@ -1,11 +1,63 @@
-//! `FlyPage<P>` 页头动作派发与两步预览确认协调。
+//! `FlyPage<P>` 用户事件路由、页头动作派发与两步预览确认协调。
 
 use super::PageContract;
 use super::runtime::FlyPage;
 use crate::fly::parts::{PageActionOutcome, PageActionPhase};
-use crate::sdui::{ComponentEvent, EventCtx, LiveResult};
+use crate::fly::resource::ResourceErrorKind;
+use crate::fly::resource::feedback::notify_error;
+use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult};
 
 impl<P: PageContract> FlyPage<P> {
+    pub(super) async fn dispatch_event(
+        &mut self,
+        event: ComponentEvent,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult {
+        if let Some(error) = &self.error {
+            if error.kind() == ResourceErrorKind::Denied {
+                return Err(LiveError::from(error.clone()));
+            }
+            return Ok(());
+        }
+        if let Err(error) = self.check_access(ctx.viewer()).await {
+            if error.is_retryable() {
+                notify_error(ctx, &error);
+            } else {
+                self.fail_terminal(error.clone());
+            }
+            return Err(LiveError::from(error));
+        }
+        if self.actions.apply(&event, ctx) {
+            return Ok(());
+        }
+        let is_call = matches!(event.operation, ComponentOperation::Call { .. });
+        if let Some(outcome) = self.dispatch_page_action(&event, ctx).await {
+            return outcome;
+        }
+        let handled_by_workbench = if self.workbench.is_empty() {
+            false
+        } else {
+            match self
+                .workbench
+                .dispatch_event(&mut self.page, &event, ctx)
+                .await
+            {
+                Ok(handled) => handled,
+                Err(error) => return self.handle_runtime_error(error, ctx),
+            }
+        };
+        if !handled_by_workbench && let Err(error) = self.page.event(event, ctx).await {
+            return self.handle_runtime_error(error, ctx);
+        }
+        if is_call && !self.actions.is_empty() {
+            let runner = ctx.procedures().ok().map(|p| p.runner());
+            if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
+                return self.handle_runtime_error(error, ctx);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) async fn dispatch_page_action(
         &mut self,
         event: &ComponentEvent,
@@ -63,7 +115,7 @@ impl<P: PageContract> FlyPage<P> {
             {
                 Ok(true) => {}
                 Ok(false) => {
-                    crate::fly::resource::feedback::notify_error(
+                    notify_error(
                         ctx,
                         &crate::fly::ResourceError::builtin(
                             crate::fly::ResourceErrorKind::Denied,

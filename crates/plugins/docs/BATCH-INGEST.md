@@ -212,7 +212,7 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 | `Overloaded` | 503 | `batch_ingest_busy` | 缓冲区已满且策略为 `reject`（`NotExecuted`，可退避重试） |
 | `Draining` | 503 | `batch_ingest_draining` | 管道正处于停机排空阶段（`NotExecuted`） |
 | `DeadlineExceeded` | 503 | `batch_ingest_timeout` | `wait` 模式下等待缓冲释放超时或取消（`NotExecuted`） |
-| `UndeliveredDeadlineExceeded` | 503 | `batch_ingest_timeout` | 刷批或停机排空超时且仍有未交付记录，携带 `undelivered_items` 数量（`Indeterminate`） |
+| `UndeliveredDeadlineExceeded` | 500 | `batch_ingest_timeout` | 刷批或停机排空超时且仍有未交付记录，携带 `undelivered_items` 数量（`Indeterminate`） |
 | `BackendUnavailable` | 503 | `batch_ingest_unavailable` | Redis Stream 后端不可达或不支持同步非阻塞入队（`NotExecuted`） |
 | `BackendIndeterminate` | 500 | `batch_ingest_indeterminate` | 持久缓冲的提交或回滚结果不明，记录可能已经落盘，不要对非幂等数据自动重发（`Indeterminate`） |
 | `Closed` | 503 | `batch_ingest_closed` | 后台刷批协程已退出（`NotExecuted`） |

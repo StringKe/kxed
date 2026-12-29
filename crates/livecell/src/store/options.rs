@@ -1,6 +1,6 @@
 //! 整组选项控件（CheckboxList、ToggleButtons 多选、原生多选 Select）的 `field:` 整值写入。
 //! 浏览器收集的是渲染出的选项里勾了哪些，只对这些选项取值是绝对值；合并视图里不在选项内的取值页面上没有控件，写入保留它们。
-//! 规则见 plugins/livecell/engine/docs/LIVECELL.md 7.2。
+//! 规则见 crates/livecell/docs/LIVECELL.md 7.2。
 
 use super::collection::scalar_text;
 use super::get_path;

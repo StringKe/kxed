@@ -40,7 +40,8 @@ impl Failure {
             AccountError::Conflict
             | AccountError::UsernameTaken
             | AccountError::Referenced
-            | AccountError::LastManager => StatusCode::CONFLICT,
+            | AccountError::LastManager
+            | AccountError::ProtectedAccount => StatusCode::CONFLICT,
             AccountError::PasswordRejected | AccountError::InvalidName => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }

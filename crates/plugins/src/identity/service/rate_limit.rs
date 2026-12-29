@@ -53,6 +53,7 @@ impl IdentityRateLimiter {
         scope_identifier: &str,
         user_id: Option<i64>,
     ) -> Result<(), IdentityError> {
+        count_account_backoff(0);
         let now = kxed_core::clock::instant();
         let window = Duration::from_secs(300);
         let mut guard = self.state.lock();
@@ -91,6 +92,8 @@ impl IdentityRateLimiter {
             let exp = (entry.consecutive_failures - 5).min(8);
             let secs = (2u64 << exp).min(300);
             entry.blocked_until = now + Duration::from_secs(secs);
+            count_account_backoff(1);
+            tracing::warn!(user_id, "identity account login backoff reached the limit");
         }
     }
 
@@ -122,6 +125,14 @@ impl IdentityRateLimiter {
             now,
         )
     }
+}
+
+/// 账户退避触顶计数，传 0 只登记零值序列。recorder 在插件启动期才安装，零值要在请求路径上登记。
+fn count_account_backoff(hits: u64) {
+    #[cfg(feature = "seaorm")]
+    metrics::counter!("kxed_identity_login_limit_saturation_total", "limit" => "account")
+        .increment(hits);
+    let _ = hits;
 }
 
 fn check_sliding_window(

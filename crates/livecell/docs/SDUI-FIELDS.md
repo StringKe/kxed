@@ -587,7 +587,7 @@ ImageUpload::make("photos")
 | `upload_url(url)` | 用 multipart 把 `field` 和 `file` 发给应用自己的接口 |
 | `presign_url(url)` | 向应用接口要直传授权，再把字节直接传给对象存储 |
 
-自定义接口要遵守下面的约定。接口地址不要以 `/upload` 开头，浏览器会把这类地址当作框架端点并加上 Livecell 前缀。
+自定义接口要遵守下面的约定。
 
 - 请求带 `X-Kxed-Csrf`、`X-Kxed-Page`、`X-Kxed-Upload-Field` 等请求头，接口要自行鉴权。
 - `upload_url` 的接口返回 JSON `{token, name, content_type, size}`。

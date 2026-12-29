@@ -66,6 +66,25 @@ impl<P: PageContract> FlyPage<P> {
         }
     }
 
+    /// 补上忙时延后的只读刷新。用户事件本身已经成功，暂时故障只记日志、保留现有读数。
+    pub(super) async fn flush_deferred_refresh(&mut self, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if self.error.is_some() {
+            return Ok(());
+        }
+        let busy = is_user_interacting(ctx, false, false);
+        if !self.refresh.take_deferred(busy) {
+            return Ok(());
+        }
+        if let Err(error) = self.workbench.refresh_readonly(&mut self.page, ctx).await {
+            if error.kind() == ResourceErrorKind::Denied {
+                self.fail_terminal(error.clone());
+                return Err(LiveError::from(error));
+            }
+            tracing::warn!(target: "kxed::livecell", %error, "fly page deferred refresh failed");
+        }
+        Ok(())
+    }
+
     async fn guard_inbound_access(&mut self, ctx: &mut EventCtx<'_>) -> LiveResult<bool> {
         if let Some(error) = &self.error {
             if error.kind() == ResourceErrorKind::Denied {

@@ -154,7 +154,7 @@ receivers:
 | `KxedSessionRecordRejected` | `kxed_session_record_reject_total` 增长（`write` 回 500，`load` 删除超限旧会话导致掉线）。将大体积数据移出 session 改存服务端数据库，或核对滚动期间 `session.max_record_bytes` 是否被调小。 |
 | `KxedSessionStoreProcessLocal` / `KxedCacheProcessLocal` | 运行期入网节点 `kxed_session_store_degraded` 或 `kxed_cache_degraded` 为 `1`。改配共享 `redis`（或数据库 session），确属预期时列入 `fabric.allow_process_local`。 |
 | `KxedAuthLoginLimitSaturated` | `kxed_auth_login_limit_saturation_total` 捕获 `AuthPlugin` 登录或 2FA 额度打满。按 warn 日志中的 `user` 运行 `auth user show --id <id>` 核查，在网关侧按 IPv4 段或 IPv6 `/48` 封禁异常源。 |
-| `KxedFlyLoginLimitSaturated` | 当前代码不导出这条规则查询的指标，规则不会触发。Fly 账户的登录限流和账户退避只在进程内存里计数，见[数据表与密码安全参数](../../crates/livecell/docs/FLY.md#数据表与密码安全参数)。 |
+| `KxedIdentityLoginLimitSaturated` | `kxed_identity_login_limit_saturation_total` 捕获统一身份账户（含 Fly 账户）连续认证失败满 5 次、进入阶梯退避。按 warn 日志 `identity account login backoff reached the limit` 的 `user_id` 核查账户，在网关侧按 IPv4 段或 IPv6 `/48` 封禁异常源。 |
 
 ### 数据库与搜索
 
@@ -194,7 +194,7 @@ receivers:
 | `KxedSearchSyncStatusStalled`、`KxedLivecellUploadStoreProcessLocal`、`KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedSecurityRateLimitProcessLocal` | `for: 5m` | warning |
 | `KxedAuthSessionStoreFailing`、`KxedSecurityRateBackendFailing` | `for: 5m` | critical |
 | `KxedSearchDeadLettered`、`KxedFabricMeshTickStalled`、`KxedLivecellUploadDiscardFailed`、`KxedListenerFailed` | 无 `for`（近 10m 出现一次即触发） | warning |
-| `KxedFlyLoginLimitSaturated`、`KxedAuthLoginLimitSaturated` | 无 `for`（近 5m 出现一次即触发） | warning |
+| `KxedIdentityLoginLimitSaturated`、`KxedAuthLoginLimitSaturated` | 无 `for`（近 5m 出现一次即触发） | warning |
 | `KxedResidentDeactivateForced` | 无 `for`（近 10m 出现一次即触发，停机阶段另查退出码，见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)） | critical |
 
 变更窗口内的告警静默（silence）与抑制（inhibit）规范：

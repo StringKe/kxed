@@ -3,6 +3,7 @@
 use super::TableColumn;
 use super::badge::BADGE;
 use super::builders::{column_builders, column_link_builders};
+use super::cell_text;
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
@@ -127,9 +128,13 @@ impl TableColumn for BooleanColumn {
     }
 
     fn state_labels(&self, ctx: &ClosureCtx<'_>) -> Vec<(String, String)> {
-        [("true", true), ("1", true), ("false", false), ("0", false)]
-            .map(|(value, flag)| (value.to_owned(), self.resolve_label(flag, ctx)))
+        [true, false]
+            .map(|flag| (flag.to_string(), self.resolve_label(flag, ctx)))
             .into()
+    }
+
+    fn state_key(&self) -> fn(Option<&Value>) -> String {
+        |value| parse_bool(value).map_or_else(|| cell_text(value), |flag| flag.to_string())
     }
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
@@ -184,8 +189,8 @@ pub(crate) fn parse_bool(value: Option<&Value>) -> Option<bool> {
             }
         }
         Value::String(raw) => match raw.trim().to_ascii_lowercase().as_str() {
-            "true" | "on" | "yes" => Some(true),
-            "false" | "off" | "no" => Some(false),
+            "true" | "1" | "on" | "yes" => Some(true),
+            "false" | "0" | "off" | "no" => Some(false),
             _ => None,
         },
         _ => None,

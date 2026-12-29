@@ -237,3 +237,52 @@ async fn finish_required_action_verifies_totp_before_mutating_password() {
     assert_ne!(pwd_after_ok[0].secret_hash, hash_before);
     assert!(!pwd_after_ok[0].is_must_rotate);
 }
+
+#[tokio::test]
+async fn recent_auth_confirm_counts_wrong_passwords_and_backs_off() {
+    let clock = crate::identity::tests::SerialClock::lock().await;
+    let app = IdentityRoutes::new(test_handle(IdentityConfig::default()))
+        .prefix("/api/auth")
+        .build();
+    let login = json!({
+        "identity_type": "username",
+        "identifier": "recent_auth_guess",
+        "password": "RightPassword#123"
+    });
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/auth/register",
+        None,
+        Some(login.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, user) = send_json(&app, Method::POST, "/api/auth/login", None, Some(login)).await;
+    assert_eq!(st, StatusCode::OK);
+    let token = user["access_token"].as_str().unwrap().to_owned();
+    let confirm = async |password: &str| {
+        send_json(
+            &app,
+            Method::POST,
+            "/api/auth/recent-auth/confirm",
+            Some(&token),
+            Some(json!({ "password": password })),
+        )
+        .await
+        .0
+    };
+
+    for _ in 0..5 {
+        assert_eq!(confirm("WrongPassword#1").await, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(
+        confirm("RightPassword#123").await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    clock.advance(std::time::Duration::from_secs(3));
+    assert_eq!(confirm("RightPassword#123").await, StatusCode::OK);
+    // 成功已清零：下一次输错不会立即进入退避。
+    assert_eq!(confirm("WrongPassword#1").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(confirm("RightPassword#123").await, StatusCode::OK);
+}

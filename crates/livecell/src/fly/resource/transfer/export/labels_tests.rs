@@ -53,6 +53,12 @@ impl ResourceContract for Accounts {
             json!({"id": 1, "status": "active", "verified": true, "source": "web"}),
             json!({"id": 2, "status": "disabled", "verified": 0, "source": "web"}),
             json!({"id": 3, "status": "frozen", "verified": null, "source": null}),
+            json!({"id": 4, "status": "active", "verified": "1", "source": "web"}),
+            json!({"id": 5, "status": "active", "verified": "0", "source": "web"}),
+            json!({"id": 6, "status": "active", "verified": " TRUE ", "source": "web"}),
+            json!({"id": 7, "status": "active", "verified": "yes", "source": "web"}),
+            json!({"id": 8, "status": "active", "verified": "off", "source": "web"}),
+            json!({"id": 9, "status": "active", "verified": 1.0, "source": "web"}),
         ];
         Ok(MemoryRecords::new(rows).load(query).await?)
     }
@@ -84,6 +90,16 @@ async fn exported_states_use_the_list_labels_and_keep_unregistered_values() {
     let rows: Vec<&str> = csv.lines().skip(1).collect();
     assert_eq!(
         rows,
-        ["1,正常,已验,web", "2,'=已停用,未验,web", "3,frozen,,"]
+        [
+            "1,正常,已验,web",
+            "2,'=已停用,未验,web",
+            "3,frozen,,",
+            "4,正常,已验,web",
+            "5,正常,未验,web",
+            "6,正常,已验,web",
+            "7,正常,已验,web",
+            "8,正常,未验,web",
+            "9,正常,已验,web",
+        ]
     );
 }

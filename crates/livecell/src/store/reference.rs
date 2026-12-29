@@ -1,4 +1,4 @@
-//! store 数组里引用组件 state 条目的 `$ref` 标记。形态、绑定与计账规则见 plugins/livecell/engine/docs/LIVECELL.md 7.1。
+//! store 数组里引用组件 state 条目的 `$ref` 标记。形态、绑定与计账规则见 crates/livecell/docs/LIVECELL.md 7.1。
 
 use super::budget::json_len;
 use super::identity::is_key;

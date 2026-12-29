@@ -4,12 +4,19 @@ use super::{
     LegacyFlyMigrateOptions, LegacyFlyTables, detect_legacy_fly, migrate_legacy_fly,
     migrate_legacy_oauth_identities, migrate_legacy_passkeys,
 };
+use crate::identity::config::IdentityConfig;
+use crate::identity::error::IdentityError;
+use crate::identity::factors::password::PasswordFactor;
 use crate::identity::model::{
     CredentialStatus, CredentialType, IdentityType, PasskeyMeta, TotpMeta, UserStatus,
 };
 use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore};
 use crate::identity::store::{IdentityStore, IdentityTables, TenancyStore};
+use crate::identity::tests::TestIdentityHarness;
+use crate::identity::types::{IssueSessionOptions, LoginOutcome, PasswordLoginRequest};
+use kxed_core::SecretString;
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+use std::sync::Arc;
 
 async fn seed_legacy_fly(db: &sea_orm::DatabaseConnection) {
     for ddl in [
@@ -112,7 +119,7 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
     assert_eq!(bob.status, UserStatus::Suspended);
 
     let alice_id = store
-        .find_identity_by_key("default", &IdentityType::Username, "alice_admin")
+        .find_identity_by_key("global", &IdentityType::Username, "alice_admin")
         .await
         .unwrap()
         .unwrap();
@@ -183,6 +190,63 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
     assert!(!repeat.detected_legacy);
     assert!(repeat.already_migrated);
     assert_eq!(repeat.users_migrated, 0);
+}
+
+#[tokio::test]
+async fn legacy_fly_default_options_let_accounts_log_in_by_username() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    seed_legacy_fly(&db).await;
+    let hash = PasswordFactor::new(Default::default(), Default::default())
+        .hash_password(&SecretString::from("LegacyAlice#2026".to_owned()))
+        .unwrap();
+    db.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "UPDATE app_users SET password_hash = ?, totp_secret = NULL, totp_pending = NULL \
+         WHERE id = 1001",
+        [hash.into()],
+    ))
+    .await
+    .unwrap();
+    let tables = LegacyFlyTables::with_prefix("app").unwrap();
+    migrate_legacy_fly(&db, &tables, &LegacyFlyMigrateOptions::default())
+        .await
+        .unwrap();
+
+    let store = SqlIdentityStore::new(db.clone(), tables.target.clone());
+    let h = TestIdentityHarness::with_store_and_config(Arc::new(store), IdentityConfig::default());
+    let login = h
+        .service
+        .login_with_password(PasswordLoginRequest {
+            realm_id: "default".to_owned(),
+            identity_type: IdentityType::Username,
+            identifier: "alice_admin".to_owned(),
+            scope_override: None,
+            password: SecretString::from("LegacyAlice#2026".to_owned()),
+            session: IssueSessionOptions::default(),
+            risk: Default::default(),
+        })
+        .await
+        .expect("migrated account logs in");
+    assert!(matches!(login, LoginOutcome::Authenticated(_)));
+}
+
+#[tokio::test]
+async fn legacy_fly_half_migrated_state_is_an_error() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    seed_legacy_fly(&db).await;
+    let tables = LegacyFlyTables::with_prefix("app").unwrap();
+
+    // 依次停在改名之后、建空表之后。
+    for ddl in [
+        "ALTER TABLE app_users RENAME TO app_users_legacy_fly_bak",
+        "CREATE TABLE app_users (id BIGINT NOT NULL PRIMARY KEY, realm_id VARCHAR(64) NOT NULL)",
+    ] {
+        db.execute_unprepared(ddl).await.unwrap();
+        let err = migrate_legacy_fly(&db, &tables, &LegacyFlyMigrateOptions::default())
+            .await
+            .unwrap_err();
+        assert!(matches!(err, IdentityError::Configuration(_)), "{err}");
+    }
 }
 
 #[tokio::test]

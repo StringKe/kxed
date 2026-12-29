@@ -209,6 +209,7 @@ mod tests {
             (AccountError::NotFound, StatusCode::NOT_FOUND),
             (AccountError::NotMember, StatusCode::NOT_FOUND),
             (AccountError::LastManager, StatusCode::CONFLICT),
+            (AccountError::ProtectedAccount, StatusCode::CONFLICT),
         ] {
             let response = Failure(error).page(&Words::english(), None);
             assert_eq!(response.status(), expected, "{error:?}");

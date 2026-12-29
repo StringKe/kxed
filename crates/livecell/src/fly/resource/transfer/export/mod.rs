@@ -90,10 +90,8 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let state_labels =
         Arc::new(
             table.map_visible_columns(&request.viewer, &request.language, |column, ctx| {
-                column
-                    .state_labels(ctx)
-                    .into_iter()
-                    .collect::<HashMap<_, _>>()
+                let labels: HashMap<_, _> = column.state_labels(ctx).into_iter().collect();
+                (column.state_key(), labels)
             }),
         );
     let export_tz = resolve_export_timezone(request.query.as_deref());
@@ -193,13 +191,15 @@ fn resolve_export_timezone(query: Option<&str>) -> ViewerTimezone {
         .unwrap_or_else(ViewerTimezone::current)
 }
 
+type StateLabels = (fn(Option<&Value>) -> String, HashMap<String, String>);
+
 struct Pager<R> {
     resource: Arc<R>,
     viewer: Viewer,
     query: TableQuery,
     columns: Arc<Vec<String>>,
     temporal_kinds: Arc<Vec<Option<TemporalColumnKind>>>,
-    state_labels: Arc<Vec<HashMap<String, String>>>,
+    state_labels: Arc<Vec<StateLabels>>,
     export_tz: ViewerTimezone,
     pending: Option<RecordPage>,
     session: Option<Box<dyn ExportSession>>,
@@ -299,7 +299,7 @@ async fn collect_rows<R: ResourceContract>(
     viewer: &Viewer,
     columns: &[String],
     temporal_kinds: &[Option<TemporalColumnKind>],
-    state_labels: &[HashMap<String, String>],
+    state_labels: &[StateLabels],
     export_tz: &ViewerTimezone,
     page: &RecordPage,
 ) -> Result<Vec<Vec<String>>, ResourceError> {
@@ -326,7 +326,7 @@ async fn collect_rows<R: ResourceContract>(
                     let cell = lookup(value, column);
                     match state_labels
                         .get(index)
-                        .and_then(|labels| labels.get(&cell_text(cell)))
+                        .and_then(|(key, labels)| labels.get(&key(cell)))
                     {
                         Some(label) => kxed_utils::text::sanitize_spreadsheet_cell(label),
                         None => labels::format_export_cell(cell, kind, export_tz),

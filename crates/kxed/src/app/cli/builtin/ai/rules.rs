@@ -90,7 +90,7 @@ pub(super) fn render_guidelines(app: &App) -> Result<String, AppErr> {
     if has("inspect") {
         let _ = writeln!(
             out,
-            "- **Live Runtime MCP (`InspectPlugin`)**: When `server.management.bind` (e.g. `127.0.0.1:9090`) is enabled in debug builds, connect an MCP client to `http://127.0.0.1:9090/inspect/mcp` (`inspect_requests`, `inspect_errors`, `inspect_slow_sql`) to inspect 4xx/5xx logs and N+1 SQL shapes.\n"
+            "- **Live Runtime MCP (`InspectPlugin`)**: When `server.management.bind` (e.g. `127.0.0.1:9090`) is enabled in debug builds, connect an MCP client to `http://127.0.0.1:9090/inspect/mcp` (`inspect_requests`, `inspect_errors`, `inspect_slow_sql`, `inspect_panels`) to inspect 4xx/5xx logs and N+1 SQL shapes.\n"
         );
     }
 

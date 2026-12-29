@@ -18,7 +18,7 @@ fn is_identity_query(sql: &str) -> bool {
         .any(|marker| sql.contains(marker))
 }
 
-/// 每条记录的语句数按 STORAGE.md「事务内接纳」：各后端都是 1 条插入，调用方给出幂等键时再多 1 条预读。
+/// 每条记录的语句数按 crates/runtime/docs/TASK-STORAGE.md「事务内接纳」：各后端都是 1 条插入，调用方给出幂等键时再多 1 条预读。
 #[tokio::test]
 async fn fresh_keys_skip_the_read_back_and_issue_the_documented_statements() {
     let fixture = DatabaseFixture::new().await;

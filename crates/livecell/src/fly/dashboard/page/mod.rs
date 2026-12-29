@@ -1,14 +1,16 @@
-use super::fetch::{self, Arrivals, Hosted, Loaded, Outcome, Stage, retry_index};
-use super::filters::{self, ACTION_FILTER_RESET, DashboardFilters, FilterBar};
+mod event;
+
+use super::fetch::{self, Arrivals, Hosted, Loaded, Outcome, Stage};
+use super::filters::{DashboardFilters, FilterBar};
 use super::hooks;
 use super::slot::Slot;
 use super::{DashboardContract, DashboardLoadCtx};
 use crate::fly::RefreshPolicy;
 use crate::fly::refresh::{RefreshDriver, RefreshTick, is_user_interacting};
 use crate::sdui::{
-    Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, StreamItem, StreamSpec, Style,
-    TopicMessage, ViewState, Viewer, WidgetStatus,
+    Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveResult, MountCtx,
+    MountReason, RenderCtx, RenderSsr, ResourcePage, StreamItem, StreamSpec, Style, TopicMessage,
+    ViewState, Viewer, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
 use std::sync::Arc;
@@ -259,34 +261,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if let Some(next_filters) = filters::apply_event(&event, ctx, &self.filters) {
-            self.filters = next_filters;
-            self.refresh.reset_polls();
-            let viewer = ctx.viewer().clone();
-            self.load(&viewer, self.all(), true).await;
-            return Ok(());
-        }
-        let (picked, refresh_context) = match event.target.as_str() {
-            ACTION_REFRESH => {
-                self.refresh.reset_polls();
-                (self.all(), true)
-            }
-            ACTION_FILTER_RESET => {
-                self.filters = self.default_filters.clone();
-                self.refresh.reset_polls();
-                (self.all(), true)
-            }
-            ACTION_RETRY => {
-                let index = retry_index(&event)
-                    .filter(|index| *index < self.slots.len())
-                    .ok_or_else(|| LiveError::invalid("dashboard retry names no widget"))?;
-                (vec![index], false)
-            }
-            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
-        };
-        let viewer = ctx.viewer().clone();
-        self.load(&viewer, picked, refresh_context).await;
-        Ok(())
+        self.handle_event(event, ctx).await
     }
 
     fn title(&self) -> Option<String> {

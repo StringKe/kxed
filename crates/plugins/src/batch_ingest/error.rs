@@ -141,11 +141,11 @@ impl BatchIngestError {
             Self::Overloaded { .. }
             | Self::Draining { .. }
             | Self::DeadlineExceeded { .. }
-            | Self::UndeliveredDeadlineExceeded { .. }
             | Self::BackendUnavailable { .. }
             | Self::Closed { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::PayloadTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
             Self::BackendIndeterminate { .. }
+            | Self::UndeliveredDeadlineExceeded { .. }
             | Self::NotRegistered
             | Self::PipelineNotFound { .. }
             | Self::PipelineTypeMismatch { .. }
@@ -272,6 +272,21 @@ mod tests {
             FailureClass::Indeterminate
         );
         assert!(!CallFailure::class(&indeterminate).can_retry(false));
+    }
+
+    #[test]
+    fn undelivered_deadline_is_indeterminate_and_not_safe_to_retry() {
+        let undelivered = AppErr::from(BatchIngestError::UndeliveredDeadlineExceeded {
+            pipeline: "events".to_owned(),
+            undelivered_items: 3,
+        });
+        assert_eq!(undelivered.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(undelivered.code(), Some("batch_ingest_timeout"));
+        assert_eq!(
+            CallFailure::class(&undelivered),
+            FailureClass::Indeterminate
+        );
+        assert!(!CallFailure::class(&undelivered).can_retry(false));
     }
 
     #[test]

@@ -91,6 +91,11 @@ pub trait TableColumn: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// 取值在 `state_labels` 里的查找键，认多种写法的列在这里归一。
+    fn state_key(&self) -> fn(Option<&Value>) -> String {
+        cell_text
+    }
+
     /// 行内编辑关联的动作名。
     fn inline_action(&self) -> Option<&str> {
         None
@@ -130,6 +135,10 @@ impl TableColumn for Box<dyn TableColumn> {
 
     fn state_labels(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> Vec<(String, String)> {
         (**self).state_labels(ctx)
+    }
+
+    fn state_key(&self) -> fn(Option<&Value>) -> String {
+        (**self).state_key()
     }
 
     fn inline_action(&self) -> Option<&str> {

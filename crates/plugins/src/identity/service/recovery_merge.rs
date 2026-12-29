@@ -125,7 +125,7 @@ impl IdentityService {
         Ok(reopened)
     }
 
-    /// 受控账号合并（防自合并与环路，源主体置 `merged` 并吊销全部旧会话与凭据）。
+    /// 受控账号合并（防自合并与环路，源主体置 `merged` 并吊销全部旧会话，凭据保留）。
     pub async fn merge_users(
         &self,
         from_user_id: i64,

@@ -1,6 +1,6 @@
 //! 条目作用域的名字按身份寻址：`items.@3.note` 在应用时换成合并视图里身份为 `3` 的条目此刻的位置。
 //! 渲染到应用之间条目被删或移位时，按位置的名字会落到另一个条目上；身份找不到或不唯一时整条丢弃。
-//! 渲染侧用 `item_path` 生成这种名字，规则见 plugins/livecell/engine/docs/LIVECELL.md 7.2。
+//! 渲染侧用 `item_path` 生成这种名字，规则见 crates/livecell/docs/LIVECELL.md 7.2。
 
 use super::budget::{FieldLimit, Meter, index};
 use super::collection::pin;

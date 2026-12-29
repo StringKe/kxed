@@ -1,4 +1,4 @@
-//! WebSocket 命令接收确认：浏览器据此区分半开 socket 与执行慢的服务端，期限模型见 plugins/livecell/engine/docs/LIVECELL.md。
+//! WebSocket 命令接收确认：浏览器据此区分半开 socket 与执行慢的服务端，期限模型见 crates/livecell/docs/LIVECELL.md。
 
 use super::{ClientKind, ClientMessage};
 

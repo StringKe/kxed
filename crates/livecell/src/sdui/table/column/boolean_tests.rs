@@ -39,6 +39,7 @@ fn boolean_column_parses_bool_numbers_strings_and_renders_semantic_badges() {
         json!(" TRUE "),
         json!("on"),
         json!("YES"),
+        json!("1"),
     ] {
         let html_en = cell_with_locale(&col, json!({"active": truthy}), &en);
         assert!(
@@ -63,6 +64,7 @@ fn boolean_column_parses_bool_numbers_strings_and_renders_semantic_badges() {
         json!("false"),
         json!(" off "),
         json!("No"),
+        json!("0"),
     ] {
         let html_en = cell_with_locale(&col, json!({"active": falsy}), &en);
         assert!(

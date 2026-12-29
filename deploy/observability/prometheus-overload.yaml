@@ -117,16 +117,16 @@ groups:
           summary: kxed keeps rejecting requests at the security rate limit
           description: The public HTTP rate limit has rejected more than one request per second on average for ten minutes. Either a client is abusive, in which case block it at the edge, or security.rate_limit is lower than legitimate demand, in which case raise requests_per_second and burst.
 
-      # 计数没有零值序列，首次满额时序列才出现、首个样本就非零而 increase 为 0，由 unless offset 分支覆盖。
-      - alert: KxedFlyLoginLimitSaturated
-        expr: increase(kxed_fly_login_limit_saturation_total[5m]) > 0 or (kxed_fly_login_limit_saturation_total > 0 unless kxed_fly_login_limit_saturation_total offset 5m)
+      # 零值在首次认证尝试时导出；首个样本已非零时由 unless offset 分支覆盖。
+      - alert: KxedIdentityLoginLimitSaturated
+        expr: increase(kxed_identity_login_limit_saturation_total[5m]) > 0 or (kxed_identity_login_limit_saturation_total > 0 unless kxed_identity_login_limit_saturation_total offset 5m)
         labels:
           severity: warning
         annotations:
-          summary: kxed Fly login limit is saturated
-          description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+          summary: kxed identity account login backoff is saturated
+          description: An identity account (Fly accounts included) reached five or more consecutive password, TOTP or recovery code failures in the last five minutes (limit=account), which usually means password guessing from many sources or a leaked password. The counts live in process memory, not in a table; find the accounts in the user_id field of the warn log "identity account login backoff reached the limit". Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the limit.
 
-      # 与 KxedFlyLoginLimitSaturated 同一写法：AuthPlugin 启动即导出零值，进程重启后首个样本已非零时由 unless offset 分支覆盖。
+      # 与 KxedIdentityLoginLimitSaturated 同一写法：AuthPlugin 启动即导出零值，进程重启后首个样本已非零时由 unless offset 分支覆盖。
       - alert: KxedAuthLoginLimitSaturated
         expr: increase(kxed_auth_login_limit_saturation_total[5m]) > 0 or (kxed_auth_login_limit_saturation_total > 0 unless kxed_auth_login_limit_saturation_total offset 5m)
         labels:

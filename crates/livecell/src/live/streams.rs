@@ -1,5 +1,5 @@
 //! 组件声明的流：`LiveComponent::streams` 给出本页应有的订阅与流式 query，`EventCtx::start_stream` 启动只属于本次事件的流式 mutation。
-//! 元素按流进本页收件箱，由 `on_stream` 在页锁内消费，合同见 `plugins/livecell/engine/docs/LIVECELL.md`。
+//! 元素按流进本页收件箱，由 `on_stream` 在页锁内消费，合同见 `crates/livecell/docs/LIVECELL.md`。
 
 use super::carried::Carried;
 use super::{EventCtx, LiveResult};

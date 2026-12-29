@@ -100,7 +100,7 @@ impl TrackedPage {
     }
 }
 
-/// 单次回程统一处置：Missing/Draining（含 owner 已停止收发的 Closed）按 plugins/livecell/engine/docs/LIVECELL.md 第 8.3 节合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
+/// 单次回程统一处置：Missing/Draining（含 owner 已停止收发的 Closed）按 crates/livecell/docs/LIVECELL.md 第 8.3 节合成 Remount 帧，recovery 关闭时 Missing 回 page_gone，其余 Close。
 async fn resolve(
     forward: &Arc<LivecellForward>,
     op: LcOp,
@@ -294,7 +294,7 @@ async fn proxy_session(deps: ProxyDeps) {
                 let sent = forward.tell_socket(owner, LcOp::Message, lease.channel(), Bytes::new());
                 absence.observe_delivery(sent.is_ok(), Instant::now());
             }
-            // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：recovery 开启时推一条 unavailable 重挂信号并保持连接，之后的帧不再转发、同样回 unavailable（plugins/livecell/engine/docs/LIVECELL.md 第 8.3 节）；关闭时断开，由浏览器重连。
+            // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：recovery 开启时推一条 unavailable 重挂信号并保持连接，之后的帧不再转发、同样回 unavailable（crates/livecell/docs/LIVECELL.md 第 8.3 节）；关闭时断开，由浏览器重连。
             _ = pushes.vacated.notified(), if !vacated => {
                 if !forward.is_recovery_enabled() {
                     break;

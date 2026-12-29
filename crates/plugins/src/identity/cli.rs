@@ -1,4 +1,4 @@
-//! 运维 CLI 执行入口（`./app identity bootstrap-admin / import-user / rekey-secrets / list / revoke / dry-run`）。
+//! 运维操作封装（首启管理员、导入、密钥轮换、列举、强退、预检），供应用的自定义命令调用；框架不注册 identity 子命令。
 
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
@@ -89,7 +89,7 @@ impl IdentityCliOps {
         let _ = pwd.expose_secret();
         let (user, _) = self
             .identity
-            .register(RegisterRequest {
+            .register_by_admin(RegisterRequest {
                 realm_id: realm_id.to_owned(),
                 kind: UserKind::Staff,
                 identity_type: IdentityType::Username,
@@ -143,7 +143,7 @@ impl IdentityCliOps {
         }
         let (mut user, _) = self
             .identity
-            .register(RegisterRequest {
+            .register_by_admin(RegisterRequest {
                 realm_id: req.realm_id.clone(),
                 kind: req.kind,
                 identity_type: first_type,

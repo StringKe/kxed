@@ -143,8 +143,8 @@ export class UploadTransport {
   }
 
   // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
-  async #attempt(path: string, field: string, file: File, extra: Record<string, string>, signal?: AbortSignal, progress?: (detail: UploadProgress) => void, multipart = false) {
-    const { request, revision } = openRequest(path, field)
+  async #attempt(target: UploadTarget, field: string, file: File, extra: Record<string, string>, signal?: AbortSignal, progress?: (detail: UploadProgress) => void, multipart = false) {
+    const { request, revision } = openRequest(target, field)
     if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
     request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
     request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
@@ -229,12 +229,12 @@ export class UploadTransport {
     if (!direct && endpoints?.uploadUrl) {
       return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt(endpoints.uploadUrl!, field, file, {}, signal, progress, true)))
     }
-    if (!direct) return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt('/upload', field, file, {}, signal, progress)))
-    const presignPath = endpoints?.presignUrl || '/upload/direct'
+    if (!direct) return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt({ builtin: '/upload' }, field, file, {}, signal, progress)))
+    const presignPath = endpoints?.presignUrl || { builtin: '/upload/direct' }
     const grant = decodeDirectGrant(await this.#retrying(signal, () => this.#attempt(presignPath, field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
     await this.#put(grant, field, file, signal, progress)
     if (grant.complete_url === '') return { token: grant.token, name: file.name, content_type: grant.content_type || file.type, size: file.size }
-    const completePath = grant.complete_url ?? '/upload/direct/complete'
+    const completePath = grant.complete_url ?? { builtin: '/upload/direct/complete' }
     return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt(completePath, field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
   }
 
@@ -242,7 +242,7 @@ export class UploadTransport {
   async importUrl(field: string, url: string, signal?: AbortSignal) {
     return decodeUploadedFile(
       await this.#retrying(signal, () => {
-        const { request, revision } = openRequest('/upload/import', field)
+        const { request, revision } = openRequest({ builtin: '/upload/import' }, field)
         request.setRequestHeader('Content-Type', 'application/json')
         return this.#send<string>(request, signal, this.#deadlines().responseMs, JSON.stringify({ url }), 'Livecell image import failed', undefined, (resolve, reject) => settleResponse(request, revision, true, resolve, reject))
       }),
@@ -257,15 +257,18 @@ export class UploadTransport {
   }
 }
 
+// 字符串是应用给的地址，原样使用；只有框架内置端点挂到页面的 Livecell 端点下。
+type UploadTarget = string | { builtin: string }
+
 // 打开一个带页面凭据与字段名的 POST；revision 是发出时的版本，409 时据它判断页面是否已推进。
-function openRequest(path: string, field: string) {
+function openRequest(target: UploadTarget, field: string) {
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
   if (!root) throw new Error('Missing Livecell page root')
   const { livecellEndpoint: endpoint, livecellPage: page, livecellConnection: connection, livecellCsrf: csrf, livecellGuard: guard } = root.dataset
   const revision = root.dataset.livecellRevision ?? '0'
   if (!endpoint || !page || !connection || !csrf) throw new Error('Missing Livecell upload credentials')
   const request = new XMLHttpRequest()
-  request.open('POST', path.startsWith('/upload') ? endpoint + path : path)
+  request.open('POST', typeof target === 'string' ? target : endpoint + target.builtin)
   request.withCredentials = true
   request.setRequestHeader('X-Kxed-Page', page)
   request.setRequestHeader('X-Kxed-Connection', connection)

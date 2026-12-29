@@ -71,7 +71,11 @@ impl DashboardContract for FilteredDashboard {
     fn filters_schema(&self) -> Option<Schema> {
         Some(
             Schema::new()
-                .component(TextInput::make("$dashboard_filters.tenant").label("Tenant"))
+                .component(
+                    TextInput::make("$dashboard_filters.tenant")
+                        .label("Tenant")
+                        .live(),
+                )
                 .component(TextInput::make("$dashboard_filters.start_date").label("Start"))
                 .component(TextInput::make("$dashboard_filters.end_date").label("End")),
         )
@@ -169,6 +173,33 @@ async fn dashboard_global_filters_refresh_all_widgets_including_table_widget() {
         .await
         .expect("reset dashboard filters");
     assert!(page.html().contains("acme:2026-01-01..2026-01-31"));
+
+    // live 字段逐个回写：不点「筛选」也按新值重取。
+    let before = metric_loads.load(Ordering::SeqCst);
+    page.set("field:$dashboard_filters.tenant", "initech")
+        .sync()
+        .await
+        .expect("write back a live filter field");
+    assert_eq!(metric_loads.load(Ordering::SeqCst), before + 1);
+    let written = page.html().to_owned();
+    assert!(
+        written.contains("initech:2026-01-01..2026-01-31"),
+        "{written}"
+    );
+    assert!(written.contains("initech-US"), "{written}");
+
+    // 非 live 字段随「筛选」一起送达：整批只取一轮。
+    page.set("field:$dashboard_filters.start_date", "2026-03-01")
+        .set("field:$dashboard_filters.end_date", "2026-03-31")
+        .call(ACTION_FILTER_APPLY, vec![])
+        .await
+        .expect("apply with written back fields");
+    assert_eq!(metric_loads.load(Ordering::SeqCst), before + 2);
+    let applied = page.html().to_owned();
+    assert!(
+        applied.contains("initech:2026-03-01..2026-03-31"),
+        "{applied}"
+    );
 }
 
 struct AsyncFilterDashboard(usize);

@@ -10,9 +10,9 @@ use crate::fly::refresh::RefreshDriver;
 use crate::fly::resource::feedback::{failure_view, notify_error};
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, HeadTag, Language, Lazy, LiveComponent,
-    LiveError, LiveResult, MountCtx, ProcedureRunner, QueryCtx, RenderCtx, RenderSsr, ResourcePage,
-    SchemaRender, Script, StreamItem, StreamSpec, Style, TopicMessage, Viewer,
+    ComponentEvent, EventCtx, HeadTag, Language, Lazy, LiveComponent, LiveError, LiveResult,
+    MountCtx, ProcedureRunner, QueryCtx, RenderCtx, RenderSsr, ResourcePage, SchemaRender, Script,
+    StreamItem, StreamSpec, Style, TopicMessage, Viewer,
 };
 use serde_json::Value;
 
@@ -219,49 +219,8 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if let Some(error) = &self.error {
-            if error.kind() == ResourceErrorKind::Denied {
-                return Err(LiveError::from(error.clone()));
-            }
-            return Ok(());
-        }
-        if let Err(error) = self.check_access(ctx.viewer()).await {
-            if error.is_retryable() {
-                notify_error(ctx, &error);
-            } else {
-                self.fail_terminal(error.clone());
-            }
-            return Err(LiveError::from(error));
-        }
-        if self.actions.apply(&event, ctx) {
-            return Ok(());
-        }
-        let is_call = matches!(event.operation, ComponentOperation::Call { .. });
-        if let Some(outcome) = self.dispatch_page_action(&event, ctx).await {
-            return outcome;
-        }
-        let handled_by_workbench = if self.workbench.is_empty() {
-            false
-        } else {
-            match self
-                .workbench
-                .dispatch_event(&mut self.page, &event, ctx)
-                .await
-            {
-                Ok(handled) => handled,
-                Err(error) => return self.handle_runtime_error(error, ctx),
-            }
-        };
-        if !handled_by_workbench && let Err(error) = self.page.event(event, ctx).await {
-            return self.handle_runtime_error(error, ctx);
-        }
-        if is_call && !self.actions.is_empty() {
-            let runner = ctx.procedures().ok().map(|p| p.runner());
-            if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
-                return self.handle_runtime_error(error, ctx);
-            }
-        }
-        Ok(())
+        self.dispatch_event(event, ctx).await?;
+        self.flush_deferred_refresh(ctx).await
     }
 
     async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {

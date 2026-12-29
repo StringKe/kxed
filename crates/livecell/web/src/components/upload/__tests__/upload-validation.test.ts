@@ -175,3 +175,41 @@ it('UploadTransport 指定 uploadUrl 时把 FormData 发到该地址，指定 pr
     vi.unstubAllGlobals()
   }
 })
+
+it('UploadTransport 应用给的 /upload 开头地址原样发出，只有内置端点拼 Livecell 端点', async () => {
+  const sent: FakeXhr[] = []
+  vi.stubGlobal('document', {
+    querySelector: () => ({ dataset: { livecellEndpoint: '/_livecell', livecellPage: 'page-1', livecellConnection: 'conn-1', livecellCsrf: 'csrf-1' } }),
+  })
+  vi.stubGlobal(
+    'FormData',
+    class {
+      append() {}
+    },
+  )
+  vi.stubGlobal(
+    'XMLHttpRequest',
+    class extends FakeXhr {
+      override send(body?: unknown) {
+        super.send(body)
+        sent.push(this)
+        queueMicrotask(() => {
+          this.status = 200
+          // 同一份回应兼作直传授权与上传结果。
+          this.responseText = JSON.stringify({ url: 'https://storage.test/put/1', token: 't', name: 'm.png', content_type: 'image/png', size: 12, complete_url: this.url === '/uploads/presign' ? '/uploads/complete' : undefined })
+          this.listeners.load?.()
+        })
+      }
+    },
+  )
+  try {
+    const transport = new UploadTransport()
+    const file = fake<File>({ name: 'm.png', type: 'image/png', size: 12 })
+    await transport.upload('field:doc', file, undefined, () => {}, false, { uploadUrl: '/uploads/media' })
+    await transport.upload('field:cover', file, undefined, () => {}, true, { presignUrl: '/uploads/presign' })
+    await transport.upload('field:doc', file, undefined, () => {})
+    expect(sent.map((request) => request.url)).toStrictEqual(['/uploads/media', '/uploads/presign', 'https://storage.test/put/1', '/uploads/complete', '/_livecell/upload'])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

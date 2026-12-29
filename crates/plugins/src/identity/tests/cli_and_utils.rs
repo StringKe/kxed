@@ -1,10 +1,11 @@
-//! 运维 CLI、配置校验、标识归一化、发号器与提现 PIN 单元测试。
+//! 运维 CLI、配置校验、标识归一化、发号器、提现 PIN 与事件转发单元测试。
 
-use super::TestIdentityHarness;
+use super::{TestIdentityHarness, default_test_config};
 use crate::identity::cli::IdentityCliOps;
-use crate::identity::compat::AuditActorStamp;
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::IdentityConfig;
 use crate::identity::error::IdentityError;
+use crate::identity::events::{IdentityEvent, IdentityEventBus};
 use crate::identity::model::{IdentityType, UserKind};
 use crate::identity::normalize::{
     normalize_identifier, validate_iana_timezone, validate_locale_tag,
@@ -13,7 +14,86 @@ use crate::identity::public_id::{
     PrefixedRandomGenerator, PublicIdGenerator, RandomDigitsGenerator, SequentialGenerator,
 };
 use crate::identity::types::{ImportUserRequest, IssueSessionOptions};
+use kxed_core::event_bus::{
+    EventEmitError, EventEmitFuture, EventEmitter, EventEnvelope, PluginEventBus,
+};
+use kxed_core::testing::CapturedLogs;
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
+use std::sync::Arc;
+
+struct UnavailableEmitter;
+
+impl EventEmitter for UnavailableEmitter {
+    fn emit<'a>(&'a self, _: EventEnvelope) -> EventEmitFuture<'a> {
+        Box::pin(async { Err(EventEmitError::Unavailable("down".to_owned())) })
+    }
+}
+
+fn emit_to_unavailable_bus() {
+    let bus = IdentityEventBus::new();
+    bus.attach_plugin_event_bus(PluginEventBus::new(Arc::new(UnavailableEmitter)));
+    bus.emit(&IdentityEvent::LoginRateLimited {
+        realm_id: "member".to_owned(),
+        dimension: "ip".to_owned(),
+        client_ip: None,
+        occurred_at: UtcTimestamp::from_unix_secs(0),
+    });
+}
+
+fn assert_forward_failure_logged(logs: &CapturedLogs) {
+    let events = logs.containing("failed to forward identity event");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["level"], "ERROR");
+    assert_eq!(events[0]["event_type"], "identity.login.rate_limited");
+}
+
+#[tokio::test]
+async fn failed_event_forwarding_is_logged_with_event_type() {
+    let (logs, _subscriber) = CapturedLogs::install();
+    emit_to_unavailable_bus();
+    tokio::task::yield_now().await;
+    assert_forward_failure_logged(&logs);
+}
+
+#[test]
+fn event_forwarding_without_runtime_is_logged() {
+    let (logs, _subscriber) = CapturedLogs::install();
+    emit_to_unavailable_bus();
+    assert_forward_failure_logged(&logs);
+}
+
+#[tokio::test]
+async fn cli_bootstrap_and_import_ignore_public_signup_switches() {
+    let mut cfg = default_test_config();
+    cfg.policy.self_registration_enabled = false;
+    cfg.policy.invite_only = true;
+    let h = TestIdentityHarness::with_store_and_config(
+        Arc::new(crate::identity::store::MemoryIdentityStore::new()),
+        cfg,
+    );
+    let cli = IdentityCliOps::new(h.handle.clone());
+
+    let boot = cli
+        .bootstrap_admin("admin", "root_admin", None, &AuditActorStamp::system())
+        .await
+        .expect("bootstrap admin");
+    assert!(boot.created);
+
+    cli.import_user(ImportUserRequest {
+        realm_id: "member".to_owned(),
+        kind: UserKind::Member,
+        public_id: None,
+        identities: vec![(IdentityType::Email, "hr-emp@example.com".to_owned(), true)],
+        initial_password: None,
+        is_must_rotate: false,
+        display_name: None,
+        preferred_locale: None,
+        timezone: None,
+        actor: AuditActorStamp::system(),
+    })
+    .await
+    .expect("import user");
+}
 
 #[tokio::test]
 async fn cli_bootstrap_import_revoke_and_dry_run() {
@@ -185,4 +265,25 @@ fn normalize_public_id_and_config_validation() {
         IdentityError::AuthenticationUnavailable("down".to_owned()).machine_code(),
         "authentication_unavailable"
     );
+}
+
+#[cfg(feature = "seaorm")]
+#[test]
+fn account_backoff_exports_zero_then_counts_reaching_the_threshold() {
+    const SERIES: &str = "kxed_identity_login_limit_saturation_total{limit=\"account\"}";
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    metrics::with_local_recorder(&recorder, || {
+        let limiter = crate::identity::service::IdentityRateLimiter::new();
+        limiter
+            .check_login_attempt(None, "password", Some(7))
+            .unwrap();
+        assert!(handle.render().contains(&format!("{SERIES} 0")));
+        for _ in 0..4 {
+            limiter.record_user_failure(7);
+        }
+        assert!(handle.render().contains(&format!("{SERIES} 0")));
+        limiter.record_user_failure(7);
+        assert!(handle.render().contains(&format!("{SERIES} 1")));
+    });
 }

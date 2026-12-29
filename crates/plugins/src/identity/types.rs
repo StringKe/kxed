@@ -229,7 +229,7 @@ impl fmt::Debug for TotpEnrollmentOutput {
     }
 }
 
-/// 密钥轮换重加密统计报告（用于 `./app identity rekey-secrets` 与 Fly `rekey_totp`）。
+/// 密钥轮换重加密统计报告（用于 `IdentityCliOps::rekey_secrets` 与 Fly `rekey_totp`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RekeyReport {
     pub rekeyed: u64,

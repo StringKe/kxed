@@ -1,6 +1,6 @@
 //! 存量旧 Fly 5 表拆迁器：自动探测、`dry_run` 预检与受锁事务拆迁编排。
 
-use super::catalog::{count_rows, map_err, table_columns};
+use super::catalog::{count_rows, is_table_present, map_err, table_columns};
 use super::legacy_fly_copy::copy_snapshot_in_tx;
 use super::legacy_fly_ddl::{backup_table_name, ensure_user_profiles_table, rename_table};
 use super::legacy_fly_read::{
@@ -8,6 +8,7 @@ use super::legacy_fly_read::{
     read_legacy_users,
 };
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
+use crate::identity::config::IdentityRule;
 use crate::identity::error::IdentityError;
 use crate::identity::store::IdentityTables;
 use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore, create_statements};
@@ -16,6 +17,7 @@ use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 use kxed_core::database::prefixed_table_name;
 use sea_orm::{DatabaseConnection, SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// 旧 Fly 账户 5 表及目标档案表名集合。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,9 +55,12 @@ pub struct LegacyFlyMigrateOptions {
 
 impl Default for LegacyFlyMigrateOptions {
     fn default() -> Self {
+        let realm_id = "default".to_owned();
         Self {
-            realm_id: "default".to_owned(),
-            scope_key: "default".to_owned(),
+            scope_key: IdentityRule::username_default()
+                .scope
+                .resolve(&realm_id, None),
+            realm_id,
             dry_run: false,
             actor: AuditActorStamp::system(),
         }
@@ -96,9 +101,7 @@ pub async fn detect_legacy_fly(
 ) -> Result<LegacyFlyProbe, IdentityError> {
     let sql_dialect = dialect(db).await.map_err(map_err)?;
     let user_cols = table_columns(db, sql_dialect, &tables.target.users).await?;
-    let is_legacy_fly = user_cols.contains("username")
-        && user_cols.contains("password_hash")
-        && !user_cols.contains("realm_id");
+    let is_legacy_fly = is_legacy_users(&user_cols);
     let is_already_migrated =
         user_cols.contains("realm_id") && !user_cols.contains("password_hash");
     let tenant_cols = table_columns(db, sql_dialect, &tables.target.tenants).await?;
@@ -120,6 +123,35 @@ pub async fn detect_legacy_fly(
     })
 }
 
+fn is_legacy_users(cols: &HashSet<String>) -> bool {
+    cols.contains("username") && cols.contains("password_hash") && !cols.contains("realm_id")
+}
+
+/// MySQL / TiDB 改名与建表不在事务里：备份有账户而新表缺失或一个都没收到，就是中途失败的现场。
+async fn ensure_not_half_migrated(
+    db: &DatabaseConnection,
+    users: &str,
+) -> Result<(), IdentityError> {
+    let sql_dialect = dialect(db).await.map_err(map_err)?;
+    let backup = backup_table_name(users)?;
+    if !is_legacy_users(&table_columns(db, sql_dialect, &backup).await?)
+        || count_rows(db, &backup).await? == 0
+    {
+        return Ok(());
+    }
+    if is_table_present(db, sql_dialect, users).await? {
+        let copied =
+            format!("(SELECT id FROM {users} WHERE id IN (SELECT id FROM {backup})) AS copied");
+        if count_rows(db, &copied).await? > 0 {
+            return Ok(());
+        }
+    }
+    Err(IdentityError::Configuration(format!(
+        "legacy Fly migration stopped half way: accounts in {backup} are missing from {users}; \
+         drop the new tables, rename the *_legacy_fly_bak tables back and run again"
+    )))
+}
+
 /// 执行存量旧 Fly 5 表到统一身份内核的拆迁（支持 `dry_run` 预检，重复执行幂等跳过）。
 pub async fn migrate_legacy_fly(
     db: &DatabaseConnection,
@@ -129,6 +161,7 @@ pub async fn migrate_legacy_fly(
     tables.target.validate()?;
     let probe = detect_legacy_fly(db, tables).await?;
     if !probe.is_legacy_fly {
+        ensure_not_half_migrated(db, &tables.target.users).await?;
         return Ok(LegacyFlyReport {
             detected_legacy: false,
             already_migrated: probe.is_already_migrated,

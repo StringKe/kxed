@@ -1625,6 +1625,18 @@
 
 ### 修复
 
+- **近期验证输错密码计入账户退避（`kxed-plugins`：`identity`）**。`POST /api/auth/recent-auth/confirm` 原先不计失败次数，现在与改密入口一致，触发限次时返回 429。
+- **账户登录退避告警可以触发（`kxed-plugins`：`identity`）**。新增指标 `kxed_identity_login_limit_saturation_total{limit="account"}`；查询无人导出指标的 `KxedFlyLoginLimitSaturated` 改为 `KxedIdentityLoginLimitSaturated`，按告警名配置的路由与静默要同步改。
+- **旧 Fly 账户用默认选项迁移后可以按用户名登录（`kxed-plugins`：`identity`）**。`LegacyFlyMigrateOptions::default()` 的 `scope_key` 由 `default` 改为默认用户名规则的 `global`；用户名规则固定为 `default` 范围的应用要显式写 `scope_key`。
+- **关闭公开注册或开启邀请制后，运维命令仍能开户（`kxed-plugins`：`identity`）**。`IdentityCliOps` 的 `bootstrap_admin` 和 `import_user` 改走 `register_by_admin`。
+- **旧 Fly 账户迁移中途失败后重跑不再报已迁移（`kxed-plugins`：`identity`）**。MySQL 与 TiDB 上备份表里有账户、新用户表缺失或一个都没收到时，`migrate_legacy_fly` 返回错误。
+- **批量写入刷批或排空超时且仍有未交付记录时，转成 `AppErr` 返回 500 并按结果不明处理（`kxed-plugins`：`batch-ingest`）**。此前调试构建在转换时 panic，release 构建返回 503，会被当成可安全重试。错误码仍是 `batch_ingest_timeout`，响应文案改为通用内部错误；按 503 自动重试或匹配原文案的调用方要跟着改。
+- **上传的自定义地址以 `/upload` 开头时不再被加上 Livecell 端点前缀（`kxed-livecell`：`web`）**。`upload_url`、`presign_url` 和接口返回的 `complete_url` 原样请求，只有框架内置的上传端点拼前缀。
+- **仪表盘筛选字段回写后按新值重取（`kxed-livecell`：`fly`）**。此前浏览器逐字段回写 `$dashboard_filters.<key>` 按未知事件拒绝，`.live()` 筛选项改动后卡片不更新。非 `.live()` 字段的回写只记入筛选值，点「筛选」时取数一次。
+- **仪表盘与自定义页面在弹窗打开时延后的刷新，关闭后补上（`kxed-livecell`：`fly`）**。
+- **布尔列对字符串 `"1"`、`"0"` 等取值，页面与导出显示一致（`kxed-livecell`：`sdui`、`fly`）**。`TableColumn` 新增带默认实现的 `state_key()`。
+- **账户网页对受保护账户返回 409（`kxed-plugins`：`livecell-fly`）**。此前返回 500。
+- **调试工具清单列出 `inspect_panels`（`kxed-plugins`：`inspect`）**。
 - **布局容器放进网格时，里面的宽表格不再把整页撑宽（`kxed-livecell`：`web`）**。`Stack`、`Group`、分节与分组正文、向导等容器都适用。
 - **整行可点的表格，首列不能承载链接时不再整行点不动（`kxed-livecell`：`sdui`、`fly`）**。首列是可编辑列、动作列、快捷筛选列或关了 `record_link` 时，整行链接改落到下一个能承载它的列。
 - **折叠的侧栏里，收起分组露出的条目可以点击（`kxed-livecell`：`web`）**。图标栏与固定折叠的侧栏里这些条目不再带 `inert`，看不见的分组头按钮同时退出 Tab 序。
@@ -1983,6 +1995,7 @@
 
 #### 授权、身份与集群恢复
 
+- 修复身份事件转发到 `PluginEventBus` 失败时没有任何日志的问题。现在记一条带 `event_type` 的 error 日志。投递仍在提交后的后台任务里进行，进程退出时可能丢事件。
 - 修复 `IdentityRoutes` 重新生成恢复码时误收恢复码的问题。现在只接受验证器的 6 位动态码，沿用登录的限次和防重放检查。限次时调试构建也能正常返回 429。
 - 修复 `OAuthClient::exchange_code` 与 `exchange_code_with_redirect_uri` 返回的 future 不是 `Send` 的问题，现在可以直接在 `tokio::spawn` 和 axum handler 里换 token。
 - 修复在同一登录的不同标签页同时新建或轮换密钥时，一页可能取走另一页结果的问题。整页重载也只展示本次提交的结果。

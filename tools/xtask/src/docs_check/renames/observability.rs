@@ -3,7 +3,9 @@
 #[rustfmt::skip]
 pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_auth_login_limit_saturated_total", "kxed_auth_login_limit_saturation_total", "observability-vocabulary"),
-    ("kxed_fly_login_limit_saturated_total", "kxed_fly_login_limit_saturation_total", "observability-vocabulary"),
+    ("kxed_fly_login_limit_saturated_total", "kxed_identity_login_limit_saturation_total", "observability-vocabulary"),
+    ("kxed_fly_login_limit_saturation_total", "kxed_identity_login_limit_saturation_total", "observability-vocabulary"),
+    ("KxedFlyLoginLimitSaturated", "KxedIdentityLoginLimitSaturated", "observability-vocabulary"),
     ("kxed_auth_store_pool_exhausted_total", "kxed_auth_store_pool_exhaustion_total", "observability-vocabulary"),
     ("kxed_database_pool_exhausted_total", "kxed_database_pool_exhaustion_total", "observability-vocabulary"),
     ("kxed_database_release_closed_total", "kxed_database_release_close_total", "observability-vocabulary"),
