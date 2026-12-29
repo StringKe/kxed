@@ -232,7 +232,8 @@ fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
             .error("Too long")
     });
     assert!(
-        with_error.contains("aria-describedby=\"motto-error kxed-tooltip-field-motto\""),
+        with_error
+            .contains("aria-describedby=\"motto-error motto-helper kxed-tooltip-field-motto\""),
         "{with_error}"
     );
 }

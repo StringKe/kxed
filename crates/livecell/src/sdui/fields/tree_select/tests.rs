@@ -249,6 +249,27 @@ fn a_validation_error_marks_the_trigger_invalid() {
 }
 
 #[test]
+fn required_state_and_descriptions_reach_the_focusable_trigger() {
+    let html = render(
+        json!({}),
+        BTreeMap::new(),
+        TreeSelect::make("region", &state())
+            .required()
+            .helper_text("Pick one")
+            .tooltip("Where"),
+    );
+    let at = html.find("role=\"combobox\"").expect("trigger renders");
+    let start = html[..at].rfind('<').expect("tag opens");
+    let trigger = &html[start..at + html[at..].find('>').expect("tag closes")];
+    for needle in [
+        "aria-required=\"true\"",
+        "aria-describedby=\"region-helper kxed-tooltip-field-region\"",
+    ] {
+        assert!(trigger.contains(needle), "{needle}: {trigger}");
+    }
+}
+
+#[test]
 fn unknown_ids_are_rejected_by_the_tree_select_rule() {
     let single = TreeSelect::make("region", &state()).label("Region");
     assert!(validate(json!({"region": "cn"}), &single).is_empty());

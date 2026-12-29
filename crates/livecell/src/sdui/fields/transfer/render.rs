@@ -3,9 +3,12 @@
 use super::Transfer;
 use super::items::render_list;
 use super::source::Resolved;
+use crate::sdui::fields::choice::required_note;
 use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr, view};
+use crate::sdui::{
+    AttrBag, AttrBagExt, Lazy, PreEscaped, PreparedField, RenderSink, RenderSsr, view,
+};
 use serde_json::Value;
 
 const PANEL: ElementKind = ElementKind::new("kxed-transfer-panel");
@@ -78,6 +81,7 @@ pub(super) fn render(
     if interactive {
         control = control.data("livecell-transfer", &target);
     }
+    let (control, required_hint) = required_note(prepared, control);
     let remove_label = |label: &str| ctx.sdui_with("sdui-remove-item", &[("item", label.into())]);
     let removal = (one_way && interactive).then_some((target.as_str(), values));
     let move_to = |title: &str| ctx.sdui_with("sdui-transfer-move-to", &[("title", title.into())]);
@@ -172,6 +176,7 @@ pub(super) fn render(
                 );
             })}
         </div>
+        {PreEscaped(required_hint.as_str())}
     });
 }
 

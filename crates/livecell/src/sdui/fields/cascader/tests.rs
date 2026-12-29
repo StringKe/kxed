@@ -189,7 +189,8 @@ fn trigger_is_a_combobox_and_columns_follow_the_active_path() {
     assert!(html.contains("Zhejiang / Hangzhou"), "{html}");
     assert!(html.contains("id=\"region-popup-0\""), "{html}");
     assert!(html.contains("id=\"region-popup-1\""), "{html}");
-    assert!(html.contains("aria-label=\"Level 2\""), "{html}");
+    assert!(html.contains("aria-label=\"Level 1\""), "{html}");
+    assert!(html.contains("aria-label=\"Zhejiang\""), "{html}");
     assert!(html.contains("data-kxed-expand"), "{html}");
     assert!(
         html.contains("data-kxed-pick=\"[&quot;zj&quot;,&quot;hz&quot;]\""),
@@ -207,6 +208,18 @@ fn trigger_is_a_combobox_and_columns_follow_the_active_path() {
 
     let pending = render_with(&region(), json!({"region:active": ["sh"]}));
     assert!(pending.contains("role=\"status\""), "{pending}");
+}
+
+#[test]
+fn branches_announce_their_children_and_expansion() {
+    let html = render_with(&region(), json!({"region": ["zj", "hz"]}));
+    let named = |label: &str| {
+        html.split("<li")
+            .filter(|item| item.contains(&format!("role=\"img\" aria-label=\"{label}\"")))
+            .count()
+    };
+    assert_eq!(named("Sub-options expanded"), 1, "{html}");
+    assert_eq!(named("Has sub-options"), 2, "{html}");
 }
 
 #[test]

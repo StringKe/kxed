@@ -66,22 +66,22 @@ it('折叠项用鼠标或键盘只切换自己，服务端更新后保持开合�
   })
 })
 
-it('点显示密码键时显示密码、焦点留在输入框，原地切换语言后名称随之更新', async () => {
-  const field = (show: string, hide: string) =>
-    `<div id="field" class="kxed-field" x-data="kxedReveal()"><input id="secret" type="password" value="" :type="reveal ? 'text' : 'password'"><button id="eye" type="button" aria-label="${show}" aria-pressed="false" data-kxed-show-label="${show}" data-kxed-hide-label="${hide}" x-on:click="toggleReveal()" x-on:mousedown.prevent="" :aria-pressed="reveal ? 'true' : 'false'" :aria-label="revealLabel($el)">o</button></div>`
-  await within(field('Show', 'Hide'), async (page) => {
+it('点显示密码键时显示密码、焦点留在输入框，名称固定、原地切换语言后随服务端更新', async () => {
+  const field = (name: string) =>
+    `<div id="field" class="kxed-field" x-data="kxedReveal()"><input id="secret" type="password" value="" :type="reveal ? 'text' : 'password'"><button id="eye" type="button" aria-label="${name}" aria-pressed="false" x-on:click="toggleReveal()" x-on:mousedown.prevent="" :aria-pressed="reveal ? 'true' : 'false'">o</button></div>`
+  await within(field('Show Password'), async (page) => {
     await page.fill('#secret', 'hunter2')
     await page.click('#eye')
     await expectAttribute(page, '#secret', 'type', 'text')
-    await expectAttribute(page, '#eye', 'aria-label', 'Hide')
+    await expectAttribute(page, '#eye', 'aria-label', 'Show Password')
     await expectAttribute(page, '#eye', 'aria-pressed', 'true')
     expect(await focused(page)).toBe('secret')
-    await morph(page, '#field', field('显示', '隐藏'))
-    await expectAttribute(page, '#eye', 'aria-label', '隐藏')
+    await morph(page, '#field', field('显示密码'))
+    await expectAttribute(page, '#eye', 'aria-label', '显示密码')
     expect(await page.getAttribute('#secret', 'type')).toBe('text')
     await page.click('#eye')
     await expectAttribute(page, '#secret', 'type', 'password')
-    await expectAttribute(page, '#eye', 'aria-label', '显示')
+    await expectAttribute(page, '#eye', 'aria-pressed', 'false')
   })
 })
 

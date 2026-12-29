@@ -116,7 +116,14 @@ impl FieldChrome {
 }
 
 impl Tabs {
-    /// 关闭按钮与页签是兄弟节点：按钮不能嵌进 role="tab" 的按钮里。tablist 只允许页签作子节点，关闭按钮因此 aria-hidden 且不进 Tab 顺序，读屏与键盘经页签的 aria-keyshortcuts 用 Delete 关闭。
+    /// 这个页签带关闭按钮时返回关闭动作。
+    pub(super) fn close_action_of(&self, tab: &Tab, ctx: &ClosureCtx<'_>) -> Option<&String> {
+        self.close_action.as_ref().filter(|_| {
+            self.kind == TabsType::EditableCard && tab.closable.get(ctx) && !tab.disabled.get(ctx)
+        })
+    }
+
+    /// 关闭按钮与页签是兄弟节点：按钮不能嵌进 role="tab" 的按钮里。它不进 Tab 顺序，键盘经页签的 aria-keyshortcuts 用 Delete 关闭；不能对读屏隐藏，手机读屏没有 Delete 键。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_tab_item(
         &self,
@@ -128,10 +135,7 @@ impl Tabs {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let close = self.close_action.as_ref().filter(|_| {
-            self.kind == TabsType::EditableCard && tab.closable.get(ctx) && !tab.disabled.get(ctx)
-        });
-        let Some(action) = close else {
+        let Some(action) = self.close_action_of(tab, ctx) else {
             self.render_trigger(tab, index, orig_index, strip, ids, ctx, false, sink);
             return;
         };
@@ -150,9 +154,9 @@ impl Tabs {
             crate::sdui::AttrBag::new()
                 .class("kxed-tab-close")
                 .attr("tabindex", "-1")
-                .aria("hidden", "true")
                 .data("livecell-click", action.as_str())
-                .data("livecell-params", params),
+                .data("livecell-params", params)
+                .id(ids.close()),
         );
         crate::view! {
             <span class="kxed-tab-item" role="presentation">

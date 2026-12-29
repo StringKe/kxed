@@ -14,11 +14,31 @@ import { tabsPlugin } from '#components/tabs'
 import { timezoneClockPlugin } from '#shell/timezone-switch'
 import { tooltipPlugin } from '#components/tooltip'
 import { treePlugin } from '#components/tree'
+import { wizardPlugin } from '#components/wizard'
 import { withKxed } from './register'
 
 withKxed((api) => {
   api.copy = performCopy
-  for (const plugin of [actionBarPlugin, affordancesPlugin, patAbilitiesPlugin, tableFocusPlugin, anchorPlugin, backdropGuardPlugin, collapsePlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, timezoneClockPlugin, calendarTodayPlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin]) {
+  for (const plugin of [
+    actionBarPlugin,
+    affordancesPlugin,
+    patAbilitiesPlugin,
+    tableFocusPlugin,
+    anchorPlugin,
+    backdropGuardPlugin,
+    collapsePlugin,
+    copyPlugin,
+    detailsFloatingPlugin,
+    localTimePlugin,
+    timezoneClockPlugin,
+    calendarTodayPlugin,
+    menuPlugin,
+    reorderPlugin,
+    tabsPlugin,
+    tooltipPlugin,
+    treePlugin,
+    wizardPlugin,
+  ]) {
     api.use?.(plugin)
   }
 })

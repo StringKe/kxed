@@ -22,8 +22,12 @@ export function codeEditor(options: CodeEditorOptions) {
   // Esc 之后的下一次 Tab 放行给浏览器，键盘用户才能离开编辑器；其他按键重新计数。
   let releaseTab = false
   const trackEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') releaseTab = true
-    else if (event.key !== 'Tab') releaseTab = false
+    if (event.key === 'Escape') {
+      // 第一次 Esc 只用来放行 Tab，不能连外层弹窗一起关。只读时 Tab 本来就不拦，Esc 照常交给外层。
+      if (!releaseTab && !(self.$refs.input as HTMLTextAreaElement | undefined)?.readOnly) event.stopPropagation()
+      releaseTab = true
+      // Shift 单独按下不算别的按键，否则 Esc 之后的 Shift+Tab 走不掉。
+    } else if (event.key !== 'Tab' && event.key !== 'Shift') releaseTab = false
   }
   // 浏览器按 textarea 自己的高度算一页，而 textarea 与全文同高：光标会不动或直接跳到末尾，外壳也不一定滚。这里改按外壳的可见高度翻页，光标与外壳一起走。
   const turnPage = (event: KeyboardEvent) => {
@@ -73,6 +77,7 @@ export function codeEditor(options: CodeEditorOptions) {
       // 页面加载完后新建的编辑器不会再等到该事件，Prism 此时早已就绪。
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true, signal })
       root.addEventListener('keydown', trackEscape, { signal })
+      root.addEventListener('focusout', () => (releaseTab = false), { signal })
       root.addEventListener('keydown', turnPage, { signal })
       root.addEventListener('keydown', followJump, { signal })
       // 外壳带 tabindex="-1"，点行号或滚动条时焦点会落到它身上，转给 textarea 才能接着输入。
@@ -106,7 +111,7 @@ export function codeEditor(options: CodeEditorOptions) {
     // 经 replaceTextRange 写入，改动进入撤销栈，其 input 事件让上色与 livecell model 收到新值。
     indent(event: KeyboardEvent) {
       const input = self.$refs.input as HTMLTextAreaElement | undefined
-      if (!input) return
+      if (!input || input.readOnly) return
       if (releaseTab) {
         releaseTab = false
         return

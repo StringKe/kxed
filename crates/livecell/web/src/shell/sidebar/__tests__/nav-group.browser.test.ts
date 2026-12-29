@@ -33,7 +33,7 @@ const NESTED_NAV = `
       <nav class="kxed-navigation" aria-label="Main">
         <div id="outer" class="kxed-nav-group" data-kxed-group="platform" x-data="kxedNavGroup()" data-kxed-group-open="false" x-bind:data-kxed-group-open="openState">
           <div class="kxed-overlay-anchor kxed-nav-tooltip">
-            <button id="outer-btn" class="kxed-nav-group-header" type="button" aria-expanded="false" x-bind:aria-expanded="expanded" x-on:click="toggle()">
+            <button id="outer-btn" class="kxed-nav-group-header" type="button" aria-expanded="false" x-bind:aria-expanded="expanded" x-bind:inert="rail" x-on:click="toggle()">
               <span class="kxed-nav-group-label">Platform</span>
             </button>
           </div>
@@ -45,7 +45,7 @@ const NESTED_NAV = `
               </ul>
               <div id="inner" class="kxed-nav-group" data-kxed-group="security" x-data="kxedNavGroup()" data-kxed-group-open="false" x-bind:data-kxed-group-open="openState">
                 <div class="kxed-overlay-anchor kxed-nav-tooltip">
-                  <button id="inner-btn" class="kxed-nav-group-header" type="button" aria-expanded="false" x-bind:aria-expanded="expanded" x-on:click="toggle()">
+                  <button id="inner-btn" class="kxed-nav-group-header" type="button" aria-expanded="false" x-bind:aria-expanded="expanded" x-bind:inert="rail" x-on:click="toggle()">
                     <span class="kxed-nav-group-label">Security</span>
                   </button>
                 </div>
@@ -163,6 +163,47 @@ it('嵌套的 kxedNavGroup 状态互不串改、各自保留，折叠的窄栏�
       }))
       expect(rail.outerHeight > 80, `折叠的窄栏必须露出菜单项，实际高度 ${rail.outerHeight}`).toBeTruthy()
       expect(rail.innerPadding).toBe(0)
+    },
+    { viewport: { width: 1280, height: 800 } },
+  )
+})
+
+it('图标栏形态下收起分组的条目能用键盘逐个到达，分组头退出 Tab 序', async () => {
+  const shell = NESTED_NAV.replace('data-kxed-sidebar="open"', `data-kxed-sidebar="open" x-data="kxedSidebar()" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'"`).replace('<aside', '<button type="button" x-on:click="toggle()">menu</button><aside')
+  await within(
+    shell,
+    async (page) => {
+      const menu = page.getByRole('button', { name: 'menu' })
+      const focused = (role: 'link' | 'button', name: string) => page.getByRole(role, { name }).evaluate((element) => element === document.activeElement)
+      const inert = () => page.evaluate(() => [window.element('#outer-body').inert, window.element('#inner-body').inert])
+      await menu.press('Enter')
+      await nextFrame(page)
+      expect(await inert()).toStrictEqual([false, false])
+      for (const name of ['Overview', 'Billing', 'Audit', 'API Keys']) {
+        await page.keyboard.press('Tab')
+        expect(await focused('link', name), name).toBe(true)
+      }
+      await menu.press('Enter')
+      await nextFrame(page)
+      expect(await inert()).toStrictEqual([true, true])
+      await page.keyboard.press('Tab')
+      expect(await focused('button', 'Platform'), '展开侧栏后分组头回到 Tab 序').toBe(true)
+    },
+    { viewport: { width: 1280, height: 800 } },
+  )
+})
+
+it('固定折叠的侧栏没有外层作用域时，宽屏放开收起分组的条目，窄屏照常收起', async () => {
+  await within(
+    NESTED_NAV.replace('data-kxed-sidebar="open"', 'data-kxed-sidebar="collapsed"'),
+    async (page) => {
+      const inert = () => page.evaluate(() => [window.element('#outer-body').inert, window.element('#inner-body').inert])
+      await nextFrame(page)
+      expect(await inert()).toStrictEqual([false, false])
+      await page.setViewportSize({ width: 600, height: 800 })
+      await expect(page.waitForFunction(() => window.element('#outer-body').inert && window.element('#inner-body').inert, null, { timeout: 4_000 })).resolves.not.toThrow()
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expect(page.waitForFunction(() => !window.element('#outer-body').inert && !window.element('#inner-body').inert, null, { timeout: 4_000 })).resolves.not.toThrow()
     },
     { viewport: { width: 1280, height: 800 } },
   )

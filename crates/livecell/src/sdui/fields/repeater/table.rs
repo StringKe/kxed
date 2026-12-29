@@ -146,8 +146,10 @@ impl Repeater {
                     }
                 })
             });
-        let actions = show_actions
-            .then(|| self.build_item_actions(prepared, ctx, index, key, rendered, plan));
+        let actions = show_actions.then(|| {
+            self.build_item_actions(prepared, ctx, index, key, rendered, plan)
+                .named(self.item_label_for(item, &item_ctx))
+        });
         sink.render(view! {
             <tr ..row>
                 {Lazy::new(|s| {

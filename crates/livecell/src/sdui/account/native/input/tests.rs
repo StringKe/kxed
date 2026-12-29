@@ -10,22 +10,18 @@ fn password_reveal_labels_follow_page_locale_and_allow_override() {
                 .input(AccountInput::current_password("password", "密码")),
         )
         .document("csrf");
-    assert!(zh_doc.contains("data-kxed-show-label=\"显示\""), "{zh_doc}");
-    assert!(zh_doc.contains("data-kxed-hide-label=\"隐藏\""), "{zh_doc}");
-    assert!(zh_doc.contains("aria-label=\"显示\""), "{zh_doc}");
+    assert!(zh_doc.contains("aria-label=\"显示密码\""), "{zh_doc}");
+    assert!(!zh_doc.contains("data-kxed-hide-label"), "{zh_doc}");
 
     let custom_doc = AccountPage::new("登录")
         .lang("zh-CN")
-        .form(AccountForm::new("/login", "登录").input(
-            AccountInput::current_password("password", "密码").reveal_labels("明文", "密文"),
-        ))
+        .form(
+            AccountForm::new("/login", "登录")
+                .input(AccountInput::current_password("password", "密码").reveal_label("查看口令")),
+        )
         .document("csrf");
     assert!(
-        custom_doc.contains("data-kxed-show-label=\"明文\""),
-        "{custom_doc}"
-    );
-    assert!(
-        custom_doc.contains("data-kxed-hide-label=\"密文\""),
+        custom_doc.contains("aria-label=\"查看口令\""),
         "{custom_doc}"
     );
 }
@@ -64,10 +60,10 @@ fn onepassword_attributes_and_reveal_button_focus_semantics() {
     // 用户名与密码框不带 data-1p-ignore
     let user_tag = tag_containing(&doc, "name=\"username\"");
     assert!(!user_tag.contains("data-1p-ignore"), "{user_tag}");
-    // 密码显隐按钮是 type="button" 的 ActionIcon，不进 Tab 序。
+    // 密码显隐按钮是 type="button" 的 ActionIcon，键盘能到达。
     let toggle_tag = tag_containing(&doc, "data-kxed-password-toggle=");
     assert!(
-        toggle_tag.contains("type=\"button\"") && toggle_tag.contains("tabindex=\"-1\""),
+        toggle_tag.contains("type=\"button\"") && !toggle_tag.contains("tabindex"),
         "{toggle_tag}"
     );
 }
@@ -96,7 +92,7 @@ fn reveal_toggle_is_the_shared_action_icon() {
         );
     }
     assert!(
-        tag.contains("aria-pressed=\"false\"") && tag.contains("aria-label=\"Show\""),
+        tag.contains("aria-pressed=\"false\"") && tag.contains("aria-label=\"Show 密码\""),
         "{tag}"
     );
     assert!(

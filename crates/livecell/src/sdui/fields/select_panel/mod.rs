@@ -21,6 +21,8 @@ pub(super) struct ComboboxState<'a> {
     pub control: AttrBag,
     /// listbox 的可访问名称。它是 div 而不是 labelable 控件，`<label for>` 管不到。
     pub list_name: AttrBag,
+    /// 可聚焦触发器上的必填、出错与说明关联。
+    pub trigger_state: AttrBag,
     pub search_label: String,
     pub placeholder: String,
     pub selected_values: &'a [String],

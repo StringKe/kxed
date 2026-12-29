@@ -9,6 +9,8 @@ class FakeElement {
   children: FakeElement[] = []
   parent: FakeElement | null = null
   top: number
+  tabIndex = -1
+  focus = vi.fn<(options?: FocusOptions) => void>()
 
   constructor(tagName: string, attributes: Record<string, string> = {}, top = 0) {
     this.tagName = tagName

@@ -141,6 +141,7 @@ fn the_config_carries_content_css_link_targets_and_fillable_text() {
     // 浏览器按 `{line}` 与 `{count}` 查找替换，格式化时不能丢掉或加上隔离符。
     assert_eq!(config["text"]["line"], "Line {line}");
     assert_eq!(config["text"]["characters"], "{count} characters");
+    assert!(config["text"]["sourceKeys"].is_string());
     for (name, text) in config["text"].as_object().unwrap() {
         let text = text.as_str().unwrap();
         assert!(

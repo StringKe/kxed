@@ -89,7 +89,32 @@ fn textarea_carries_an_extra_leading_newline_for_the_parser_to_drop() {
             .value("\nfirst")
             .render_to_string(),
     );
-    assert!(markup.contains("x-ref=\"input\">\n\nfirst</textarea>"));
+    assert!(markup.contains(">\n\nfirst</textarea>"));
+}
+
+#[test]
+fn an_editable_editor_tells_how_to_leave_it() {
+    let markup = strip_kx_anchors(
+        &CodeEditor::make("snippet")
+            .helper_text("Rust only")
+            .render_to_string(),
+    );
+    assert!(
+        markup.contains("aria-describedby=\"snippet-helper snippet-keys\""),
+        "{markup}"
+    );
+    assert!(
+        markup.contains("<p id=\"snippet-keys\" class=\"kxed-code-editor-hint\">Press Esc, then Tab to leave the editor</p>"),
+        "{markup}"
+    );
+    // 只读与禁用时 Tab 不被拦截。
+    for field in [
+        CodeEditor::make("snippet").readonly(),
+        CodeEditor::make("snippet").disabled(),
+    ] {
+        let markup = field.render_to_string();
+        assert!(!markup.contains("snippet-keys"), "{markup}");
+    }
 }
 
 #[test]

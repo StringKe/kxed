@@ -18,7 +18,6 @@ document.addEventListener('click', (event) => {
   const showing = input.type === 'password'
   input.type = showing ? 'text' : 'password'
   button.setAttribute('aria-pressed', String(showing))
-  button.setAttribute('aria-label', button.getAttribute(showing ? 'data-kxed-hide-label' : 'data-kxed-show-label') ?? (showing ? 'Hide' : 'Show'))
 })
 
 // 鼠标点显示键时焦点留在输入框，键盘 Tab 仍能聚焦到它。

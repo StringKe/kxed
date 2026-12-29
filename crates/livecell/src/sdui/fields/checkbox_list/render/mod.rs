@@ -1,11 +1,11 @@
 mod controls;
 
 use super::{CheckboxGroup, CheckboxList, CheckboxOption};
-use crate::sdui::fields::choice::apply_grid;
+use crate::sdui::fields::choice::{apply_grid, required_group};
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, field::FieldChrome, prepared::PreparedField, shape::Leaf,
 };
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, view};
 use controls::{render_bulk_toggle_button, render_option, searchable_item};
 
 /// 可搜索时选项容器的作用域，脚本随搜索框登记。
@@ -106,6 +106,7 @@ impl CheckboxList {
         if searchable {
             group_attrs = group_attrs.attr("x-data", FILTER_SCOPE);
         }
+        let (group_attrs, required_note) = required_group(prepared, group_attrs, true);
         let resolved_ref = resolved_options.as_slice();
         let content = view! {
             <div ..group_attrs>
@@ -131,6 +132,7 @@ impl CheckboxList {
                     }
                 })}
             </div>
+            {PreEscaped(required_note.as_str())}
         };
         let header_action = (bulk && !option_values.is_empty()).then(|| {
             Lazy::new(|s| {
@@ -176,6 +178,7 @@ impl CheckboxList {
         if searchable {
             root_attrs = root_attrs.attr("x-data", FILTER_SCOPE);
         }
+        let (root_attrs, required_note) = required_group(prepared, root_attrs, true);
         sink.render(view! {
             <div ..root_attrs>
                 @if searchable {
@@ -279,6 +282,7 @@ impl CheckboxList {
                     }
                 })}
             </div>
+            {PreEscaped(required_note.as_str())}
         });
     }
 

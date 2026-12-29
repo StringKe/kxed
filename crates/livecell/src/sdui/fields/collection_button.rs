@@ -139,15 +139,18 @@ pub(super) fn collection_item_scope(
     )
 }
 
+/// 行内按钮名带上条目名，读屏与语音控制靠它分清是哪一条。语序由各语言的 `{ $item }` 文案决定。
+pub(super) fn item_button_label(ctx: &ClosureCtx<'_>, key: &str, item: &str) -> String {
+    ctx.sdui_with(key, &[("item", item.into())])
+}
+
 /// 折叠开关只切条目的局部状态，不发请求：Repeater 与 Builder 共用。
 pub(super) fn render_collection_toggle_button(
-    aria_label_key: &str,
+    label: &str,
     field_size: Size,
-    ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let label = ctx.sdui(aria_label_key);
-    let button = icon_button(&label, CollectionIcon::Toggle, field_size)
+    let button = icon_button(label, CollectionIcon::Toggle, field_size)
         .alpine("x-on:click", "toggleItem()")
         .alpine(":aria-expanded", "open");
     render_button(&button, sink);

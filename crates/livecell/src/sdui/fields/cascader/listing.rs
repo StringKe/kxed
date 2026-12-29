@@ -23,7 +23,7 @@ pub(super) fn render_columns(view: &View<'_>, name: &str, sink: &mut RenderSink<
     sink.render(view! {
         <div class=columns_class>
             {Lazy::new(|s: &mut RenderSink<'_>| {
-                render_column(view, &[], &view.roots, active_ref, 0, s);
+                render_column(view, &[], None, &view.roots, active_ref, 0, s);
                 let mut level = view.roots.as_slice();
                 let mut pending = false;
                 for (depth, segment) in active_ref.iter().enumerate() {
@@ -37,6 +37,7 @@ pub(super) fn render_columns(view: &View<'_>, name: &str, sink: &mut RenderSink<
                     render_column(
                         view,
                         &active_ref[..=depth],
+                        Some(&node.label),
                         &node.children,
                         active_ref,
                         depth + 1,
@@ -56,6 +57,7 @@ pub(super) fn render_columns(view: &View<'_>, name: &str, sink: &mut RenderSink<
 fn render_column(
     view: &View<'_>,
     prefix: &[String],
+    parent: Option<&str>,
     nodes: &[Node],
     active: &[String],
     depth: usize,
@@ -63,10 +65,14 @@ fn render_column(
 ) {
     let list_id = format!("{}-{depth}", view.popup_id);
     let list_class = listbox::LIST.default_classes();
-    let aria_label = view.ctx.sdui_with(
-        "sdui-cascader-level",
-        &[("level", ((depth + 1) as f64).into())],
-    );
+    // 子列用上级选项的名字，读屏才知道这一列是谁的下级。
+    let aria_label = match parent {
+        Some(parent) => parent.to_string(),
+        None => view.ctx.sdui_with(
+            "sdui-cascader-level",
+            &[("level", ((depth + 1) as f64).into())],
+        ),
+    };
     let multiselectable = view.multiple.to_string();
     let list_id_ref = list_id.as_str();
     sink.render(view! {
@@ -225,6 +231,12 @@ fn render_option(
     }
     let check_ref = check_attrs.as_ref();
     let chevron_class = CHEVRON.default_classes();
+    // option 不支持 aria-expanded：有下级与已展开写进箭头的名称，随选项名一起读出。
+    let branch_label = view.ctx.sdui(match placement {
+        Placement::Column { expanded: true } => "sdui-cascader-expanded",
+        _ => "sdui-cascader-has-children",
+    });
+    let branch_label = branch_label.as_str();
     sink.render(view! {
         <li ..item_attrs>
             @match check_ref {
@@ -233,7 +245,7 @@ fn render_option(
             }
             <span>{label}</span>
             @if expandable {
-                <span class=chevron_class aria-hidden="true">
+                <span class=chevron_class role="img" aria-label=branch_label>
                     {Lazy::new(|s: &mut RenderSink<'_>| crate::sdui::icons::chevron_right().render_to(s))}
                 </span>
             }

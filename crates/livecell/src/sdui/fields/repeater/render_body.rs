@@ -24,15 +24,19 @@ impl Repeater {
                         item.schema.get(item_ctx).render(item_ctx, s);
                     })
                 });
+            let actions = self
+                .build_item_actions(prepared, ctx, index, key, rendered, plan)
+                .named(self.item_label_for(item, &item_ctx));
+            let kind = ElementKind::REPEATER_ITEM;
             let shell_attrs =
-                item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, index, plan, sink);
-            let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
+                item_shell_attrs(kind, prepared, key, &actions.item, index, plan, sink);
             sink.render(view! {
                 <div ..shell_attrs>
                     {Lazy::new(|s| {
                         self.render_item_header(
                             item,
                             &item_ctx,
+                            &actions.item,
                             plan,
                             s,
                             Lazy::new(|s| {
@@ -66,6 +70,7 @@ impl Repeater {
         &self,
         item: &RepeaterItem,
         item_ctx: &ClosureCtx<'_>,
+        name: &str,
         plan: &ItemPlan,
         sink: &mut RenderSink<'_>,
         trailing: impl RenderSsr,
@@ -74,7 +79,7 @@ impl Repeater {
         sink.render(view! {
             <div class={ElementKind::REPEATER_HEADER.default_classes()}>
                 @if plan.collapsible {
-                    {Lazy::new(|s| render_toggle_button(self.field.size.get(item_ctx), item_ctx, s))}
+                    {Lazy::new(|s| render_toggle_button(name, self.field.size.get(item_ctx), item_ctx, s))}
                 }
                 {label.as_deref().map(|label| view! {
                     <span class={ElementKind::REPEATER_LABEL.default_classes()}>{label}</span>
@@ -102,16 +107,11 @@ impl Repeater {
             let item_name = format!("{}.{index}", prepared.name);
             let item_name_ref = item_name.as_str();
             let action_ctx = ctx.for_scope(item_name_ref).locked_if(!plan.interactive);
-            let shell_attrs = item_shell_attrs(
-                ElementKind::REPEATER_SIMPLE_ITEM,
-                prepared,
-                key,
-                index,
-                plan,
-                sink,
-            );
             let actions =
                 self.build_item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
+            let kind = ElementKind::REPEATER_SIMPLE_ITEM;
+            let shell_attrs =
+                item_shell_attrs(kind, prepared, key, &actions.item, index, plan, sink);
             sink.render(view! {
                 <div ..shell_attrs>
                     {Lazy::new(|s| build(item_name_ref).render_schema(&item_ctx, s))}

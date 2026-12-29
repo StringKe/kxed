@@ -146,6 +146,8 @@ fn render_group_header(
                 .attr("type", "button")
                 .aria("expanded", expanded.to_string())
                 .attr("x-bind:aria-expanded", "expanded")
+                // 图标栏里分组头看不见也点不了，inert 让它退出 Tab 序。
+                .attr("x-bind:inert", "rail")
                 .attr("x-on:click", "toggle()");
             view! {
                 <button ..&attrs>

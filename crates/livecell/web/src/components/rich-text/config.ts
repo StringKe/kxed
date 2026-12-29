@@ -67,6 +67,7 @@ export const TEXT_KEYS = [
   'characters',
   'cloudFailed',
   'loadFailed',
+  'sourceKeys',
 ] as const
 
 export type Text = Record<(typeof TEXT_KEYS)[number], string>

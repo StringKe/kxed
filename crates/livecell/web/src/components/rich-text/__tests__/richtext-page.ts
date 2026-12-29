@@ -57,7 +57,7 @@ const VENDOR_FILES = Object.fromEntries(['jodit.min.js', 'jodit.min.css', 'ace-t
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 export const IMAGE_FILE = { type: 'image/png', body: PNG }
 
-const TEXT_KEYS = 'richMode htmlMode tidy phoneWidth desktopWidth images line imageReady imagePending imageUploading imageImporting imageFailed retry replace remove removeLink uploadFailed importFailed tooLarge unsupported badImageKey unfinishedImages tooLong characters cloudFailed loadFailed'
+const TEXT_KEYS = 'richMode htmlMode tidy phoneWidth desktopWidth images line imageReady imagePending imageUploading imageImporting imageFailed retry replace remove removeLink uploadFailed importFailed tooLarge unsupported badImageKey unfinishedImages tooLong characters cloudFailed loadFailed sourceKeys'
 export const TEXT = { ...Object.fromEntries(TEXT_KEYS.split(' ').map((key) => [key, key])), line: 'line {line}', characters: '{count} characters' }
 
 export const CONTENT_CSS = ':host, body { font: 16px/1.5 sans-serif; padding: 8px; } h2 { font-size: 22px; color: rgb(10, 20, 30); }'

@@ -190,6 +190,16 @@ it('带 data-kxed-optimistic 的开关与 kxed-toggle 点击后立即翻转，�
       return { checked: el.checked, pending: el.dataset.kxedOptimisticPending ?? null, hasToast: Boolean(document.getElementById('lc-livecell-optimistic-rollback')) }
     })
     expect(chkRollback).toStrictEqual({ checked: false, pending: null, hasToast: true })
+
+    // 4. 回滚错误不自动消失，只由关闭键收起
+    await page.clock.install()
+    await page.click('#sw')
+    await page.evaluate(() => window.defined(window.kxedLocal.calls[3]).reject(new Error('500')))
+    await page.clock.runFor(60_000)
+    // 连续回滚后也只留一条：被换掉的那条还在播离场动画时不能让下一次替换认错对象。
+    expect(await page.locator('.kxed-optimistic-rollback:not([data-state="leaving"])').count()).toBe(1)
+    await page.click('#lc-livecell-optimistic-rollback .kxed-notification-close')
+    await expect(page.waitForSelector('#lc-livecell-optimistic-rollback', { state: 'detached' })).resolves.not.toThrow()
   })
 })
 
@@ -232,7 +242,9 @@ it('断线时离线提示说明草稿已本地暂存，重连后显示状态通�
     expect(offlineState.draftSaved).toBe(true)
 
     // Simulate reconnect -> offline notice hides and smooth reconnected toast appears
+    await opened.page.clock.install()
     await opened.page.evaluate(() => window.dispatchEvent(new CustomEvent('livecell:connected')))
+    await opened.page.clock.runFor(100)
     await opened.page.waitForFunction(() => window.element('#offline').hidden, { timeout: 2000 })
 
     const reconnectedState = await opened.page.evaluate(() => {
@@ -248,6 +260,13 @@ it('断线时离线提示说明草稿已本地暂存，重连后显示状态通�
     expect(reconnectedState.role).toBe('status')
     expect(reconnectedState.level).toBe('success')
     expect(reconnectedState.title).toBe('连接已恢复，页面已同步')
+
+    // 停留至少 5 秒后自动收起。
+    await opened.page.clock.runFor(4_500)
+    expect(await opened.page.evaluate(() => document.getElementById('lc-livecell-reconnected')?.dataset.state ?? null)).toBe(null)
+    expect(await opened.page.locator('#lc-livecell-reconnected').count()).toBe(1)
+    await opened.page.clock.runFor(1_000)
+    await expect(opened.page.waitForSelector('#lc-livecell-reconnected', { state: 'detached' })).resolves.not.toThrow()
 
     expect(await opened.failures()).toStrictEqual([])
   } finally {

@@ -34,6 +34,7 @@ const TEXT: &[(&str, &str, Option<&str>)] = &[
     ("characters", "sdui-richtext-characters", Some("count")),
     ("cloudFailed", "sdui-richtext-cloud-failed", None),
     ("loadFailed", "sdui-richtext-load-failed", None),
+    ("sourceKeys", "sdui-richtext-source-keys", None),
 ];
 
 impl RichText {

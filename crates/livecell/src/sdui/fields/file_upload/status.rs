@@ -2,6 +2,7 @@
 //! 上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append` 由服务端接在合并视图里的已有列表之后。
 
 use crate::sdui::actions::Button;
+use crate::sdui::directive::Directive;
 use crate::sdui::fields::local_button_html;
 use crate::sdui::{AttrBag, AttrBagExt, ClosureCtx, PreEscaped, RenderSink, Size, view};
 
@@ -32,7 +33,9 @@ pub(super) fn root_attrs(config: &StatusConfig<'_>, ctx: &ClosureCtx<'_>) -> Att
         .data("failed-label", ctx.sdui("sdui-upload-failed"))
         .data("too-large-label", ctx.sdui("sdui-file-too-large"))
         .data("unsupported-label", ctx.sdui("sdui-file-unsupported"))
-        .data("too-many-label", ctx.sdui("sdui-file-too-many"));
+        .data("too-many-label", ctx.sdui("sdui-file-too-many"))
+        .data("started-label", ctx.sdui("sdui-upload-started"))
+        .data("completed-label", ctx.sdui("sdui-upload-completed"));
     for event in ["selected", "started", "progress", "completed", "failed"] {
         attrs = attrs.attr(
             format!("x-on:kxed:upload-{event}.dot.window"),
@@ -40,6 +43,11 @@ pub(super) fn root_attrs(config: &StatusConfig<'_>, ctx: &ClosureCtx<'_>) -> Att
         );
     }
     attrs
+}
+
+/// 开始与完成的读屏播报区。首屏就在且为空，之后插进来的 live 区域读屏可能漏读。
+pub(super) fn render_announcer(sink: &mut RenderSink<'_>) {
+    sink.render(view! { <span class="kxed-sr-only" role="status" x-text="announcement"></span> });
 }
 
 /// 本次选中、还没写回字段的文件行：图标、文件名、大小与进度。上传成功后由服务端列表里的条目接替。
@@ -52,7 +60,7 @@ pub(super) fn render_pending_rows(sink: &mut RenderSink<'_>) {
                     <div class="kxed-file-info">
                         <span class="kxed-file-name" x-text="item.name"></span>
                         <span class="kxed-file-meta" x-text="item.size"></span>
-                        <progress max="100" x-show="uploading" x-bind:value="progress"></progress>
+                        <progress max="100" x-show="uploading" x-bind:value="progress" x-bind:aria-label="item.name"></progress>
                     </div>
                     <span class="kxed-file-meta" x-show="uploading" x-text="progress + '%'"></span>
                 </li>
@@ -61,11 +69,15 @@ pub(super) fn render_pending_rows(sink: &mut RenderSink<'_>) {
     });
 }
 
-/// 图片方块里的进度。一个字段的一次上传只有一条总进度，各方块显示同一个数。
-pub(super) fn render_tile_progress(sink: &mut RenderSink<'_>) {
+/// 图片方块里的进度。一个字段的一次上传只有一条总进度，各方块显示同一个数。`name` 是进度条可访问名的 Alpine 表达式。
+pub(super) fn render_tile_progress(name: &'static str, sink: &mut RenderSink<'_>) {
+    let progress = AttrBag::new()
+        .attr("max", "100")
+        .directive("x-bind:value", "progress")
+        .directive("x-bind:aria-label", name);
     sink.render(view! {
-        <div class="kxed-image-tile-progress" x-show="uploading" x-cloak="" role="status">
-            <progress max="100" x-bind:value="progress"></progress>
+        <div class="kxed-image-tile-progress" x-show="uploading" x-cloak="">
+            <progress ..progress></progress>
             <span x-text="progress + '%'"></span>
         </div>
     });

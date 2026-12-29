@@ -2,6 +2,7 @@
 //! 重排与删除经 `$field.reorder` / `$field.remove` 由服务端在合并视图上执行，按钮带文件 token 作身份，同一次渲染上的第二次点击仍落在它指的那个文件上。
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
+use super::labels::FileLabels;
 use crate::sdui::actions::Link;
 use crate::sdui::fields::{
     CollectionIcon, icon_size, render_collection_action_button, render_collection_step_button,
@@ -27,13 +28,6 @@ impl FilePanelLayout {
             Self::Compact => Some(ElementKind::FILE_LIST_COMPACT.default_classes()),
         }
     }
-}
-
-pub(super) struct FileLabels {
-    pub(super) delete: String,
-    pub(super) download: String,
-    pub(super) move_up: String,
-    pub(super) move_down: String,
 }
 
 /// 一次渲染里解析好的列表配置。URL 闭包以描述符为求值根，因此列表不需要认识存储布局。
@@ -78,7 +72,7 @@ impl FileList {
                         match entry {
                             FileEntry::Accepted(file) => self.render_item(ctx, file, index, entries.len(), s),
                             FileEntry::Rejected { name, reason } => {
-                                self.render_rejected(name, &ctx.sdui(reason), index, s);
+                                self.render_rejected(ctx, name, &ctx.sdui(reason), index, s);
                             }
                         }
                     }
@@ -108,7 +102,7 @@ impl FileList {
                 }
                 {Lazy::new(|s: &mut RenderSink<'_>| {
                     self.render_info(file, href_ref, s);
-                    self.render_actions(file, index, count, href_ref, s);
+                    self.render_actions(ctx, file, index, count, href_ref, s);
                 })}
             </li>
         });
@@ -176,6 +170,7 @@ impl FileList {
     /// 一个动作都没有时整块省掉：空的动作容器会在紧凑排布里占出一段空白。
     pub(super) fn render_actions(
         &self,
+        ctx: &ClosureCtx<'_>,
         file: &UploadedDescriptor,
         index: usize,
         count: usize,
@@ -201,7 +196,7 @@ impl FileList {
                         for (label, direction, edge) in steps {
                             let params = serde_json::json!([self.target, index, direction, identity_ref]);
                             render_collection_step_button(
-                                label,
+                                &label.named(ctx, file.name()),
                                 direction,
                                 edge,
                                 self.size,
@@ -217,7 +212,7 @@ impl FileList {
                         {Lazy::new(|s: &mut RenderSink<'_>| {
                             // external：下载链接不走站内导航拦截。
                             // 和同组的图标键同高，下载也画成图标键。
-                            Link::make(self.labels.download.clone(), href.to_string())
+                            Link::make(self.labels.download.named(ctx, file.name()), href.to_string())
                                 .icon(crate::sdui::icons::download())
                                 .hidden_label()
                                 .subtle()
@@ -232,7 +227,7 @@ impl FileList {
                 }
                 @if self.deletable {
                     {Lazy::new(|s: &mut RenderSink<'_>| {
-                        self.render_delete(index, Some(identity_ref.clone()), s);
+                        self.render_delete(ctx, file.name(), index, Some(identity_ref.clone()), s);
                     })}
                 }
             </div>
@@ -242,11 +237,13 @@ impl FileList {
     /// 被拒条目不外泄 token，删除按钮只能按位置删。
     pub(super) fn render_delete(
         &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
         index: usize,
         identity: Option<Value>,
         sink: &mut RenderSink<'_>,
     ) {
-        let label = &self.labels.delete;
+        let label = &self.labels.delete.named(ctx, name);
         if !self.listed {
             self.render_wire(
                 label,
@@ -279,7 +276,14 @@ impl FileList {
         render_collection_action_button(label, icon, self.size, action, &params, sink);
     }
 
-    fn render_rejected(&self, name: &str, reason: &str, index: usize, sink: &mut RenderSink<'_>) {
+    fn render_rejected(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        reason: &str,
+        index: usize,
+        sink: &mut RenderSink<'_>,
+    ) {
         let item_attrs = AttrBag::new()
             .class(ElementKind::FILE_ITEM.default_classes())
             .class(ElementKind::FILE_REJECTED.default_classes())
@@ -295,7 +299,7 @@ impl FileList {
                 <span class=meta_class>{reason}</span>
                 @if self.deletable {
                     <div class=actions_class>
-                        {Lazy::new(|s: &mut RenderSink<'_>| self.render_delete(index, None, s))}
+                        {Lazy::new(|s: &mut RenderSink<'_>| self.render_delete(ctx, name, index, None, s))}
                     </div>
                 }
             </li>

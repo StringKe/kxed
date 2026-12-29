@@ -29,6 +29,8 @@ function button(label: string, run: () => void, className = 'kxed-richtext-butto
 
 const STATE_TEXT = { ready: 'imageReady', pending: 'imagePending', uploading: 'imageUploading', importing: 'imageImporting', failed: 'imageFailed' } as const
 
+let hints = 0
+
 // 整块界面由组件建在服务端给的挂载元素里：上面一行切换，下面编辑区或代码框，再下面状态、图片清单与字数。
 export class View {
   readonly #busy = node('span', '')
@@ -47,6 +49,8 @@ export class View {
   readonly body = node('div', 'kxed-richtext-body')
   readonly status = node('div', 'kxed-richtext-status')
   readonly picker = node('input', '')
+  // HTML 代码框的按键提示，代码框用 aria-describedby 指向它。
+  readonly keys = node('div', 'kxed-richtext-keys')
 
   constructor(mount: HTMLElement, text: Text, actions: ViewActions) {
     this.#text = text
@@ -85,11 +89,12 @@ export class View {
     this.#alert.setAttribute('role', 'alert')
     this.#notice.setAttribute('role', 'status')
     this.status.append(this.#busy, this.#alert)
+    this.keys.id = `kxed-richtext-keys-${(hints += 1)}`
     this.picker.type = 'file'
     this.picker.hidden = true
     this.picker.addEventListener('input', (event) => event.stopPropagation())
     this.picker.addEventListener('change', (event) => event.stopPropagation())
-    this.root.append(bar, this.#notice, this.body, this.status, this.#list, this.#count, this.picker)
+    this.root.append(bar, this.#notice, this.keys, this.body, this.status, this.#list, this.#count, this.picker)
     mount.replaceChildren(this.root)
     this.setMode('rich')
     this.setWidth('phone')
@@ -98,6 +103,7 @@ export class View {
   setMode(mode: Mode) {
     this.root.dataset.mode = mode
     this.#tidy.hidden = mode !== 'html'
+    this.keys.hidden = mode !== 'html'
     for (const [name, element] of Object.entries(this.#tabs)) {
       element.setAttribute('aria-selected', String(name === mode))
       element.tabIndex = name === mode ? 0 : -1

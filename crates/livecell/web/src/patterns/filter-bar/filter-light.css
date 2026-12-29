@@ -27,7 +27,6 @@
     padding: 0 var(--kxed-space-3);
     background: var(--kxed-surface);
     color: var(--kxed-text);
-    font: inherit;
     font-size: var(--kxed-input-font-size);
     line-height: 1;
     cursor: pointer;
@@ -53,6 +52,12 @@
     &:is(:focus, [aria-expanded="true"]) {
       border-color: var(--kxed-ring);
       outline: none;
+    }
+
+    /* 已生效的键边框本来就是主色，聚焦换边框色看不出来。 */
+    &[data-kxed-active="true"]:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
     }
 
     &:has(> .kxed-light-filter-value) .kxed-light-filter-label::after {

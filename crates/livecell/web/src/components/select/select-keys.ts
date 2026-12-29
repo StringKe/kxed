@@ -17,10 +17,8 @@ function handleSelectPanel(target: HTMLElement, event: KeyboardEvent) {
   if (!panel) return false
   if (target.classList.contains('kxed-options-search')) {
     if (event.key === 'Enter') {
-      if (event.isComposing) return false
-      event.preventDefault()
-      const items = visibleOptions(panel)
-      if (items.length > 0) items[0].click()
+      // 搜索框上没有高亮项，回车不选任何选项；浮层打开时只挡住表单的隐式提交。
+      if (target.getAttribute('aria-expanded') !== 'false') event.preventDefault()
       return true
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -55,7 +53,8 @@ export const selectKeysPlugin: KxedPlugin = {
   name: 'kxed:select-keys',
   setup() {
     const onKeydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
+      // keyCode 229：Safari 结束组字的那次回车 isComposing 已是 false。
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
       if (!handleSelectPanel(event.target, event)) handleTreeSearch(event.target, event)
     }
     const lifetime = new AbortController()

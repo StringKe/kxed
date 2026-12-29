@@ -123,7 +123,7 @@ it('没有 runtime 的登录页快速双击提交时，theme.js 只放行一次 
 
 it('只加载 theme.js 时密码显隐按钮可用，焦点留在密码框', async () => {
   const body = `<input id="secret" type="password" value="x">
-    <button id="toggle" type="button" data-kxed-password-toggle="secret" data-kxed-show-label="显示" data-kxed-hide-label="隐藏">o</button>`
+    <button id="toggle" type="button" aria-label="显示密码" aria-pressed="false" data-kxed-password-toggle="secret">o</button>`
   const opened = await openPage(browser, body, {
     runtime: false,
     head: '<script src="/theme.js"></script>',
@@ -134,9 +134,9 @@ it('只加载 theme.js 时密码显隐按钮可用，焦点留在密码框', asy
     const read = () => page.evaluate(() => [window.element<HTMLInputElement>('#secret').type, window.element('#toggle').ariaPressed, window.element('#toggle').ariaLabel, window.defined(document.activeElement).id])
     await page.focus('#secret')
     await page.click('#toggle')
-    expect(await read()).toStrictEqual(['text', 'true', '隐藏', 'secret'])
+    expect(await read()).toStrictEqual(['text', 'true', '显示密码', 'secret'])
     await page.click('#toggle')
-    expect(await read()).toStrictEqual(['password', 'false', '显示', 'secret'])
+    expect(await read()).toStrictEqual(['password', 'false', '显示密码', 'secret'])
     expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()

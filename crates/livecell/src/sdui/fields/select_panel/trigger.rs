@@ -22,12 +22,8 @@ pub(super) fn render_trigger(
         .aria("haspopup", "listbox")
         .aria("expanded", "false")
         .aria("controls", list_id(state.name))
-        .data("livecell-invalid-for", &target);
-    if ctx.validation_error(state.name).is_some() || field.field.error.is_some() {
-        trigger = trigger
-            .aria("invalid", "true")
-            .aria("describedby", format!("{}-error", state.name));
-    }
+        .data("livecell-invalid-for", &target)
+        .merge(&state.trigger_state);
     trigger = if state.disabled {
         trigger.aria("disabled", "true").tabindex(-1)
     } else if state.readonly {

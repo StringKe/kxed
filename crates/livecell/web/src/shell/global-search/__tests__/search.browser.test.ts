@@ -38,6 +38,22 @@ it('kxedSearch 面板打开时按 Escape 只关闭面板，不清空搜索框、
   })
 })
 
+it('kxedSearch 焦点用 Tab 移出搜索框后结果面板收起，移回来再打开', async () => {
+  const body = `<div x-data="kxedSearch({open:false})" x-on:focusout="focusOut($event)"><input type="search" aria-label="Search" x-on:focus="show()" x-on:input="reset()"><div x-ref="panel" x-show="open"><a role="option" href="#a">hit</a></div></div><button type="button">next</button>`
+  await within(body, async (page) => {
+    const hit = page.getByRole('option', { name: 'hit' })
+    await page.getByRole('searchbox', { name: 'Search' }).fill('ab')
+    await hit.waitFor({ state: 'visible' })
+    await page.keyboard.press('Tab')
+    await nextFrame(page)
+    expect(await hit.isVisible(), '焦点进到结果里时面板保持展开').toBe(true)
+    await page.keyboard.press('Tab')
+    await hit.waitFor({ state: 'hidden' })
+    await page.keyboard.press('Shift+Tab')
+    await hit.waitFor({ state: 'visible' })
+  })
+})
+
 // 结果晚于 Escape 到达：服务端按有结果渲染 open:true，morph 改写 x-data 后面板仍保持用户的收起，下一次输入才重新打开。
 it('kxedSearch 在结果到达前被收起的面板，结果 morph 进来后保持收起', async () => {
   const shell = (open: boolean, results: string) => `<div id="search" x-data="kxedSearch({open:${open}})" x-on:keydown.escape="escape($event)" x-on:click.outside="close()"><input id="q" type="search" x-on:input="reset()" x-on:focus="show()"><div id="panel" x-ref="panel" x-show="open">${results}</div></div>`

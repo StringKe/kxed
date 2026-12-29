@@ -258,7 +258,69 @@ fn choice_groups_link_to_their_field_labels_with_group_roles() {
         "{toggle_buttons}"
     );
     assert!(
-        toggle_buttons.contains("role=\"group\""),
+        toggle_buttons.contains("role=\"radiogroup\""),
         "{toggle_buttons}"
     );
+}
+
+/// 客户端规则的提示语里也有 required，只认原生布尔属性。
+fn natively_required(html: &str) -> bool {
+    html.contains(" required ") || html.contains(" required>")
+}
+
+#[test]
+fn required_single_groups_put_aria_required_on_the_radiogroup() {
+    for html in [
+        render(
+            json!({}),
+            Radio::make("plan")
+                .options([RadioOption::new("a", "A")])
+                .required(),
+        ),
+        render(
+            json!({}),
+            ToggleButtons::make("plan")
+                .options([ToggleButtonOption::new("a", "A")])
+                .required(),
+        ),
+    ] {
+        assert!(
+            html.contains("role=\"radiogroup\" aria-required=\"true\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("aria-required").count(), 1, "{html}");
+        assert!(natively_required(&html), "{html}");
+    }
+}
+
+#[test]
+fn required_multiple_groups_state_it_once_instead_of_on_every_option() {
+    let option = || CheckboxOption::new("read", "Read");
+    for html in [
+        render(
+            json!({}),
+            CheckboxList::make("perms").options([option()]).required(),
+        ),
+        render(
+            json!({}),
+            CheckboxList::make("perms")
+                .groups([CheckboxGroup::new("Posts", [option()])])
+                .required(),
+        ),
+        render(
+            json!({}),
+            ToggleButtons::make("perms")
+                .multiple()
+                .options([ToggleButtonOption::new("read", "Read")])
+                .required(),
+        ),
+    ] {
+        assert!(!html.contains("aria-required"), "{html}");
+        assert!(!natively_required(&html), "{html}");
+        assert!(
+            html.contains("aria-describedby=\"perms-required\""),
+            "{html}"
+        );
+        assert!(html.contains("id=\"perms-required\""), "{html}");
+    }
 }

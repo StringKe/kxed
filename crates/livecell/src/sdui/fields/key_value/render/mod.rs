@@ -4,7 +4,7 @@ mod parts;
 
 use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
-use crate::sdui::fields::{render_button, text_button, wire};
+use crate::sdui::fields::{item_button_label, render_button, text_button, wire};
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, Size, field::FieldChrome, prepared::PreparedField, shape::Leaf,
 };
@@ -179,19 +179,38 @@ impl KeyValue {
                 <input ..value_attrs>
                 <div class=KEY_VALUE_ACTIONS>
                     {Lazy::new(|s2: &mut RenderSink<'_>| {
+                        let item = row_name(ctx, plan, key, index);
+                        let named = |message: &str| item_button_label(ctx, message, &item);
                         if plan.reorderable && plan.count > 1 {
                             let reorder = self.reorder_name(ctx);
-                            let (up, down) = (ctx.sdui("sdui-move-up"), ctx.sdui("sdui-move-down"));
+                            let (up, down) =
+                                (named("sdui-move-up-item"), named("sdui-move-down-item"));
                             render_step(&reorder, &up, target, row, -1, index == 0, s2);
                             render_step(&reorder, &down, target, row, 1, index + 1 == plan.count, s2);
                         }
                         if plan.interactive {
-                            render_delete_button(&self.delete_name(ctx), target, row, ctx, s2);
+                            let remove = named("sdui-remove-item");
+                            render_delete_button(&self.delete_name(ctx), &remove, target, row, s2);
                         }
                     })}
                 </div>
             </div>
         });
+    }
+}
+
+/// 行的条目名取页面上看得见的键：下拉键取选项文字，空键取行序号。
+fn row_name(ctx: &ClosureCtx<'_>, plan: &RowPlan, key: &str, index: usize) -> String {
+    let shown = plan
+        .key_options
+        .as_deref()
+        .filter(|_| plan.editable_keys)
+        .and_then(|options| options.iter().find(|(value, _, _)| value == key))
+        .map_or(key, |(_, label, _)| label.as_str());
+    if shown.is_empty() {
+        crate::sdui::i18n::count(ctx, "sdui-item-position", index + 1)
+    } else {
+        shown.to_string()
     }
 }
 

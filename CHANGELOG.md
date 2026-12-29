@@ -52,7 +52,9 @@
 
 ### 新增
 
-- **详情页明细表与总览卡片表支持整行链接（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry::record_url`（`table()` 与 `compact_table()`）和 `TableWidget::record_url` 的写法与 `Table::record_url` 相同，链接固定在首列。见[行点击的写法](crates/livecell/docs/SDUI-TABLES.md#行点击的写法)。
+- **详情页明细表与总览卡片表可以指定整行链接落在哪一列（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry` 的子条目（`compact_table()` 里写在 `RepeatableColumn` 内的条目上）与 `TableWidgetColumn` 支持 `record_title()`，没有指定时仍取首列；明细表的窄屏卡片标题跟着主列走。为了整行链接调过列顺序的应用可以改回原顺序。
+
+- **详情页明细表与总览卡片表支持整行链接（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry::record_url`（`table()` 与 `compact_table()`）和 `TableWidget::record_url` 的写法与 `Table::record_url` 相同，链接落在 `record_title()` 指定的列，没指定时取首列。见[行点击的写法](crates/livecell/docs/SDUI-TABLES.md#行点击的写法)。
 - **表格列新增 `truncate()`：单元格单行显示，按列实际分到的宽度用省略号截断，悬停看全文，复制仍是原文（`kxed-livecell`：`sdui`、`web`）**。用法见[数值和日期](crates/livecell/docs/SDUI-TABLES.md#数值和日期)。
 - **SeaORM 标准错误分类、事务冲突重试与基于 DB 时钟的 `WorkerLease` 原语**（`kxed-plugins` / `kxed`）：
   - 新增 `is_unique_violation(&DbErr)`、`is_retryable_tx_conflict(&DbErr)`（兼容 MySQL/TiDB `1062`/`1213`/`1205`/`9007`/`8002`、PostgreSQL `23505`/`40001`/`40P01`/`55P03` 与 SQLite `UNIQUE`/`SQLITE_BUSY`/`SQLITE_LOCKED`）以及 `TxRetryConfig` / `with_tx_retry` / `with_tx_retry_with_config` 等幅抖动指数退避事务重试辅助函数。
@@ -863,6 +865,47 @@
 
 ### 变更
 
+- **基础层把标题与段落的外边距归零（`kxed-livecell`：`web`），破坏性变更**。`h1` 到 `h6`、`p`、`dl`、`dd`、`figure` 默认没有外边距。应用手写的内容（说明文字、自定义页面、富内容展示区）需要段落间距时，在自己的类上写 `margin`。
+
+- **带 `kxed-` 类名的列表与按钮不再用浏览器默认外观（`kxed-livecell`：`web`），破坏性变更**。`ul`、`ol` 没有项目符号与缩进，`button` 没有边框与底色。自己的元素借用了 `kxed-` 类名又需要默认外观时，补 `list-style`、`padding`、`border` 与 `background`。
+
+- **手机横屏不再自动放大字号（`kxed-livecell`：`web`）**。`text-size-adjust` 在任意视口宽度下都生效，按放大后字号做的横屏截图要重做。
+
+- **基础样式只在 `livecell.css` 声明一份（`kxed-livecell`、`kxed-plugins`：`web`、`assets`）**。控件字体、默认焦点环、盒模型、表格边框合并、占位文字颜色，以及列表、按钮、标题和段落的归零不再由各组件样式重复。单独引用组件样式文件的页面须同时加载 `livecell.css`。用默认样式清单的页面外观不变，只有键值字段出错时输入框占位文字改为危险色。
+
+- **布局容器的 `min-width: 0` 移到组件样式（`kxed-livecell`：`web`）**。声明从 `foundation` 层移到 `components` 层（`layouts.css` 与 `widget.css`），优先级是单个类。不分层的应用样式照旧能覆盖。
+
+- **通知默认停留 5 秒，带动作的通知不自动消失（`kxed-livecell`：`sdui`、`web`）**。`Notification::duration` 传入短于 5 秒的时长按 5 秒，带按钮或链接的通知只能由用户关闭。按旧时长等待通知消失的用例要改。
+
+- **复制与乐观更新的提示改了停留规则（`kxed-livecell`：`web`）**。复制成功与重连提示停留 5 秒，指针或键盘焦点停在上面时暂停；复制失败与回滚提示不再自动消失，要用户关闭。等待它们消失的用例要改成点关闭。
+
+- **可搜索下拉按 Enter 不再选中第一个可见选项（`kxed-livecell`：`web`、`sdui`），破坏性变更**。`Select` 搜索框里要先用方向键高亮选项再按 Enter，依赖「输入后直接回车」的用例要补一次方向键。浮层收起时 Enter 保持输入框的原生行为。`Cascader` 搜索框没有高亮项且浮层打开时，Enter 不再提交外层表单。
+
+- **密码与密钥的显示键进入 Tab 序，名称固定（`kxed-livecell`：`sdui`、`fly`），破坏性变更**。
+  - Tab 从密码框先走到显示键，再到下一个控件，按 Tab 次数走表单的用例要改。
+  - 可访问名固定为「显示」加字段称呼，开合状态只由 `aria-pressed` 表达。按「隐藏」名称查找的测试要改为查 `aria-pressed`。
+  - `AccountInput::reveal_labels(show, hide)` 换成 `reveal_label(name)`，用默认名称时直接删掉调用。
+  - 文案 `sdui-password-show` 带 `{ $label }`，覆盖过它的应用要补上。`sdui-password-hide`、`fly-account-password-show`、`fly-account-password-hide` 已删除，对应的覆盖不再生效。
+
+- **行内按钮与折叠开关的可访问名带上条目名（`kxed-livecell`：`sdui`、`fly`），破坏性变更**。
+  - 范围是 `Repeater`、`Builder`、`KeyValue`、上传列表、个人访问令牌列表，以及表格行内的上移、下移、展开行和树开合按钮。表格取这一行主列的文字，主列为空时用行主键，行选择框同样。
+  - 按完整按钮名查找的测试（例如 `Remove`、`Move up`、`Clone`、`Toggle item`）要改为带条目名的名称，或按前缀匹配。
+  - 覆盖过 `sdui-repeater-toggle-item`、`sdui-builder-toggle-block` 的应用要在文案里加 `{ $item }`。`sdui-clone` 与 `sdui-key-value-remove` 已删除，改覆盖 `sdui-clone-item` 与 `sdui-remove-item`。
+
+- **必填、说明与错误接到能读出它们的元素上（`kxed-livecell`：`sdui`），破坏性变更**。
+  - `CheckboxList`、多选 `ChipGroup`、多选 `ToggleButtons` 的单个勾选框不再带 `required` 与 `aria-required`，必填在整组说明里读一次。按这两个属性查找的样式或测试要改。
+  - 单选 `ToggleButtons` 与 `ChipGroup` 的容器角色由 `group` 改为 `radiogroup`，按 `role="group"` 查找的要改。单选组的必填写在 `radiogroup` 上。
+  - `Transfer` 与日期、时间、区间的触发按钮用仅读屏可见的说明读出必填。
+  - 出错字段的 `aria-describedby` 同时列出错误与帮助文字。
+
+- **`data-livecell-ignore` 区域里的输入不再记为有改动（`kxed-livecell`：`web`）**。其中控件的 `input`、`change` 不会让弹窗和所在表单进入未保存状态。放在这种区域里的自写组件，要通过区域外的隐藏字段上报改动。
+
+- **整行可点的表格，没有列能承载链接时调试构建直接报错（`kxed-livecell`：`sdui`、`fly`）**。声明了 `record_url` 或 `record_action` 却没有一列能承载链接，或主列自带 `.url()` 时，调试构建渲染到有地址的行会 panic，信息里写明表名、列名与改法；发布构建行为不变。升级时去掉主列的 `.url()`，或给名称列加 `.record_title()`；列全是可编辑列或动作列的 Fly 列表让 `should_show_view_row_action()` 返回 `true`。
+
+- **`StatWidget` 在仪表盘里默认占满整行（`kxed-livecell`：`sdui`、`fly`）**。原来默认占 1 列。单指标卡要并排时写 `.column_span(1u8)`，为统计卡组手写的 `.column_span(12)` 可以删掉。`stat_fn` 生成的卡片仍占 1 列。
+
+- **读屏辅助带来的新增文案键（`kxed-livecell`：`sdui`、`fly`）**。自带整套语言文件的应用要补上：`sdui-tabs-errors`、`sdui-item-position`、`sdui-move-up-item`、`sdui-move-down-item`、`sdui-clone-item`、`sdui-download-item`、`sdui-table-row-control`、`sdui-upload-started`、`sdui-upload-completed`、`sdui-code-editor-leave-hint`、`sdui-richtext-source-keys`、`fly-api-tokens-revoke-item`。
+
 - **整行可点的表格，主列外观与点行行为改了（`kxed-livecell`：`web`）**。应用无需改代码；按旧外观做的截图、走查和点行用例要重做。
   - `record_url`、`record_action` 所在的主列由链接色改为单元格文字色、中等字重（`--kxed-font-weight-medium`），悬停该行或键盘焦点在行内时出下划线。列的 `url` 仍是链接色。
   - 主列单元格渲染成行标题 `<th scope="row">`。按 `td` 选主列单元格的自定义样式或测试需要改。
@@ -956,7 +999,7 @@
   - 浮层与过渡：下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions、筛选多选）打开即出现，没有开合过渡。`Popover`、`Popconfirm`、`HoverCard`、菜单、日期面板与账户顶栏面板改为 150ms 淡入淡出，不再缩放或位移，`Tooltip` 为 100ms。过渡 class `kxed-motion-zoom-*` 与 `kxed-motion-slide-*` 已删除，改用 `kxed-motion-pop-*`。新增 `--kxed-duration-popover`、`--kxed-duration-drawer`。浮层外框与菜单分隔线改用 `--kxed-popover-border`。通知栈的层级高于 `Tooltip`。
   - 弹窗与抽屉：`Modal` 圆角 8px、内边距 16px、标题栏 60px，进出场为 200ms 淡入加下滑；`Drawer` 内边距 16px，开合 200ms。两者标题为常规字重，去掉边框与背景模糊。
   - 悬停浮层：`Popover`、`HoverCard` 正文为 md 字号；`Popover`、`HoverCard`、`Popconfirm` 与菜单距触发器 8px。`HoverCard` 缺省打开延时 0、关闭延时 150ms。`Tooltip` 改读 `--kxed-delay-tooltip-open`、`--kxed-delay-tooltip-close`（缺省 0），内边距、行高、箭头与间距调整。菜单禁用项加 0.6 不透明度，危险项与警告项固定用 red-6 与 orange-6。
-  - 反馈：`Spin` 缺省只向读屏播报文案，删除 `Spin::silent()`，需要可见说明时调 `tip()`。加载圈一圈 1.2s，`LoadingOverlay` 不再淡入，局部加载遮罩改读 `--kxed-loading-backdrop`。`Skeleton` 缺省带呼吸动画，删除 `Skeleton::active()`，新增 `without_animation()`。`Alert` 缺省不画图标，删除 `Alert::without_icon()`，边框透明、标题加粗。通知缺省停留 4 秒、宽 440px、无边框，指针停在任意一条上时全部暂停，焦点只暂停所在的那一条，离开后按完整时长重新计。通知关闭时整条滑出并淡出，视口边缘不再留下色条，下面的通知平滑补位。`ActionBar` 与 `List` 的批量操作条缺省固定在视口底部浮动。`Affix` 缺省位置为 `FixedEnd(0)`，固定模式层级提到 overlay。
+  - 反馈：`Spin` 缺省只向读屏播报文案，删除 `Spin::silent()`，需要可见说明时调 `tip()`。加载圈一圈 1.2s，`LoadingOverlay` 不再淡入，局部加载遮罩改读 `--kxed-loading-backdrop`。`Skeleton` 缺省带呼吸动画，删除 `Skeleton::active()`，新增 `without_animation()`。`Alert` 缺省不画图标，删除 `Alert::without_icon()`，边框透明、标题加粗。通知缺省停留 5 秒、宽 440px、无边框，指针停在任意一条上时全部暂停，焦点只暂停所在的那一条，离开后按完整时长重新计。通知关闭时整条滑出并淡出，视口边缘不再留下色条，下面的通知平滑补位。`ActionBar` 与 `List` 的批量操作条缺省固定在视口底部浮动。`Affix` 缺省位置为 `FixedEnd(0)`，固定模式层级提到 overlay。
   - 操作与标识：`Badge` 的 `light` 变体不画描边，`dot` 变体的圆点与间距随高度缩放。缺省 gray 的 `Tag` 改为浅灰底黑字。`Indicator` 缺省用主色、无描边，角标圆心压在角上，取值为 0 时也显示；删除 `Indicator::with_zero()`，新增 `without_zero()`。行内代码与代码块圆角 4px、行高 1.55；`Kbd` 为 700 字重、不设最小宽。`Divider` 标签靠边时靠边一侧不画短线。`Link` 下划线用浏览器缺省偏移。`Button`、`ActionIcon` 与关闭键的悬停和按下不再过渡，忙碌时加载圈滑入淡入。
   - 输入框：`TextInput::password()` 与 `SecretInput` 缺省带显示密码键。`PinInput` 缺省接受字母与数字，服务端校验随之放宽，纯数字验证码要写 `numeric()`。`MaskInput` 的掩码占位聚焦时才显示。`TagsInput` 缺省按 Enter 或输入框失焦成标签。`Autocomplete` 聚焦即展开、失焦收起，`min_chars` 缺省 0、`limit` 缺省不限，没有匹配时收起浮层，删除文案键 `sdui-autocomplete-empty`。只读 `NumberInput` 不画步进按钮。`Mentions` 的内边距与行高同 `Textarea`，不能拖拽改高。
   - 选择与开关：`Select`、`Cascader`、`TreeSelect` 下拉最高 220px，前两者的选项内边距和字号随字段档位；悬停底色更浅，禁用选项不透明度 0.35，分组标题右侧带分隔线。可清除的 `Select` 有值时清除键在下拉箭头左侧。`Cascader` 每列固定 200px。`TreeSelect` 缺省画连接线。`Toggle` 拇指中心带圆点。禁用的 `Checkbox`、`Radio`、`Toggle` 连文字一起换禁用色。`Chip` 选中项为主色实心。表格表头全选框与行勾选框共用同一套样式，圆角从 8px 改为 4px，去掉表头独有的悬停边框色。`Slider` 的 `size` 只作用于滑块，禁用时隐藏拇指。`SegmentedControl` 相邻未选项之间有分隔线。`FileUpload` 拖入时的文字颜色调整。
@@ -1344,7 +1387,7 @@
 
 - **Livecell 密码显示键统一为一个部件（`kxed-livecell`：`sdui`）**。
   - SDUI 的 `revealable` 与账户页 `AccountInput` 共用同一个 subtle gray 正方形 ActionIcon，边长按字段档位 xs 到 xl 为 22/26/28/32/40px，图标 16/20/22/24/28px，放在输入框外框以内的 section 里居中，无底色。
-  - 显示键不进 Tab 序（`tabindex="-1"`），Tab 从密码框直接走到下一个控件。
+  - 显示键在 Tab 序里，排在密码框之后。
   - 鼠标点击后焦点留在输入框。输入框禁用时不再渲染显示键。删除 `ElementKind::PASSWORD_REVEAL`、`.kxed-password-reveal`、`.kxed-password-toggle` 与 `.kxed-affix > .kxed-button` 规则。
 
 - **Livecell 危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。
@@ -1581,6 +1624,34 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **布局容器放进网格时，里面的宽表格不再把整页撑宽（`kxed-livecell`：`web`）**。`Stack`、`Group`、分节与分组正文、向导等容器都适用。
+- **整行可点的表格，首列不能承载链接时不再整行点不动（`kxed-livecell`：`sdui`、`fly`）**。首列是可编辑列、动作列、快捷筛选列或关了 `record_link` 时，整行链接改落到下一个能承载它的列。
+- **折叠的侧栏里，收起分组露出的条目可以点击（`kxed-livecell`：`web`）**。图标栏与固定折叠的侧栏里这些条目不再带 `inert`，看不见的分组头按钮同时退出 Tab 序。
+- **全局搜索结果面板在焦点用 Tab 移出搜索框后收起（`kxed-livecell`：`web`）**。
+- **点击页内目录 `Anchor` 后焦点移到目标章节（`kxed-livecell`：`web`）**。不可聚焦的目标会补 `tabindex="-1"`。
+- **下拉与输入法的键盘问题（`kxed-livecell`：`web`、`sdui`）**。
+  - `Autocomplete`、`Cascader`、`Mentions` 继续打字时清除高亮，服务端换掉选项后不沿用旧高亮。
+  - 输入法组字期间的回车不再选中下拉选项或生成标签，Safari 结束组字的那次回车也一样。
+  - `Cascader` 的读屏名称能分辨哪项有下级、哪项已展开，子列以上级选项命名。
+- **向导、页签与浮层的读屏和键盘问题（`kxed-livecell`：`web`、`sdui`）**。
+  - 可关闭页签的关闭按钮对读屏可见，并移出 `tablist`；键盘除 Delete 外支持 Backspace。页签上的错误数写进页签的可访问名。
+  - 向导换步后焦点移到新步骤面板，上一步与下一步按钮不再原位互换。
+  - 非 ASCII 标题生成的浮层与菜单 id 追加原文哈希，字数相同的中文标题不再重复。
+- **字段的读屏和焦点问题（`kxed-livecell`：`web`、`sdui`）**。
+  - `Select`、`TreeSelect` 的必填、帮助文字、问号说明和错误接到可聚焦的触发器上，`Slider` 的说明与错误接到滑块手柄上。
+  - `Repeater` 的条目成为以条目名命名的分组。
+  - 日期区间选完起点后读屏提示选择结束日期，范围预览跟随键盘焦点。
+  - 出错的下拉、日期、只读输入和已生效的轻筛选键在键盘聚焦时显示焦点环。
+- **上传与通知的读屏播报（`kxed-livecell`：`web`、`sdui`）**。
+  - 上传在开始与完成时播报文件名，进度条以文件名为可访问名，图片方块的百分比不再反复播报。
+  - 新增通知时读屏不再重念已有的通知。
+  - 连续回滚时，离场中的旧提示不再让重复提示残留。
+- **代码编辑器与富文本源码模式可以用键盘离开（`kxed-livecell`：`web`、`sdui`）**。
+  - `RichText` 的 HTML 源码模式里，Tab 停在代码框上，Enter 进入编辑，Esc 退出后 Tab 离开。按旧按键顺序写的用例要改。
+  - `CodeEditor` 在弹窗里第一次按 Esc 只放行下一次 Tab，不再关掉弹窗；有缩进的行上 Esc 后 Shift+Tab 也能离开；只读时不拦截 Tab。
+  - 可编辑的 `CodeEditor` 在控件下方显示离开方式（`.kxed-code-editor-hint`），截图基线要更新。
+- **弹窗或抽屉里的富文本只切到 HTML 源码模式、内容没改时，按 Esc 或点遮罩直接关闭（`kxed-livecell`：`web`）**。
 
 - **Fly 列表页里进不了详情页和编辑页的行，资源表格声明的 `record_url` 生效，不再被空地址盖掉（`kxed-livecell`：`fly`）**。只给 `List` 权限的详情子表因此能整行跳到关联对象，占位形状也用资源表格自己声明的。
 - **账户会话表与 API 令牌表的行没有去处，悬停不再变色（`kxed-livecell`：`web`）**。

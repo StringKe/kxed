@@ -230,11 +230,16 @@ impl PreparedField<'_> {
 
     /// 字段附属搜索框的可访问名称，形如「搜索 类目」；placeholder 不算名称，搜索框必须另挂 aria-label。
     pub(crate) fn search_label(&self) -> String {
+        self.name_with_label("sdui-options-search")
+    }
+
+    /// 字段附属控件的可访问名称：message `key` 用 `{ $label }` 占位放字段称呼。
+    pub(crate) fn name_with_label(&self, key: &str) -> String {
         let ctx = self.ctx();
         let label = self
             .label_text(&ctx)
             .map_or_else(|| self.field.attribute_name(&ctx), |(label, _)| label);
-        ctx.sdui_with("sdui-options-search", &[("label", label.into())])
+        ctx.sdui_with(key, &[("label", label.into())])
     }
 
     fn render_label(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

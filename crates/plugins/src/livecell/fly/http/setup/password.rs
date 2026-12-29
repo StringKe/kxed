@@ -221,10 +221,6 @@ fn build_password_setup_page(
     };
     let new_pwd = mark(
         AccountInput::new_password("password", t("fly-account-new-password"))
-            .reveal_labels(
-                t("fly-account-password-show"),
-                t("fly-account-password-hide"),
-            )
             .helper(t("fly-account-password-hint"))
             .required()
             .autofocus(),
@@ -232,10 +228,6 @@ fn build_password_setup_page(
     );
     let confirm_pwd = mark(
         AccountInput::new_password("password_confirmation", t("fly-account-confirm-password"))
-            .reveal_labels(
-                t("fly-account-password-show"),
-                t("fly-account-password-hide"),
-            )
             .required(),
         "password_confirmation",
     );

@@ -268,6 +268,41 @@ it('编辑器只占一个 Tab 停靠点，点击行号后仍保持聚焦', async
   })
 })
 
+const countEscapes = (page: Page) => page.evaluate(() => window.addEventListener('keydown', (event) => event.key === 'Escape' && (document.body.dataset.escapes = `${document.body.dataset.escapes ?? ''}x`)))
+const escapes = (page: Page) => page.evaluate(() => (document.body.dataset.escapes ?? '').length)
+const hasFocus = (page: Page, role: 'button' | 'textbox', name?: string) => page.getByRole(role, { name }).evaluate((element) => element === document.activeElement)
+
+it('第一次 Esc 不冒泡，之后的 Shift+Tab 离开编辑器，第二次 Esc 交给外层', async () => {
+  await within(editor('  a'), async (page) => {
+    await countEscapes(page)
+    await caretTo(page, 3)
+    await page.keyboard.press('Escape')
+    expect(await escapes(page)).toBe(0)
+    await page.keyboard.press('Shift+Tab')
+    expect(await hasFocus(page, 'button', 'before')).toBe(true)
+    expect(await page.inputValue('#ed')).toBe('  a')
+
+    await caretTo(page, 3)
+    await page.keyboard.press('Escape')
+    expect(await escapes(page)).toBe(0)
+    await page.keyboard.press('Escape')
+    expect(await escapes(page)).toBe(1)
+  })
+})
+
+it('只读编辑器不拦 Tab，Esc 直接交给外层', async () => {
+  await within(editor('a', { control: 'readonly', after: '<button>after</button>' }), async (page) => {
+    await countEscapes(page)
+    await caretTo(page, 0)
+    await page.keyboard.press('Tab')
+    expect(await hasFocus(page, 'button', 'after')).toBe(true)
+    expect(await page.inputValue('#ed')).toBe('a')
+    await caretTo(page, 0)
+    await page.keyboard.press('Escape')
+    expect(await escapes(page)).toBe(1)
+  })
+})
+
 it('撤销与重做后各层仍对齐', async () => {
   await within(editor(lines(8)), async (page) => {
     await caretTo(page, -1)

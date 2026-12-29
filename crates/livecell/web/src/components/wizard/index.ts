@@ -1,0 +1,1 @@
+export { wizardPlugin } from './wizard'

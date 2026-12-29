@@ -1,5 +1,5 @@
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
 };
@@ -191,7 +191,8 @@ impl TextInput {
         if revealable {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
             if !prepared.field().is_disabled(&ctx) {
-                prepared.set_suffix_if_absent(Closure::new(reveal_button));
+                let button = reveal_button(&prepared);
+                prepared.set_suffix_if_absent(Closure::value(button));
             }
         }
         // 关掉显示键的密码框外壳仍带 `REVEAL_SCOPE`，脚本跟着外壳走。
@@ -224,17 +225,12 @@ impl TextInput {
 /// 带显示键的字段外壳的作用域，TextInput 与 SecretInput 共用。
 pub(super) const REVEAL_SCOPE: &str = "kxedReveal()";
 
-pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
-    let show = ctx.sdui("sdui-password-show");
-    let hide = ctx.sdui("sdui-password-hide");
+pub(super) fn reveal_button(prepared: &PreparedField<'_>) -> String {
     // mousedown 取消默认行为，鼠标点击后焦点留在输入框。
-    let button = super::reveal::button(&show)
-        .extra_attribute("data-kxed-show-label", show.as_str())
-        .extra_attribute("data-kxed-hide-label", hide.as_str())
+    let button = super::reveal::button(&prepared.name_with_label("sdui-password-show"))
         .alpine("x-on:click", "toggleReveal()")
         .alpine("x-on:mousedown.prevent", "")
-        .alpine(":aria-pressed", "reveal ? 'true' : 'false'")
-        .alpine(":aria-label", "revealLabel($el)");
+        .alpine(":aria-pressed", "reveal ? 'true' : 'false'");
     super::reveal::html(&button)
 }
 
@@ -266,7 +262,10 @@ mod tests {
             assert!(tag.contains(needle), "{needle}: {tag}");
         }
         assert!(html.contains(":aria-pressed="), "{html}");
-        assert!(tag.contains("tabindex=\"-1\""), "{tag}");
+        // 键盘要能到达：原生按钮不写 tabindex 即在 Tab 序里。
+        assert!(!tag.contains("tabindex"), "{tag}");
+        assert!(tag.contains("type=\"button\""), "{tag}");
+        assert!(tag.contains("aria-label="), "{tag}");
         assert!(html.contains("x-on:mousedown.prevent"), "{html}");
 
         let disabled = TextInput::make("secret")
@@ -281,29 +280,23 @@ mod tests {
     }
 
     #[test]
-    fn revealable_toggles_localized_show_and_hide_labels() {
-        let field = TextInput::make("secret").password().revealable();
+    fn reveal_toggle_keeps_a_fixed_name_with_the_field_label() {
+        let field = TextInput::make("secret")
+            .label("新密码")
+            .password()
+            .revealable();
 
         let zh = Locale::parse("zh-CN").unwrap();
         let zh_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&zh, None));
-        assert!(zh_html.contains("aria-label=\"显示\""), "{zh_html}");
+        assert!(zh_html.contains("aria-label=\"显示新密码\""), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye"), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye-off"), "{zh_html}");
-        assert!(
-            zh_html.contains("data-kxed-show-label=\"显示\" data-kxed-hide-label=\"隐藏\""),
-            "{zh_html}"
-        );
-        assert!(
-            zh_html.contains(":aria-label=\"revealLabel($el)\""),
-            "{zh_html}"
-        );
+        // 状态由 aria-pressed 表达，名称不随开合切换。
+        assert!(!zh_html.contains(":aria-label="), "{zh_html}");
+        assert!(!zh_html.contains("data-kxed-hide-label"), "{zh_html}");
 
         let en = Locale::parse("en").unwrap();
         let en_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
-        assert!(en_html.contains("aria-label=\"Show\""), "{en_html}");
-        assert!(
-            en_html.contains("data-kxed-show-label=\"Show\" data-kxed-hide-label=\"Hide\""),
-            "{en_html}"
-        );
+        assert!(en_html.contains("aria-label=\"Show 新密码\""), "{en_html}");
     }
 }

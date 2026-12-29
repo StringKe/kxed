@@ -70,7 +70,7 @@ fn simple_mode_binds_controls_straight_to_array_indexes() {
         html.contains("data-livecell-params=\"[&quot;emails&quot;,null]\""),
         "{html}"
     );
-    assert!(!html.contains("aria-label=\"Clone\""), "{html}");
+    assert!(!html.contains("aria-label=\"Clone "), "{html}");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
     );
     assert!(html.contains("name=\"emails.0\""), "{html}");
     assert!(!html.contains("name=\"emails.0.\""), "{html}");
-    assert!(html.contains("aria-label=\"Remove\""), "{html}");
+    assert!(html.contains("aria-label=\"Remove Item 1\""), "{html}");
 }
 
 #[test]

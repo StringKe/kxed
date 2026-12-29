@@ -1,8 +1,9 @@
 //! SegmentedControl 字段：单选分段控件，视觉是共享底槽的一组选项按钮。
 //! 与 ToggleButtons 同源，都是原生 radio 组 + CSS 相邻兄弟选择器点亮选中项，区别在共享底槽、每项可选图标与等宽/尺寸两个排版变体。
 
+use super::choice::{option_input_attributes, required_group};
 use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
 };
@@ -98,7 +99,7 @@ impl SegmentedControl {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+        let base_attrs = option_input_attributes(&prepared, false);
         let resolved: Vec<_> = self
             .options
             .iter()
@@ -128,11 +129,11 @@ impl SegmentedControl {
             .collect();
         let mut group = prepared
             .labelled(AttrBag::new())
-            .class(SEGMENTED.default_classes())
-            .role("radiogroup");
+            .class(SEGMENTED.default_classes());
         if self.full_width.get(&ctx) {
             group = group.class(SEGMENTED_FULL_WIDTH.default_classes());
         }
+        let (group, _) = required_group(&prepared, group, false);
         prepared.wrap(
             view! {
                 <div ..group>

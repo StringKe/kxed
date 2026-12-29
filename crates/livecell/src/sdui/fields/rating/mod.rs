@@ -1,6 +1,8 @@
 //! Rating 字段：星级评分。选项按分值从低到高输出，样式用原生 radio 的 `:checked` 与 `:has(~ ...)` 点亮「已选星及更低分的星」，键盘语义完全来自浏览器原生 radio 组。
 //! `allow_clear` 额外渲染取值为 "0" 的清零项，因为原生 radio 无法靠再次点击取消选中；它排在所有星之前，选中时才不会点亮任何星。
 
+use super::choice::required_group;
+use super::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
@@ -99,20 +101,20 @@ impl Rating {
         }
         let allow_half = self.allow_half.get(&ctx);
         let allow_clear = self.allow_clear.get(&ctx);
-        let base_attrs = prepared.control_attributes();
+        let base_attrs = without_attrs(&prepared.control_attributes(), &["aria-required"]);
         let field_name = prepared.name.clone();
         let clear_label = allow_clear.then(|| ctx.sdui("sdui-rating-clear"));
         let steps = u32::from(count) * if allow_half { 2 } else { 1 };
         let mut group = prepared
             .labelled(AttrBag::new())
-            .class(RATING.default_classes())
-            .role("radiogroup");
+            .class(RATING.default_classes());
         if let Some(color) = self.color {
             group = group.attr("style", format!("--kxed-rating-color:{}", color.css_var()));
         }
         if allow_half {
             group = group.data("kxed-half", "");
         }
+        let (group, _) = required_group(&prepared, group, false);
         let steps_list: Vec<u32> = (1..=steps).collect();
         let base_attrs_ref = &base_attrs;
         let field_name_ref = field_name.as_str();

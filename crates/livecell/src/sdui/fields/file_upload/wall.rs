@@ -55,8 +55,8 @@ impl FileList {
                                     FileEntry::Accepted(file) => {
                                         self.render_tile(ctx, file, index, entries.len(), wall, s);
                                     }
-                                    FileEntry::Rejected { reason, .. } => {
-                                        self.render_rejected_tile(&ctx.sdui(reason), index, s);
+                                    FileEntry::Rejected { name, reason } => {
+                                        self.render_rejected_tile(ctx, name, &ctx.sdui(reason), index, s);
                                     }
                                 }
                             }
@@ -68,7 +68,7 @@ impl FileList {
                         <template x-for="item in items" x-bind:key="item.id">
                             <li class="kxed-image-tile kxed-upload-pending-item">
                                 <img class="kxed-image-tile-local" x-show="item.url" x-bind:src="item.url" x-bind:alt="item.name">
-                                {Lazy::new(|s: &mut RenderSink<'_>| status::render_tile_progress(s))}
+                                {Lazy::new(|s: &mut RenderSink<'_>| status::render_tile_progress("item.name", s))}
                             </li>
                         </template>
                     </ul>
@@ -135,7 +135,7 @@ impl FileList {
                     <img class="kxed-image-tile-fresh" alt="" x-show="freshUrl($el)" x-cloak="" x-bind:src="freshUrl($el)">
                 }
                 @if in_place {
-                    {Lazy::new(|s: &mut RenderSink<'_>| status::render_tile_progress(s))}
+                    {Lazy::new(|s: &mut RenderSink<'_>| status::render_tile_progress("fileNames()", s))}
                 }
                 @if has_actions {
                     <div class="kxed-image-tile-actions">
@@ -144,7 +144,7 @@ impl FileList {
                             None => {},
                         }
                         {Lazy::new(|s: &mut RenderSink<'_>| {
-                            self.render_actions(file, index, count, href_ref, s);
+                            self.render_actions(ctx, file, index, count, href_ref, s);
                         })}
                     </div>
                 }
@@ -153,7 +153,14 @@ impl FileList {
     }
 
     /// 被拒条目不外泄 token，方块里只写原因，删除键按位置删。
-    fn render_rejected_tile(&self, reason: &str, index: usize, sink: &mut RenderSink<'_>) {
+    fn render_rejected_tile(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        reason: &str,
+        index: usize,
+        sink: &mut RenderSink<'_>,
+    ) {
         let rejected = ElementKind::FILE_REJECTED.default_classes();
         let actions_class = ElementKind::FILE_ACTIONS.default_classes();
         sink.render(view! {
@@ -162,7 +169,7 @@ impl FileList {
                 @if self.deletable {
                     <div class="kxed-image-tile-actions">
                         <div class=actions_class>
-                            {Lazy::new(|s: &mut RenderSink<'_>| self.render_delete(index, None, s))}
+                            {Lazy::new(|s: &mut RenderSink<'_>| self.render_delete(ctx, name, index, None, s))}
                         </div>
                     </div>
                 }

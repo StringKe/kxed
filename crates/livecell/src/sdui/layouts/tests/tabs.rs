@@ -171,7 +171,15 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
     assert!(html.contains(
         "<span class=\"kxed-tab-item\" role=\"presentation\"><!--kx:t--><button id=\"docs-tab-1\""
     ));
-    assert!(html.contains("aria-label=\"Close tab Notes\" tabindex=\"-1\" aria-hidden=\"true\""));
+    // 关闭按钮不进 Tab 顺序，但读屏必须找得到它。
+    assert!(html.contains("aria-label=\"Close tab Notes\" tabindex=\"-1\" data-livecell-click"));
+    // tablist 只允许页签：关闭按钮经 aria-owns 挪到 tablist 外。
+    assert!(html.contains("id=\"docs-tab-1-close\""), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\" role=\"group\" aria-owns=\"docs-tab-1-close\""),
+        "{html}"
+    );
+    assert!(html.contains("data-kxed-errors-label=\"Errors\""), "{html}");
     assert!(html.contains(
         "data-livecell-click=\"close_doc\" data-livecell-params=\"[&quot;notes&quot;]\""
     ));
@@ -185,6 +193,7 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
         .add_action("add_doc")
         .tabs([Tab::make("A")])
         .render_to_string();
+    assert!(!card.contains("aria-owns"));
     assert!(!card.contains("kxed-tab-add"));
     assert!(!card.contains("kxed-tab-bar"));
 }

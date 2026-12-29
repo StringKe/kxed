@@ -51,6 +51,17 @@ fn next_validates_the_visible_step_and_step_tabs_wait_for_the_server() {
     }
 }
 
+/// 前后按钮按 key 认节点，换步不会把焦点所在的「下一步」改成「上一步」；面板可由脚本聚焦。
+#[test]
+fn step_buttons_are_keyed_and_the_panel_is_focusable() {
+    let html = onboarding().render_to_string();
+    assert!(
+        html.contains("data-livecell-key=\"wizard:onboarding:next\""),
+        "{html}"
+    );
+    assert!(html.contains("role=\"tabpanel\" tabindex=\"-1\""), "{html}");
+}
+
 #[test]
 fn flow_steps_are_read_only_and_mark_only_the_current_step() {
     let html = FlowSteps::make()

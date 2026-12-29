@@ -32,10 +32,11 @@ pub(super) fn render_search_trigger(
         .class(ElementKind::INPUT.default_classes())
         .class(SELECT_TRIGGER.default_classes())
         .class("kxed-select-search-trigger")
-        .data("livecell-invalid-for", &target)
         .attr("x-on:click", "showFromTrigger($event)");
     let mut input = search_attrs(field, ctx, state)
         .merge(&state.list_name)
+        .merge(&state.trigger_state)
+        .data("livecell-invalid-for", &target)
         .class("kxed-select-search-input")
         .attr("type", "text")
         .attr("autocomplete", "off")
@@ -56,11 +57,6 @@ pub(super) fn render_search_trigger(
         .attr("x-on:keydown.tab", "close()");
     if selected.is_some() {
         input = input.data("kxed-has-value", "");
-    }
-    if ctx.validation_error(state.name).is_some() || field.field.error.is_some() {
-        input = input
-            .aria("invalid", "true")
-            .aria("describedby", format!("{}-error", state.name));
     }
     let show_clear = state.clearable && selected.is_some();
     let target_ref = target.as_str();

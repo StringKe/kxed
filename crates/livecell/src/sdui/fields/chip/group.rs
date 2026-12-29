@@ -1,12 +1,13 @@
 //! ChipGroup 字段：一组药丸，`multiple()` 切换 checkbox/radio 语义，与 Chip 共用同一套 `assets/chip.css` 外观。
 
 use super::{CHIP_FIELD, chip_style};
+use crate::sdui::fields::choice::{option_input_attributes, required_group};
 use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
 };
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, view};
 
 const CHIP_GROUP: ElementKind = ElementKind::new("kxed-chip-group");
 const CHIP_TEXT: ElementKind = ElementKind::new("kxed-chip-text");
@@ -90,21 +91,15 @@ impl ChipGroup {
             |ctx| self.multiple.get(ctx),
             |ctx| self.declared_values(ctx),
         );
+        let multiple = self.multiple.get(&prepared.ctx());
         let items = {
             let ctx = prepared.ctx();
-            let multiple = self.multiple.get(&ctx);
-            let kind = if multiple {
-                ChoiceControlKind::Checkbox
-            } else {
-                ChoiceControlKind::Radio
-            };
             let mut items = Vec::with_capacity(self.options.len());
             for (index, option) in self.options.iter().enumerate() {
                 let id = format!("{}-{index}", prepared.name);
                 let value = option.value.get(&ctx);
                 let label = option.label.get(&ctx);
-                let mut input_attrs = prepared
-                    .choice_control_attributes(kind)
+                let mut input_attrs = option_input_attributes(&prepared, multiple)
                     .class("kxed-sr-only")
                     .id(&id)
                     .attr("type", if multiple { "checkbox" } else { "radio" })
@@ -132,8 +127,8 @@ impl ChipGroup {
         };
         let group_attrs = prepared
             .labelled(AttrBag::new())
-            .class(CHIP_GROUP.default_classes())
-            .role("group");
+            .class(CHIP_GROUP.default_classes());
+        let (group_attrs, note) = required_group(&prepared, group_attrs, multiple);
         let text_class = CHIP_TEXT.default_classes();
         prepared.wrap(
             view! {
@@ -145,6 +140,7 @@ impl ChipGroup {
                         </label>
                     }
                 </div>
+                {PreEscaped(note.as_str())}
             },
             FieldChrome::Group,
             None,

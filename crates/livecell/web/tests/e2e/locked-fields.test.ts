@@ -221,7 +221,7 @@ it('条目没有 id 的 Repeater 经排序和删除后，只读子字段仍然�
   await within(await open(browser, PATH, LIGHT), async (page) => {
     const lines = page.locator('[data-livecell-field="audited_lines"]')
     const stored = page.locator('[data-livecell-field="audited_stored"]')
-    const button = (label: string, index: number) => lines.locator(`button[aria-label="${label}"][data-livecell-params^='["audited_lines",${index},']`)
+    const button = (label: string, index: number) => lines.locator(`button[aria-label^="${label} "][data-livecell-params^='["audited_lines",${index},']`)
     // 同一行的可编辑 Note 一起改：Note 落地而 SKU 不变，证明篡改的写入送到了服务端并被丢弃。
     const tamper = async (index: number, note: string) => {
       const sku = page.locator(`input[name="audited_lines.${index}.sku"]`)

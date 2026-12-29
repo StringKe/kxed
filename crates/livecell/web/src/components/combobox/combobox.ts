@@ -20,23 +20,33 @@ function options(scope: Element) {
   return Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')).filter(isNavigable)
 }
 
-function activate(control: HTMLElement, popup: HTMLElement, option: HTMLElement, remembered: Map<string, string>) {
+// 选项 id 按下标生成，恢复高亮时靠 key 认出同一项。
+type Remembered = Map<string, { id: string; key: string | undefined }>
+
+function unmark(popup: HTMLElement) {
   for (const other of Array.from(popup.querySelectorAll('[' + ACTIVE + ']'))) other.removeAttribute(ACTIVE)
+}
+
+function activate(control: HTMLElement, popup: HTMLElement, option: HTMLElement, remembered: Remembered) {
+  unmark(popup)
   option.setAttribute(ACTIVE, '')
   control.setAttribute('aria-activedescendant', option.id)
-  if (control.id) remembered.set(control.id, option.id)
+  if (control.id) remembered.set(control.id, { id: option.id, key: option.dataset.livecellKey })
   if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })
 }
 
-function clear(control: HTMLElement, remembered: Map<string, string>) {
+function clear(control: HTMLElement, remembered: Remembered) {
   control.removeAttribute('aria-activedescendant')
+  const popup = document.getElementById(control.dataset.livecellCombobox ?? '')
+  if (popup) unmark(popup)
   if (control.id) remembered.delete(control.id)
 }
 
-function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Map<string, string>) {
+function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Remembered) {
   const popup = document.getElementById(control.dataset.livecellCombobox ?? '')
   // hidden 属性由服务端决定（Mentions 没有查询词时），此时方向键与 Enter 保持输入框的原生行为。
-  if (!popup || popup.hidden || event.defaultPrevented) return
+  // Safari 结束组字的那次回车 isComposing 已是 false，只能靠 keyCode 229 认出。
+  if (!popup || popup.hidden || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
   const activeId = control.getAttribute('aria-activedescendant')
   const active = activeId ? document.getElementById(activeId) : null
   const current = active && popup.contains(active) ? active : null
@@ -67,7 +77,7 @@ function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Map<str
 }
 
 // Cascader 的多列：左方向键回到上一列里已展开的那一项。
-function stepBack(control: HTMLElement, popup: HTMLElement, current: HTMLElement | null, remembered: Map<string, string>, event: KeyboardEvent) {
+function stepBack(control: HTMLElement, popup: HTMLElement, current: HTMLElement | null, remembered: Remembered, event: KeyboardEvent) {
   const lists = Array.from(popup.querySelectorAll('[role="listbox"]'))
   const index = current ? lists.indexOf(current.closest('[role="listbox"]') as Element) : -1
   if (index <= 0) return
@@ -78,12 +88,12 @@ function stepBack(control: HTMLElement, popup: HTMLElement, current: HTMLElement
 }
 
 // morph 会清掉服务端不渲染的 aria-activedescendant，选项还在时按 id 恢复，已不存在时清除。
-function restore(remembered: Map<string, string>) {
-  for (const [controlId, optionId] of Array.from(remembered)) {
+function restore(remembered: Remembered) {
+  for (const [controlId, { id, key }] of Array.from(remembered)) {
     const control = document.getElementById(controlId)
-    const option = document.getElementById(optionId)
+    const option = document.getElementById(id)
     const popup = control ? document.getElementById(control.dataset.livecellCombobox ?? '') : null
-    if (control && option && popup && popup.contains(option) && popupOpen(popup) && isNavigable(option)) activate(control, popup, option, remembered)
+    if (control && option && popup && popup.contains(option) && popupOpen(popup) && isNavigable(option) && option.dataset.livecellKey === key) activate(control, popup, option, remembered)
     else if (control) clear(control, remembered)
     else remembered.delete(controlId)
   }
@@ -92,8 +102,14 @@ function restore(remembered: Map<string, string>) {
 export const comboboxPlugin: KxedPlugin = {
   name: 'kxed:combobox',
   setup(kxed) {
-    const remembered = new Map<string, string>()
-    const disposeKeys = kxed.directive('combobox', ['keydown'], (element, event) => keydown(element, event as KeyboardEvent, remembered))
+    const remembered: Remembered = new Map()
+    const composing = new WeakSet<HTMLElement>()
+    const disposeKeys = kxed.directive('combobox', ['keydown', 'input', 'compositionstart', 'compositionend'], (element, event) => {
+      if (event.type === 'compositionstart') composing.add(element)
+      else if (event.type === 'compositionend') composing.delete(element)
+      else if (event.type === 'input') clear(element, remembered)
+      else if (!composing.has(element)) keydown(element, event as KeyboardEvent, remembered)
+    })
     const disposeMorph = kxed.hook('morph.updated', () => restore(remembered))
     return () => {
       disposeKeys()

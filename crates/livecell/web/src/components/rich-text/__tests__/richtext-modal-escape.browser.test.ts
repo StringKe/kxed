@@ -1,8 +1,8 @@
-import type { Browser } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import type { WireMessage } from '#runtime/protocol/index'
 import { expectReached, launchBrowser } from '#tests/real-browser'
-import { editable, expectCarrier, field, loaded, within } from './richtext-page'
+import { aceSet, aceValue, editable, expectCarrier, field, loaded, toHtml, within } from './richtext-page'
 
 let browser: Browser
 beforeAll(async () => {
@@ -25,39 +25,66 @@ const region = (open: boolean) => `<main id="lc-p" data-livecell-page="p" data-l
     </div>
   </main>`
 
-it.each<[string, string, boolean]>([
-  ['没改正文按 Escape 关闭', 'escape', false],
-  ['没改正文点遮罩关闭', 'backdrop', false],
-  ['改过正文按 Escape 拦下', 'escape', true],
+const opening = (run: (page: Page) => Promise<void>) =>
+  within(
+    browser,
+    region(false),
+    async (page) => {
+      await page.route('**/custom', (route) => {
+        if (route.request().method() === 'GET') return route.fallback()
+        const request = route.request().postDataJSON() as WireMessage
+        return route.fulfill({ json: { version: 1, page: 'p', revision: 2, event_id: request.event_id, returns: [], assets: [], effects: [{ kind: 'morph', target: 'p', html: region(true) }] } })
+      })
+      await page.click('#open')
+      await expectReached(page, '', 'name')
+      await loaded(page)
+      await editable(page).locator('p').waitFor()
+      await run(page)
+    },
+    { ready: false },
+  )
+
+it('弹窗里的 HTML 代码框：第一次 Escape 只退出编辑，第二次才关弹窗', async () => {
+  await opening(async (page) => {
+    await toHtml(page)
+    await expect.poll(() => aceValue(page)).toBe('<p>abc</p>')
+    await page.locator('.ace_content').click({ force: true })
+    await page.keyboard.press('Escape')
+    await expectReached(page, '#modal', true)
+    expect(await page.getByRole('group', { name: 'body htmlMode' }).evaluate((element) => element === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expectReached(page, '#modal', false)
+  })
+}, 30_000)
+
+it.each<[string, string, string]>([
+  ['没改正文按 Escape 关闭', 'escape', 'nothing'],
+  ['没改正文点遮罩关闭', 'backdrop', 'nothing'],
+  ['改过正文按 Escape 拦下', 'escape', 'typed'],
+  ['只切到 HTML 源码按 Escape 关闭', 'escape', 'source'],
+  ['只切到 HTML 源码点遮罩关闭', 'backdrop', 'source'],
+  ['改过 HTML 源码按 Escape 拦下', 'escape', 'sourceTyped'],
 ])(
   '弹窗里的富文本：%s',
-  async (_name, close, edited) => {
-    await within(
-      browser,
-      region(false),
-      async (page) => {
-        await page.route('**/custom', (route) => {
-          if (route.request().method() === 'GET') return route.fallback()
-          const request = route.request().postDataJSON() as WireMessage
-          return route.fulfill({ json: { version: 1, page: 'p', revision: 2, event_id: request.event_id, returns: [], assets: [], effects: [{ kind: 'morph', target: 'p', html: region(true) }] } })
-        })
-        await page.click('#open')
-        await expectReached(page, '', 'name')
-        await loaded(page)
-        await editable(page).locator('p').waitFor()
-        if (edited) {
-          await editable(page).locator('p').click()
-          await page.keyboard.type('X')
-          await expectCarrier(page, /X/)
-          await page.focus('#name')
-        }
-        if (close === 'escape') await page.keyboard.press('Escape')
-        else await page.evaluate(() => window.element('#backdrop').click())
-        if (edited) expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
-        await expectReached(page, '#modal', edited)
-      },
-      { ready: false },
-    )
+  async (_name, close, did) => {
+    const edited = did === 'typed' || did === 'sourceTyped'
+    await opening(async (page) => {
+      if (did === 'typed') {
+        await editable(page).locator('p').click()
+        await page.keyboard.type('X')
+      }
+      if (did === 'source' || did === 'sourceTyped') {
+        await toHtml(page)
+        await expect.poll(() => aceValue(page)).toBe('<p>abc</p>')
+      }
+      if (did === 'sourceTyped') await aceSet(page, '<p>abcX</p>')
+      if (edited) await expectCarrier(page, /X/)
+      await page.focus('#name')
+      if (close === 'escape') await page.keyboard.press('Escape')
+      else await page.evaluate(() => window.element('#backdrop').click())
+      if (edited) expect(await page.getAttribute('#modal', 'data-kxed-backdrop-blocked')).toBe('true')
+      await expectReached(page, '#modal', edited)
+    })
   },
   30_000,
 )

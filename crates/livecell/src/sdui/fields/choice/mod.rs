@@ -3,8 +3,60 @@
 #[cfg(test)]
 mod tests;
 
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, Style, view};
+use crate::sdui::fields::pin_input::carrier::without_attrs;
+use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure, prepared::PreparedField,
+};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, RenderSsrExt, Style, view};
+
+/// 单选或多选组里一个原生输入的属性。必填属于整组，逐项写会让读屏把每一项都念成必填：多选去掉逐项必填（原生表单还会要求全部勾上）；`radio` 角色不认 `aria-required`，只留本来就按组生效的原生 `required`。
+pub(super) fn option_input_attributes(prepared: &PreparedField<'_>, multiple: bool) -> AttrBag {
+    let (kind, dropped): (_, &[&str]) = if multiple {
+        (ChoiceControlKind::Checkbox, &["required", "aria-required"])
+    } else {
+        (ChoiceControlKind::Radio, &["aria-required"])
+    };
+    without_attrs(&prepared.choice_control_attributes(kind), dropped)
+}
+
+/// 选项组容器的角色与必填：单选是认 `aria-required` 的 `radiogroup`，多选是 `group`，必填走 [`required_note`]。
+pub(super) fn required_group(
+    prepared: &PreparedField<'_>,
+    group: AttrBag,
+    multiple: bool,
+) -> (AttrBag, String) {
+    if multiple {
+        return required_note(prepared, group.role("group"));
+    }
+    let mut group = group.role("radiogroup");
+    if prepared.field().is_required(&prepared.ctx()) {
+        group = group.aria("required", "true");
+    }
+    (group, String::new())
+}
+
+/// `group` 与 `button` 角色不认 `aria-required`，必填改用一段仅读屏可见的说明交代。返回的说明 HTML 要放在控件外：组内的 `:first-child` 与网格位留给选项，按钮里的文字会混进可访问名。
+pub(super) fn required_note(prepared: &PreparedField<'_>, control: AttrBag) -> (AttrBag, String) {
+    let ctx = prepared.ctx();
+    if !prepared.field().is_required(&ctx) {
+        return (control, String::new());
+    }
+    let control = without_attrs(&control, &["aria-required"]);
+    let id = format!("{}-required", prepared.name);
+    let described = control
+        .entries()
+        .iter()
+        .find(|(name, _)| *name == "aria-describedby")
+        .and_then(|(_, value)| value.as_ref());
+    let described = match described {
+        Some(ids) => format!("{ids} {id}"),
+        None => id.clone(),
+    };
+    let hint = ctx.sdui("sdui-required-hint");
+    let note = view! { <span id={&id} class="kxed-sr-only">{hint.as_str()}</span> };
+    let note = note.render_to_string();
+    (control.aria("describedby", described), note)
+}
 
 /// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

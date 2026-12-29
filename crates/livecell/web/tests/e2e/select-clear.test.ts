@@ -16,8 +16,8 @@ afterAll(async () => {
   await browser?.close()
 })
 
-// 可搜索单选照 Mantine：触发器就是输入框，打字过滤、回车选中、Esc 收起，浮层里不再有第二个搜索框。
-it('可搜索 Select 在触发输入框里过滤，按 Enter 选中', async () => {
+// 可搜索单选：触发器就是输入框，打字过滤、方向键移到选项后回车选中、Esc 收起，浮层里不再有第二个搜索框。
+it('可搜索 Select 在触发输入框里过滤，方向键移到选项后按 Enter 选中', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
     const field = page.locator('[data-livecell-field="plan"]')
     const input = field.locator('.kxed-select-search-input')
@@ -35,7 +35,8 @@ it('可搜索 Select 在触发输入框里过滤，按 Enter 选中', async () =
     const visible = () => dropdown.locator('[role="option"]').evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0).map((item) => item.textContent.trim()))
     expect(await visible()).toStrictEqual(['Basic'])
 
-    await input.press('Enter')
+    await input.press('ArrowDown')
+    await page.keyboard.press('Enter')
     await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[data-livecell-field="plan"] .kxed-select-search-input')?.placeholder === 'Basic')
     await dropdown.waitFor({ state: 'hidden' })
     expect(await input.inputValue(), '选定后搜索文字清空').toBe('')

@@ -170,7 +170,10 @@ fn paused_issuance_hides_create_form_and_abilities_but_keeps_list_and_revoke() {
         assert!(!html.contains("kxed-fly-pat-abilities"), "{html}");
         assert!(html.contains("Active API tokens"), "{html}");
         assert!(html.contains("Existing bot"), "{html}");
-        assert!(html.contains("Revoke"), "{html}");
+        assert!(
+            html.contains("aria-label=\"Revoke Existing bot\""),
+            "{html}"
+        );
     }
 
     let blank_reason_page = ApiTokensPage::new(

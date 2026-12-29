@@ -18,6 +18,16 @@ it('kxedTagsInput 用分隔符结束草稿，丢弃重复项并遵守数量上�
   })
 })
 
+it('Safari 上结束输入法组字的那次回车不收 tag', async () => {
+  const body = `<input aria-label="Tags" x-data="kxedTagsInput({keys:['Enter'], separator:','})" x-on:keydown="keydown($event)">`
+  await within(body, async (page) => {
+    const tags = page.getByRole('textbox', { name: 'Tags' })
+    await tags.fill('rust')
+    await tags.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 })
+    expect(await tags.inputValue()).toBe('rust')
+  })
+})
+
 it('输入框失焦时 kxedTagsInput 接受草稿', async () => {
   const body = `<input id="tags" x-data="kxedTagsInput({keys:['Enter'], separator:','})" x-on:blur="blur($event)">`
   await within(body, async (page) => {

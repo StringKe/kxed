@@ -111,7 +111,26 @@ export function richtext(kxed: KxedBrowser) {
     surface.setMode(mode)
     view.setMode(mode)
     images!.process(false)
+    present()
     analyze()
+  }
+
+  // HTML 代码框的名称与说明。按键提示只对 Ace 成立，纯文本框本来就能用 Tab 离开。
+  const presentSource = (label: string, described: string) => {
+    const source = surface!.source()
+    if (!source) return
+    const name = [label, config.text.htmlMode].filter(Boolean).join(' ')
+    if (source.area) {
+      source.area.setAttribute('aria-label', name)
+      source.area.setAttribute('aria-describedby', described)
+      return
+    }
+    view.keys.textContent = config.text.sourceKeys
+    const { ace } = source
+    ace.setOption('textInputAriaLabel', name)
+    ace.textInput.setAriaLabel()
+    ace.renderer.scroller.setAttribute('aria-label', name)
+    for (const element of [ace.renderer.scroller, ace.textInput.getElement()]) element.setAttribute('aria-describedby', `${described} ${view.keys.id}`.trim())
   }
 
   // 锁定与 aria 由服务端写在根元素上，每次 morph 后重读。
@@ -140,6 +159,7 @@ export function richtext(kxed: KxedBrowser) {
       else editable.removeAttribute(name)
     }
     jodit.iframe?.setAttribute('title', label)
+    presentSource(label, aria['aria-describedby'] ?? '')
     status()
   }
 

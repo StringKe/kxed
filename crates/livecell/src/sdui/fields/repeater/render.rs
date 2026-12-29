@@ -265,6 +265,7 @@ impl Repeater {
             key,
             identity,
             size: self.field.size.get(ctx),
+            item: crate::sdui::i18n::count(ctx, "sdui-item-position", index + 1),
         }
     }
 }

@@ -6,6 +6,8 @@ export interface UploadStatusOptions {
   tooLargeLabel?: string
   unsupportedLabel?: string
   tooManyLabel?: string
+  startedLabel?: string
+  completedLabel?: string
   // 把选中的图片读成 data: 地址：上传期间显示它，上传成功后盖在对应条目上。页面要求的最小 CSP 只放行 data:，blob: 会被拦掉。
   preview?: boolean
 }
@@ -43,7 +45,11 @@ function humanSize(bytes: number) {
 export function uploadStatus(options: UploadStatusOptions) {
   let self: ReturnType<typeof uploadStatus> & AlpineMagics
   let seq = 0
-  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel') => options[key] || (self?.$el?.dataset?.[key] ?? '')
+  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel' | 'startedLabel' | 'completedLabel') => options[key] || (self?.$el?.dataset?.[key] ?? '')
+  const announce = (key: 'startedLabel' | 'completedLabel', files: unknown) => {
+    const names = Array.isArray(files) ? files.map((file: { name?: string } | null) => file?.name).filter(Boolean) : []
+    self.announcement = [label(key), names.join(', ')].filter(Boolean).join(' ')
+  }
   const resolveError = (detail: UploadDetail) => {
     if (detail.reason === 'too_large' && label('tooLargeLabel')) return label('tooLargeLabel')
     if (detail.reason === 'unsupported' && label('unsupportedLabel')) return label('unsupportedLabel')
@@ -74,6 +80,7 @@ export function uploadStatus(options: UploadStatusOptions) {
     retryable: false,
     progress: 0,
     errorMessage: options.failedLabel ?? '',
+    announcement: '',
     items: [] as PendingUpload[],
     hasItems: false,
     fresh,
@@ -83,6 +90,9 @@ export function uploadStatus(options: UploadStatusOptions) {
     },
     pick() {
       input()?.click()
+    },
+    fileNames() {
+      return self.items.map((item) => item.name).join(', ')
     },
     // 那批文件还在 file input 里，重新走一遍 change 流程。
     retry() {
@@ -113,6 +123,7 @@ export function uploadStatus(options: UploadStatusOptions) {
         Object.assign(self, { items, hasItems: items.length > 0, failed: false, retryable: false })
       } else if (event.type === 'kxed:upload.started') {
         Object.assign(self, { uploading: true, failed: false, retryable: false, progress: 0, errorMessage: options.failedLabel ?? '' })
+        announce('startedLabel', detail.files)
       } else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') {
         self.progress = detail.percent
       } else if (event.type === 'kxed:upload.completed') {
@@ -126,11 +137,13 @@ export function uploadStatus(options: UploadStatusOptions) {
           if (item.url) fresh[token] = item.url
         })
         Object.assign(self, { fresh, items: [], hasItems: false, uploading: false, failed: false, progress: 100 })
+        announce('completedLabel', uploaded)
       } else if (event.type === 'kxed:upload.failed') {
         // 选中即被拒（带 reason）的那批没有开始传；已经写进字段的那部分由服务端条目显示。两种情况下留着的行都不再对应，重试也没有意义。
         const settled = Boolean(detail.reason) || Boolean(detail.committed)
         if (settled) drop()
-        Object.assign(self, { uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: resolveError(detail) })
+        // 播报区清空：失败由 role=alert 念出，重试时开始那句才算变化。
+        Object.assign(self, { announcement: '', uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: resolveError(detail) })
       }
     },
   })

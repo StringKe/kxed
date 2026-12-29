@@ -92,6 +92,7 @@ impl GlobalSearch {
             .attr("x-data", self.scope(has_content))
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:click.outside", "close()")
+            .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.meta.k.window", "focusShortcut($event)")
             .attr("x-on:keydown.ctrl.k.window", "focusShortcut($event)");
         let shortcut_class = ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes();

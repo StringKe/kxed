@@ -1,5 +1,6 @@
 //! 通知列表的渲染。产出的结构接在 runtime 的 `livecell-notifications` 槽位里，关闭仍走 runtime 已有的 `$notifications.close` 目标，schema 层不引入第二条通知协议。
 
+use super::duration::NotificationDuration;
 use super::payload::{NotificationPayload, decode};
 use super::position::NotificationPosition;
 use super::style::NOTIFICATION_STYLE;
@@ -266,6 +267,8 @@ pub fn notification_renderer() -> NotificationRenderer {
 fn region_attrs(stack: &str, role: &str, live: &str) -> AttrBag {
     AttrBag::new()
         .class(ElementKind::NOTIFICATION_REGION.default_classes())
+        // 两种 role 隐含 atomic，不关掉的话每来一条都把旧通知重念一遍。
+        .aria("atomic", "false")
         .role(role)
         .aria("live", live)
         .data("livecell-key", format!("{stack}:{role}"))
@@ -278,11 +281,15 @@ fn with_timer(
     payload: &NotificationPayload,
     sink: &mut RenderSink<'_>,
 ) -> AttrBag {
-    if payload.duration.auto_dismiss().is_none() || id.is_empty() {
+    // 带操作的通知常驻：操作随通知一起消失，读得慢或用键盘的人就来不及点。
+    if payload.duration.auto_dismiss().is_none() || !payload.actions.is_empty() || id.is_empty() {
         return attrs;
     }
     crate::sdui::bundles::push_sdui_components(sink);
-    let milliseconds = payload.duration.wire();
+    let milliseconds = payload
+        .duration
+        .wire()
+        .max(NotificationDuration::After(NotificationDuration::DEFAULT).wire());
     attrs.attr(
         "x-data",
         format!("kxedNotification({{ms: {milliseconds}}})"),

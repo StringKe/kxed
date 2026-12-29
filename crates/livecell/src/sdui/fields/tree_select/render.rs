@@ -42,7 +42,9 @@ impl TreeSelect {
             if binding.mode != ValueMode::Single {
                 hidden = hidden.data("livecell-value", "array");
             }
+            let trigger_state = prepared.combobox_attributes(AttrBag::new());
             let shown = Shown {
+                trigger_state: &trigger_state,
                 name: &prepared.name,
                 panel_id: &panel_id,
                 index: &index,
@@ -106,6 +108,7 @@ impl TreeSelect {
 
     fn render_trigger(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let Shown {
+            trigger_state,
             name,
             panel_id,
             index,
@@ -118,16 +121,12 @@ impl TreeSelect {
             .class(ElementKind::INPUT.default_classes())
             .class(ElementKind::TREE_SELECT_TRIGGER.default_classes())
             .role("combobox")
-            .data("livecell-invalid-for", name)
+            .data("livecell-invalid-for", ctx.item_path(name))
             .aria("label", self.field.attribute_name(ctx))
             .aria("haspopup", "tree")
             .aria("expanded", "false")
-            .aria("controls", panel_id);
-        if ctx.validation_error(name).is_some() || self.field.error.is_some() {
-            trigger = trigger
-                .aria("invalid", "true")
-                .aria("describedby", format!("{name}-error"));
-        }
+            .aria("controls", panel_id)
+            .merge(trigger_state);
         if self.field.is_disabled(ctx) {
             trigger = trigger.aria("disabled", "true").tabindex(-1);
         } else if self.field.readonly.get(ctx) {
@@ -265,6 +264,7 @@ impl TreeSelect {
 /// 触发器一次渲染需要的已求值状态。
 #[derive(Clone, Copy)]
 struct Shown<'a> {
+    trigger_state: &'a AttrBag,
     name: &'a str,
     panel_id: &'a str,
     index: &'a TreeIndex,

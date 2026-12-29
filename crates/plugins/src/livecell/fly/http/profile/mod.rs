@@ -94,13 +94,7 @@ async fn profile_page(
         } else {
             AccountInput::current_password(name, t(key))
         };
-        let input = input
-            .reveal_labels(
-                t("fly-account-password-show"),
-                t("fly-account-password-hide"),
-            )
-            .required();
-        mark(input, form, name)
+        mark(input.required(), form, name)
     };
     if let Some(target) =
         accounts.hub_account_redirect(headers, "profile", query.return_to.as_deref())

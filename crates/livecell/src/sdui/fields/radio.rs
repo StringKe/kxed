@@ -1,9 +1,9 @@
 use super::choice::{
     FALSE_VALUE, GridDirection, OptionGrid, OptionText, TRUE_VALUE, apply_grid, boolean_value,
-    choice_style, define_choice_option,
+    choice_style, define_choice_option, option_input_attributes, required_group,
 };
 use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
 };
@@ -90,15 +90,15 @@ impl Radio {
         };
         let (group, items) = {
             let ctx = prepared.ctx();
-            let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
+            let base_attrs = option_input_attributes(&prepared, false);
             let mut group = prepared
                 .labelled(AttrBag::new())
-                .class(ElementKind::RADIO_GROUP.default_classes())
-                .role("radiogroup");
+                .class(ElementKind::RADIO_GROUP.default_classes());
             if prepared.is_inline() {
                 group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
             }
             group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
+            let (group, _) = required_group(&prepared, group, false);
             let items: Vec<(String, AttrBag, AttrBag, String, Option<String>)> = self
                 .options
                 .iter()

@@ -1,9 +1,10 @@
 use super::choice::{
     FALSE_VALUE, GridDirection, OptionGrid, TRUE_VALUE, apply_grid, boolean_value, choice_style,
+    option_input_attributes, required_group,
 };
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
+    Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
     field::{Field, FieldChrome},
     field_api::field_builders,
 };
@@ -205,24 +206,19 @@ impl ToggleButtons {
         let (control_html, control_assets) = render_with_assets(|s| {
             let ctx = prepared.ctx();
             let multiple = self.multiple.get(&ctx);
-            let kind = if multiple {
-                ChoiceControlKind::Checkbox
-            } else {
-                ChoiceControlKind::Radio
-            };
             let hidden_labels = self.hidden_button_labels.get(&ctx);
-            let base_attrs = prepared.choice_control_attributes(kind);
+            let base_attrs = option_input_attributes(&prepared, multiple);
             if multiple {
                 prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
             }
             let mut group = prepared
                 .labelled(AttrBag::new())
-                .class(ElementKind::TOGGLE_BUTTONS.default_classes())
-                .role("group");
+                .class(ElementKind::TOGGLE_BUTTONS.default_classes());
             if self.grouped.get(&ctx) {
                 group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
             }
             group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
+            let (group, note) = required_group(&prepared, group, multiple);
             let prepared_ref = &prepared;
             let ctx_ref = &ctx;
             let base_attrs_ref = &base_attrs;
@@ -293,6 +289,7 @@ impl ToggleButtons {
                         }
                     })}
                 </div>
+                {PreEscaped(note.as_str())}
             });
         });
         prepared.wrap(

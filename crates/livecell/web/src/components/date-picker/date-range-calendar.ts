@@ -93,7 +93,14 @@ function paintRangeText(root: HTMLElement, start: string, end: string) {
   }
 }
 
+// 提示区由服务端先行渲染、内容为空：读屏只播报已存在区域里后写进去的文字。
+function paintRangeStatus(root: HTMLElement) {
+  const status = root.querySelector<HTMLElement>('[data-kxed-range-status]')
+  if (status) status.textContent = root.dataset.kxedRangePhase === 'picking' ? (status.dataset.kxedRangeStatus ?? '') : ''
+}
+
 export function settleRange(root: HTMLElement, start: string, end: string) {
+  paintRangeStatus(root)
   paintRangeText(root, start, end)
   roveRange(root)
 }

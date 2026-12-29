@@ -151,7 +151,7 @@ it('点击范围日历能翻月、选出排好序的范围并高亮日格', () =
     min: '2026-02-05',
     max: '2026-03-20',
   })
-  expect(registeredEvents).toStrictEqual(['input', 'change', 'click', 'pointerover', 'pointerout'])
+  expect(registeredEvents).toStrictEqual(['input', 'change', 'click', 'pointerover', 'pointerout', 'focusin', 'focusout'])
   expect(title.textContent).toBe('Feb 2026')
   const day = (iso: string) => defined(root.querySelector(`button[data-kxed-range-date="${iso}"]`), iso)
   const stops = () => root.querySelectorAll('button[data-kxed-range-date]').filter((cell) => cell.tabIndex === 0)

@@ -25,8 +25,8 @@ export function tagsInput(options: TagsInputOptions) {
   return component({
     keydown(event: KeyboardEvent) {
       const input = event.target as HTMLInputElement
-      // 输入法组字中的 Enter 是选词，不收 tag。
-      if (!options.keys.includes(event.key) || event.isComposing) return
+      // 输入法组字中的 Enter 是选词，不收 tag；Safari 结束组字的那次回车只剩 keyCode 229。
+      if (!options.keys.includes(event.key) || event.isComposing || event.keyCode === 229) return
       // 没有草稿时 Enter 照常提交表单。
       if (event.key === 'Enter' && !input.value.split(separator).pop()?.trim()) return
       event.preventDefault()

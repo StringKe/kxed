@@ -131,5 +131,9 @@ pub(crate) fn state_key(raw: &str, fallback: &'static str) -> String {
     if token.bytes().all(|byte| byte.is_ascii_digit()) {
         return format!("_{token}");
     }
+    // 非 ASCII 字符都换成了 `_`，字数相同的中文标题靠原文哈希区分。
+    if !raw.is_ascii() {
+        return format!("{token}_{}", hashed_key(raw));
+    }
     token
 }

@@ -89,11 +89,10 @@ pub(super) fn render_upload(
         && core.append.get(&ctx)
         && policy.max_files.is_some_and(|max| entries.len() >= max);
     let pickable = interactive && !full;
-    let delete_label = core.view.delete_label.get(&ctx);
     let status_config = StatusConfig {
         target: &target,
         local_preview: wall && core.local_preview,
-        remove_label: &delete_label,
+        remove_label: &list.labels.delete.text,
     };
     let mut root_attrs = prepared
         .labelled(status::root_attrs(&status_config, &ctx))
@@ -187,6 +186,10 @@ pub(super) fn render_upload(
                 }
                 if pickable {
                     status::render_error(status_config_ref, ctx_ref, s2);
+                }
+                // 跟着 interactive 而不是 pickable：追加到数量上限后这次完成仍要播报。
+                if interactive {
+                    status::render_announcer(s2);
                 }
             })}
         </div>

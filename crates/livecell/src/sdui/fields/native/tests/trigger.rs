@@ -31,6 +31,32 @@ fn stops(html: &str, marker: &str) -> usize {
 }
 
 #[test]
+fn required_triggers_point_at_a_hidden_note_instead_of_aria_required() {
+    for html in [
+        render(
+            json!({}),
+            DatePicker::make("born").helper_text("h").required(),
+        ),
+        render(
+            json!({}),
+            TimePicker::make("born").helper_text("h").required(),
+        ),
+        render(
+            json!({}),
+            RangePicker::make("born").helper_text("h").required(),
+        ),
+    ] {
+        let button = trigger(&html);
+        assert!(!button.contains("aria-required"), "{button}");
+        assert!(
+            button.contains("aria-describedby=\"born-helper born-required\""),
+            "{button}"
+        );
+        assert!(html.contains("id=\"born-required\""), "{html}");
+    }
+}
+
+#[test]
 fn the_date_input_is_a_button_with_formatted_text_and_a_hidden_carrier() {
     let html = render(
         json!({"born": "2026-02-11"}),

@@ -154,6 +154,7 @@ impl Tabs {
         if let Some(size) = self.size.get(ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
+        attrs = attrs.data("kxed-errors-label", ctx.sdui("sdui-tabs-errors"));
         let items = Lazy::new(|s: &mut RenderSink<'_>| {
             for (group, range) in strip.groups.runs() {
                 let first = range.start;
@@ -173,6 +174,18 @@ impl Tabs {
             <div ..attrs>{items}</div>
         }
         .render_to(sink);
+        // tablist 只允许页签作子节点。关闭按钮要与页签相邻才排得出版面，读屏树里经 aria-owns 挪到外面。
+        let closers: Vec<String> = visible
+            .iter()
+            .zip(ids)
+            .filter(|((_, tab), _)| self.close_action_of(tab, ctx).is_some())
+            .map(|(_, ids)| ids.close())
+            .collect();
+        if !closers.is_empty() {
+            let closers = closers.join(" ");
+            crate::view! { <span class="kxed-sr-only" role="group" aria-owns={closers.as_str()}></span> }
+                .render_to(sink);
+        }
     }
 
     /// 没有额外区与新增按钮时页签条就是 tablist 本身；否则包一层横排容器，额外区与新增按钮放在 tablist 之外，tablist 里因此只有页签。

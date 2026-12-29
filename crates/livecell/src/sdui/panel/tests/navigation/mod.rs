@@ -95,6 +95,11 @@ fn a_collapsible_group_uses_grid_transition_and_inert_without_x_show() {
         "collapsed starts inert: {}",
         bodies[1]
     );
+    assert_eq!(
+        html.matches("x-bind:inert=\"rail\"").count(),
+        2,
+        "each group header leaves the tab order in the icon rail: {html}"
+    );
     assert_eq!(html.matches("kxed-nav-group-inner").count(), 2, "{html}");
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
     assert!(html.contains("aria-expanded=\"false\""), "{html}");

@@ -5,6 +5,7 @@ use super::level::CalendarLevel;
 use super::picker_input;
 use super::time_panel;
 use super::tz::{self, TemporalTimezoneSource};
+use crate::sdui::fields::choice::required_note;
 use crate::sdui::schema::{
     Closure, ClosureCtx,
     field::{Field, FieldChrome},
@@ -91,7 +92,10 @@ pub(super) fn render(
             TemporalKind::Date | TemporalKind::DateTime => format!("{}-calendar", prepared.name),
         };
         let interactive = prepared.field().is_interactive(&ctx);
-        let trigger = picker_input::trigger_attributes(&prepared, &ctx, &panel_id, interactive);
+        let (trigger, required_hint) = required_note(
+            &prepared,
+            picker_input::trigger_attributes(&prepared, &ctx, &panel_id, interactive),
+        );
         let placeholder = prepared
             .field()
             .placeholder
@@ -136,6 +140,7 @@ pub(super) fn render(
                 );
             }
         }
+        s.buf.push_raw(&required_hint);
     });
     prepared.wrap_control(
         FieldChrome::Group,

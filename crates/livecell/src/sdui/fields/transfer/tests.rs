@@ -80,6 +80,14 @@ fn remote_sources_validate_through_contains_with_and_keep_author_rules() {
 fn render_splits_items_between_panels_and_exposes_group_semantics() {
     let html = render_with(&members(), json!({"members": ["2"]}));
     assert!(html.contains("role=\"group\""), "{html}");
+    // group 角色不认 aria-required。
+    let required = render_with(&members().required(), json!({}));
+    assert!(!required.contains("aria-required"), "{required}");
+    assert!(
+        required.contains("aria-describedby=\"members-required\""),
+        "{required}"
+    );
+    assert!(required.contains("id=\"members-required\""), "{required}");
     assert!(
         html.contains("data-livecell-transfer=\"members\""),
         "{html}"

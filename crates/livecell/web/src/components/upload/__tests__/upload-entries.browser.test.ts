@@ -22,7 +22,7 @@ const root = (
   <div class="kxed-upload-error" id="${id}-error" x-show="failed" x-cloak role="alert"><span x-text="errorMessage"></span><button type="button" id="${id}-retry" x-on:click="retry()" x-show="retryable">重试</button><button type="button" id="${id}-dismiss" x-on:click="dismiss()">移除</button></div></div>`
 const input = (id: string, attrs: string) => `<input data-livecell-upload="field:${id}" id="${id}-input" type="file" name="${id}" ${attrs}>`
 const hint = '<span class="kxed-upload-hint"><span>支持 JPEG, PNG</span><span>单个不超过 5.0 MB</span><span>建议 1200 × 675 px</span><span>比例 16:9</span></span>'
-const progress = '<div class="kxed-image-tile-progress" x-show="uploading" x-cloak role="status"><progress max="100" x-bind:value="progress"></progress><span x-text="progress + \'%\'"></span></div>'
+const progress = '<div class="kxed-image-tile-progress" x-show="uploading" x-cloak><progress max="100" x-bind:value="progress"></progress><span x-text="progress + \'%\'"></span></div>'
 const pending = `<ul class="kxed-image-wall-list kxed-upload-pending"><template x-for="item in items" x-bind:key="item.id"><li class="kxed-image-tile kxed-upload-pending-item"><img class="kxed-image-tile-local" x-show="item.url" x-bind:src="item.url" x-bind:alt="item.name">${progress}</li></template></ul>`
 const tile = (token: string, extra: string) =>
   `<li class="kxed-image-tile" data-upload-token="${token}"><a class="kxed-image-tile-view" href="${pixel}" target="_blank"><img src="${pixel}" alt="a.png"></a><img class="kxed-image-tile-fresh" alt="" x-show="freshUrl($el)" x-cloak x-bind:src="freshUrl($el)">${extra}<div class="kxed-image-tile-actions"><button type="button" class="replace" x-on:click="pick()">换</button><button type="button">删</button></div></li>`

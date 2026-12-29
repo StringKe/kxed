@@ -87,6 +87,9 @@ function click(root: HTMLElement, event: MouseEvent) {
     top: scrollTop(target.getBoundingClientRect().top, window.scrollY, offsetOf(root)),
     behavior: reducedMotion() ? 'auto' : 'smooth',
   })
+  // 焦点跟到目标章节，下一次 Tab 与读屏从那里继续；标题与区块本身不可聚焦，补 tabindex=-1。
+  if (target.tabIndex < 0) target.tabIndex = -1
+  target.focus({ preventScroll: true })
   const href = link.getAttribute('href')
   if (href) history.replaceState(history.state, '', href)
   markActive(linksOf(root), link)

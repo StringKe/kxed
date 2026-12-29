@@ -85,12 +85,8 @@ fn locked_keys_stay_readonly_while_values_keep_taking_input() {
 fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
     let html = headers().reorderable().render_to_string();
     // 两行各有两个键，首行的上移与末行的下移禁用。
-    assert_eq!(html.matches("aria-label=\"Move up\"").count(), 2, "{html}");
-    assert_eq!(
-        html.matches("aria-label=\"Move down\"").count(),
-        2,
-        "{html}"
-    );
+    assert_eq!(html.matches("aria-label=\"Move up ").count(), 2, "{html}");
+    assert_eq!(html.matches("aria-label=\"Move down ").count(), 2, "{html}");
     assert_eq!(html.matches(" disabled").count(), 2, "{html}");
     assert!(
         html.contains(
@@ -104,7 +100,26 @@ fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
     );
 
     let fixed = headers().render_to_string();
-    assert!(!fixed.contains("aria-label=\"Move up\""), "{fixed}");
+    assert!(!fixed.contains("aria-label=\"Move up "), "{fixed}");
+}
+
+#[test]
+fn row_buttons_are_named_after_the_key_on_screen() {
+    let html = KeyValue::make("meta")
+        .entries([
+            KeyValueEntry::new("region", "sg"),
+            KeyValueEntry::new("", "prod"),
+        ])
+        .key_options([crate::sdui::SelectOption::new("region", "Deploy region")])
+        .reorderable()
+        .render_to_string();
+    for name in [
+        "Move down Deploy region",
+        "Remove Deploy region",
+        "Remove Item 2",
+    ] {
+        assert!(html.contains(&format!("aria-label=\"{name}\"")), "{html}");
+    }
 }
 
 #[test]
@@ -118,7 +133,7 @@ fn row_buttons_share_one_actions_cell_whatever_the_row_position() {
     );
     for row in html.split("class=\"kxed-key-value-row\"").skip(1) {
         let actions = row.find("kxed-key-value-actions").expect("actions cell");
-        let delete = row.find("aria-label=\"Remove entry\"").expect("delete");
+        let delete = row.find("aria-label=\"Remove ").expect("delete");
         assert!(actions < delete, "{row}");
     }
 }
@@ -144,7 +159,7 @@ fn a_large_nested_key_value_names_every_row_button_after_the_identity_target() {
         .render_schema_to_string(&ctx);
     let target = crate::sdui::store::item_path(&state, "members.1.headers");
     assert_ne!(target, "members.1.headers");
-    assert_eq!(html.matches("aria-label=\"Remove entry\"").count(), 500);
+    assert_eq!(html.matches("aria-label=\"Remove k").count(), 500);
     for index in [0, 1, 250, 499] {
         let params = format!("data-livecell-params=\"[&quot;{target}&quot;,{index},");
         assert!(

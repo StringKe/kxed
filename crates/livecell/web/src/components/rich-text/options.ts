@@ -108,7 +108,8 @@ function wiring(config: RichTextConfig, ctor: JoditStatic) {
       showWordsCounter: false,
       saveModeInStorage: false,
       // Ace 的语法检查要起 blob worker，页面安全策略不放行，worker 文件也没有随包分发。
-      sourceEditorNativeOptions: { useWorker: false },
+      // 不开键盘可达选项时 Ace 一直占用 Tab 与 Shift+Tab，键盘离不开代码框。
+      sourceEditorNativeOptions: { useWorker: false, enableKeyboardAccessibility: true },
       // 开着时编辑区里的 data: 图片换成 blob: 地址，安全策略不放行，上传后也按原地址找不到它。
       imageProcessor: { replaceDataURIToBlobIdInView: false },
       ...(config.edition.license && { license: config.edition.license }),

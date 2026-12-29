@@ -5,6 +5,7 @@ use super::picker_input;
 use super::range_calendar::{self, Part};
 use super::range_presets::{self, RangePreset};
 use super::range_value::{self, DateRange};
+use crate::sdui::fields::choice::required_note;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
@@ -174,8 +175,11 @@ impl RangePicker {
             let part_extra = AttrBag::new().data("livecell-selected-label", &target);
 
             let panel_id = format!("{}-calendar", prepared.name);
-            let trigger = picker_input::trigger_attributes(&prepared, &ctx, &panel_id, can_pick)
-                .boolean("disabled", disable_start && disable_end);
+            let (trigger, required_hint) = required_note(
+                &prepared,
+                picker_input::trigger_attributes(&prepared, &ctx, &panel_id, can_pick)
+                    .boolean("disabled", disable_start && disable_end),
+            );
 
             let month = range_calendar::initial_month(&range);
             let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
@@ -277,6 +281,7 @@ impl RangePicker {
                         );
                     })}
                 </div>
+                {PreEscaped(required_hint.as_str())}
             });
         });
         prepared.wrap_control(

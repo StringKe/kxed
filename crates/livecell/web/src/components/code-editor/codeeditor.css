@@ -180,4 +180,11 @@
       font-style: italic;
     }
   }
+
+  .kxed-code-editor-hint {
+    margin: var(--kxed-field-meta-gap) 0 0;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-input-description-size);
+    line-height: var(--kxed-line-height-tight);
+  }
 }

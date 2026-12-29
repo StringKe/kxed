@@ -142,7 +142,17 @@ impl PreparedField<'_> {
         attributes
     }
 
-    fn accessibility(&self, mut attributes: AttrBag, ctx: &ClosureCtx<'_>) -> AttrBag {
+    /// 值载体与可聚焦元素分开的下拉触发器：必填、出错与说明要另外挂到触发器上。
+    pub(crate) fn combobox_attributes(&self, mut attributes: AttrBag) -> AttrBag {
+        let ctx = self.ctx();
+        if self.field.is_required(&ctx) {
+            attributes = attributes.aria("required", "true");
+        }
+        self.accessibility(attributes, &ctx)
+    }
+
+    /// 出错状态与说明关联。滑块拇指只用这一项：`slider` 角色不认 `aria-required`。
+    pub(crate) fn accessibility(&self, mut attributes: AttrBag, ctx: &ClosureCtx<'_>) -> AttrBag {
         if resolved(&self.field.error, ctx).is_some() {
             attributes = attributes.aria("invalid", "true");
         }
@@ -153,12 +163,13 @@ impl PreparedField<'_> {
         attributes.aria("describedby", described.join(" "))
     }
 
-    /// 控件 `aria-describedby` 的 id 列表：error 或 helper，再加字段说明。tooltip 与它们共用这一个属性，选项自己另有说明的字段（ToggleButtons）在这份列表后追加，直接覆写会把已有关联挤掉。
+    /// 控件 `aria-describedby` 的 id 列表：error、helper，再加字段说明。tooltip 与它们共用这一个属性，选项自己另有说明的字段（ToggleButtons）在这份列表后追加，直接覆写会把已有关联挤掉。
     pub(crate) fn described_by(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let mut described = Vec::new();
         if resolved(&self.field.error, ctx).is_some() {
             described.push(format!("{}-error", self.name));
-        } else if resolved(&self.field.helper_text, ctx).is_some() {
+        }
+        if resolved(&self.field.helper_text, ctx).is_some() {
             described.push(format!("{}-helper", self.name));
         }
         if resolved(&self.field.tooltip, ctx).is_some() {

@@ -59,6 +59,11 @@ export function search(options: SearchOptions = {}) {
     close() {
       self.open = false
     },
+    // relatedTarget 为空时不收：Safari 点结果链接不给焦点，收起会吞掉这次点击；点外面另有 click.outside。
+    focusOut(event: FocusEvent) {
+      const root = event.currentTarget as Element
+      if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) self.open = false
+    },
     // 监听挂在 window 上。带 Shift 或 Alt 的组合属于浏览器或应用。内置弹窗打开时背景带 inert；dialog[open] 留给应用自己的原生对话框，它不加这个属性。
     focusShortcut(event: KeyboardEvent) {
       if (event.shiftKey || event.altKey || self.$el.closest('[inert]') || document.querySelector('dialog[open]')) return

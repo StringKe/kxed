@@ -21,11 +21,11 @@ fn builder() -> Builder {
         .schema(Schema::new().component(TextInput::make("headline")))])
 }
 
-/// 在 `anchor` 所在条目里按下标签为 `label` 的按钮，每个条目各点一次。
-fn each(html: &str, anchors: &[&str], label: &str) -> Vec<Act> {
-    anchors
+/// 在每个 `anchor` 所在条目里按下标签为对应 `label` 的按钮。
+fn each(html: &str, clicks: &[(&str, &str)]) -> Vec<Act> {
+    clicks
         .iter()
-        .map(|anchor| Act::Click(clicked_in(html, anchor, label)))
+        .map(|(anchor, label)| Act::Click(clicked_in(html, anchor, label)))
         .collect()
 }
 
@@ -38,8 +38,13 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |ctx, sink| sink.render(ctx.render(repeater())),
             },
             actions: |html| {
-                let items = ["repeater:members:1\"", "repeater:members:2\""];
-                each(html, &items, "Remove")
+                each(
+                    html,
+                    &[
+                        ("repeater:members:1\"", "Remove Item 1"),
+                        ("repeater:members:2\"", "Remove Item 2"),
+                    ],
+                )
             },
             present: &["value=\"c@x\""],
             absent: &["value=\"a@x\"", "value=\"b@x\""],
@@ -51,8 +56,13 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |ctx, sink| sink.render(ctx.render(repeater())),
             },
             actions: |html| {
-                let items = ["repeater:members:1\"", "repeater:members:2\""];
-                each(html, &items, "Move down")
+                each(
+                    html,
+                    &[
+                        ("repeater:members:1\"", "Move down Item 1"),
+                        ("repeater:members:2\"", "Move down Item 2"),
+                    ],
+                )
             },
             present: &["value=\"a@x\"", "value=\"b@x\"", "value=\"c@x\""],
             absent: &[],
@@ -72,7 +82,7 @@ pub(super) fn rows() -> Vec<Row> {
             },
             actions: |html| {
                 vec![
-                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove")),
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove Item 1")),
                     Act::Input(model_of(html, "value=\"b@x\""), json!("typed@x")),
                 ]
             },
@@ -103,7 +113,7 @@ pub(super) fn rows() -> Vec<Row> {
             actions: |html| {
                 let second = &html[html.find("value=\"222\"").expect("second member phone")..];
                 vec![
-                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove")),
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove Item 1")),
                     Act::Click(clicked(second, "data-livecell-click=\"$field.add\"")),
                 ]
             },
@@ -123,7 +133,7 @@ pub(super) fn rows() -> Vec<Row> {
             actions: |html| {
                 vec![
                     Act::Type("field:members.0.email", json!("edited@x")),
-                    Act::Click(clicked_in(html, "repeater:members:1\"", "Clone")),
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Clone Item 1")),
                 ]
             },
             present: &["value=\"edited@x\"", "value=\"edited@x\""],
@@ -140,8 +150,13 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |ctx, sink| sink.render(ctx.render(builder())),
             },
             actions: |html| {
-                let blocks = ["builder:content:1\"", "builder:content:2\""];
-                each(html, &blocks, "Remove")
+                each(
+                    html,
+                    &[
+                        ("builder:content:1\"", "Remove Hero"),
+                        ("builder:content:2\"", "Remove Hero"),
+                    ],
+                )
             },
             present: &["value=\"h3\""],
             absent: &["value=\"h1\"", "value=\"h2\""],
@@ -155,7 +170,7 @@ pub(super) fn rows() -> Vec<Row> {
             actions: |html| {
                 vec![
                     Act::Type("field:content.0.headline", json!("Shipped")),
-                    Act::Click(clicked_in(html, "builder:content:9\"", "Clone")),
+                    Act::Click(clicked_in(html, "builder:content:9\"", "Clone Hero")),
                 ]
             },
             present: &["value=\"Shipped\"", "value=\"Shipped\""],
@@ -172,8 +187,10 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |ctx, sink| sink.render(ctx.render(KeyValue::make("headers"))),
             },
             actions: |html| {
-                let rows = ["value=\"ka\"", "value=\"kb\""];
-                each(html, &rows, "Remove entry")
+                each(
+                    html,
+                    &[("value=\"ka\"", "Remove ka"), ("value=\"kb\"", "Remove kb")],
+                )
             },
             present: &["value=\"kc\""],
             absent: &["value=\"ka\"", "value=\"kb\""],
@@ -190,7 +207,7 @@ pub(super) fn rows() -> Vec<Row> {
             actions: |html| {
                 vec![
                     Act::Type("field:headers.0.key", json!("kz")),
-                    Act::Click(clicked_in(html, "value=\"ka\"", "Remove entry")),
+                    Act::Click(clicked_in(html, "value=\"ka\"", "Remove ka")),
                 ]
             },
             present: &["value=\"kb\""],

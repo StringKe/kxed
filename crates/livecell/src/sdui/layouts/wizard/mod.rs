@@ -226,6 +226,7 @@ impl Wizard {
             <div ..attrs>{body}</div>
         }
         .render_to(sink);
+        crate::sdui::bundles::push_ui_extras(sink);
         push_style(sink, crate::sdui::style!(file: "assets/wizard.css"));
         push_assets(sink, &self.assets);
     }

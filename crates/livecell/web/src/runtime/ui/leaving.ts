@@ -134,6 +134,14 @@ export function notificationStack(root?: Document): Element | null {
   return stack
 }
 
+/** 挂同 id 的新提示前收起旧的。先摘 id：离场动画期间按 id 只找得到现行那条。 */
+export function replaceNotification(id: string) {
+  const previous = document.getElementById(id)
+  if (!previous) return
+  previous.removeAttribute('id')
+  dismissNotification(previous)
+}
+
 /** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */
 export function dismissNotification(node: HTMLElement) {
   if (!startLeaving(node)) removeItem(node)

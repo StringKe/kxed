@@ -110,17 +110,9 @@ fn build_register_page(
             "至少 12 个字符",
             "At least 12 characters",
         ))
-        .reveal_labels(
-            t("fly-account-password-show"),
-            t("fly-account-password-hide"),
-        )
         .required();
     let confirmation =
         AccountInput::new_password("password_confirmation", t("fly-account-repeat-password"))
-            .reveal_labels(
-                t("fly-account-password-show"),
-                t("fly-account-password-hide"),
-            )
             .required();
     let mut register = AccountForm::new(accounts.path("register"), t("fly-account-register"))
         .primary()

@@ -20,8 +20,17 @@ function markErrors(panel: Element) {
 }
 
 function writeErrors(target: Element, count: number) {
-  if (count > 0) target.setAttribute('data-kxed-errors', String(count))
-  else target.removeAttribute('data-kxed-errors')
+  if (count > 0) {
+    target.setAttribute('data-kxed-errors', String(count))
+    // CSS 画的计数读屏只会念成一个孤立数字，所以用 aria-label 整个换掉名称。
+    const label = target.closest(LIST)?.getAttribute('data-kxed-errors-label')
+    if (!label) return
+    const text = Array.from(target.childNodes, (node) => (node.nodeType === Node.COMMENT_NODE ? '' : (node.textContent ?? '').trim()))
+    target.setAttribute('aria-label', [...text.filter(Boolean), label, count].join(' '))
+  } else if (target.hasAttribute('data-kxed-errors')) {
+    target.removeAttribute('data-kxed-errors')
+    target.removeAttribute('aria-label')
+  }
 }
 
 // 筛选页签的 aria-controls 列出本组全部面板，组内错误数加在一起，页签被收起时也看得到。
@@ -50,7 +59,8 @@ function tabsOf(list: Element) {
 function keydown(list: HTMLElement, event: KeyboardEvent) {
   const key = event.key
   const tab = event.target instanceof Element ? event.target.closest<HTMLElement>(TAB) : null
-  if (key === 'Delete') {
+  // Mac 键盘的删除键发的是 Backspace。
+  if (key === 'Delete' || key === 'Backspace') {
     if (tab?.getAttribute('aria-keyshortcuts') !== 'Delete') return
     event.preventDefault()
     ;(tab.nextElementSibling as HTMLElement | null)?.click()
@@ -68,7 +78,7 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   tabs[stepIndex(index, tabs.length, move)].focus()
 }
 
-// 页签列表 `data-livecell-tabs` 的键盘行为按 WAI-ARIA tabs 的手动激活：方向键与 Home/End 只移动焦点，Enter 与 Space 经原生 click 切换；声明了 aria-keyshortcuts="Delete" 的页签按 Delete 点击紧随其后的关闭按钮。
+// 页签列表 `data-livecell-tabs` 的键盘行为按 WAI-ARIA tabs 的手动激活：方向键与 Home/End 只移动焦点，Enter 与 Space 经原生 click 切换；声明了 aria-keyshortcuts="Delete" 的页签按 Delete 或 Backspace 点击紧随其后的关闭按钮。
 export const tabsPlugin: KxedPlugin = {
   name: 'kxed:tabs',
   setup(kxed) {

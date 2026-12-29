@@ -282,6 +282,7 @@ impl Select {
                     name: &prepared.name,
                     control: prepared.choice_control_attributes(ChoiceControlKind::Select),
                     list_name: prepared.labelled(AttrBag::new()),
+                    trigger_state: prepared.combobox_attributes(AttrBag::new()),
                     search_label: prepared.search_label(),
                     placeholder,
                     selected_values: &selected_values,

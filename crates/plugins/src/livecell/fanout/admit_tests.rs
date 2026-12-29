@@ -202,13 +202,16 @@ async fn the_rendered_notification_list_is_delivered() {
         .icon(PreEscaped(icon))
         .action_html(undo)
         .message();
-    let record = NotificationRecord {
-        id: "n1".to_string(),
+    let record = |id: &str, message| NotificationRecord {
+        id: id.to_string(),
         level: "success".to_string(),
         message,
         read: false,
     };
-    let html = NotificationTheme::new().render_to_string(&[record]);
+    // 带操作的通知常驻，计时指令由第二条不带操作的通知带出。
+    let timed = Notification::success("Synced").message();
+    let html =
+        NotificationTheme::new().render_to_string(&[record("n1", message), record("n2", timed)]);
     assert!(html.contains("x-data") && html.contains("<svg"), "{html}");
     let forward = forward();
     let assets = Assets::livecell().descriptors();

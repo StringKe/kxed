@@ -1,7 +1,7 @@
 import type { Browser, Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { expectReached, launchBrowser } from '#tests/real-browser'
-import { caret, editable, expectCarrier, field, loaded, within } from './richtext-page'
+import { aceValue, caret, editable, expectCarrier, field, loaded, tab, toHtml, within } from './richtext-page'
 
 let browser: Browser
 beforeAll(async () => {
@@ -136,6 +136,44 @@ it('只读编辑器的正文仍在 Tab 顺序里，禁用的移出', async () =>
     await loaded(page)
     expect(await bodiesUntil(page, 'Tab', 'next')).toStrictEqual(['open'])
     expect(await bodiesUntil(page, 'Shift+Tab', 'name')).toStrictEqual(['open'])
+  })
+})
+
+it('HTML 代码框有名称与按键提示，Esc 退出编辑后 Tab 与 Shift+Tab 都能离开', async () => {
+  await within(browser, `<main>${field('body', { value: '<p>abc</p>' })}<button type="button">next</button></main>`, async (page) => {
+    await toHtml(page)
+    const box = page.getByRole('group', { name: 'body htmlMode' })
+    const described = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent)
+    expect(await box.evaluate(described)).toContain('sourceKeys')
+    expect(await page.getByText('sourceKeys').isVisible()).toBe(true)
+
+    await box.focus()
+    await page.keyboard.press('Enter')
+    const input = page.getByRole('textbox', { name: /^body htmlMode/ })
+    expect(await input.evaluate((element) => element === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    expect(await box.evaluate((element) => element === document.activeElement)).toBe(true)
+    await page.keyboard.press('Tab')
+    expect(await page.getByRole('button', { name: 'next' }).evaluate((element) => element === document.activeElement)).toBe(true)
+    expect(await aceValue(page)).toBe('<p>abc</p>')
+
+    await box.focus()
+    await page.keyboard.press('Shift+Tab')
+    expect(await page.evaluate(() => window.defined(document.activeElement).closest('.ace_scroller') === null)).toBe(true)
+
+    await tab(page, 'rich').click()
+    expect(await page.getByText('sourceKeys').isVisible()).toBe(false)
+  })
+})
+
+it('纯文本代码框有名称，Tab 直接离开，不出现按键提示', async () => {
+  await within(browser, `<main>${field('body', { value: '<p>abc</p>', config: { options: { sourceEditor: 'area' } } })}<button type="button">next</button></main>`, async (page) => {
+    await tab(page, 'html').click()
+    const input = page.getByRole('textbox', { name: 'body htmlMode' })
+    await input.focus()
+    await page.keyboard.press('Tab')
+    expect(await page.getByRole('button', { name: 'next' }).evaluate((element) => element === document.activeElement)).toBe(true)
+    expect(await page.getByText('sourceKeys').isVisible()).toBe(false)
   })
 })
 

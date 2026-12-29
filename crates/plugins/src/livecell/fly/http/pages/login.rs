@@ -206,12 +206,8 @@ fn login_form(
     } else {
         username
     };
-    let mut password_input = AccountInput::current_password("password", t("fly-account-password"))
-        .reveal_labels(
-            t("fly-account-password-show"),
-            t("fly-account-password-hide"),
-        )
-        .required();
+    let mut password_input =
+        AccountInput::current_password("password", t("fly-account-password")).required();
     if prefill && let Some(dev) = &dev_login {
         password_input = password_input.prefilled_value(dev.password.as_str());
     }

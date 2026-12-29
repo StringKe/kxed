@@ -127,6 +127,7 @@ fn token_row<'a>(
                         .subtle()
                         .color(Color::Danger)
                         .size(Size::Xs)
+                        .extra_attribute("aria-label", crate::fly::i18n::text(ctx, "fly-api-tokens-revoke-item", &[("item", token.name.as_str().into())]))
                         .action(ACTION_ASK_REVOKE.to_owned())
                         .arguments(vec![json!(token.id)]))}
                 }

@@ -3,7 +3,7 @@ use super::Row;
 use crate::sdui::fields::{
     CollectionIcon, render_collection_action_button, render_collection_step_button,
 };
-use crate::sdui::schema::{ClosureCtx, ElementKind};
+use crate::sdui::schema::ElementKind;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::json;
 
@@ -49,9 +49,9 @@ pub(super) fn render_step(
 
 pub(super) fn render_delete_button(
     action: &str,
+    label: &str,
     name: &str,
     row: &Row<'_>,
-    ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     let params = if action.starts_with("$field.") {
@@ -59,9 +59,8 @@ pub(super) fn render_delete_button(
     } else {
         json!([row.index, row.entry.0])
     };
-    let label = ctx.sdui("sdui-key-value-remove");
     render_collection_action_button(
-        &label,
+        label,
         CollectionIcon::Remove,
         row.size,
         action,

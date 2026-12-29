@@ -45,6 +45,7 @@ impl SchemaComponent for FilterRow {
             .class("kxed-tab-group-filter")
             .role("tablist")
             .data("livecell-tabs", "")
+            .data("kxed-errors-label", child_ctx.sdui("sdui-tabs-errors"))
             .directive(
                 "x-data",
                 format!("kxedTabGroups({{tabs:'{name}',group:{active}}})"),

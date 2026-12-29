@@ -115,6 +115,9 @@ const ACE_ZH_CN: Record<string, string> = {
   'text-input.aria-roledescription': '代码编辑器',
   'gutter.code-folding.closed.title': '展开代码',
   'gutter.code-folding.open.title': '收起代码',
+  'editor.scroller.aria-roledescription': '代码编辑器',
+  'editor.gutter.aria-roledescription': '行号栏',
+  'editor.gutter.aria-label': '行号栏，按 Enter 后用方向键操作，按 Escape 退出',
 }
 
 export const dictionary = (language: string): Record<string, Record<string, string>> => (language === 'zh_cn' ? { zh_cn: ZH_CN } : {})
@@ -125,7 +128,13 @@ export function translateAce(editor: any, language: string) {
   const defaults = ace?.require('ace/lib/default_english_messages')?.defaultEnglishMessages
   if (language !== 'zh_cn' || !defaults) return
   ace.config.setMessages({ ...defaults, ...ACE_ZH_CN })
-  editor?.textInput?.setAriaLabel?.()
+  if (!editor) return
+  editor.textInput.setAriaLabel()
+  // 键盘可达选项在代码框建好时就按英文写了这几条，这里重写。
+  const { scroller, $gutter } = editor.renderer
+  scroller.setAttribute('aria-roledescription', ACE_ZH_CN['editor.scroller.aria-roledescription'])
+  $gutter.setAttribute('aria-roledescription', ACE_ZH_CN['editor.gutter.aria-roledescription'])
+  $gutter.setAttribute('aria-label', ACE_ZH_CN['editor.gutter.aria-label'])
 }
 
 // 选表格大小的格子把读屏文字写死成英文，不经过词典，弹层打开后换掉。

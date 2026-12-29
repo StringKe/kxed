@@ -187,7 +187,8 @@ fn single_image_wall_swaps_the_add_tile_for_the_image() {
         tile.contains("aria-label=\"Replace\"") && tile.contains("x-on:click=\"pick()\""),
         "{tile}"
     );
-    assert!(tile.contains("aria-label=\"Remove\""), "{tile}");
+    assert!(tile.contains("aria-label=\"Remove photo.png\""), "{tile}");
+    assert!(tile.contains("x-bind:aria-label=\"fileNames()\""), "{tile}");
 
     // 取不到访问地址的图是一枚占位图标，文件名留给读屏。
     let bare = wall(
@@ -200,6 +201,29 @@ fn single_image_wall_swaps_the_add_tile_for_the_image() {
         ),
         "{bare}"
     );
+}
+
+#[test]
+fn file_buttons_follow_the_language_word_order_and_keep_custom_labels() {
+    let hi = crate::sdui::i18n::Locale::parse("hi").unwrap();
+    let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&hi, None);
+    let state = json!({"gallery": [image("g/1.png", None), image("g/2.png", None)]});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false)
+        .with_page_language(page);
+    let html = ImageUpload::new("gallery")
+        .multiple()
+        .keep_existing_files()
+        .reorderable()
+        .delete_label("Discard")
+        .unverified_tokens()
+        .render_schema_to_string(&ctx);
+    assert!(
+        html.contains("aria-label=\"photo.png ऊपर ले जाएं\""),
+        "{html}"
+    );
+    assert!(html.contains("aria-label=\"Discard photo.png\""), "{html}");
 }
 
 #[test]
@@ -216,12 +240,13 @@ fn multi_image_wall_keeps_the_add_tile_until_the_limit() {
     // 多图不在原方块上换图，方块里没有进度和替换键。
     assert!(!open.contains("aria-label=\"Replace\""), "{open}");
     assert_eq!(count(&open, "kxed-image-tile-progress"), 1, "{open}");
+    assert!(open.contains("x-bind:aria-label=\"item.name\""), "{open}");
 
     // 到了数量上限：加号消失，file input 禁用，拖进来的文件也不接。
     let full = wall(two.clone(), gallery().max_files(2_usize));
     assert_eq!(count(&full, "kxed-image-add"), 0, "{full}");
     assert!(full.contains(" disabled"), "{full}");
-    assert_eq!(count(&full, "aria-label=\"Remove\""), 2, "{full}");
+    assert_eq!(count(&full, "aria-label=\"Remove photo.png\""), 2, "{full}");
 
     // 只读：只剩图片，没有加号、操作键和提示。
     let locked = wall(two, gallery().max_files(3_usize).readonly());

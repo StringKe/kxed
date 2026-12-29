@@ -78,6 +78,8 @@ fn collapsible_blocks_only_move_local_alpine_state() {
         "{html}"
     );
     assert!(html.contains("x-on:click=\"toggleItem()\""), "{html}");
+    assert!(html.contains("aria-label=\"Toggle Hero\""), "{html}");
+    assert!(html.contains("aria-label=\"Remove Hero\""), "{html}");
     assert!(html.contains("class=\"kxed-builder-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
@@ -98,7 +100,7 @@ fn cloning_sends_the_block_identity_to_field_duplicate() {
                 .render_schema_to_string(ctx)
         },
     );
-    let clone = "aria-label=\"Clone\"";
+    let clone = "aria-label=\"Clone Hero\"";
     let params = "data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]\"";
     assert!(html.contains(clone), "{html}");
     assert!(html.contains(params), "{html}");

@@ -135,6 +135,35 @@ fn group_required_without_a_submitted_value_fails_validation() {
 }
 
 #[test]
+fn required_multiple_group_states_it_once_on_the_group() {
+    let field = colors().multiple().required().label("Colors");
+    let html = render_group(&field, json!({}));
+    // 客户端规则的提示语里也有 required，只认原生布尔属性。
+    let native = |value: &str, html: &str| {
+        let tag = input_tag(html, value);
+        tag.contains(" required ") || tag.contains(" required>")
+    };
+    assert!(!native("red", &html), "{html}");
+    assert!(
+        html.contains("role=\"group\" aria-describedby=\"colors-required\""),
+        "{html}"
+    );
+    assert!(html.contains("id=\"colors-required\""), "{html}");
+
+    // 单选的原生 required 本来就按整组生效，仍写在每一项上；aria-required 只有 radiogroup 认。
+    let radio = render_group(&colors().required(), json!({}));
+    assert!(native("red", &radio), "{radio}");
+    assert!(
+        !input_tag(&radio, "red").contains("aria-required"),
+        "{radio}"
+    );
+    assert!(
+        radio.contains("role=\"radiogroup\" aria-required=\"true\""),
+        "{radio}"
+    );
+}
+
+#[test]
 fn group_option_labels_stay_escaped() {
     let html = render_group(
         &ChipGroup::make("colors").options([ChipOption::new("raw", "<b>Red</b>")]),
@@ -145,9 +174,11 @@ fn group_option_labels_stay_escaped() {
 }
 
 #[test]
-fn group_links_to_its_field_label_with_group_role() {
+fn group_links_to_its_field_label_with_a_role_matching_its_mode() {
     let html = render_group(&colors().label("Colors"), json!({}));
     assert!(html.contains("id=\"colors-label\""), "{html}");
     assert!(html.contains("aria-labelledby=\"colors-label\""), "{html}");
-    assert!(html.contains("role=\"group\""), "{html}");
+    assert!(html.contains("role=\"radiogroup\""), "{html}");
+    let multiple = render_group(&colors().multiple(), json!({}));
+    assert!(multiple.contains("role=\"group\""), "{multiple}");
 }

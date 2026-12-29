@@ -151,22 +151,39 @@ function readGroups(group: HTMLElement) {
 export function navGroup() {
   // 开合由分组头里的按钮触发，那时 $el 是按钮而不是分组根，所以根在 init 时留下。
   let group: HTMLElement
+  const lifetime = new AbortController()
   const name = () => group.dataset.kxedGroup ?? ''
   const sync = (self: ReturnType<typeof navGroup>, next: boolean) => {
     self.expanded = next
-    self.collapsed = !next
     self.openState = next ? 'true' : 'false'
   }
   return component({
     expanded: true,
-    collapsed: false,
     openState: 'true',
+    compact: false,
+    // 图标栏形态：分组头收掉，收起的分组由样式一律露出条目。desktop 与 narrow 读外层 kxedSidebar 的，这里声明会盖住它；
+    // 固定侧栏没有外层作用域，折叠只写在面板根上。
+    get rail() {
+      const shell = this as object as { desktop?: boolean; narrow?: boolean; compact: boolean }
+      if (shell.desktop === undefined) return !shell.compact && group.closest<HTMLElement>('[data-kxed-sidebar]')?.dataset.kxedSidebar === 'collapsed'
+      return !shell.desktop && !shell.narrow
+    },
+    // 只决定分组体的 inert，图标栏里露出的条目必须能操作。
+    get collapsed(): boolean {
+      return !this.expanded && !this.rail
+    },
     init() {
       const self = this
       group = self.$el
+      const media = window.matchMedia(NARROW)
+      self.compact = media.matches
+      media.addEventListener('change', () => (self.compact = media.matches), { signal: lifetime.signal })
       const stored = readGroups(group)[name()]
       const holdsCurrent = !!group.querySelector('[aria-current="page"], [data-kxed-trail]')
       sync(self, holdsCurrent || (typeof stored === 'boolean' ? stored : group.dataset.kxedGroupOpen !== 'false'))
+    },
+    destroy() {
+      lifetime.abort()
     },
     toggle() {
       const self = this

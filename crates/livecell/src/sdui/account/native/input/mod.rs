@@ -16,7 +16,7 @@ pub struct AccountInput {
     required: bool,
     autofocus: bool,
     revealable: bool,
-    reveal_labels: Option<(String, String)>,
+    reveal_label: Option<String>,
     helper: Option<String>,
     tooltip: Option<String>,
     error: Option<String>,
@@ -41,7 +41,7 @@ impl AccountInput {
             required: false,
             autofocus: false,
             revealable: false,
-            reveal_labels: None,
+            reveal_label: None,
             helper: None,
             tooltip: None,
             error: None,
@@ -86,10 +86,10 @@ impl AccountInput {
         revealable() => revealable = true;
     }
 
-    /// 自定义显隐切换按钮的「显示 / 隐藏」文案。
-    pub fn reveal_labels(mut self, show: impl Into<String>, hide: impl Into<String>) -> Self {
+    /// 自定义显隐切换按钮的名称；名称固定，开合状态由 `aria-pressed` 表达。
+    pub fn reveal_label(mut self, label: impl Into<String>) -> Self {
         self.revealable = true;
-        self.reveal_labels = Some((show.into(), hide.into()));
+        self.reveal_label = Some(label.into());
         self
     }
 
@@ -176,15 +176,13 @@ impl AccountInput {
         let id_ref = id.as_str();
         let input_ref = &input;
         let reveal_toggle = (!checkbox && self.kind == "password" && self.revealable).then(|| {
-            let (show, hide) = self
-                .reveal_labels
+            let name = self
+                .reveal_label
                 .clone()
-                .unwrap_or_else(|| super::hooks::default_reveal_labels(lang));
-            let button = crate::sdui::fields::reveal::button(&show)
+                .unwrap_or_else(|| super::hooks::default_reveal_label(lang, &self.label));
+            let button = crate::sdui::fields::reveal::button(&name)
                 .extra_attribute("aria-controls", id_ref)
-                .extra_attribute("data-kxed-password-toggle", id_ref)
-                .extra_attribute("data-kxed-show-label", show.as_str())
-                .extra_attribute("data-kxed-hide-label", hide.as_str());
+                .extra_attribute("data-kxed-password-toggle", id_ref);
             crate::sdui::fields::reveal::html(&button)
         });
         let reveal_toggle_ref = reveal_toggle.as_deref();

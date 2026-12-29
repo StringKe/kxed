@@ -23,7 +23,7 @@ pub struct Notification {
 }
 
 impl Notification {
-    /// 唯一构造入口，默认 level 是 `info`、时长 4 秒、不带语义色。
+    /// 唯一构造入口，默认 level 是 `info`、时长 5 秒、不带语义色。
     pub fn make(title: impl Into<String>) -> Self {
         Self {
             level: LEVEL_INFO.to_string(),
@@ -104,7 +104,7 @@ impl Notification {
         self.extra_class(class)
     }
 
-    /// 自动消失前的存活时长，传 `Duration`；零时长等于 `persistent()`。
+    /// 自动消失前的存活时长，传 `Duration`；零时长等于 `persistent()`，短于 5 秒按 5 秒。带动作的通知不自动消失。
     pub fn duration(mut self, duration: impl Into<NotificationDuration>) -> Self {
         self.payload.duration = duration.into();
         self

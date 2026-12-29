@@ -192,7 +192,7 @@ function rangeHover(root: HTMLElement, event: Event) {
   if (locked) return
   const anchor = start.value.trim()
   if (!ISO_DATE.test(anchor)) return
-  if (event.type === 'pointerout') {
+  if (event.type === 'pointerout' || event.type === 'focusout') {
     const related = (event as PointerEvent).relatedTarget
     if (related instanceof Element && related.closest('[data-kxed-range-body]')) return
     refreshHighlights(root, anchor, end.value.trim(), locked)
@@ -210,7 +210,7 @@ function rangeHover(root: HTMLElement, event: Event) {
 function rangeEvent(root: HTMLElement, event: Event, kxed?: KxedBrowser) {
   if (!(event.target instanceof Element)) return
   if (event.type === 'click') return rangeClick(root, event.target, kxed)
-  if (event.type === 'pointerover' || event.type === 'pointerout') return rangeHover(root, event)
+  if (['pointerover', 'pointerout', 'focusin', 'focusout'].includes(event.type)) return rangeHover(root, event)
   if (!event.target.matches(PART)) return
   const partInput = event.target as HTMLInputElement
   if (programmaticParts.has(partInput)) {
@@ -235,6 +235,6 @@ function rangeEvent(root: HTMLElement, event: Event, kxed?: KxedBrowser) {
 export const dateRangePlugin: KxedPlugin = {
   name: 'kxed:date-range',
   setup(kxed) {
-    return kxed.directive('date-range', ['input', 'change', 'click', 'pointerover', 'pointerout'], (root, event) => rangeEvent(root, event, kxed))
+    return kxed.directive('date-range', ['input', 'change', 'click', 'pointerover', 'pointerout', 'focusin', 'focusout'], (root, event) => rangeEvent(root, event, kxed))
   },
 }

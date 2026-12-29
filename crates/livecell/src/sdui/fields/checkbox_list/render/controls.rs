@@ -1,5 +1,5 @@
-use crate::sdui::fields::choice::OptionText;
-use crate::sdui::schema::{ChoiceControlKind, ElementKind, Size, Variant, prepared::PreparedField};
+use crate::sdui::fields::choice::{OptionText, option_input_attributes};
+use crate::sdui::schema::{ElementKind, Size, Variant, prepared::PreparedField};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 #[allow(clippy::too_many_arguments)]
@@ -15,8 +15,7 @@ pub(super) fn render_option(
     group_heading: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
-    let mut input_attrs = prepared
-        .choice_control_attributes(ChoiceControlKind::Checkbox)
+    let mut input_attrs = option_input_attributes(prepared, true)
         .data("livecell-value", "array")
         .id(id)
         .attr("type", "checkbox")

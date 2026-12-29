@@ -165,6 +165,7 @@ async fn results_are_grouped_in_arrival_order_and_carry_keyboard_indexes() {
     }
     assert!(html.contains("href=\"/orders/12\""));
     assert!(html.contains("x-data=\"kxedSearch({open: true})\""));
+    assert!(html.contains("x-on:focusout=\"focusOut($event)\""));
 }
 
 #[tokio::test]

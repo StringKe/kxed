@@ -113,6 +113,26 @@ fn plain_disabled_and_readonly_sliders_set_state_attributes() {
 }
 
 #[test]
+fn error_and_descriptions_reach_the_focusable_thumb() {
+    let html = Slider::make("volume")
+        .required()
+        .helper_text("Loudness")
+        .tooltip("Percent")
+        .error("Too loud")
+        .render_to_string();
+    let at = html.find("role=\"slider\"").expect("thumb renders");
+    let start = html[..at].rfind('<').expect("tag opens");
+    let thumb = &html[start..at + html[at..].find('>').expect("tag closes")];
+    assert!(thumb.contains("aria-invalid=\"true\""), "{thumb}");
+    assert!(
+        thumb.contains("aria-describedby=\"volume-error volume-helper kxed-tooltip-field-volume\""),
+        "{thumb}"
+    );
+    // slider 角色不认 aria-required。
+    assert!(!thumb.contains("aria-required"), "{thumb}");
+}
+
+#[test]
 fn slider_size_lands_on_the_control_and_defaults_to_md() {
     let default = Slider::make("volume").render_to_string();
     assert_eq!(

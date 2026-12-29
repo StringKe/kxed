@@ -3,6 +3,41 @@ use crate::sdui::schema::ClosureCtx;
 #[cfg(feature = "fly")]
 use serde_json::json;
 
+/// 带 `role="combobox"` 的元素开始标签，即读屏实际聚焦的那个。
+fn combobox_tag(html: &str) -> &str {
+    let at = html.find("role=\"combobox\"").expect("combobox renders");
+    let start = html[..at].rfind('<').expect("tag opens");
+    &html[start..at + html[at..].find('>').expect("tag closes")]
+}
+
+#[test]
+fn required_state_error_and_descriptions_reach_the_focusable_trigger() {
+    let field = || {
+        Select::make("role")
+            .options([SelectOption::new("admin", "Admin")])
+            .required()
+            .helper_text("Pick one")
+            .tooltip("Who they are")
+            .error("Bad")
+    };
+    for select in [
+        field(),
+        field().searchable(),
+        field().multiple(),
+        field().disabled(),
+    ] {
+        let html = select.render_to_string();
+        let trigger = combobox_tag(&html);
+        for needle in [
+            "aria-required=\"true\"",
+            "aria-invalid=\"true\"",
+            "aria-describedby=\"role-error role-helper kxed-tooltip-field-role\"",
+        ] {
+            assert!(trigger.contains(needle), "{needle}: {trigger}");
+        }
+    }
+}
+
 #[test]
 fn resolved_options_deduplicates_by_value_preserving_order_and_latest_label() {
     let select = Select::make("role")

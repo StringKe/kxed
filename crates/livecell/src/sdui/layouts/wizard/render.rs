@@ -167,6 +167,7 @@ impl Wizard {
                 .id(format!("{dom}-panel-{index}"))
                 .class(ElementKind::WIZARD_PANEL.default_classes())
                 .role("tabpanel")
+                .tabindex(-1)
                 .aria("labelledby", format!("{dom}-step-{index}"))
                 .data("livecell-key", format!("wizard:{name}:{index}"));
             let mut declarations = step.columns.declarations(&step_ctx);
@@ -219,14 +220,17 @@ impl Wizard {
         sink: &mut RenderSink<'_>,
     ) {
         let step = params(&[ctx.item_path(name).into()]);
+        // 固定 key：首步只有「下一步」，没有 key 时换步会把这个按钮节点原位改成「上一步」。
         let prev = (progress.active > 0).then(|| {
             let attrs = step_button_attrs(Variant::Default)
+                .data("livecell-key", format!("wizard:{name}:prev"))
                 .data("livecell-click", crate::sdui::FIELD_PREV)
                 .data("livecell-params", &step);
             (attrs, self.previous_label.get(ctx))
         });
         let next = (progress.active < progress.last).then(|| {
             let mut attrs = step_button_attrs(Variant::Filled)
+                .data("livecell-key", format!("wizard:{name}:next"))
                 .data("livecell-click", crate::sdui::FIELD_NEXT)
                 .data("livecell-params", &step)
                 .data("livecell-validate", "");

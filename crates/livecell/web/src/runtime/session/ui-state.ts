@@ -7,6 +7,7 @@ import { isSameWindowLink, isShiftMultiSort, multiSortUrl } from './link-nav'
 import { syncConnectionDataset, syncDisconnectAttrs, syncOfflineScent } from './connection-marks'
 import { ModalDialog } from '#runtime/ui/modal-dialog'
 import { closableNotice } from '#runtime/ui/notice'
+import { countdown, NOTICE_MS } from '#runtime/ui/notice-countdown'
 import { connectionNoticeText, noticeText } from '#runtime/ui/notice-text'
 import type { DisconnectDetail } from '#runtime/transport/websocket'
 import { guardPopstate, type PopstateGuard } from './popstate-guard'
@@ -15,7 +16,6 @@ import { atRenderedValue, valueActionPaths } from '#runtime/dom/unsaved-input'
 const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
 const RECONNECTED_ID = 'lc-livecell-reconnected'
-const RECONNECTED_DURATION_MS = 3000
 // 断开超过这么久才显示断线提示：重连握手通常在这之内完成，短暂断线不让提示条闪一下。
 export const OFFLINE_DELAY_MS = 1000
 
@@ -75,7 +75,6 @@ export class KxedUiState {
   #offline = false
   #offlineTimer = 0
   #lastDisconnect: DisconnectDetail | null = null
-  #reconnectedTimer = 0
   #leaveGuarded = false
   #leaveConfirmed = false
   #popstate: PopstateGuard | null = null
@@ -235,16 +234,11 @@ export class KxedUiState {
     if (!stack) return
     const existing = typeof document.getElementById === 'function' ? document.getElementById(RECONNECTED_ID) : null
     if (existing) dismissNotification(existing)
-    window.clearTimeout(this.#reconnectedTimer)
     const text = connectionNoticeText(null)
     const { toast, close } = closableNotice({ id: RECONNECTED_ID, className: 'kxed-reconnected-toast', title: text.reconnected, level: 'success', role: 'status', polite: true }, text.dismiss)
-    const dismiss = () => {
-      window.clearTimeout(this.#reconnectedTimer)
-      dismissNotification(toast)
-    }
-    close.addEventListener('click', dismiss)
+    close.addEventListener('click', () => dismissNotification(toast))
     stack.append(toast)
-    this.#reconnectedTimer = window.setTimeout(dismiss, RECONNECTED_DURATION_MS)
+    countdown(toast, NOTICE_MS, () => dismissNotification(toast))
   }
 
   #resetPage() {

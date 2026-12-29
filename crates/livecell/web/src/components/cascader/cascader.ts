@@ -21,11 +21,18 @@ export function cascaderRequest(target: string, option: CascaderOptionData, chec
   return updates.length + calls.length === 0 ? null : { updates, calls }
 }
 
+// 搜索框没有高亮项时回车不选任何项；浮层打开时挡住外层表单的隐式提交。有高亮项的回车归 combobox。
+function blockSubmit(search: Element, event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return
+  if (search.classList.contains('kxed-options-search') && !search.hasAttribute('aria-activedescendant') && search.getAttribute('aria-expanded') !== 'false') event.preventDefault()
+}
+
 export const cascaderPlugin: KxedPlugin = {
   name: 'kxed:cascader',
   setup(kxed) {
-    return kxed.directive('cascader', ['click'], (root, event) => {
+    return kxed.directive('cascader', ['click', 'keydown'], (root, event) => {
       if (!(event.target instanceof Element)) return
+      if (event.type === 'keydown') return blockSubmit(event.target, event as KeyboardEvent)
       const option = event.target.closest<HTMLElement>('[data-kxed-path]')
       if (!option || !root.contains(option) || option.getAttribute('aria-disabled') === 'true') return
       const check = event.target.closest<HTMLElement>('[data-kxed-check]')

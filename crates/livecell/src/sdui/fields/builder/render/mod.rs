@@ -6,7 +6,8 @@ use super::block::owned_blocks;
 use super::target::BlockTarget;
 use super::{BlockPlan, Builder, BuilderBlock};
 use crate::sdui::fields::{
-    collection_item_scope, render_collapsible_collection_body, render_collection_toggle_button,
+    collection_item_scope, item_button_label, render_collapsible_collection_body,
+    render_collection_toggle_button,
 };
 use crate::sdui::schema::{
     ClosureCtx, ElementKind,
@@ -161,15 +162,17 @@ impl Builder {
             sink.push_asset(asset.clone());
         }
         let header_class = ElementKind::BUILDER_HEADER.default_classes();
+        let title = self.block_title(block, kind, &block_ctx);
+        let title_ref = title.as_str();
         let block_ctx_ref = &block_ctx;
         let rendered_cell = std::cell::Cell::new(Some(rendered));
         sink.render(view! {
             <div ..shell_attrs>
                 <div class=header_class>
                     {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        self.render_block_header_inner(block, kind, block_ctx_ref, plan, s2);
+                        self.render_block_header_inner(block, kind, block_ctx_ref, title_ref, plan, s2);
                         if let Some(rendered) = rendered_cell.take() {
-                            self.render_block_actions(prepared, ctx, identity, index, plan, rendered, s2);
+                            self.render_block_actions(prepared, ctx, identity, index, title_ref, plan, rendered, s2);
                         }
                     })}
                 </div>
@@ -183,16 +186,13 @@ impl Builder {
         block: &BuilderBlock,
         kind: &str,
         block_ctx: &ClosureCtx<'_>,
+        title: &str,
         plan: &BlockPlan,
         sink: &mut RenderSink<'_>,
     ) {
         if plan.collapsible {
-            render_collection_toggle_button(
-                "sdui-builder-toggle-block",
-                self.field.size.get(block_ctx),
-                block_ctx,
-                sink,
-            );
+            let label = item_button_label(block_ctx, "sdui-builder-toggle-block", title);
+            render_collection_toggle_button(&label, self.field.size.get(block_ctx), sink);
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             let icon_class = ElementKind::BUILDER_ICON.default_classes();
@@ -204,8 +204,7 @@ impl Builder {
             });
         }
         let label_class = ElementKind::BUILDER_LABEL.default_classes();
-        let title = self.block_title(block, kind, block_ctx);
-        sink.render(view! { <span class=label_class>{title.as_str()}</span> });
+        sink.render(view! { <span class=label_class>{title}</span> });
     }
 
     /// 预览与表单互斥：只有声明了 preview 的块才换成只读形态。
@@ -247,6 +246,7 @@ impl Builder {
         ctx: &ClosureCtx<'_>,
         identity: &(String, String),
         index: usize,
+        title: &str,
         plan: &BlockPlan,
         rendered: RenderedPaths,
         sink: &mut RenderSink<'_>,
@@ -272,15 +272,17 @@ impl Builder {
                     if !plan.interactive {
                         return;
                     }
+                    let named = |key: &str| item_button_label(ctx, key, title);
                     if plan.count > 1 {
-                        let (up, down) = (ctx.sdui("sdui-move-up"), ctx.sdui("sdui-move-down"));
+                        let (up, down) =
+                            (named("sdui-move-up-item"), named("sdui-move-down-item"));
                         target.render_step(&reorder, &up, -1, index == 0, s);
                         target.render_step(&reorder, &down, 1, index + 1 == plan.count, s);
                     }
                     if plan.cloneable {
-                        target.render_clone(&self.add_name(ctx), &ctx.sdui("sdui-clone"), s);
+                        target.render_clone(&self.add_name(ctx), &named("sdui-clone-item"), s);
                     }
-                    target.render_remove(&self.delete_name(ctx), &ctx.sdui("sdui-remove"), s);
+                    target.render_remove(&self.delete_name(ctx), &named("sdui-remove-item"), s);
                 })}
             </div>
         });

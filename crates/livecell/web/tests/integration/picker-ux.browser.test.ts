@@ -162,7 +162,7 @@ it('在可搜索下拉的 .kxed-options-search 里按 Enter 时被拦下，不�
     await page.waitForFunction(() => document.activeElement?.id === 'opt-search')
     await page.keyboard.press('Enter')
     expect(await page.evaluate(() => (window as ProbeWindow).__submitted)).toBe(0)
-    expect(await page.evaluate(() => (window as ProbeWindow).__picked)).toStrictEqual(['opt-1'])
+    expect(await page.evaluate(() => (window as ProbeWindow).__picked)).toStrictEqual([])
 
     // Even when no options are visible, Enter in search must not submit outer form
     await page.evaluate(() => {

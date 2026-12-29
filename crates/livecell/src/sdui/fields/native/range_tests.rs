@@ -86,6 +86,16 @@ fn a_button_trigger_shows_both_dates_and_hidden_state_feeds_one_carrier() {
 }
 
 #[test]
+fn the_calendar_ships_an_empty_status_region_for_the_end_date_prompt() {
+    let html = render_with(&RangePicker::make("stay"), json!({}), false);
+    let html = crate::sdui::strip_kx_anchors(&html);
+    assert!(
+        html.contains("role=\"status\" data-kxed-range-status=\"Select an end date\"></p>"),
+        "{html}"
+    );
+}
+
+#[test]
 fn a_deferred_range_submits_only_the_carrier_not_each_date() {
     let html = render_with(&RangePicker::make("stay"), json!({}), false);
     let carrier = input(&html, "data-kxed-carrier");

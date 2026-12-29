@@ -186,12 +186,12 @@ macro_rules! upload_builders {
         }
 
         pub fn delete_label(mut self, label: impl IntoClosure<String>) -> Self {
-            self.core.view.delete_label = label.into_closure();
+            self.core.view.delete_label = Some(label.into_closure());
             self
         }
 
         pub fn download_label(mut self, label: impl IntoClosure<String>) -> Self {
-            self.core.view.download_label = label.into_closure();
+            self.core.view.download_label = Some(label.into_closure());
             self
         }
 
@@ -200,8 +200,8 @@ macro_rules! upload_builders {
             up: impl IntoClosure<String>,
             down: impl IntoClosure<String>,
         ) -> Self {
-            self.core.view.move_up_label = up.into_closure();
-            self.core.view.move_down_label = down.into_closure();
+            self.core.view.move_up_label = Some(up.into_closure());
+            self.core.view.move_down_label = Some(down.into_closure());
             self
         }
     };

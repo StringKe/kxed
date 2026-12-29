@@ -5,6 +5,7 @@ mod builders;
 pub(super) mod descriptor;
 mod dropzone;
 mod image;
+mod labels;
 mod list;
 mod render;
 mod status;
@@ -17,7 +18,8 @@ pub use image::ImageUpload;
 pub use list::FilePanelLayout;
 
 use descriptor::{FilePolicy, TokenCheck};
-use list::{FileLabels, FileList};
+use labels::{FileLabel, FileLabels};
+use list::FileList;
 use render::render_upload;
 
 use crate::sdui::RenderSink;
@@ -82,10 +84,10 @@ pub(super) struct View {
     pub(super) deletable: Closure<bool>,
     pub(super) file_url: Option<Closure<String>>,
     pub(super) preview_url: Option<Closure<String>>,
-    pub(super) delete_label: Closure<String>,
-    pub(super) download_label: Closure<String>,
-    pub(super) move_up_label: Closure<String>,
-    pub(super) move_down_label: Closure<String>,
+    pub(super) delete_label: Option<Closure<String>>,
+    pub(super) download_label: Option<Closure<String>>,
+    pub(super) move_up_label: Option<Closure<String>>,
+    pub(super) move_down_label: Option<Closure<String>>,
 }
 
 impl View {
@@ -100,10 +102,10 @@ impl View {
             deletable: Closure::value(true),
             file_url: None,
             preview_url: None,
-            delete_label: crate::sdui::i18n::msg("sdui-remove"),
-            download_label: crate::sdui::i18n::msg("sdui-download"),
-            move_up_label: crate::sdui::i18n::msg("sdui-move-up"),
-            move_down_label: crate::sdui::i18n::msg("sdui-move-down"),
+            delete_label: None,
+            download_label: None,
+            move_up_label: None,
+            move_down_label: None,
         }
     }
 
@@ -133,10 +135,30 @@ impl View {
             aspect_ratio,
             size,
             labels: FileLabels {
-                delete: self.delete_label.get(ctx),
-                download: self.download_label.get(ctx),
-                move_up: self.move_up_label.get(ctx),
-                move_down: self.move_down_label.get(ctx),
+                delete: FileLabel::resolve(
+                    ctx,
+                    self.delete_label.as_ref(),
+                    "sdui-remove",
+                    "sdui-remove-item",
+                ),
+                download: FileLabel::resolve(
+                    ctx,
+                    self.download_label.as_ref(),
+                    "sdui-download",
+                    "sdui-download-item",
+                ),
+                move_up: FileLabel::resolve(
+                    ctx,
+                    self.move_up_label.as_ref(),
+                    "sdui-move-up",
+                    "sdui-move-up-item",
+                ),
+                move_down: FileLabel::resolve(
+                    ctx,
+                    self.move_down_label.as_ref(),
+                    "sdui-move-down",
+                    "sdui-move-down-item",
+                ),
             },
         }
     }

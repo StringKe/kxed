@@ -11,7 +11,7 @@ impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let prepared = prepared.shaped(Leaf::Editor);
-        let (wrap_attrs, show_line_numbers, textarea_attrs) = {
+        let (wrap_attrs, show_line_numbers, textarea_attrs, leave_hint) = {
             let ctx = prepared.ctx();
             let options = serde_json::json!({ "tab": self.indent.get(&ctx) });
             let rows = self.rows.get(&ctx).max(1);
@@ -24,11 +24,18 @@ impl CodeEditor {
                 wrap_attrs = wrap_attrs.attr("tabindex", "-1");
             }
             let show_line_numbers = self.line_numbers.get(&ctx);
-            (
-                wrap_attrs,
-                show_line_numbers,
-                textarea_attributes(&prepared),
-            )
+            let mut textarea_attrs = textarea_attributes(&prepared);
+            // 只读与禁用时 Tab 不被拦截，不需要离开提示。
+            let leave_hint = if self.field.is_interactive(&ctx) {
+                let id = format!("{}-keys", prepared.name);
+                let mut described = prepared.described_by(&ctx);
+                described.push(id.clone());
+                textarea_attrs = textarea_attrs.aria("describedby", described.join(" "));
+                Some((id, ctx.sdui("sdui-code-editor-leave-hint")))
+            } else {
+                None
+            };
+            (wrap_attrs, show_line_numbers, textarea_attrs, leave_hint)
         };
         let syntax = self.syntax;
         let value_ref = value.as_str();
@@ -47,6 +54,10 @@ impl CodeEditor {
             |s| {
                 crate::sdui::bundles::push_sdui_components(s);
                 control.render_to(s);
+                if let Some((id, text)) = &leave_hint {
+                    view! { <p id={id.as_str()} class="kxed-code-editor-hint">{text.as_str()}</p> }
+                        .render_to(s);
+                }
             },
             sink,
         );

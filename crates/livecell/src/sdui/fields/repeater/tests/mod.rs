@@ -32,6 +32,7 @@ fn collapsible_items_toggle_local_alpine_state_only() {
         "{html}"
     );
     assert!(html.contains("x-on:click=\"toggleItem()\""), "{html}");
+    assert!(html.contains("aria-label=\"Toggle Item 1\""), "{html}");
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
@@ -61,12 +62,35 @@ fn item_count_bounds_remove_the_buttons_that_would_break_them() {
     );
 
     let floored = members().min_items(2).render_to_string();
-    assert!(!floored.contains("aria-label=\"Remove\""), "{floored}");
-    assert!(floored.contains("aria-label=\"Move down\""), "{floored}");
+    assert!(!floored.contains("aria-label=\"Remove "), "{floored}");
+    assert!(
+        floored.contains("aria-label=\"Move down Item 1\""),
+        "{floored}"
+    );
 
     let fixed = members().without_reordering().render_to_string();
-    assert!(!fixed.contains("aria-label=\"Move down\""), "{fixed}");
-    assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
+    assert!(!fixed.contains("aria-label=\"Move down "), "{fixed}");
+    assert!(fixed.contains("aria-label=\"Remove Item 1\""), "{fixed}");
+}
+
+#[test]
+fn row_buttons_and_item_groups_are_named_after_the_item() {
+    let html = members()
+        .item_label(|_: &ClosureCtx<'_>| "Ada".to_string())
+        .render_to_string();
+    assert!(html.contains("role=\"group\" aria-label=\"Ada\""), "{html}");
+    assert!(html.contains("aria-label=\"Remove Ada\""), "{html}");
+    assert!(html.contains("aria-label=\"Move up Ada\""), "{html}");
+}
+
+#[test]
+fn row_button_names_follow_the_word_order_of_the_language() {
+    let hi = crate::sdui::i18n::Locale::parse("hi").unwrap();
+    let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&hi, None);
+    let html = members().render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
+    for name in ["आइटम 1 हटाएं", "आइटम 1 ऊपर ले जाएं"] {
+        assert!(html.contains(&format!("aria-label=\"{name}\"")), "{html}");
+    }
 }
 
 /// 删除是 subtle 的危险色 ActionIcon，颜色挂在与语言无关的 class 上，中文界面里同样生效。
@@ -75,7 +99,7 @@ fn the_remove_button_is_a_danger_action_icon_in_every_locale() {
     let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
     let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
     let html = members().render_schema_to_string(&ClosureCtx::empty().with_page_language(page));
-    assert!(html.contains("aria-label=\"移除\""), "{html}");
+    assert!(html.contains("aria-label=\"移除 第 1 项\""), "{html}");
     assert!(!html.contains("role=\"tooltip\""), "{html}");
     assert_eq!(
         html.matches("kxed-action-icon kxed-color-danger kxed-button-subtle")
@@ -121,7 +145,7 @@ fn cloning_sends_the_item_identity_to_field_duplicate() {
                 .render_schema_to_string(ctx)
         },
     );
-    let clone = "aria-label=\"Clone\"";
+    let clone = "aria-label=\"Clone Item 1\"";
     let params = "data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]\"";
     assert!(html.contains(clone), "{html}");
     assert!(html.contains(params), "{html}");

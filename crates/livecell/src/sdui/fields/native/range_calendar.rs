@@ -92,6 +92,7 @@ pub(crate) fn render_calendar_core(
         Some(civil::today()),
     );
 
+    let pick_end = ctx.sdui("sdui-range-pick-end");
     sink.render(view! {
         <div class={ElementKind::CALENDAR_HEADER.default_classes()}>
             {Lazy::new(|s| render_nav_button(-1, &prev_label, interactive, s))}
@@ -131,6 +132,7 @@ pub(crate) fn render_calendar_core(
                 })}
             </tbody>
         </table>
+        <p class="kxed-sr-only" role="status" data-kxed-range-status={&pick_end}></p>
     });
 }
 

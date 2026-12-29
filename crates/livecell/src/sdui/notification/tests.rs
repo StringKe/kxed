@@ -104,10 +104,44 @@ fn urgency_can_be_declared_against_the_level() {
 
 #[test]
 fn an_auto_dismissing_notification_starts_a_timer() {
-    let html = render_one(&Notification::success("Saved").duration(Duration::from_secs(3)));
-    assert!(html.contains("x-data=\"kxedNotification({ms: 3000})\""));
+    let html = render_one(&Notification::success("Saved").duration(Duration::from_secs(8)));
+    assert!(html.contains("x-data=\"kxedNotification({ms: 8000})\""));
     assert!(!html.contains("x-init"), "{html}");
     assert!(html.contains("data-kxed-notification-dismiss"));
+}
+
+#[test]
+fn an_auto_dismissing_notification_stays_at_least_five_seconds() {
+    let html = render_one(&Notification::success("Saved").duration(Duration::from_secs(2)));
+    assert!(
+        html.contains("x-data=\"kxedNotification({ms: 5000})\""),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_notification_with_actions_never_starts_a_timer() {
+    let html = render_one(
+        &Notification::success("Archived")
+            .action_html(Button::make("Undo").render_to_string())
+            .duration(Duration::from_secs(8)),
+    );
+    assert!(html.contains("kxed-notification-actions"));
+    assert!(!html.contains("kxedNotification("), "{html}");
+}
+
+/// `alert` 与 `status` 隐含 `aria-atomic="true"`，不关掉的话每来一条读屏都把区域里的旧通知重念一遍。
+#[test]
+fn live_regions_announce_only_what_was_added() {
+    let html = render(&[]);
+    assert!(
+        html.contains("aria-atomic=\"false\" role=\"alert\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("aria-atomic=\"false\" role=\"status\""),
+        "{html}"
+    );
 }
 
 #[test]
@@ -219,7 +253,7 @@ fn a_plain_text_message_still_renders_as_a_title() {
         )
     );
     assert!(html.contains("data-level=\"info\""));
-    assert!(html.contains("x-data=\"kxedNotification({ms: 4000})\""));
+    assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
 }
 
 #[test]

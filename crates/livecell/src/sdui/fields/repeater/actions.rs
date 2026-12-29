@@ -2,8 +2,8 @@
 
 use super::RepeaterLayout;
 use crate::sdui::fields::{
-    CollectionIcon, collection_item_scope, collection_located_params, render_button,
-    render_collection_action_button, render_collection_step_button,
+    CollectionIcon, collection_item_scope, collection_located_params, item_button_label,
+    render_button, render_collection_action_button, render_collection_step_button,
     render_collection_toggle_button, text_button, wire,
 };
 use crate::sdui::schema::{
@@ -49,18 +49,21 @@ impl ItemPlan {
     }
 }
 
-/// 条目外壳。折叠开关只切条目的局部状态，因此 `x-data` 挂在条目而不是整个字段上。
+/// 条目外壳，是以条目名称命名的分组。折叠开关只切条目的局部状态，因此 `x-data` 挂在条目而不是整个字段上。
 pub(super) fn item_shell_attrs(
     kind: ElementKind,
     prepared: &PreparedField<'_>,
     key: &str,
+    label: &str,
     index: usize,
     plan: &ItemPlan,
     sink: &mut RenderSink<'_>,
 ) -> AttrBag {
     let mut shell = AttrBag::new()
         .class(kind.default_classes())
-        .data("livecell-key", format!("repeater:{}:{key}", prepared.name));
+        .data("livecell-key", format!("repeater:{}:{key}", prepared.name))
+        .role("group")
+        .aria("label", label);
     if plan.draggable() {
         shell = shell.data("livecell-reorder-index", index.to_string());
     }
@@ -103,9 +106,22 @@ pub(super) struct ItemActions<'a> {
     pub key: &'a str,
     pub identity: Option<Value>,
     pub size: Size,
+    /// 条目的可读名称，进每个按钮名。
+    pub item: String,
 }
 
 impl ItemActions<'_> {
+    pub(super) fn named(mut self, label: Option<String>) -> Self {
+        if let Some(label) = label {
+            self.item = label;
+        }
+        self
+    }
+
+    fn button_label(&self, ctx: &ClosureCtx<'_>, key: &str) -> String {
+        item_button_label(ctx, key, &self.item)
+    }
+
     pub(super) fn render(
         &self,
         plan: &ItemPlan,
@@ -120,14 +136,14 @@ impl ItemActions<'_> {
             <div class={kind.default_classes()}>
                 @if plan.draggable() {
                     {Lazy::new(|s| self.render_drag_handle(s))}
-                    {Lazy::new(|s| self.render_step(-1, first, &ctx.sdui("sdui-move-up"), s))}
-                    {Lazy::new(|s| self.render_step(1, last, &ctx.sdui("sdui-move-down"), s))}
+                    {Lazy::new(|s| self.render_step(-1, first, &self.button_label(ctx, "sdui-move-up-item"), s))}
+                    {Lazy::new(|s| self.render_step(1, last, &self.button_label(ctx, "sdui-move-down-item"), s))}
                 }
                 @if plan.cloneable {
-                    {Lazy::new(|s| self.render_clone_button(&ctx.sdui("sdui-clone"), s))}
+                    {Lazy::new(|s| self.render_clone_button(&self.button_label(ctx, "sdui-clone-item"), s))}
                 }
                 @if plan.deletable {
-                    {Lazy::new(|s| self.render_remove(&ctx.sdui("sdui-remove"), s))}
+                    {Lazy::new(|s| self.render_remove(&self.button_label(ctx, "sdui-remove-item"), s))}
                 }
                 @if let Some(custom) = custom {
                     {Lazy::new(|s| custom.get(item_ctx).render(item_ctx, s))}
@@ -240,6 +256,12 @@ pub(super) fn render_add_button(
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
-pub(super) fn render_toggle_button(size: Size, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-    render_collection_toggle_button("sdui-repeater-toggle-item", size, ctx, sink);
+pub(super) fn render_toggle_button(
+    item: &str,
+    size: Size,
+    ctx: &ClosureCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    let label = item_button_label(ctx, "sdui-repeater-toggle-item", item);
+    render_collection_toggle_button(&label, size, sink);
 }

@@ -140,12 +140,8 @@ pub(super) fn single_page(
     page
 }
 
-pub(super) fn default_reveal_labels(lang: &str) -> (String, String) {
+pub(super) fn default_reveal_label(lang: &str, field: &str) -> String {
     let locale = crate::Locale::parse(lang).unwrap_or_default();
     let page = crate::sdui::i18n::Language::from(locale);
-    let builtin = crate::sdui::i18n::builtin();
-    (
-        builtin.text(&page, "sdui-password-show"),
-        builtin.text(&page, "sdui-password-hide"),
-    )
+    crate::sdui::i18n::builtin().text_with(&page, "sdui-password-show", &[("label", field.into())])
 }

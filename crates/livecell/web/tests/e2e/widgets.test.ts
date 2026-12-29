@@ -51,10 +51,11 @@ it('悬停时通知暂停计时，移开后经 $notifications.close 自行消失
     await item.waitFor()
     const id = await item.getAttribute('data-notification-id')
     await item.hover()
-    await page.waitForTimeout(2_000)
+    // 停留下限是 5 秒，悬停要超过它才能说明计时停了。
+    await page.waitForTimeout(6_000)
     expect(await item.count(), '悬停中的通知计时器保持停止').toBe(1)
     await page.mouse.move(0, 400)
-    await item.waitFor({ state: 'detached', timeout: 4_000 })
+    await item.waitFor({ state: 'detached', timeout: 8_000 })
     await sentMessage(opened, (message) => message.includes('$notifications.close') && message.includes(defined(id, '通知 ID')))
     expect((await serverState(page, 'widget-state')).notified).toBe(1)
   })

@@ -176,7 +176,8 @@ impl Slider {
             .attr("value", &value);
 
         let mut thumb_attrs = prepared
-            .labelled(AttrBag::new())
+            .accessibility(prepared.labelled(AttrBag::new()), &ctx)
+            .data("livecell-invalid-for", ctx.item_path(&prepared.name))
             .class(SLIDER_THUMB.default_classes())
             .role("slider")
             .attr("tabindex", if interactive { "0" } else { "-1" })

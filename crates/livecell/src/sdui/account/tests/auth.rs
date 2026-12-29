@@ -14,7 +14,15 @@ fn login_declares_credential_autofill_and_keeps_the_password_out_of_the_store() 
     assert!(html.contains("autocomplete=\"username webauthn\""));
     assert!(html.contains("autocomplete=\"current-password\""));
     assert!(html.contains("type=\"password\""));
-    assert!(html.contains("type=\"button\"") && html.contains("tabindex=\"-1\""));
+    // 显隐键不提交表单，键盘能到达。
+    let toggle = html
+        .split('<')
+        .find(|tag| tag.starts_with("button") && tag.contains("kxed-reveal-toggle"))
+        .expect("password reveal toggle");
+    assert!(
+        toggle.contains("type=\"button\"") && !toggle.contains("tabindex"),
+        "{toggle}"
+    );
     assert!(html.contains("name=\"remember\""));
     assert!(html.contains("required"));
     assert!(form.password_field().as_field().sensitive);

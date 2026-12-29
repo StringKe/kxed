@@ -162,10 +162,11 @@ fn image_mode_restricts_types_and_renders_previews() {
     assert!(html.contains("accept=\"image/*\""));
     assert!(html.contains("data-upload-entry=\"wall\""), "{html}");
     assert!(html.contains("src=\"/thumb/g/a.png\""));
-    // 非图片条目在墙上是一块写着原因的方块，不外泄文件名与 token。
+    // 非图片条目在墙上是一块写着原因的方块，不外泄 token；文件名只用来区分删除键。
     let html = crate::sdui::strip_kx_anchors(&html);
     assert!(html.contains("<span class=\"kxed-image-tile-reason\">Unsupported file type</span>"));
-    assert!(!html.contains("b.txt"), "{html}");
+    assert!(html.contains("aria-label=\"Remove b.txt\""), "{html}");
+    assert_eq!(html.matches("b.txt").count(), 1, "{html}");
 }
 
 #[test]
@@ -335,6 +336,22 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
     );
     assert!(!html.contains("kxed-file-rejected"), "{html}");
     assert!(html.contains("href=\"/files/a/1.png\""), "{html}");
+}
+
+#[test]
+fn upload_ships_an_empty_live_region_for_start_and_completion() {
+    let html = render(json!({}), upload("docs"));
+    assert!(
+        html.contains(
+            "<span class=\"kxed-sr-only\" role=\"status\" x-text=\"announcement\"></span>"
+        ),
+        "{html}"
+    );
+    assert!(html.contains("data-started-label=\"Uploading\""), "{html}");
+    assert!(
+        html.contains("data-completed-label=\"Upload complete\""),
+        "{html}"
+    );
 }
 
 #[test]

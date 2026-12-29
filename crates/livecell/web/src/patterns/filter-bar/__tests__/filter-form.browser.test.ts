@@ -132,9 +132,13 @@ it('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox/l
     await page.keyboard.press('Enter')
     expect(await page.evaluate(() => (window as ProbeWindow).__submits)).toBe(0)
 
-    // 展开 searchable select 后在搜索框按 Enter 只选中选项，不触发表单提交。
+    // 展开 searchable select 后在搜索框按 Enter 不选中也不提交表单；ArrowDown 移到选项上再按 Enter 才选中。
     await page.click('#open-sel')
     await page.waitForFunction(() => document.activeElement?.id === 'opt-search')
+    await page.keyboard.press('Enter')
+    expect(await page.evaluate(() => (window as ProbeWindow).__picked)).toBe(0)
+    expect(await page.evaluate(() => (window as ProbeWindow).__submits)).toBe(0)
+    await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     expect(await page.evaluate(() => (window as ProbeWindow).__picked)).toBe(1)
     expect(await page.evaluate(() => (window as ProbeWindow).__submits)).toBe(0)
