@@ -487,7 +487,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 | --- | --- |
 | `livecell.css` | 重置与尺寸档进 `foundation`，`[x-cloak]` 在层外 |
 | `color.css` | `color-scheme` 进 `foundation`，其余进 `components` |
-| `route-skeleton.css` | 跳转中的链接光标进 `shell`，其余进 `components` |
+| `route-skeleton.css` | 跳转中的链接光标与占位出现时收起原内容的规则进 `shell`，其余进 `components` |
 | `widget.css` | 后台页面里的卡片留白与字号进 `shell`，其余进 `components` |
 | `action-bar.css` | 页面底部为浮动条让位的规则进 `shell`，其余进 `patterns` |
 | `table-view.css` | 空表格时隐藏「清除筛选」的规则进 `patterns`，其余进 `components` |

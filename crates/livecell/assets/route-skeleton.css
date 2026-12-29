@@ -5,6 +5,11 @@
   a[data-kxed-nav-loading="true"] {
     cursor: progress;
   }
+
+  /* 放在 shell 层：被收起的内容自身可能在 shell 层写了 display（如 .kxed-panel-content-inner）。 */
+  :is(main, [data-livecell-page]):has(> .kxed-route-skeleton) > :not(.kxed-route-skeleton) {
+    display: none;
+  }
 }
 
 @layer components {
@@ -44,10 +49,6 @@
   [data-livecell-page][data-kxed-leaving] main,
   [data-livecell-page][data-kxed-leaving]:not(:has(main)) > * {
     pointer-events: none;
-  }
-
-  :is(main, [data-livecell-page]):has(> .kxed-route-skeleton) > :not(.kxed-route-skeleton) {
-    display: none;
   }
 
   /* 占位与页面内容区同宽同间距（块间距取 .kxed-resource-page 的值，不随窄屏的面板间距收紧），形状由 runtime 按 data-kxed-skeleton 选定：块的高度取字号与控件高度，卡片外观沿用 data-kxed-surface。所有块共用一条流动的高光（kxed-shimmer），减少动态效果时 --kxed-loop-shimmer 为 0，停在底色。 */

@@ -31,12 +31,6 @@ export function isLocalChoiceField(anchor: Element | null, path: string) {
   return readLocalPaths(anchor).has(path)
 }
 
-export function hideClosingToast(action: HTMLElement, target: string) {
-  if (target !== '$notifications.close') return
-  const toast = action.closest<HTMLElement>('[data-notification-id]')
-  if (toast) toast.hidden = true
-}
-
 export function tryLocalFieldClick(
   action: HTMLElement,
   target: string,
@@ -47,7 +41,6 @@ export function tryLocalFieldClick(
   stage: (marker: string) => void,
   prefix: string,
 ) {
-  hideClosingToast(action, target)
   const fieldPath = typeof params[0] === 'string' ? params[0] : ''
   if (!optimisticField || !fieldPath || !isLocalChoiceField(action, fieldPath)) return false
   const applied = optimistic?.applyLocalField(action, target, params)
