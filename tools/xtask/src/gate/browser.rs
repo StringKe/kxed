@@ -14,7 +14,7 @@ const EXAMPLE: &str = "kxed-example-livecell-foundation";
 const FLY_TENANT: &str = "kxed-example-fly-tenant";
 const LIVECELL_WEB: &str = "crates/livecell/web";
 
-/// 用真实 Chrome 跑 `web/tests/e2e/` 下全部 `*.test.mjs`，对象是 foundation 与 fly-tenant 两个 example；页面在亮、暗与移动三种模式下不得有脚本错误、失败请求、横向溢出与 axe 违规，交互、组件与 runtime 预算各有专门文件。
+/// 用真实 Chrome 跑 `web/tests/e2e/` 下全部 `*.test.ts`，对象是 foundation 与 fly-tenant 两个 example；页面在亮、暗与移动三种模式下不得有脚本错误、失败请求、横向溢出与 axe 违规，交互、组件与 runtime 预算各有专门文件。
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("browser-regression requires POSIX SIGTERM semantics");

@@ -31,7 +31,7 @@ fn prefixed_and_component_local_attributes_pass() {
     );
     assert_eq!(
         check(
-            "crates/livecell/web/src/runtime/dom/__tests__/x.test.mjs",
+            "crates/livecell/web/src/runtime/dom/__tests__/x.test.ts",
             "root.setAttribute('data-theme', 'dark')\n"
         ),
         Vec::<String>::new()

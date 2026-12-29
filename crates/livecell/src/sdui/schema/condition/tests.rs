@@ -52,7 +52,7 @@ fn build(node: &Value) -> Condition {
     }
 }
 
-/// 浏览器端 `condition.test.mjs` 读同一份样例。
+/// 浏览器端 `condition.test.ts` 读同一份样例。
 #[test]
 fn every_shared_case_encodes_and_holds_as_in_the_browser() {
     let path = concat!(

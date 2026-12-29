@@ -148,7 +148,9 @@ flowchart LR
 crates/livecell/
   src/                          Rust
   web/                          前端源码
-    package.json  vite.config.ts  tsconfig.json
+    package.json  vite.config.ts
+    tsconfig.json                 只指向下面两份：源码一份，测试一份
+    tsconfig.src.json  tsconfig.test.json
     build/                        打包入口清单，复制样式与第三方文件的脚本
     lint/                         自写的 Oxlint 规则
     src/
@@ -185,7 +187,7 @@ components/menu/
   menu.ts         Alpine 组件与事件处理
   index.ts        对外入口
   __tests__/
-    menu.test.mjs
+    menu.test.ts
 ```
 
 没有交互的组件不建 `.ts` 实现文件，目录里只有样式。
@@ -268,7 +270,7 @@ components/menu/
 - 同一目录写 `./x`，跨目录写 `#` 别名，`src` 里不写 `../`。
 - `__tests__/` 引用被测目录时写 `../x`，出了被测目录写别名。
 - `entries` 没有别名，只有测试可以引用它，写相对路径。
-- 字符串路径不能用别名。测试读样式和产物时从 `crates/livecell/web/tests/support/paths.mjs` 取绝对路径；交给 `bundle()` 的入口写相对 `web/` 的路径。
+- 字符串路径不能用别名。测试读样式和产物时从 `crates/livecell/web/tests/support/paths.ts` 取绝对路径；交给 `bundle()` 的入口写相对 `web/` 的路径。
 
 TypeScript、`vp pack`、Vitest 和 Oxlint 都直接识别这个字段，不用在别处重复配置。VS Code 默认设置下，自动导入跨目录补成 `#` 别名，同目录补成 `./x`。
 
@@ -276,7 +278,7 @@ TypeScript、`vp pack`、Vitest 和 Oxlint 都直接识别这个字段，不用�
 
 - **打包必须开 `failOnWarn`。** 别名拼错时，打包器默认只警告，并把它当成外部依赖打出坏包。
 - **一个别名只映射一个目标，不写数组。** TypeScript 会依次尝试数组里的每一项；Node.js 只取第一个格式合法的目标，文件不存在也不看下一项。结果是类型检查通过，运行时却找不到模块。
-- **不用 `tsconfig.json` 的 `paths`。** Vitest 默认解析不了 `.mjs` 测试里的 `paths`，同一份映射要在三处以上重复配置。
+- **不用 `tsconfig.json` 的 `paths`。** Vitest 默认不读 `paths`，同一份映射要在三处以上重复配置。
 
 ### 4.3 类与函数
 
@@ -348,7 +350,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 ### 4.4 代码写法
 
-下表的规则违反时 `vp check` 失败。lint 规则写在 `crates/livecell/web/vite.config.ts`，自写的两条在 `crates/livecell/web/lint/classes.ts`，编译选项在 `crates/livecell/web/tsconfig.json`。`build/` 与 `lint/` 各有一份 `tsconfig.json`，Node 的类型只在那两处可用，不进浏览器源码。`denyWarnings` 已打开，没有列在这里的 lint 警告同样会让检查失败。
+下表的规则违反时 `vp check` 失败。lint 规则写在 `crates/livecell/web/vite.config.ts`，自写的两条在 `crates/livecell/web/lint/classes.ts`，编译选项在 `crates/livecell/web/tsconfig.src.json`，测试继承同一套严格选项。`build/` 与 `lint/` 各有一份 `tsconfig.json`，Node 的类型只在那两处和测试里可用，不进浏览器源码。`denyWarnings` 已打开，没有列在这里的 lint 警告同样会让检查失败。
 
 | 规则 | 由谁检查 |
 | --- | --- |
@@ -395,12 +397,21 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 - `toStrictEqual` 比元素是对象的 `Set` 或 `Map` 时分不清字段缺失与值为 `undefined`，要展开成数组、排好序再比。
 - 等 Promise 失败写 `await expect(promise).rejects.toThrow(/原因/)`；先存成变量的，最后也要 `await`。
 - 每条用例至少有一处 `expect`，或调用一个断言辅助函数。只靠等待判断成败的，把最后一个等待写成 `await expect(page.waitForFunction(ready)).resolves.not.toThrow()`。
-- 断言辅助函数以 `expect` 开头，例如 `crates/livecell/web/tests/support/real-browser.mjs` 的 `expectReached`。用例外壳、准备数据和取数的函数不加这个前缀，例如 `within`、`measure`。
+- 断言辅助函数以 `expect` 开头，例如 `crates/livecell/web/tests/support/real-browser.ts` 的 `expectReached`。用例外壳、准备数据和取数的函数不加这个前缀，例如 `within`、`measure`。
 - 单个组件的用例断言可见结果：DOM、角色与名称、焦点、发出的请求。不断言内部状态，不监视私有方法，也不读取源码文本下断言。
-- 只有依赖真实布局、焦点或指针的才写成浏览器用例，文件名用 `*.browser.test.mjs`。不依赖布局与焦点的逻辑用普通用例测试。
+- 只有依赖真实布局、焦点或指针的才写成浏览器用例，文件名用 `*.browser.test.ts`。不依赖布局与焦点的逻辑用普通用例测试。
 - 菜单、页签、下拉、弹窗这类组件的键盘用例按 WAI-ARIA 的键盘约定写。
 - 等待真实条件，不用固定时长。只有断言「某事不发生」时例外，并写明时长依据。这一条没有检查，靠评审。
 - 修缺陷时补回归用例，遵守仓库的测试约定。
+
+测试与测试公共代码都是 TypeScript，4.4 节的写法同样适用。类型上另有几条：
+
+- 不写 `any`、非空断言 `!`、`@ts-ignore` 与 `@ts-nocheck`，由 lint 检查；也不写 `as unknown as X`，靠评审。`@ts-expect-error` 只用在故意传错类型来测运行时校验的那一行，后面写明原因。
+- 取必有的值用辅助函数，取不到就报出缺的是什么：测试代码里用 `#tests/defined` 的 `defined(value, '说明')`，页面回调里用 `window.element<T>(selector)` 与 `window.defined(value, '说明')`。页面回调在浏览器里执行，用不到测试文件的导入。
+- `openPage` 与端到端的 `open` 已经装好页面辅助；自己调用 `browser.newContext()` 的，在打开页面之前调用 `installPageHelpers(context)`。
+- 替身字段齐全时直接标类型。只实现一部分的用 `#tests/fake` 的 `fake<T>({...})`，它核对字段名、基本类型的值和方法字段是不是函数，不核对嵌套对象与方法签名。替换全局对象用 `vi.stubGlobal`，`vi.fn` 写类型参数。
+- `postDataJSON()`、`JSON.parse()`、`toJSON()` 返回 `any`，取字段之前先标类型，例如 `const message: WireMessage = request.postDataJSON()`。
+- 用例挂在页面 `window` 上的变量，在本文件里写 `type ProbeWindow = typeof window & {...}`，不写进全局声明，否则各文件会互相冲突。
 
 ## 5. 样式
 
@@ -585,8 +596,8 @@ layout  slots  table-tools  fly-table-ux
 | 打包 | `vp pack` | 已用，13 个入口 | 不变 |
 | 格式化 | Oxfmt，`vp fmt` | 已用于 TypeScript、测试和样式；样式用双引号，其余用单引号 | 不变 |
 | 代码检查 | Oxlint，`vp lint` | 已用，带类型信息，含依赖方向、循环引用和写法规则，警告也算失败 | 不变 |
-| 类型检查 | `vp check` | 已用，覆盖源码、构建脚本与 lint 规则；测试是 `.mjs`，不在范围内 | 测试改成 TypeScript 后一并检查 |
-| 测试 | Vitest，`vp test` | 已用，`*.browser.test.mjs` 自己启动浏览器 | 分成逻辑测试和浏览器测试两组 |
+| 类型检查 | `vp check` | 已用，覆盖源码、测试、构建脚本与 lint 规则 | 不变 |
+| 测试 | Vitest，`vp test` | 已用，`*.browser.test.ts` 自己启动浏览器 | 分成逻辑测试和浏览器测试两组 |
 | 任务入口 | `vp run` | `bundle` 依次打包和复制，不缓存，因为产物写在工程目录之外 | 不变 |
 | 开发预览 | `vp dev` | 未用 | 待验证，见 6.5 |
 
@@ -608,9 +619,7 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 清出 Rust 里其余的前端代码 | 逐处改掉基线里列着的内联样式与指令，见 3.2 | 中 | 键盘操作、焦点返回、点击外部关闭，以及服务端刷新后的状态保持；首屏不闪烁；基线条目随之减少 |
 | 类名契约是否推广 | 结果与建议见 3.4，待仓库所有者决定 | 低，渲染输出不变 | 渲染输出不变，生成文件与仓库一致；改用扫描时，没有写入方的类名会报错 |
 | 运行时不再按类名识别组件 | 去掉 4.2 列出的按类名识别组件的写法，换成什么做法还没有定 | 中 | 4.2 的清单清空，相关浏览器用例的断言不放宽 |
-| 测试与时区脚本改成 TypeScript | 全部测试文件，以及 `timezone-cookie.js`。测试文件在严格模式下有大量类型错误要改 | 低，工作量大 | 用例数量不减少，断言不放宽；`vp check` 覆盖全部测试文件且没有错误 |
-
-测试改完之前保持 `.mjs`。
+| 时区脚本改成 TypeScript | `timezone-cookie.js` 现在原样复制到 `assets/`，改成 TypeScript 要先纳入打包 | 低 | 脚本行为不变，`vp check` 覆盖它且没有错误 |
 
 ## 8. 待验证事项
 

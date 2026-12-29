@@ -61,7 +61,7 @@ PY
 1. Alpine、ECharts、Prism 语言文件、Jodit、Ace 与 js-beautify（共 19 个）由 npm 开发依赖提供。在 `crates/livecell/web` 改 `package.json` 里对应包的版本（写死，不带 `^` 和 `~`），执行 `npm install --ignore-scripts`，再执行 `npm run vendor` 复制到本目录。`node build/copy-vendor.ts --check` 只比较不写。Prism 语言文件在上游文件末尾补一个换行，与摘要表一致。复制后更新上方表格的版本、SHA-256 和许可证，升级 Alpine 时还要同步 [ALPINE_VERSION](../../src/page/mod.rs)。
 2. `prism.min.js` 是 jsDelivr 用 Terser 合并压缩的文件，npm 包里没有，仍按上表链接手工下载。保留上游压缩文件、换行和版权声明，核实差异后再更新版本和 SHA-256。
 3. 升级 Prism 时用[代码编辑器测试](../../src/sdui/fields/code_editor/tests.rs)核对核心脚本先于语言文件。升级 ECharts 时用[图表测试](../../src/sdui/widgets/tests/chart.rs)确认普通统计卡没有多加载图表资源。
-4. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell/web` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../web/build/bundles.ts)核对输出，并复查[浮层定位测试](../../web/tests/integration/floating-fly.browser.test.mjs)。
+4. 升级 Floating UI 时同步更新依赖、锁文件和许可证。在 `crates/livecell/web` 执行 `npm ci` 和 `npm run build`，按照[构建入口](../../web/build/bundles.ts)核对输出，并复查[浮层定位测试](../../web/tests/integration/floating-fly.browser.test.ts)。
 5. 升级 Jodit 时只在同一主版本内升（[加载器](../../web/src/components/rich-text/loader.ts)拒绝其他主版本），同时把 Ace 与 js-beautify 换成新版 Jodit 默认地址里的版本。执行 `npm run vendor` 与 `vp run bundle`，复查 `richtext-*` 测试。
 
 ## 许可证

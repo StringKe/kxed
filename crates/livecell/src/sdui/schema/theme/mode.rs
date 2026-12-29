@@ -43,7 +43,7 @@ mod tests {
     fn theme_attribute_and_storage_key_match_the_runtime_layer() {
         assert_eq!(ThemeMode::ATTRIBUTE, crate::THEME_ATTRIBUTE);
         assert_eq!(ThemeMode::STORAGE_KEY, crate::THEME_STORAGE_KEY);
-        // 浏览器脚本与 theme.browser.test.mjs 里写的是同一个字面量。
+        // 浏览器脚本与 theme.browser.test.ts 里写的是同一个字面量。
         assert_eq!(crate::THEME_STORAGE_KEY, "kxed-theme");
     }
 }

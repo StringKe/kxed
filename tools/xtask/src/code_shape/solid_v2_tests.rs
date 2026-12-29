@@ -200,7 +200,7 @@ fn recognizes_tsx_test_files_for_test_line_limit() {
     assert!(is_test_file(Path::new("clients/solid/src/ui.test.tsx")));
     assert!(is_test_file(Path::new("clients/solid/tests/ui.test.tsx")));
     assert!(is_test_file(Path::new(
-        "crates/livecell/web/src/runtime/dom/__tests__/view-patcher-cases.mjs"
+        "crates/livecell/web/src/runtime/dom/__tests__/view-patcher-cases.ts"
     )));
     assert!(!is_test_file(Path::new("clients/solid/src/ui.tsx")));
 }
