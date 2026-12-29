@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { defined } from '#tests/defined'
 import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
-import { bundle, launchBrowser, openPage } from '#tests/real-browser'
+import { bundle, launchBrowser, openPage, type OpenedPage } from '#tests/real-browser'
 
 interface Frame {
   left: number
@@ -38,8 +38,8 @@ const LAYOUTS = {
 type Layout = keyof typeof LAYOUTS
 const area = (layout: Layout, ...keys: string[]) => `<div id="lc-livecell-notifications" data-livecell-id="livecell-notifications">${LAYOUTS[layout](keys.map(item).join(''))}</div>`
 
-async function open(layout: Layout) {
-  const opened = await openPage(browser, area(layout, 'a', 'b', 'c'), {
+async function open(layout: Layout, body = area(layout, 'a', 'b', 'c')) {
+  const opened = await openPage(browser, body, {
     head: `<style>${sheets.map(css).join('\n')}</style>`,
     application: '<script defer src="/notifications.js"></script>',
     files: { '/notifications.js': { type: 'text/javascript', body: await bundle('src/runtime/ui/__tests__/notification-entry.ts') } },
@@ -126,6 +126,95 @@ it('关掉第二条通知时，不打扰已经在离场的那一条', async () =
       [area('region', 'b', 'c'), area('region', 'c')] as const,
     )
     expect(second).toStrictEqual(first)
+  } finally {
+    await opened.close()
+  }
+})
+
+// 下面几条走真实的关闭路径：点关闭键或计时到点，经 runtime 的点击委托，再由服务端 morph 删掉通知。
+// 标记照 src/sdui/notification/render.rs 的输出。
+const note = (id: string, text = `Saved ${id}`, ms?: number) =>
+  `<div class="kxed-notification kxed-notification-themed" data-livecell-key="notification:${id}" data-notification-id="${id}" data-level="info" data-read="false"${ms === undefined ? '' : ` x-data="kxedNotification({ms: ${ms}})"`}>` +
+  `<div class="kxed-notification-main"><div class="kxed-notification-content"><p class="kxed-notification-body">${text}</p></div></div>` +
+  `<button type="button" class="kxed-close-button kxed-notification-close" data-kxed-size="md" aria-label="Close" data-kxed-notification-dismiss="" data-livecell-click="$notifications.close" data-livecell-params="[{&quot;id&quot;:&quot;${id}&quot;}]"><span class="kxed-close-icon" aria-hidden="true"></span></button></div>`
+const served = (...items: string[]) =>
+  `<div id="lc-livecell-notifications" data-livecell-id="livecell-notifications"><div class="kxed-notifications kxed-notification-stack" data-position="top-end" data-livecell-key="notifications">` +
+  `<section class="kxed-notification-region" role="alert" aria-live="assertive" data-livecell-key="notifications:alert"></section>` +
+  `<section class="kxed-notification-region" role="status" aria-live="polite" data-livecell-key="notifications:status">${items.join('')}</section></div></div>`
+const closed = '[data-notification-id="a"]'
+
+// morph 掉通知 a，读它紧接着的状态与正在播的动画。
+const removeFirst = (page: OpenedPage['page']) =>
+  page.evaluate(
+    ([html, selector]) => {
+      window.morphNotifications(html)
+      const node = document.querySelector<HTMLElement>(selector)
+      return { state: node?.dataset.state, animations: (node?.getAnimations() ?? []).map((animation) => (animation instanceof CSSAnimation ? animation.animationName : '')) }
+    },
+    [served(note('b')), closed] as const,
+  )
+
+async function expectLeaves(page: OpenedPage['page']) {
+  const leaving = await removeFirst(page)
+  expect(leaving.state).toBe('leaving')
+  expect(leaving.animations).toContain('kxed-notification-out')
+  await page.locator(closed).waitFor({ state: 'detached', timeout: 4_000 })
+}
+
+it('点关闭键后通知播放离场动画，结束后移出 DOM', async () => {
+  const opened = await open('region', served(note('a'), note('b')))
+  try {
+    await opened.page.click(`${closed} button`)
+    await expectLeaves(opened.page)
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+})
+
+it('计时到点自动消失的通知同样移出 DOM', async () => {
+  const opened = await open('region', served(note('b')))
+  try {
+    await opened.page.evaluate(
+      async (html) => {
+        // 注册在 runtime 的点击委托之后：收到时关闭键的点击已经处理完。
+        const clicked = new Promise((resolve) => document.addEventListener('click', resolve, { once: true }))
+        window.morphNotifications(html)
+        await clicked
+      },
+      served(note('a', 'Saved a', 300), note('b')),
+    )
+    await expectLeaves(opened.page)
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+})
+
+it('关闭之后服务端再给出同样文字的通知，页面上只有一条', async () => {
+  const opened = await open('region', served(note('a')))
+  const { page } = opened
+  try {
+    await page.click(`${closed} button`)
+    await removeFirst(page)
+    await page.locator(closed).waitFor({ state: 'hidden', timeout: 4_000 })
+    await page.evaluate((html) => window.morphNotifications(html), served(note('b'), note('d', 'Saved a')))
+    await expect.poll(() => page.getByText('Saved a', { exact: true }).count(), { timeout: 4_000 }).toBe(1)
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+})
+
+it('减少动态效果时关掉的通知直接移出 DOM', async () => {
+  const opened = await open('region', served(note('a'), note('b')))
+  const { page } = opened
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.click(`${closed} button`)
+    await removeFirst(page)
+    await page.locator(closed).waitFor({ state: 'detached', timeout: 4_000 })
+    expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()
   }
