@@ -123,12 +123,12 @@ impl KeyValue {
         prepared.wrap(PreEscaped(control), FieldChrome::Group, None, sink);
     }
 
-    /// store 里已有的数组或 JSON object 优先，声明的 entries 只是 default；第二项表示本次需由 runtime 物化为数组。
+    /// store 里已有的数组、JSON object 或 JSON 对象字符串优先，声明的 entries 只是 default；第二项表示本次需由 runtime 物化为数组。
     fn resolve_entries(&self, ctx: &ClosureCtx<'_>, name: &str) -> (Vec<KeyValueEntry>, bool) {
         let cfg = self.snapshot_config();
         if let Some(stored) = ctx.get(name)
-            && let Some((entries, declared)) = entries_from_store(stored, cfg.money)
-            && (!declared || cfg.as_object)
+            && let Some((entries, declared)) = entries_from_store(stored, &cfg)
+            && (!declared || cfg.as_object || cfg.as_json_string)
         {
             let used = declared && !entries.is_empty();
             return (entries, used);

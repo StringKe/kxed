@@ -71,7 +71,14 @@ pub(super) fn item_shell_attrs(
 }
 
 pub(super) fn item_count(value: Option<&Value>) -> usize {
-    value.and_then(Value::as_array).map_or(0, Vec::len)
+    match value {
+        Some(Value::Array(items)) => items.len(),
+        Some(Value::String(text)) => serde_json::from_str::<Value>(text.trim())
+            .ok()
+            .and_then(|parsed| parsed.as_array().map(Vec::len))
+            .unwrap_or(0),
+        _ => 0,
+    }
 }
 
 pub(super) fn action_name(

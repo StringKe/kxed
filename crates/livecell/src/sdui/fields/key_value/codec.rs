@@ -27,9 +27,18 @@ impl Default for KeyValueMoneyConfig {
 #[derive(Clone, Default)]
 pub(super) struct KeyValueConfig {
     pub as_object: bool,
+    pub as_json_string: bool,
+    pub json_string_empty_default: Option<String>,
     pub unique_keys: bool,
+    pub preserve_unknown_keys: bool,
     pub money: Option<KeyValueMoneyConfig>,
     pub key_options: Option<Vec<SelectOption>>,
+}
+
+impl KeyValueConfig {
+    pub(super) fn empty_json_default(&self) -> &str {
+        self.json_string_empty_default.as_deref().unwrap_or("{}")
+    }
 }
 
 /// 键为合法币种代码时采用该币种小数位（如 JPY 为 0），否则回退字段默认小数位。
@@ -62,10 +71,10 @@ pub(super) fn format_display_value(
     }
 }
 
-/// 从 store 值提取行列表；`Value::Object` 标记为 `declared = true`，供 runtime 在编辑时物化为行数组。
+/// 从 store 值提取行列表；`Value::Object` 与 `json_string` 模式下的 `Value::String` 标记为 `declared = true`，供 runtime 在编辑时物化为行数组。
 pub(super) fn entries_from_store(
     stored: &Value,
-    money: Option<KeyValueMoneyConfig>,
+    cfg: &KeyValueConfig,
 ) -> Option<(Vec<KeyValueEntry>, bool)> {
     match stored {
         Value::Array(items) => {
@@ -73,7 +82,7 @@ pub(super) fn entries_from_store(
                 .iter()
                 .map(|item| {
                     let key = item.get("key").and_then(Value::as_str).unwrap_or_default();
-                    let value = format_display_value(key, item.get("value"), money);
+                    let value = format_display_value(key, item.get("value"), cfg.money);
                     KeyValueEntry::new(key.to_owned(), value)
                 })
                 .collect();
@@ -83,7 +92,24 @@ pub(super) fn entries_from_store(
             let entries = map
                 .iter()
                 .map(|(key, val)| {
-                    let value = format_display_value(key, Some(val), money);
+                    let value = format_display_value(key, Some(val), cfg.money);
+                    KeyValueEntry::new(key.clone(), value)
+                })
+                .collect();
+            Some((entries, true))
+        }
+        Value::String(text) if cfg.as_json_string => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return Some((Vec::new(), true));
+            }
+            let Value::Object(map) = serde_json::from_str::<Value>(trimmed).ok()? else {
+                return None;
+            };
+            let entries = map
+                .iter()
+                .map(|(key, val)| {
+                    let value = format_display_value(key, Some(val), cfg.money);
                     KeyValueEntry::new(key.clone(), value)
                 })
                 .collect();
@@ -104,8 +130,8 @@ pub(super) fn validate_key_value(
     if value.is_null() {
         return Ok(());
     }
-    let pairs = extract_pairs(value).ok_or_else(|| ctx.sdui("sdui-rule-in"))?;
-    let check_unique = cfg.unique_keys || cfg.as_object;
+    let pairs = extract_pairs(value, cfg.as_json_string).ok_or_else(|| ctx.sdui("sdui-rule-in"))?;
+    let check_unique = cfg.unique_keys || cfg.as_object || cfg.as_json_string;
     let allowed: Option<BTreeSet<String>> = cfg
         .key_options
         .as_ref()
@@ -120,19 +146,35 @@ pub(super) fn validate_key_value(
         if check_unique && !seen.insert(key.to_owned()) {
             return Err(ctx.sdui("sdui-rule-distinct-tags"));
         }
-        if let Some(allowed) = &allowed
+        if !cfg.preserve_unknown_keys
+            && let Some(allowed) = &allowed
             && !allowed.contains(key)
         {
             return Err(ctx.sdui_with("sdui-rule-unknown-item", &[("item", key.into())]));
         }
         if let Some(money) = cfg.money {
-            validate_money_cell(ctx, key, raw_val, money)?;
+            validate_money_cell(ctx, key, &raw_val, money)?;
         }
     }
     Ok(())
 }
 
 pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> Value {
+    if cfg.as_json_string {
+        let Some(raw) = raw.filter(|value| !value.is_null()) else {
+            return Value::String(cfg.empty_json_default().to_owned());
+        };
+        let Some(pairs) = extract_pairs(raw, true) else {
+            return raw.clone();
+        };
+        let out = build_object(pairs, cfg);
+        if out.is_empty() {
+            return Value::String(cfg.empty_json_default().to_owned());
+        }
+        return Value::String(
+            serde_json::to_string(&Value::Object(out)).expect("key value json object serializes"),
+        );
+    }
     let Some(raw) = raw else {
         return if cfg.as_object {
             Value::Object(Map::new())
@@ -144,23 +186,10 @@ pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> 
         return raw.clone();
     }
     if cfg.as_object {
-        let Some(pairs) = extract_pairs(raw) else {
+        let Some(pairs) = extract_pairs(raw, false) else {
             return raw.clone();
         };
-        let skip_null_money = cfg.money.is_some_and(|money| money.minor_units);
-        let mut out = Map::new();
-        for (raw_key, raw_val) in pairs {
-            let key = raw_key.trim();
-            if key.is_empty() {
-                continue;
-            }
-            let dehydrated = dehydrate_cell(key, raw_val, cfg.money);
-            if skip_null_money && dehydrated.is_null() {
-                continue;
-            }
-            out.insert(key.to_owned(), dehydrated);
-        }
-        return Value::Object(out);
+        return Value::Object(build_object(pairs, cfg));
     }
     let Some(money) = cfg.money else {
         return raw.clone();
@@ -194,7 +223,24 @@ pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> 
     }
 }
 
-fn extract_pairs(value: &Value) -> Option<Vec<(String, &Value)>> {
+fn build_object(pairs: Vec<(String, Value)>, cfg: &KeyValueConfig) -> Map<String, Value> {
+    let skip_null_money = cfg.money.is_some_and(|money| money.minor_units);
+    let mut out = Map::new();
+    for (raw_key, raw_val) in pairs {
+        let key = raw_key.trim();
+        if key.is_empty() {
+            continue;
+        }
+        let dehydrated = dehydrate_cell(key, &raw_val, cfg.money);
+        if skip_null_money && dehydrated.is_null() {
+            continue;
+        }
+        out.insert(key.to_owned(), dehydrated);
+    }
+    out
+}
+
+fn extract_pairs(value: &Value, allow_json_string: bool) -> Option<Vec<(String, Value)>> {
     match value {
         Value::Array(items) => {
             let mut pairs = Vec::with_capacity(items.len());
@@ -205,12 +251,22 @@ fn extract_pairs(value: &Value) -> Option<Vec<(String, &Value)>> {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned();
-                let val = obj.get("value").unwrap_or(&Value::Null);
+                let val = obj.get("value").cloned().unwrap_or(Value::Null);
                 pairs.push((key, val));
             }
             Some(pairs)
         }
-        Value::Object(map) => Some(map.iter().map(|(k, v)| (k.clone(), v)).collect()),
+        Value::Object(map) => Some(map.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+        Value::String(text) if allow_json_string => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return Some(Vec::new());
+            }
+            let Value::Object(map) = serde_json::from_str::<Value>(trimmed).ok()? else {
+                return None;
+            };
+            Some(map.into_iter().collect())
+        }
         _ => None,
     }
 }

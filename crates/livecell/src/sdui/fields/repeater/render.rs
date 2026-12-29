@@ -18,13 +18,41 @@ use std::collections::HashMap;
 impl Repeater {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
-        let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
-        let keys: Vec<String> = items.iter().map(|i| i.key.get(&prepared.ctx())).collect();
+        let hydrated_state = self.hydrated_json_state(&prepared.ctx(), &prepared.name);
+        let (items, rendered) = {
+            let prepared_ctx = prepared.ctx();
+            match &hydrated_state {
+                Some((state, parsed_items)) => {
+                    let effective = prepared_ctx.with_schema_state(state);
+                    let (items, _) = self.resolve_items(&effective, &prepared.name);
+                    let rendered = (!parsed_items.is_empty())
+                        .then(|| RenderedCollection::Declared(parsed_items.clone()));
+                    (items, rendered)
+                }
+                None => self.resolve_items(&prepared_ctx, &prepared.name),
+            }
+        };
+        let keys: Vec<String> = {
+            let prepared_ctx = prepared.ctx();
+            match &hydrated_state {
+                Some((state, _)) => {
+                    let effective = prepared_ctx.with_schema_state(state);
+                    items.iter().map(|i| i.key.get(&effective)).collect()
+                }
+                None => items.iter().map(|i| i.key.get(&prepared_ctx)).collect(),
+            }
+        };
         let prepared = prepared.with_state(keys.join(","));
         let visible = self.field.visible.get(&prepared.ctx());
         if collecting(ctx) {
             if visible || collecting_hidden(ctx) {
-                self.collect_items(&prepared, &items, sink);
+                if let Some((state, _)) = &hydrated_state {
+                    let effective_ctx = ctx.with_schema_state(state);
+                    let effective_prepared = self.field.prepare(&effective_ctx).shaped(Leaf::Area);
+                    self.collect_items(&effective_prepared, &items, sink);
+                } else {
+                    self.collect_items(&prepared, &items, sink);
+                }
             }
             return;
         }
@@ -36,11 +64,15 @@ impl Repeater {
             register_rendered(ctx, &prepared.name, collection);
         }
         let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
-            let ctx = prepared.ctx();
-            let paths = ctx.item_paths_of(&prepared.name);
+            let prepared_ctx = prepared.ctx();
+            let base_ctx = match &hydrated_state {
+                Some((state, _)) => prepared_ctx.with_schema_state(state),
+                None => prepared_ctx,
+            };
+            let paths = base_ctx.item_paths_of(&prepared.name);
             let ctx = match &paths {
-                Some(paths) => ctx.for_items(paths),
-                None => ctx,
+                Some(paths) => base_ctx.for_items(paths),
+                None => base_ctx,
             };
             let mut plan = self.plan(&ctx, items.len());
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
@@ -74,6 +106,34 @@ impl Repeater {
             None,
             sink,
         );
+    }
+
+    fn hydrated_json_state(&self, ctx: &ClosureCtx<'_>, name: &str) -> Option<(Value, Vec<Value>)> {
+        if !self.json_string {
+            return None;
+        }
+        let Value::String(text) = ctx.get(name)? else {
+            return None;
+        };
+        let trimmed = text.trim();
+        let parsed_items = if trimmed.is_empty() {
+            Vec::new()
+        } else {
+            match serde_json::from_str::<Value>(trimmed).ok()? {
+                Value::Array(items) => items,
+                _ => return None,
+            }
+        };
+        let mut next = match ctx.schema_state() {
+            Some(state @ Value::Object(_)) => state.clone(),
+            _ => Value::Object(serde_json::Map::new()),
+        };
+        crate::sdui::schema::dehydrate::set_path(
+            &mut next,
+            name,
+            Value::Array(parsed_items.clone()),
+        );
+        Some((next, parsed_items))
     }
 
     /// store 里已有的数组优先，声明的 items 只是 default；第二项是要登记给 runtime 的渲染方式。

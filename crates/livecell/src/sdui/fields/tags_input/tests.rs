@@ -153,3 +153,58 @@ fn clearable_writes_an_empty_array_only_when_there_is_something_to_clear() {
     let plain = render_state(&TagsInput::make("tags"), json!({"tags": ["rust"]}));
     assert!(!plain.contains(clear), "{plain}");
 }
+
+#[test]
+fn delimited_hydrates_and_dehydrates_with_trim_and_unique() {
+    use crate::sdui::{Dehydrator, Schema};
+
+    let field = TagsInput::make("domains").delimited(",").unique();
+    let html = render_state(&field, json!({"domains": " a.com , b.com ,  , c.com "}));
+    assert!(html.contains("a.com"), "{html}");
+    assert!(html.contains("b.com"), "{html}");
+    assert!(html.contains("c.com"), "{html}");
+    assert!(html.contains("value=\"a.com,b.com,c.com\""), "{html}");
+
+    let dehydrator = Dehydrator::from_schema(Schema::new().component(field));
+    assert_eq!(
+        dehydrator.apply(&json!({"domains": [" a.com ", "b.com", "a.com", "   "]})),
+        json!({"domains": "a.com,b.com"})
+    );
+    assert_eq!(
+        dehydrator.apply(&json!({"domains": " x.com , y.com , x.com "})),
+        json!({"domains": "x.com,y.com"})
+    );
+    assert_eq!(dehydrator.apply(&json!({})), json!({"domains": ""}));
+
+    let reversed = Dehydrator::from_schema(
+        Schema::new().component(TagsInput::make("codes").unique().delimited(";")),
+    );
+    assert_eq!(
+        reversed.apply(&json!({"codes": [" CN ", "US", "CN"]})),
+        json!({"codes": "CN;US"})
+    );
+}
+
+#[test]
+fn lines_hydrates_multiline_strings_and_dehydrates_with_newlines() {
+    use crate::sdui::{Dehydrator, Schema};
+
+    let field = TagsInput::make("allowlist").lines().unique();
+    let html = render_state(
+        &field,
+        json!({"allowlist": "10.0.0.1\r\n  10.0.0.2  \n\n10.0.0.3"}),
+    );
+    assert!(html.contains("10.0.0.1"), "{html}");
+    assert!(html.contains("10.0.0.2"), "{html}");
+    assert!(html.contains("10.0.0.3"), "{html}");
+
+    let dehydrator = Dehydrator::from_schema(Schema::new().component(field));
+    assert_eq!(
+        dehydrator.apply(&json!({"allowlist": [" 10.0.0.1 ", "", "10.0.0.2", "10.0.0.1"]})),
+        json!({"allowlist": "10.0.0.1\n10.0.0.2"})
+    );
+    assert_eq!(
+        dehydrator.apply(&json!({"allowlist": []})),
+        json!({"allowlist": ""})
+    );
+}

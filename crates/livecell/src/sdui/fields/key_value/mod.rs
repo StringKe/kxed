@@ -139,6 +139,36 @@ impl KeyValue {
         self
     }
 
+    /// 以 JSON 对象字符串双向读写：水合时自动解析 `Value::String` JSON 对象，提交时序列化回 JSON 字符串；空值默认序列化为 `"{}"`。
+    pub fn json_string(mut self) -> Self {
+        self.config
+            .write()
+            .expect("key value config lock")
+            .as_json_string = true;
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 配置 `json_string()` 模式下空对象提交时的默认字符串（例如 `"{}"` 或 `""`）。
+    pub fn json_string_empty_default(mut self, default: impl Into<String>) -> Self {
+        let mut cfg = self.config.write().expect("key value config lock");
+        cfg.as_json_string = true;
+        cfg.json_string_empty_default = Some(default.into());
+        drop(cfg);
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 是否允许保留不在 `key_options` 白名单内的历史未知键，避免老数据在编辑提交时丢失或被校验拦截。
+    pub fn preserve_unknown_keys(mut self, preserve: bool) -> Self {
+        self.config
+            .write()
+            .expect("key value config lock")
+            .preserve_unknown_keys = preserve;
+        self.ensure_structured_hooks();
+        self
+    }
+
     /// 禁止同一映射中出现重复的非空键。
     pub fn unique_keys(mut self) -> Self {
         self.config

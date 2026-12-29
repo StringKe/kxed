@@ -10,8 +10,49 @@ use crate::sdui::schema::{
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 use serde_json::Value;
+use std::sync::{Arc, RwLock};
 
 const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");
+
+#[derive(Clone, Default)]
+struct DelimitedConfig {
+    separator: Option<String>,
+    lines: bool,
+    unique: bool,
+}
+
+impl DelimitedConfig {
+    fn is_enabled(&self) -> bool {
+        self.lines || self.separator.is_some()
+    }
+
+    fn output_separator(&self) -> &str {
+        if self.lines {
+            "\n"
+        } else {
+            self.separator.as_deref().unwrap_or(",")
+        }
+    }
+
+    fn split_text(&self, text: &str) -> Vec<String> {
+        if self.lines {
+            return text
+                .lines()
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect();
+        }
+        let Some(sep) = self.separator.as_deref().filter(|sep| !sep.is_empty()) else {
+            return Vec::new();
+        };
+        text.split(sep)
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+}
 
 /// 多值标签输入：输入框文本按分隔符切成 tag。
 pub struct TagsInput {
@@ -24,6 +65,7 @@ pub struct TagsInput {
     unique: bool,
     clearable: Closure<bool>,
     clear_label: Closure<String>,
+    delimited: Arc<RwLock<DelimitedConfig>>,
 }
 
 impl TagsInput {
@@ -38,7 +80,42 @@ impl TagsInput {
             unique: false,
             clearable: Closure::value(false),
             clear_label: crate::sdui::i18n::msg("sdui-tags-clear"),
+            delimited: Arc::new(RwLock::new(DelimitedConfig::default())),
         }
+    }
+
+    fn ensure_delimited_hook(&mut self) {
+        let cfg = Arc::clone(&self.delimited);
+        self.field.dehydrate.state_using = Some(Closure::new(move |ctx| {
+            let cfg = cfg.read().expect("tags delimited config lock").clone();
+            dehydrate_delimited(ctx.get(ctx.name()), &cfg)
+        }));
+    }
+
+    /// 以分隔符字符串双向读写：水合时按 `sep` 拆 `Value::String` 为标签数组，提交时去空白（支持 `.unique()` 去重）并按 `sep` 拼回 `Value::String`。
+    pub fn delimited(mut self, sep: impl Into<String>) -> Self {
+        let sep = sep.into();
+        {
+            let mut cfg = self.delimited.write().expect("tags delimited config lock");
+            cfg.separator = Some(sep.clone());
+            cfg.lines = false;
+        }
+        if !sep.is_empty() && !sep.contains('\n') && !sep.contains('\r') {
+            self.separator = Closure::value(sep);
+        }
+        self.ensure_delimited_hook();
+        self
+    }
+
+    /// 以换行符分隔字符串双向读写：水合时按行拆 `Value::String` 为标签数组，提交时去空白（支持 `.unique()` 去重）并以 `\n` 拼回 `Value::String`。
+    pub fn lines(mut self) -> Self {
+        {
+            let mut cfg = self.delimited.write().expect("tags delimited config lock");
+            cfg.separator = Some("\n".to_string());
+            cfg.lines = true;
+        }
+        self.ensure_delimited_hook();
+        self
     }
 
     pub fn values(mut self, values: impl IntoClosure<Vec<String>>) -> Self {
@@ -79,10 +156,12 @@ impl TagsInput {
     /// tag 数量上限。达到上限时浏览器侧忽略新的分隔键，服务端另有一条规则判定同一个上限。
     pub fn max_tags(mut self, maximum: usize) -> Self {
         self.max_tags = Some(maximum);
+        let cfg = Arc::clone(&self.delimited);
         self.field
             .rules
             .push(Rule::custom_with_key("max_tags", move |value, ctx| {
-                if value.and_then(Value::as_array).map_or(0, Vec::len) <= maximum {
+                let cfg = cfg.read().expect("tags delimited config lock").clone();
+                if extract_tags_for_validation(value, &cfg).len() <= maximum {
                     return Ok(());
                 }
                 Err(crate::sdui::i18n::count(ctx, "sdui-rule-max-tags", maximum))
@@ -92,20 +171,17 @@ impl TagsInput {
 
     /// 拒绝重复 tag。浏览器取值时去重，分隔键遇到重复的草稿直接丢弃，服务端另有一条规则拒绝绕过浏览器写进来的重复值。
     pub fn unique(mut self) -> Self {
+        self.delimited
+            .write()
+            .expect("tags delimited config lock")
+            .unique = true;
         if !self.unique {
+            let cfg = Arc::clone(&self.delimited);
             self.field
                 .rules
-                .push(Rule::custom_with_key("distinct_tags", |value, ctx| {
-                    let tags: Vec<&str> = value
-                        .and_then(Value::as_array)
-                        .map(|items| {
-                            items
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .map(str::trim)
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                .push(Rule::custom_with_key("distinct_tags", move |value, ctx| {
+                    let cfg = cfg.read().expect("tags delimited config lock").clone();
+                    let tags = extract_tags_for_validation(value, &cfg);
                     let distinct = tags
                         .iter()
                         .enumerate()
@@ -148,6 +224,11 @@ impl TagsInput {
         }
         // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
         // 标签带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
+        let delimited_cfg = self
+            .delimited
+            .read()
+            .expect("tags delimited config lock")
+            .clone();
         let (tags, rendered): (Vec<(usize, String)>, _) = match ctx.get(&prepared.name) {
             Some(Value::Array(items)) => {
                 let rendered = if ctx.has_raw_array(&prepared.name) {
@@ -163,6 +244,12 @@ impl TagsInput {
                         .collect(),
                     rendered,
                 )
+            }
+            Some(Value::String(text)) if delimited_cfg.is_enabled() => {
+                let parsed = delimited_cfg.split_text(text);
+                let items: Vec<Value> = parsed.iter().cloned().map(Value::String).collect();
+                let rendered = (!items.is_empty()).then_some(RenderedCollection::Declared(items));
+                (parsed.into_iter().enumerate().collect(), rendered)
             }
             _ => {
                 let values = self.values.get(&ctx);
@@ -307,6 +394,40 @@ fn render_tag(
             }))}
         </span>
     });
+}
+
+fn extract_tags_for_validation(value: Option<&Value>, cfg: &DelimitedConfig) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|item| item.trim().to_owned())
+            .collect(),
+        Some(Value::String(text)) if cfg.is_enabled() => cfg.split_text(text),
+        _ => Vec::new(),
+    }
+}
+
+fn dehydrate_delimited(raw: Option<&Value>, cfg: &DelimitedConfig) -> Value {
+    let raw_tags = match raw {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|item| item.trim().to_owned())
+            .filter(|item| !item.is_empty())
+            .collect(),
+        Some(Value::String(text)) => cfg.split_text(text),
+        Some(other) => return other.clone(),
+    };
+    let mut tags = Vec::with_capacity(raw_tags.len());
+    for tag in raw_tags {
+        if cfg.unique && tags.contains(&tag) {
+            continue;
+        }
+        tags.push(tag);
+    }
+    Value::String(tags.join(cfg.output_separator()))
 }
 
 field_builders!(TagsInput);

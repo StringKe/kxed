@@ -311,3 +311,69 @@ fn collecting_render_records_inline_fields_across_all_three_layouts() {
     });
     assert_eq!(stacked, ["cards", "cards.0.title", "cards.1.title"]);
 }
+
+#[test]
+fn json_string_hydrates_json_array_string_and_dehydrates_back_to_string() {
+    use crate::sdui::{Dehydrator, Schema, Validator};
+
+    let build = || {
+        Repeater::make("tiers")
+            .json_string()
+            .schema(Schema::new().component(TextInput::make("title").trim()))
+            .min_items(1)
+    };
+    let state = json!({"tiers": "[{\"title\":\"Bronze\"},{\"title\":\"Gold\"}]"});
+    let html = with_state(state.clone(), |ctx: &ClosureCtx<'_>| {
+        build().render_schema_to_string(ctx)
+    });
+    assert!(html.contains("name=\"tiers.0.title\""), "{html}");
+    assert!(html.contains("value=\"Bronze\""), "{html}");
+    assert!(html.contains("name=\"tiers.1.title\""), "{html}");
+    assert!(html.contains("value=\"Gold\""), "{html}");
+
+    let schema = Schema::new().component(build());
+    let validator = Validator::from_schema(schema.clone());
+    assert!(validator.run(&state).is_empty());
+    assert!(validator.run(&json!({"tiers": "[]"})).contains_key("tiers"));
+
+    let dehydrator = Dehydrator::from_schema(schema);
+    let submitted = json!({
+        "tiers": [
+            {"title": "  Silver  ", "extra": "dropped"},
+            {"title": " Platinum "}
+        ]
+    });
+    let out = dehydrator.apply(&submitted);
+    assert_eq!(
+        out,
+        json!({"tiers": "[{\"title\":\"Silver\"},{\"title\":\"Platinum\"}]"})
+    );
+    assert_eq!(
+        dehydrator.apply(&json!({"tiers": []})),
+        json!({"tiers": "[]"})
+    );
+    assert_eq!(dehydrator.apply(&json!({})), json!({"tiers": "[]"}));
+
+    let simple_schema = Schema::new().component(
+        Repeater::make("urls")
+            .simple(|name: &str| TextInput::make(name).trim())
+            .json_string(),
+    );
+    let simple_html = with_state(
+        json!({"urls": "[\"https://a.test\",\"https://b.test\"]"}),
+        |ctx: &ClosureCtx<'_>| simple_schema.render_schema_to_string(ctx),
+    );
+    assert!(
+        simple_html.contains("value=\"https://a.test\""),
+        "{simple_html}"
+    );
+    assert!(
+        simple_html.contains("value=\"https://b.test\""),
+        "{simple_html}"
+    );
+    assert_eq!(
+        Dehydrator::from_schema(simple_schema)
+            .apply(&json!({"urls": ["  https://a.test  ", "https://b.test"]})),
+        json!({"urls": "[\"https://a.test\",\"https://b.test\"]"})
+    );
+}

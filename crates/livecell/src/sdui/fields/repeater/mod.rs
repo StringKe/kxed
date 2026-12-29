@@ -59,6 +59,7 @@ pub struct Repeater {
     reorderable: Closure<bool>,
     min_items: Option<usize>,
     max_items: Option<Closure<usize>>,
+    pub(super) json_string: bool,
 }
 
 impl Repeater {
@@ -84,6 +85,7 @@ impl Repeater {
             reorderable: Closure::value(true),
             min_items: None,
             max_items: None,
+            json_string: false,
         }
         .with_nested()
     }
@@ -107,8 +109,22 @@ impl Repeater {
         self.with_nested()
     }
 
+    /// 以 JSON 数组字符串双向读写：水合时自动解析 `Value::String` JSON 数组，提交时序列化回 JSON 数组字符串。
+    pub fn json_string(mut self) -> Self {
+        self.json_string = true;
+        self.with_nested()
+    }
+
     /// 条目来源每变一次就重新登记快照，服务端据此按条目展开子字段的校验与提交面。
     pub(super) fn with_nested(mut self) -> Self {
+        if self.json_string {
+            self.field.dehydrate.state_using = None;
+            let mut plain = self.clone();
+            plain.json_string = false;
+            let plain = plain.with_nested();
+            self.field.dehydrate.state_using =
+                Some(Closure::new(move |ctx| dehydrate_json_string(&plain, ctx)));
+        }
         let mut snapshot = self.clone();
         snapshot.field.nested = None;
         snapshot.field.template_nested = None;
@@ -332,3 +348,47 @@ impl Repeater {
 }
 
 field_builders!(Repeater);
+
+fn dehydrate_json_string(plain: &Repeater, ctx: &ClosureCtx<'_>) -> serde_json::Value {
+    use serde_json::{Map, Value};
+
+    let raw = ctx.get(ctx.name());
+    let items = match raw {
+        None | Some(Value::Null) => return Value::String("[]".to_string()),
+        Some(Value::Array(items)) => items.clone(),
+        Some(Value::String(text)) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return Value::String("[]".to_string());
+            }
+            match serde_json::from_str::<Value>(trimmed) {
+                Ok(Value::Array(items)) => items,
+                _ => return Value::String(text.clone()),
+            }
+        }
+        Some(other) => return other.clone(),
+    };
+    if items.is_empty() {
+        return Value::String("[]".to_string());
+    }
+    let has_children = plain.has_template || !plain.columns.is_empty() || !plain.items.is_empty();
+    let final_items = if has_children {
+        let plain_name = plain.field.name.get(ctx);
+        let mut temp_map = Map::new();
+        temp_map.insert(plain_name.clone(), Value::Array(items));
+        let temp_store = Value::Object(temp_map);
+        let anonymous = crate::sdui::Viewer::anonymous();
+        let viewer = ctx.viewer().unwrap_or(&anonymous);
+        let dehydrated = crate::sdui::Dehydrator::from_schema(
+            Schema::new().component(plain.clone()),
+        )
+        .apply_as(&temp_store, viewer, ctx.operation());
+        dehydrated
+            .get(&plain_name)
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new()))
+    } else {
+        Value::Array(items)
+    };
+    Value::String(serde_json::to_string(&final_items).expect("repeater json array serializes"))
+}

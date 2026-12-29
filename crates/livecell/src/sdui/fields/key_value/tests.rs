@@ -361,6 +361,101 @@ fn key_value_validation_errors_use_sdui_i18n_catalog() {
     assert!(!struct_msg.contains("Invalid key-value"), "{struct_msg}");
 }
 
+#[test]
+fn json_string_hydrates_string_object_and_dehydrates_with_empty_default() {
+    use crate::sdui::{Dehydrator, Schema, Validator};
+
+    let field = KeyValue::make("extra").json_string();
+    let state = json!({"extra": "{\"timeout_ms\":\"3000\",\"region\":\"ap-east-1\"}"});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = field.render_schema_to_string(&ctx);
+    assert!(html.contains("value=\"timeout_ms\""), "{html}");
+    assert!(html.contains("value=\"3000\""), "{html}");
+    assert!(html.contains("value=\"region\""), "{html}");
+    assert!(html.contains("value=\"ap-east-1\""), "{html}");
+
+    let schema = Schema::new().component(field);
+    let validator = Validator::from_schema(schema.clone());
+    let dehydrator = Dehydrator::from_schema(schema);
+
+    assert!(validator.run(&state).is_empty());
+    let submitted = json!({
+        "extra": [
+            {"key": "timeout_ms", "value": "5000"},
+            {"key": "   ", "value": "ignored"}
+        ]
+    });
+    assert!(validator.run(&submitted).is_empty());
+    assert_eq!(
+        dehydrator.apply(&submitted),
+        json!({"extra": "{\"timeout_ms\":\"5000\"}"})
+    );
+    assert_eq!(
+        dehydrator.apply(&json!({"extra": []})),
+        json!({"extra": "{}"})
+    );
+    assert_eq!(dehydrator.apply(&json!({})), json!({"extra": "{}"}));
+
+    let custom_empty = Dehydrator::from_schema(
+        Schema::new().component(KeyValue::make("extra").json_string_empty_default("")),
+    );
+    assert_eq!(
+        custom_empty.apply(&json!({"extra": []})),
+        json!({"extra": ""})
+    );
+    assert_eq!(custom_empty.apply(&json!({})), json!({"extra": ""}));
+
+    assert!(
+        validator
+            .run(&json!({"extra": "not-json"}))
+            .contains_key("extra")
+    );
+}
+
+#[test]
+fn key_options_with_preserve_unknown_keys_keeps_legacy_keys() {
+    use crate::sdui::{Dehydrator, Schema, SelectOption, Validator};
+
+    let options = vec![
+        SelectOption::new("timeout_ms", "超时时间"),
+        SelectOption::new("retry", "重试次数"),
+    ];
+    let field = KeyValue::make("extra")
+        .json_string()
+        .key_options(options)
+        .preserve_unknown_keys(true);
+
+    let state = json!({"extra": "{\"timeout_ms\":\"3000\",\"legacy_key\":\"old_val\"}"});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = strip_kx_anchors(&field.render_schema_to_string(&ctx));
+    assert!(html.contains(">超时时间</option>"), "{html}");
+    assert!(html.contains("value=\"legacy_key\" selected"), "{html}");
+    assert!(html.contains("value=\"old_val\""), "{html}");
+
+    let schema = Schema::new().component(field);
+    let validator = Validator::from_schema(schema.clone());
+    let dehydrator = Dehydrator::from_schema(schema);
+
+    let submitted = json!({
+        "extra": [
+            {"key": "timeout_ms", "value": "5000"},
+            {"key": "legacy_key", "value": "old_val"}
+        ]
+    });
+    assert!(validator.run(&submitted).is_empty());
+    let out = dehydrator.apply(&submitted);
+    let parsed: serde_json::Value =
+        serde_json::from_str(out["extra"].as_str().expect("json string")).unwrap();
+    assert_eq!(
+        parsed,
+        json!({"timeout_ms": "5000", "legacy_key": "old_val"})
+    );
+}
+
 proptest::proptest! {
     #[test]
     fn key_value_currency_money_validate_dehydrate_echo_round_trip(
