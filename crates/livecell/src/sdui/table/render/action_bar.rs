@@ -20,7 +20,7 @@ pub(super) fn render(frame: &Frame<'_>, floating: bool, sink: &mut RenderSink<'_
     let key = format!("table-action-bar:{}", frame.state.table());
     if frame.selected.is_empty() {
         sink.render(crate::view! {
-            <div data-livecell-key={&key} style="display:contents"></div>
+            <div class="kxed-table-action-bar-slot" data-livecell-key={&key}></div>
         });
         return;
     }
@@ -54,6 +54,6 @@ pub(super) fn render(frame: &Frame<'_>, floating: bool, sink: &mut RenderSink<'_
         .with_actions(rows.bulk_actions.clone());
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| bar.render_schema(&frame.ctx, s));
     sink.render(crate::view! {
-        <div data-livecell-key={&key} style="display:contents">{&body}</div>
+        <div class="kxed-table-action-bar-slot" data-livecell-key={&key}>{&body}</div>
     });
 }

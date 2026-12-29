@@ -1,0 +1,99 @@
+@layer foundation, components, patterns, shell;
+
+@layer shell {
+  /* 应用启动页：可访问业务应用的卡片栅格与空状态。 */
+  .kxed-fly-launcher-empty {
+    padding: 40px 24px;
+    text-align: center;
+    border: 1px dashed var(--kxed-border);
+    border-radius: 12px;
+  }
+
+  .kxed-fly-launcher-empty-title {
+    font-size: var(--kxed-font-size-md);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .kxed-fly-launcher-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .kxed-fly-launcher-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px solid var(--kxed-border);
+    background: var(--kxed-surface);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .kxed-fly-launcher-card--disabled {
+    background: transparent;
+    opacity: 0.65;
+  }
+
+  .kxed-fly-launcher-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .kxed-fly-launcher-card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .kxed-fly-launcher-card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .kxed-fly-launcher-card-name {
+    font-size: var(--kxed-font-size-md);
+    font-weight: 600;
+  }
+
+  .kxed-fly-launcher-card-category {
+    font-size: var(--kxed-font-size-xs);
+    margin-bottom: 6px;
+  }
+
+  .kxed-fly-launcher-card-description {
+    font-size: var(--kxed-font-size-sm);
+    line-height: 1.5;
+  }
+
+  .kxed-fly-launcher-card-footer {
+    /* 13px 档没有字号 token。 */
+    --kxed-fly-launcher-footer-size: calc(var(--kxed-font-size-md) * 0.8125);
+    margin-top: 14px;
+    font-size: var(--kxed-fly-launcher-footer-size);
+    font-weight: 500;
+  }
+
+  .kxed-fly-launcher-empty-body,
+  .kxed-fly-launcher-card-category,
+  .kxed-fly-launcher-card-description,
+  .kxed-fly-launcher-card-unavailable {
+    color: var(--kxed-text-muted, rgb(100 116 139));
+  }
+
+  .kxed-fly-launcher-empty-body {
+    font-size: var(--kxed-font-size-sm);
+  }
+}

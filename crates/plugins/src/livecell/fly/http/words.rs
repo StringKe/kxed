@@ -138,7 +138,6 @@ impl Words {
             StaticDocumentOptions::new(title)
                 .with_lang(self.locale().as_str())
                 .with_dir(self.locale().direction().as_str())
-                .with_body_style("margin:0")
                 .with_scripts(include_scripts && !inline_core)
                 .with_inline_core_styles(inline_core)
                 .with_extra_styles(extra_styles),

@@ -8,9 +8,6 @@ use crate::sdui::schema::IconPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, shape};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_assets, push_style, render_with_assets};
 
-/// inline 是每个 entry 一个布尔开关，与 `EntryAlign` 同理写成 inline style，不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。
-const INLINE_STYLE: &str = "display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0.5rem";
-
 pub(super) fn render_entry(
     entry: &dyn InfolistEntry,
     ctx: &ClosureCtx<'_>,
@@ -197,10 +194,13 @@ fn write_with_icon(
 
 fn wrapper_attributes(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -> AttrBag {
     let mut attributes = AttrBag::new().class(ElementKind::INFOLIST_ENTRY.default_classes());
+    if entry.inline.get(ctx) {
+        attributes = attributes.class("kxed-infolist-entry-inline");
+    }
     for class in &entry.extra_classes {
         attributes = attributes.class(class.get(ctx));
     }
-    if let Some(style) = wrapper_style(entry, ctx, span) {
+    if let Some(style) = wrapper_style(entry, span) {
         attributes = attributes.attr("style", style);
     }
     for (name, value) in &entry.extra_attributes {
@@ -209,12 +209,8 @@ fn wrapper_attributes(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -
     attributes
 }
 
-fn wrapper_style(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -> Option<String> {
-    let inline = entry.inline.get(ctx).then_some(INLINE_STYLE);
-    let declarations: Vec<&str> = [inline, entry.align.style(), span]
-        .into_iter()
-        .flatten()
-        .collect();
+fn wrapper_style(entry: &Entry, span: Option<&str>) -> Option<String> {
+    let declarations: Vec<&str> = [entry.align.style(), span].into_iter().flatten().collect();
     (!declarations.is_empty()).then(|| declarations.join(";"))
 }
 

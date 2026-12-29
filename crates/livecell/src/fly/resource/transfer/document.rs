@@ -92,7 +92,6 @@ fn framed(
             StaticDocumentOptions::new(title)
                 .with_lang(lang)
                 .with_dir(dir)
-                .with_body_style("margin:0")
                 .with_scripts(true)
                 .with_extra_styles(&extra_styles)
                 .with_extra_head(frame.head()),
@@ -108,7 +107,6 @@ fn framed(
             let mut opts = StaticDocumentOptions::new(title)
                 .with_lang(lang)
                 .with_dir(dir)
-                .with_body_style("margin:0")
                 .with_scripts(extra.is_empty())
                 .with_inline_core_styles(extra.is_empty())
                 .with_extra_styles(&extra_styles)

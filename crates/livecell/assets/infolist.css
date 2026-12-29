@@ -32,6 +32,14 @@
     min-width: 0;
   }
 
+  /* 使用者逐条声明的行内排版，对齐与间距要压过 descriptions.css 里按外观与横排写的条目布局；display 没有别的规则竞争，不加 !important，条目上的 x-show 才藏得住它。 */
+  .kxed-infolist-entry-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline !important;
+    column-gap: var(--kxed-space-2) !important;
+  }
+
   .kxed-infolist-entry-label {
     margin: 0;
     color: var(--kxed-muted);

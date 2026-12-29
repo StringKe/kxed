@@ -74,7 +74,7 @@ fn curve(chart: &[f64], filled: bool, sink: &mut RenderSink<'_>) {
                     class={class}
                     aria-hidden="true"
                 >
-                    <circle cx={&cx} cy={&cy} r={&r} style="fill:currentcolor"></circle>
+                    <circle cx={&cx} cy={&cy} r={&r} fill="currentcolor"></circle>
                 </svg>
             });
         }

@@ -107,7 +107,7 @@ impl TableFilter for CustomFilter {
         .to_string();
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| schema.render(ctx, s));
         sink.render(crate::view! {
-            <div style="display: contents" data-livecell-on-change={&action}>{&body}</div>
+            <div class="kxed-filter-custom" data-livecell-on-change={&action}>{&body}</div>
         });
     }
 

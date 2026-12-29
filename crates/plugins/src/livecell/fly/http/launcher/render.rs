@@ -2,7 +2,7 @@ use super::{AppLauncherCard, AppLauncherConfig, normalize_launcher_path};
 use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::switcher_sync::is_safe_switcher_url;
-use kxed_livecell::fly::{ADMIN_STYLE, ViewerTimezone};
+use kxed_livecell::fly::{ADMIN_STYLE, APP_LAUNCHER_STYLE, ViewerTimezone};
 use kxed_livecell::sdui::panel::TimezoneSwitch;
 use kxed_livecell::sdui::{
     AppLayout, Brand, ClosureCtx, Color, Link, PostForm, PreEscaped, RenderCtx, RenderOperation,
@@ -132,7 +132,7 @@ pub(super) fn render_launcher_document(
             {ctx.render_ref(&layout)}
         </div>
     };
-    words.render_panel_document(&title, rendered, true, &[ADMIN_STYLE])
+    words.render_panel_document(&title, rendered, true, &[ADMIN_STYLE, APP_LAUNCHER_STYLE])
 }
 
 struct LauncherCardsGrid {
@@ -148,19 +148,18 @@ impl SchemaComponent for LauncherCardsGrid {
     fn render_schema(&self, _ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let view = kxed_view::view! {
             @if self.cards.is_empty() {
-                <div class="kxed-fly-launcher-empty" data-launcher-empty="true" style="padding:40px 24px;text-align:center;border:1px dashed var(--kxed-border,rgba(148,163,184,0.35));border-radius:12px;">
-                    <div style="font-size:1rem;font-weight:600;margin-bottom:6px;">{self.empty_title.as_str()}</div>
-                    <div style="font-size:0.875rem;color:var(--kxed-text-muted,#64748b);">{self.empty_body.as_str()}</div>
+                <div class="kxed-fly-launcher-empty" data-launcher-empty="true">
+                    <div class="kxed-fly-launcher-empty-title">{self.empty_title.as_str()}</div>
+                    <div class="kxed-fly-launcher-empty-body">{self.empty_body.as_str()}</div>
                 </div>
             } else {
-                <div class="kxed-fly-launcher-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));align-items:stretch;gap:16px;">
+                <div class="kxed-fly-launcher-grid">
                     @for card in &self.cards {
                         @if is_safe_switcher_url(&card.url, self.strict_production_urls) {
                             <a
                                 data-launcher-app={card.slug.as_str()}
                                 href={card.url.as_str()}
                                 class="kxed-fly-launcher-card"
-                                style="display:flex;flex-direction:column;justify-content:space-between;height:100%;box-sizing:border-box;padding:18px;border-radius:12px;border:1px solid var(--kxed-border,rgba(148,163,184,0.28));background:var(--kxed-surface,transparent);text-decoration:none;color:inherit;"
                             >
                                 {render_card_inner(card, Some(self.open_label.as_str()), None)}
                             </a>
@@ -170,7 +169,6 @@ impl SchemaComponent for LauncherCardsGrid {
                                 data-launcher-unavailable="true"
                                 aria-disabled="true"
                                 class="kxed-fly-launcher-card kxed-fly-launcher-card--disabled"
-                                style="display:flex;flex-direction:column;justify-content:space-between;height:100%;box-sizing:border-box;padding:18px;border-radius:12px;border:1px solid var(--kxed-border,rgba(148,163,184,0.28));opacity:0.65;"
                             >
                                 {render_card_inner(card, None, Some(self.unavailable_label.as_str()))}
                             </div>
@@ -190,29 +188,29 @@ fn render_card_inner<'a>(
 ) -> impl RenderSsr + 'a {
     kxed_view::view! {
         <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div class="kxed-fly-launcher-card-header">
+                <div class="kxed-fly-launcher-card-title">
                     @if let Some(icon) = card.icon_html.as_deref() {
-                        <span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">{PreEscaped(icon)}</span>
+                        <span class="kxed-fly-launcher-card-icon">{PreEscaped(icon)}</span>
                     }
-                    <span style="font-size:1rem;font-weight:600;">{card.name.as_str()}</span>
+                    <span class="kxed-fly-launcher-card-name">{card.name.as_str()}</span>
                 </div>
                 @if let Some(badge) = card.badge.as_deref() {
                     <span class="kxed-badge">{badge}</span>
                 }
             </div>
             @if let Some(category) = card.category.as_deref() {
-                <div style="font-size:0.75rem;color:var(--kxed-text-muted,#64748b);margin-bottom:6px;">{category}</div>
+                <div class="kxed-fly-launcher-card-category">{category}</div>
             }
             @if let Some(description) = card.description.as_deref() {
-                <div style="font-size:0.875rem;color:var(--kxed-text-muted,#64748b);line-height:1.5;">{description}</div>
+                <div class="kxed-fly-launcher-card-description">{description}</div>
             }
         </div>
-        <div style="margin-top:14px;font-size:0.8125rem;font-weight:500;">
+        <div class="kxed-fly-launcher-card-footer">
             @if let Some(open) = open_label {
                 <span>{open}</span>
             } else if let Some(unavailable) = unavailable_label {
-                <span style="color:var(--kxed-text-muted,#64748b);">{unavailable}</span>
+                <span class="kxed-fly-launcher-card-unavailable">{unavailable}</span>
             }
         </div>
     }

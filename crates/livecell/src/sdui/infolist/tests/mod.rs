@@ -77,7 +77,7 @@ fn inline_entries_put_the_label_beside_the_value() {
         infolist.entry(TextEntry::make("id").inline())
     });
 
-    assert!(html.contains("<div class=\"kxed-infolist-entry\" style=\"display:flex;"));
+    assert!(html.contains("<div class=\"kxed-infolist-entry kxed-infolist-entry-inline\">"));
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">7</dd>"));
 }
 

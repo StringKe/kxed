@@ -177,7 +177,6 @@ impl SemiCircleProgress {
                 class="kxed-semi-circle-progress-svg"
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox={view_box.as_str()}
-                style="display:block;width:100%;height:auto"
                 stroke-width={stroke_width.as_str()}
                 aria-hidden="true"
                 focusable="false"
@@ -205,7 +204,7 @@ impl SemiCircleProgress {
         let text = self.text.as_ref().map(|text| text.get(ctx));
         let value_text = text.unwrap_or_else(|| format!("{}%", svg_number(percent)));
         let orientation = if self.up() { "up" } else { "down" };
-        let style = format!("display:inline-block;max-width:100%;width:{}px", self.size);
+        let style = format!("width:{}px", self.size);
         let label = self.label.get(ctx);
         let valuenow = svg_number(percent);
 

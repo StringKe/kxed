@@ -33,6 +33,8 @@ pub use dashboard::{
     WIDGET_ROUND_TIMEOUT, WidgetData,
 };
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
+/// 应用启动页的样式，与 [`ADMIN_STYLE`] 一起挂到启动页文档上。
+pub const APP_LAUNCHER_STYLE: crate::Style = crate::style!(file: "assets/app-launcher.css");
 pub use frontend::{
     FrontendAssets, FrontendCsp, FrontendCtx, FrontendFile, FrontendPage, FrontendRequest,
     FrontendRoute,

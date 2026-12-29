@@ -20,7 +20,6 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
     let col = MoneyColumn::make("amount").currency(Currency::from_static("USD"));
     assert_eq!(col.column().align, ColumnAlign::End);
     let html = render_column_cell(&col, json!({"amount": 123456}));
-    assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
     assert!(html.contains("kxed-money-value"), "{html}");
     assert!(html.contains("$1,234.56"), "{html}");
 
@@ -228,5 +227,5 @@ fn money_entry_matches_money_column_formatting_and_colors() {
     assert!(html.contains("XYZ 12.34"), "{html}");
     assert!(html.contains("kxed-money-negative"), "{html}");
     assert!(!html.contains("<img"), "{html}");
-    assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
+    assert!(html.contains("kxed-money-value"), "{html}");
 }

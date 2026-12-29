@@ -164,7 +164,6 @@ fn money_span(minor: i128, text: String, colored: bool, unknown_currency: bool) 
     view! {
         <span
             class={&class}
-            style="font-variant-numeric:tabular-nums"
             data-kxed-money-sign={sign_state}
             data-kxed-money-unknown-currency={unknown}
         >
