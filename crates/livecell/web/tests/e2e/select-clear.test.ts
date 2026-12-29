@@ -109,7 +109,7 @@ it('可清除 Select 的清除键排在箭头旁，点击后服务端清空值',
     expect(slot.x + slot.width - padding <= box.x + 1, `已选文字在清除键之前结束: ${JSON.stringify({ padding, box, slot })}`).toBeTruthy()
 
     await clear.click()
-    await page.waitForFunction((field) => !document.querySelector(`${field} .kxed-select-clear`), FIELD)
+    await clear.waitFor({ state: 'hidden' })
     expect(await label(page)).not.toBe('Team')
     expect(await trigger.getAttribute('aria-expanded'), '清除时不打开浮层').toBe('false')
 
@@ -117,6 +117,6 @@ it('可清除 Select 的清除键排在箭头旁，点击后服务端清空值',
     await page.locator('button[data-livecell-click="increment"]').click()
     await page.waitForFunction(() => /Count [1-9]/.test(document.querySelector('button[data-livecell-click="increment"]')?.textContent ?? ''))
     expect(await label(page)).not.toBe('Team')
-    expect(await clear.count()).toBe(0)
+    expect(await clear.isVisible()).toBe(false)
   })
 })

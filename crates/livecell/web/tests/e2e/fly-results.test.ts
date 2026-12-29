@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
-import type { Browser, Page, ViewportSize } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { deleteRow, horizontalOverflow, launch } from './support'
+import { deleteRow, horizontalOverflow, launch, signIn } from './support'
 
 // fly-tenant 上的失败页面：请求无效结果页、关联写入失败与根路径无权出口。`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 每条用例在桌面 1440 宽与手机 375 宽下各走一遍，结果页不横向溢出。
@@ -12,16 +12,6 @@ const VIEWPORTS = [
   { width: 375, height: 812 },
 ]
 let browser: Browser
-
-async function signIn(username: string, viewport: ViewportSize) {
-  const context = await browser.newContext({ viewport, locale: 'en' })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 async function result(page: Page) {
   const view = page.locator('.kxed-result')
@@ -56,7 +46,7 @@ describe('fly-tenant 结果页', () => {
   for (const viewport of VIEWPORTS) {
     // 订单 ID 从 1 起分配，0 是无效链接：详情页以 Invalid 结束，标题是「请求无效」，说明取订单自己的文案，出口回到订单列表。
     it(`${viewport.width}px 宽下 ID 为 0 的订单链接落到请求无效页`, async () => {
-      const { page, close } = await signIn('alice', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         await page.goto(`${BASE}/t/acme/orders/0`)
         const view = await result(page)
@@ -71,7 +61,7 @@ describe('fly-tenant 结果页', () => {
 
     // 订单明细是订单下的 HasMany 关联：新建页打开之后订单被删进回收站，提交时 HasMany 在同一条写入里发现上级不在，页面显示 Fly 的关联失败文案而不是写进回收站里的订单；同一张订单删除之前能正常加明细。
     it(`${viewport.width}px 宽下给期间已删除的订单加明细时显示关联失败`, async () => {
-      const { page, close } = await signIn('alice', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         const id = await createOrder(page, `LINES-${viewport.width}-${Date.now()}`)
         const lines = `${BASE}/t/acme/orders/${id}/lines`
@@ -103,7 +93,7 @@ describe('fly-tenant 结果页', () => {
 
     // 别的租户的地址是 403 简单页：面板是 grid 子项，长按钮文字换行，不把页面撑出视口。
     it(`${viewport.width}px 宽下别的租户的列表是放得进视口的 403 页`, async () => {
-      const { page, close } = await signIn('alice', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         const response = await page.goto(`${BASE}/t/globex/orders`)
         expect(response?.status()).toBe(403)
@@ -119,7 +109,7 @@ describe('fly-tenant 结果页', () => {
 
     // 运维 Panel 的租户目录挂在根路径：业务租户的成员无权，列表没有上一级，403 结果页只给回账户页的出口；operator 看到列表。
     it(`${viewport.width}px 宽下无权成员从根路径租户目录只能回账户页`, async () => {
-      const member = await signIn('bob', viewport)
+      const member = await signIn(browser, 'bob', { viewport })
       try {
         await member.page.goto(`${BASE}/`)
         const view = await result(member.page)
@@ -131,7 +121,7 @@ describe('fly-tenant 结果页', () => {
       } finally {
         await member.close()
       }
-      const operator = await signIn('olivia', viewport)
+      const operator = await signIn(browser, 'olivia', { viewport })
       try {
         await operator.page.goto(`${BASE}/`)
         await operator.page.getByRole('heading', { name: 'Tenants', exact: true }).waitFor()

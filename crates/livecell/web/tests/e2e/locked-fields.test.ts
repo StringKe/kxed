@@ -204,13 +204,13 @@ it('只读 SegmentedControl 忽略点击，禁用的用禁用 token 绘制', asy
   })
 })
 
-// 可搜索 Select 的已选项悬停时保持 primary-light 底，未选项悬停取 default-hover，与 Cascader 和 TreeSelect 一致。
-it('悬停可搜索 Select 的已选项时保持选中底色', async () => {
+// 可搜索 Select 的已选项不铺选中底色、只靠勾号表示，悬停时与未选项一样取 default-hover，与 Cascader 和 TreeSelect 一致。
+it('悬停可搜索 Select 的已选项时用普通悬停底色', async () => {
   await within(await open(browser, PATH, LIGHT), async (page) => {
     const option = (selected: boolean) => page.locator(`[data-livecell-field="plan"] .kxed-select-option[aria-selected="${selected}"]`)
     await page.locator('[data-livecell-field="plan"] .kxed-select-trigger').click()
     await option(true).hover()
-    expect(await computed(option(true), 'background-color')).toBe(await tokenColor(page, '--kxed-primary-light'))
+    expect(await computed(option(true), 'background-color')).toBe(await tokenColor(page, '--kxed-default-hover'))
     await option(false).hover()
     expect(await computed(option(false), 'background-color')).toBe(await tokenColor(page, '--kxed-default-hover'))
   })

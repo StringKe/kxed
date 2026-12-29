@@ -189,7 +189,7 @@ it('收起树节点时子层先播完离场动画再离开 DOM', async () => {
     await group.first().waitFor({ state: 'visible' })
     const seen = leaving()
     await toggle.click()
-    expect(await seen).toStrictEqual({ inert: true, animation: 'kxed-slide' })
+    expect(await seen).toStrictEqual({ inert: true, animation: 'kxed-slide, kxed-collapse' })
     await group.first().waitFor({ state: 'detached' })
 
     await page.emulateMedia({ reducedMotion: 'reduce' })

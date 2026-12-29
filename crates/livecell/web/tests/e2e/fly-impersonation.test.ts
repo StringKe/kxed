@@ -1,33 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page, ViewportSize } from 'playwright-core'
-import { defined } from '#tests/defined'
-import { installPageHelpers } from '#tests/page-helpers'
-import { horizontalOverflow, launch } from './support'
+import { horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
 
 // 模拟登录挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
-// olivia 是运维租户 ops 的 operator，模拟 acme 的成员 bob；每条用例在自己的浏览器上下文里进入并退出模拟，不改业务数据。
+// olivia 是运维租户 ops 的 operator，模拟 acme 的成员 bob；进入和退出模拟都会换掉会话，这些用例各自真实登录，不改业务数据。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 const BANNER = '.kxed-fly-impersonating > .kxed-alert'
 let browser: Browser
 
 async function signInOperator(page: Page, returnTo?: string) {
-  const login = new URL('/account/login', BASE)
-  if (returnTo) login.searchParams.set('return_to', returnTo)
-  await page.goto(login.href)
-  await page.locator('input[name="username"]').fill('olivia')
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  const [redirect] = await Promise.all([page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/account/login'), page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
-  expect(redirect.status()).toBe(303)
+  const redirect = await login(page, 'olivia', returnTo)
   const expected = returnTo ?? '/t/ops/users'
   expect(redirect.headers().location).toBe(expected)
   expect(new URL(page.url()).pathname).toBe(expected)
 }
 
 async function actAsBob(viewport: ViewportSize) {
-  const context = await browser.newContext({ viewport, locale: 'en' })
-  await installPageHelpers(context)
-  const page = await context.newPage()
+  const { page, close } = await openFlyPage(browser, { viewport })
   await signInOperator(page)
   await page.getByRole('row').filter({ hasText: 'bob' }).first().waitFor()
   const confirm = await page.evaluate(() => {
@@ -36,7 +26,7 @@ async function actAsBob(viewport: ViewportSize) {
   })
   expect(confirm, '用户页提供模拟 bob 的入口').toBeTruthy()
   await page.goto(`${BASE}${confirm}`)
-  return { context, page, close: () => context.close() }
+  return { page, close }
 }
 
 describe('fly-tenant 模拟登录', () => {
@@ -50,9 +40,8 @@ describe('fly-tenant 模拟登录', () => {
   })
 
   it('显式指定返回订单页时照办，operator 仍然无权访问', async () => {
-    const context = await browser.newContext({ locale: 'en' })
+    const { page, close } = await openFlyPage(browser)
     try {
-      const page = await context.newPage()
       await signInOperator(page, '/t/ops/orders')
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
       for (const path of ['login', 'register', 'tenant?tenant=ops']) {
@@ -61,15 +50,14 @@ describe('fly-tenant 模拟登录', () => {
         expect(new URL(page.url()).pathname, path).toBe('/t/ops/users')
       }
     } finally {
-      await context.close()
+      await close()
     }
   })
 
   it('账户工作区与确认页没有给出有效返回路径时回到 operator 首页', async () => {
-    const context = await browser.newContext({ locale: 'en' })
+    // 只打开这几个页面，不提交，所以用共用的会话。
+    const { page, close } = await signIn(browser, 'olivia')
     try {
-      const page = await context.newPage()
-      await signInOperator(page)
       const back = page.getByRole('link', { name: 'Back to panel', exact: true })
       for (const section of ['profile', 'sessions', 'logout']) {
         for (const [target, expected] of [
@@ -86,7 +74,7 @@ describe('fly-tenant 模拟登录', () => {
         }
       }
     } finally {
-      await context.close()
+      await close()
     }
   })
 

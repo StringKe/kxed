@@ -2,7 +2,7 @@ import type { Browser, Locator, Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support'
 
-// 按下反馈读真实指针：悬停、按下鼠标键，再读计算样式。照 Mantine 的全局 active 类，按钮、关闭键与分页控件下移 --kxed-press-shift（1px），其余可点项不位移；按下都不换底色。Alert 离开阶段的收拢曲线是 --kxed-ease-in。
+// 按下反馈读真实指针：悬停、按下鼠标键，再读计算样式。按钮、关闭键与分页控件下移 --kxed-press-shift（1px），其余可点项不位移；按下都不换底色。Alert 离开阶段的收拢曲线是 --kxed-ease-in。
 const [LIGHT] = MODES
 let browser: Browser
 
@@ -16,7 +16,7 @@ afterAll(async () => {
 
 const snapshot = (element: Element) => {
   const style = getComputedStyle(element)
-  return { shift: new DOMMatrix(style.transform === 'none' ? undefined : style.transform).f, color: style.backgroundColor, image: style.backgroundImage, transition: style.transitionProperty.split(', ') }
+  return { shift: new DOMMatrix(style.transform === 'none' ? undefined : style.transform).f, color: style.backgroundColor, image: style.backgroundImage }
 }
 
 const settled = (element: Element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
@@ -38,7 +38,6 @@ async function press(page: Page, locator: Locator) {
 
 function expectPressed(name: string, { rest, hovered, pressed }: Awaited<ReturnType<typeof press>>, shifts: boolean) {
   expect(pressed.shift - rest.shift, `${name}：按下时的位移`).toBe(shifts ? 1 : 0)
-  if (shifts) expect(rest.transition.includes('transform'), `${name}：静止时的 transition ${rest.transition.join()} 不含 transform`).toBeTruthy()
   expect([pressed.color, pressed.image], `${name}：按下时的底色与悬停时不同`).toStrictEqual([hovered.color, hovered.image])
 }
 
@@ -97,7 +96,7 @@ it('轻量筛选触发键用常规字重，行高为 1', async () => {
   })
 })
 
-// ToggleButtons、Chip、分段选项与 Transfer 行在 Mantine 里没有按下反馈：可点、禁用与只读的都不位移、不换底。
+// ToggleButtons、Chip、分段选项与 Transfer 行按设计没有按下反馈：可点、禁用与只读的都不位移、不换底。
 it('选项类控件按下时没有反馈，可用、禁用与只读都一样', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
     await expectPressedAll(

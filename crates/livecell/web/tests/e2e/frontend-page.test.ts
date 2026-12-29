@@ -1,23 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
-import type { Browser, Frame, Page, ViewportSize } from 'playwright-core'
+import type { Browser, Frame, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch } from './support'
+import { launch, signIn } from './support'
 
 // 前端页面挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 启动它后注入这两个变量；缺变量时失败，不跳过。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 const FULL = '/t/acme/workbench/full'
 let browser: Browser
-
-async function signIn(viewport: ViewportSize) {
-  const context = await browser.newContext({ viewport, locale: 'en', colorScheme: 'light' })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill('alice')
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL('**/t/acme/**'), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 async function openFrame(page: Page, path: string) {
   await page.goto(`${BASE}${path}`)
@@ -48,7 +38,7 @@ describe('fly-tenant 前端页面', () => {
     { width: 375, height: 812 },
   ]) {
     it(`全屏页面铺满 ${viewport.width}px 视口，焦点进不了被隐藏的外壳`, async () => {
-      const { page, close } = await signIn(viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         const frame = await openFrame(page, FULL)
         expect(await page.locator('.kxed-frontend-frame').boundingBox()).toStrictEqual({ x: 0, y: 0, ...viewport })
@@ -70,7 +60,7 @@ describe('fly-tenant 前端页面', () => {
   }
 
   it('前端页面打开期间跟随后台主题', async () => {
-    const { page, close } = await signIn({ width: 1280, height: 800 })
+    const { page, close } = await signIn(browser, 'alice', { colorScheme: 'light' })
     try {
       const frame = await openFrame(page, '/t/acme/workbench')
       const light = await themeOf(frame)

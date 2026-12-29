@@ -2,23 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch } from './support'
+import { launch, signIn } from './support'
 
 // 订单的导出与导入挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 引用号带时间戳，重复运行不撞唯一约束。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser: Browser
-
-async function signIn(username: string, tenant = 'acme', viewport = { width: 1280, height: 800 }) {
-  const context = await browser.newContext({ viewport, locale: 'en', acceptDownloads: true })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL(`**/t/${tenant}/**`), page.locator('form button[type="submit"]').click()])
-  return { page, context, close: () => context.close() }
-}
 
 // 订单的导出调用了 `in_toolbar()`：在表格工具条右侧选项区，不在页头。
 const toolbarExport = (page: Page) => page.locator('.kxed-table-toolbar-options').getByRole('button', { name: 'Export', exact: true })
@@ -41,7 +31,7 @@ describe('fly-tenant 订单导出与导入', () => {
   })
 
   it('导入后报告创建的行数，并按行号列出每个失败行', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       const stamp = Date.now()
       const csv = ['reference,title,amount,notes', `IMP-${stamp}-1,Imported one,10,ignored`, `IMP-${stamp}-2,,20,x`, `IMP-${stamp}-3,Imported three,abc,x`, `IMP-${stamp}-4,Imported four,40,x`].join('\n')
@@ -76,7 +66,7 @@ describe('fly-tenant 订单导出与导入', () => {
       { width: 1280, height: 800 },
       { width: 375, height: 812 },
     ]) {
-      const { page, close } = await signIn('alice', 'acme', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         await page.goto(`${BASE}/t/acme/orders/import`)
         const submit = defined(await page.getByRole('button', { name: 'Import', exact: true }).boundingBox(), '导入键')
@@ -91,7 +81,7 @@ describe('fly-tenant 订单导出与导入', () => {
   })
 
   it('导入页外壳加载脚本：主题偏好生效，账户菜单能打开', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       await page.evaluate(() => localStorage.setItem('kxed-theme', 'dark'))
       await page.goto(`${BASE}/t/acme/orders/import`)
@@ -110,7 +100,7 @@ describe('fly-tenant 订单导出与导入', () => {
   })
 
   it('超过行数上限的文件整个被拒绝', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       const stamp = Date.now()
       const rows = Array.from({ length: 1001 }, (_, index) => `OVER-${stamp}-${index},Row ${index},1`)
@@ -129,7 +119,7 @@ describe('fly-tenant 订单导出与导入', () => {
   })
 
   it('导出把当前列表的可见列下载为 CSV', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       const reference = `EXP-${Date.now()}`
       await upload(page, 'export.csv', `reference,title,amount\n${reference},Export check,42`)
@@ -152,7 +142,7 @@ describe('fly-tenant 订单导出与导入', () => {
       { width: 1280, height: 800 },
       { width: 375, height: 812 },
     ]) {
-      const { page, close } = await signIn('alice', 'acme', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         await page.goto(`${BASE}/t/acme/orders`)
         const exported = toolbarExport(page)
@@ -176,7 +166,7 @@ describe('fly-tenant 订单导出与导入', () => {
   })
 
   it('别的租户访问不到本租户的导出与导入', async () => {
-    const { page, close } = await signIn('carol', 'globex')
+    const { page, close } = await signIn(browser, 'carol')
     try {
       const exported = await page.request.get(`${BASE}/t/acme/orders/export`, { maxRedirects: 0 })
       expect(exported.status()).toBe(403)

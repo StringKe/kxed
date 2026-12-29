@@ -1,23 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
-import { defined } from '#tests/defined'
-import { launch, openRowDelete } from './support'
+import { launch, openRowDelete, signIn } from './support'
 
 // 订单回收站挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 每个用例新建一张自己的订单，引用号带时间戳，重复运行不撞唯一约束。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser: Browser
-
-async function signIn(username: string, tenant = 'acme') {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en' })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL(`**/t/${tenant}/**`), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 async function createOrder(page: Page, reference: string) {
   await page.goto(`${BASE}/t/acme/orders/create`)
@@ -49,7 +38,7 @@ describe('fly-tenant 订单回收站', () => {
   })
 
   it('删除的订单进回收站，恢复后回到列表', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       const reference = `TRASH-${Date.now()}`
       await createOrder(page, reference)
@@ -70,7 +59,7 @@ describe('fly-tenant 订单回收站', () => {
   })
 
   it('成员在回收站里看不到别人创建的订单', async () => {
-    const admin = await signIn('alice')
+    const admin = await signIn(browser, 'alice')
     const reference = `TRASH-OTHER-${Date.now()}`
     try {
       await createOrder(admin.page, reference)
@@ -78,7 +67,7 @@ describe('fly-tenant 订单回收站', () => {
     } finally {
       await admin.close()
     }
-    const { page, close } = await signIn('bob')
+    const { page, close } = await signIn(browser, 'bob')
     try {
       // 成员的回收站只列自己删除的订单，别人的单既看不到也恢复不了。
       await page.goto(`${BASE}/t/acme/orders?trashed=1`)
@@ -90,7 +79,7 @@ describe('fly-tenant 订单回收站', () => {
   })
 
   it('回收站为空时表格行的位置显示空状态文字', async () => {
-    const { page, close } = await signIn('carol', 'globex')
+    const { page, close } = await signIn(browser, 'carol')
     try {
       await page.goto(`${BASE}/t/globex/orders?trashed=1`)
       await page.getByRole('heading', { name: 'Deleted Orders' }).waitFor()

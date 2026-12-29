@@ -22,11 +22,11 @@ const tokenPixels = (page: Page, token: string) =>
     return parseFloat(root.getPropertyValue(name)) * parseFloat(root.fontSize)
   }, token)
 
-it('区块、字段组、栅格、页签与资源表单里的字段纵向间距是 16px', async () => {
+it('区块、字段组、栅格、页签与资源表单里的字段纵向间距是 24px', async () => {
   let checked = 0
   for (const path of ['/', '/widgets', '/editors', '/notes/create']) {
     await within(await open(browser, path, LIGHT), async (page) => {
-      const expected = await tokenPixels(page, '--kxed-space-4')
+      const expected = await tokenPixels(page, '--kxed-form-row-gap')
       const result = await page.evaluate(() =>
         [...document.querySelectorAll('.kxed-section-body, .kxed-fieldset-body, .kxed-grid, .kxed-tab-panel, .kxed-resource-form')]
           .filter((element) => !element.closest('.kxed-section-compact') && [...element.children].filter((child) => child.matches('.kxed-field') && child.getClientRects().length > 0).length > 1)

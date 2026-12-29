@@ -1,14 +1,24 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type axeCore from 'axe-core'
-import { chromium, type Browser, type BrowserContext, type Locator, type Page, type ViewportSize } from 'playwright-core'
-import { expect } from 'vite-plus/test'
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Cookie, type Locator, type Page, type ViewportSize } from 'playwright-core'
+import { expect, inject } from 'vite-plus/test'
+import { defined } from '#tests/defined'
 import { installPageHelpers } from '#tests/page-helpers'
 
 declare global {
   interface Window {
     __kxedE2e: { errors: string[]; violations: string[]; connected: Promise<boolean> }
     axe: typeof axeCore
+  }
+}
+
+export type SeedAccount = 'alice' | 'bob' | 'carol' | 'olivia'
+
+declare module 'vitest' {
+  interface ProvidedContext {
+    /** global-setup.ts 给每个种子账户登录一次的结果：登录 cookie 与登录后的落点。 */
+    signedIn: Record<SeedAccount, { cookies: Cookie[]; home: string }>
   }
 }
 
@@ -45,6 +55,39 @@ export async function launch() {
   const executablePath = process.env.KXED_BROWSER_CHROME
   if (executablePath) return chromium.launch({ executablePath })
   return chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch())
+}
+
+// fly-tenant 上的一页：独立 context，还没有登录。
+export async function openFlyPage(browser: Browser, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en', ...options })
+  await installPageHelpers(context)
+  const page = await context.newPage()
+  return { context, page, close: () => context.close() }
+}
+
+// 在 fly-tenant 的登录页真实登录，等到离开登录页，返回登录请求的响应。
+// 服务端按来源与用户名限流，300 秒内 10 次，成功也计数；只有会改写或结束会话的用例和新建的账户才调用它，其余用 signIn。
+export async function login(page: Page, username: string, returnTo?: string) {
+  const url = new URL('/account/login', process.env.KXED_TEST_FLY_BASE_URL)
+  if (returnTo) url.searchParams.set('return_to', returnTo)
+  await page.goto(url.href)
+  await page.locator('input[name="username"]').fill(username)
+  await page.locator('input[name="password"]').fill(defined(process.env.KXED_TEST_FLY_SEED_PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
+  const [response] = await Promise.all([page.waitForResponse((candidate) => candidate.request().method() === 'POST' && new URL(candidate.url()).pathname === '/account/login'), page.locator('form button[type="submit"]').click()])
+  if (response.status() === 429) throw new Error(`登录被限流：${username}`)
+  if (response.status() !== 303) throw new Error(`${username} 登录失败：HTTP ${response.status()}`)
+  await page.waitForURL((current) => !current.pathname.startsWith('/account/login'))
+  return response
+}
+
+// 以种子账户打开一页，停在这个账户登录后的落点。全部用例共用 global-setup.ts 登录出来的同一个会话，
+// 所以拿到它的用例不能退出登录、切换租户、模拟别人或改这个账户的密码：会话 ID 一换，其余用例全部掉线。
+export async function signIn(browser: Browser, account: SeedAccount, options: BrowserContextOptions = {}) {
+  const { cookies, home } = inject('signedIn')[account]
+  const opened = await openFlyPage(browser, { ...options, storageState: { cookies, origins: [] } })
+  await opened.page.goto(home)
+  if (new URL(opened.page.url()).pathname.startsWith('/account/')) throw new Error(`${account} 共用的登录已失效，停在 ${opened.page.url()}`)
+  return opened
 }
 
 // 每个页面独立 context：主题、视口与 cookie 互不影响。失败信号来自 pageerror、console error、livecell:error、securitypolicyviolation 与文档响应缺少 REQUIRED_CSP 头。`prepare` 在首次导航之前拿到 context，用来装 route。

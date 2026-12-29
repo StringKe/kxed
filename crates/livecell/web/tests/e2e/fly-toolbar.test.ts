@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { installPageHelpers } from '#tests/page-helpers'
-import { launch } from './support'
+import { launch, signIn } from './support'
 
 // 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置」和右侧按钮同一行；
 // 放不下时只退成两行，第一行搜索框和右侧按钮，第二行筛选栏铺满工具条，按钮紧跟最后一个字段。
@@ -11,16 +10,10 @@ const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser: Browser
 
 async function ordersAt(width: number) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'en' })
-  await installPageHelpers(context)
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill('alice')
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL('**/t/acme/**'), page.locator('form button[type="submit"]').click()])
+  const { page, close } = await signIn(browser, 'alice', { viewport: { width, height: 900 } })
   await page.goto(`${BASE}/t/acme/orders`)
   await page.locator('.kxed-table-toolbar .kxed-bar-filter').waitFor()
-  return { page, close: () => context.close() }
+  return { page, close }
 }
 
 // 工具条各块的位置：搜索框、筛选栏、第一个与最后一个字段、按钮组、右侧按钮区。

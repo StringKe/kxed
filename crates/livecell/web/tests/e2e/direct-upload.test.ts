@@ -28,8 +28,8 @@ it('直传把字节 PUT 到存储、上报进度并把文件列出来', async ()
     const input = field.locator('input[type="file"][data-livecell-upload-direct]')
     expect(await input.count(), '附件选择框标记为直传').toBe(1)
     await input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.alloc(256 * 1024, 'k') })
-    // 被拒的描述符同样画成带文件名的条目，排除 kxed-file-rejected 才说明回报的 token 通过了 verify_token。
-    await field.locator('.kxed-file-item:not(.kxed-file-rejected)', { hasText: 'notes.txt' }).waitFor({ timeout: 10_000 })
+    // 选中即出现的占位行也带 kxed-file-item，要排除它才是等到传完；被拒的描述符同样画成带文件名的条目，排除 kxed-file-rejected 才说明回报的 token 通过了 verify_token。
+    await field.locator('.kxed-file-item:not(.kxed-file-rejected, .kxed-upload-pending-item)', { hasText: 'notes.txt' }).waitFor({ timeout: 10_000 })
 
     const progress = await page.evaluate(() => (window as ProbeWindow).__directProgress)
     expect(progress.length > 0, 'PUT 发送期间触发进度事件').toBeTruthy()

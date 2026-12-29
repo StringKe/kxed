@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { installPageHelpers } from '#tests/page-helpers'
-import { horizontalOverflow, launch } from './support'
+import { horizontalOverflow, launch, signIn } from './support'
 
 type ProbeWindow = typeof window & { __settingsConnected: Promise<boolean> }
 
@@ -24,17 +23,6 @@ const VIEWPORTS = [
   { width: 375, height: 812 },
 ]
 let browser: Browser
-
-async function signIn(username: string, viewport = VIEWPORTS[0]) {
-  const context = await browser.newContext({ viewport, locale: 'en' })
-  await installPageHelpers(context)
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL((url) => !url.pathname.startsWith('/account/login')), page.locator('form button[type="submit"]').click()])
-  return { context, page, close: () => context.close() }
-}
 
 // 等 WebSocket 连上再输入：首屏 HTML 先到，输入要经连接才进字段 store。
 async function openSettings(page: Page) {
@@ -83,7 +71,7 @@ describe('fly-tenant 订单设置页', () => {
   })
 
   it('operator 保存设置后刷新页面读回新值', async () => {
-    const { page, close } = await signIn('olivia')
+    const { page, close } = await signIn(browser, 'olivia', { viewport: VIEWPORTS[0] })
     try {
       await openSettings(page)
       const value = `E2E-${Date.now()}`
@@ -107,7 +95,7 @@ describe('fly-tenant 订单设置页', () => {
   })
 
   it('付款期限或滞纳金超出范围时不保存', async () => {
-    const { page, close } = await signIn('olivia')
+    const { page, close } = await signIn(browser, 'olivia', { viewport: VIEWPORTS[0] })
     try {
       await openSettings(page)
       const kept = await terms(page).inputValue()
@@ -129,7 +117,7 @@ describe('fly-tenant 订单设置页', () => {
   })
 
   it('别的页面先保存后再保存时提示版本冲突，重新加载后读到对方的值', async () => {
-    const { context, page, close } = await signIn('olivia')
+    const { context, page, close } = await signIn(browser, 'olivia', { viewport: VIEWPORTS[0] })
     try {
       await openSettings(page)
       const other = await context.newPage()
@@ -154,7 +142,7 @@ describe('fly-tenant 订单设置页', () => {
 
   for (const viewport of VIEWPORTS) {
     it(`${viewport.width}px 宽下租户管理员打开设置页时被拒绝访问`, async () => {
-      const { page, close } = await signIn('alice', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         await page.goto(`${BASE}${SETTINGS}`)
         await page.locator('.kxed-result').waitFor()
@@ -167,7 +155,7 @@ describe('fly-tenant 订单设置页', () => {
     })
 
     it(`${viewport.width}px 宽下设置表单不横向滚动，控件互不重叠`, async () => {
-      const { page, close } = await signIn('olivia', viewport)
+      const { page, close } = await signIn(browser, 'olivia', { viewport })
       try {
         await openSettings(page)
         const boxes = await controlBoxes(page)

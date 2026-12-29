@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
-import type { Browser, ViewportSize } from 'playwright-core'
+import type { Browser } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { installPageHelpers } from '#tests/page-helpers'
-import { horizontalOverflow, launch } from './support'
+import { horizontalOverflow, launch, signIn } from './support'
 
 // 根路径的运维 Panel 挂在 examples/fly-tenant 上，变量由 `cargo xtask browser-regression` 注入；缺变量时失败，不跳过。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
@@ -12,17 +11,6 @@ const VIEWPORTS = [
   { width: 375, height: 812 },
 ]
 let browser: Browser
-
-async function operator(viewport: ViewportSize) {
-  const context = await browser.newContext({ viewport, locale: 'en' })
-  await installPageHelpers(context)
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill('olivia')
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL('**/t/ops/**'), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 describe('fly-tenant 运维面板', () => {
   beforeAll(async () => {
@@ -36,7 +24,7 @@ describe('fly-tenant 运维面板', () => {
 
   it('暂停队列经确认气泡确认，通知紧贴顶栏下方，恢复时开关直接生效', async () => {
     for (const viewport of VIEWPORTS) {
-      const { page, close } = await operator(viewport)
+      const { page, close } = await signIn(browser, 'olivia', { viewport })
       try {
         await page.goto(`${BASE}/queues`)
         const toggle = page.locator('.kxed-table-body').getByRole('switch').first()
@@ -66,7 +54,7 @@ describe('fly-tenant 运维面板', () => {
 
   it('带长 SQL 的请求详情在代码块内滚动，页面本身不横向滚动', async () => {
     for (const viewport of VIEWPORTS) {
-      const { page, close } = await operator(viewport)
+      const { page, close } = await signIn(browser, 'olivia', { viewport })
       try {
         await page.goto(`${BASE}/requests`)
         expect(await page.locator('.kxed-table-fixed-end').count(), '只读列表没有操作列').toBe(0)

@@ -276,7 +276,7 @@ fn choices() -> Schema {
         )
 }
 
-/// 带已选值的可搜索 Select：浏览器回归据此核对已选项在悬停时保持选中底色。
+/// 带已选值的可搜索 Select：浏览器回归据此核对已选项在悬停时用普通悬停底色。
 fn plan() -> Select {
     Select::make("plan")
         .label("Plan")

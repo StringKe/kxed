@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { horizontalOverflow, launch } from './support'
+import { horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
 
 type Box = Awaited<ReturnType<Locator['boundingBox']>>
 
@@ -19,16 +19,6 @@ const PHONE = { width: 375, height: 812 }
 // 没有命中时的说明行点出这个搜索框能搜哪些记录，范围只含 viewer 有权的 Resource。
 const NOTHING_FOUND = /^No matching records\. You can search: Orders/
 let browser: Browser
-
-async function signIn(username: string, tenant: string | null = 'acme', viewport = DESKTOP) {
-  const context = await browser.newContext({ viewport, locale: 'en' })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(PASSWORD, 'KXED_TEST_FLY_SEED_PASSWORD'))
-  await Promise.all([page.waitForURL(tenant ? `**/t/${tenant}/**` : '**/account/profile'), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 async function createOrder(page: Page, reference: string) {
   await page.goto(`${BASE}/t/acme/orders/create`)
@@ -80,7 +70,7 @@ describe('fly-tenant 面板顶栏', () => {
   })
 
   it('全局搜索按引用号找到订单，并用键盘打开', async () => {
-    const { page, close } = await signIn('alice')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       const reference = `FIND-${Date.now()}`
       await createOrder(page, reference)
@@ -104,14 +94,14 @@ describe('fly-tenant 面板顶栏', () => {
   })
 
   it('别的租户搜不到结果并看到说明', async () => {
-    const admin = await signIn('alice')
+    const admin = await signIn(browser, 'alice')
     const reference = `HIDDEN-${Date.now()}`
     try {
       await createOrder(admin.page, reference)
     } finally {
       await admin.close()
     }
-    const { page, close } = await signIn('carol', 'globex')
+    const { page, close } = await signIn(browser, 'carol')
     try {
       await searchBox(page).fill(reference)
       const results = page.getByRole('listbox')
@@ -125,7 +115,7 @@ describe('fly-tenant 面板顶栏', () => {
 
   it('铃铛打开种子里的欢迎通知，全部标为已读后计数清掉', async () => {
     // 种子给每个账户写一条欢迎站内信；只有这个用例动 carol 的站内信。
-    const { page, close } = await signIn('carol', 'globex')
+    const { page, close } = await signIn(browser, 'carol')
     try {
       const bell = page.getByRole('button', { name: /^Notifications, \d+ unread$/ })
       await bell.waitFor()
@@ -153,7 +143,7 @@ describe('fly-tenant 面板顶栏', () => {
 
   it('顶栏控件等高，手机宽度下顶栏最多占两行', async () => {
     for (const viewport of [DESKTOP, PHONE]) {
-      const { page, close } = await signIn('alice', 'acme', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         await page.getByRole('button', { name: /^Notifications/ }).waitFor()
         const { topbar, boxes } = await topbarControls(page)
@@ -213,7 +203,7 @@ describe('fly-tenant 面板顶栏', () => {
   it('窄屏上有租户切换器时 logo、导航键与搜索框仍放得下', async () => {
     // 单租户的种子用户没有切换器，单独创建一个有两个租户的用户，不改变其他用例的登录落点。
     const username = `topbar-${Date.now()}`
-    const operator = await signIn('olivia', 'ops')
+    const operator = await signIn(browser, 'olivia')
     try {
       const { page } = operator
       await page.goto(`${BASE}/t/ops/users/create`)
@@ -233,8 +223,10 @@ describe('fly-tenant 面板顶栏', () => {
       await operator.close()
     }
 
-    const { page, close } = await signIn(username, null, PHONE)
+    const { page, close } = await openFlyPage(browser, { viewport: PHONE })
     try {
+      await login(page, username)
+      expect(new URL(page.url()).pathname, '属于两个租户的账户登录后先选租户').toBe('/account/profile')
       await page.getByRole('button', { name: 'Switch to Orchid Studio' }).click()
       await page.waitForURL(`**/t/${username}-studio/orders`)
       const switcher = page.locator('.kxed-tenant-switcher-trigger')
@@ -273,7 +265,7 @@ describe('fly-tenant 面板顶栏', () => {
   it('通知抽屉里时间排在条目上方，查看与标为已读同一行', async () => {
     // 只有 carol 的站内信会被标为已读，bob 的欢迎站内信一直未读。
     for (const viewport of [DESKTOP, PHONE]) {
-      const { page, close } = await signIn('bob', 'acme', viewport)
+      const { page, close } = await signIn(browser, 'bob', { viewport })
       try {
         await page.getByRole('button', { name: /^Notifications, \d+ unread$/ }).click()
         const drawer = page.getByRole('dialog', { name: 'Notifications' })
@@ -317,7 +309,7 @@ describe('fly-tenant 面板顶栏', () => {
           })
       })
     for (const viewport of [DESKTOP, PHONE]) {
-      const { page, close } = await signIn('alice', 'acme', viewport)
+      const { page, close } = await signIn(browser, 'alice', { viewport })
       try {
         if (viewport === DESKTOP) await createOrder(page, `OVERLAY-${Date.now()}`)
         await page.goto(`${BASE}/t/acme/orders`)
@@ -353,7 +345,7 @@ describe('fly-tenant 面板顶栏', () => {
   })
 
   it('按 Escape 关闭结果浮层并保留搜索词', async () => {
-    const { page, close } = await signIn('bob')
+    const { page, close } = await signIn(browser, 'bob')
     try {
       const box = searchBox(page)
       await box.fill('no-such-order-anywhere')

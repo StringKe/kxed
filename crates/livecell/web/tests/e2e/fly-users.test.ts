@@ -2,23 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch } from './support'
+import { launch, login, openFlyPage, signIn } from './support'
 
 // 成员页与用户管理页挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；
 // 单独运行时先 migrate up、db seed 并启动它，再设这两个变量运行本文件。缺变量时失败，不跳过，免得注入失效被计为通过。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser: Browser
-
-async function signIn(username: string, tenant: string, password = PASSWORD) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en' })
-  const page = await context.newPage()
-  await page.goto(`${BASE}/account/login`)
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(defined(password, '登录密码'))
-  await Promise.all([page.waitForURL(`**/t/${tenant}/**`), page.locator('form button[type="submit"]').click()])
-  return { page, close: () => context.close() }
-}
 
 // 每行最多平铺 3 个控件，「Act as this user」排在最前，放不下的动作在行内「More」菜单里。
 async function rowAction(page: Page, username: string, action: string) {
@@ -70,7 +60,7 @@ describe('fly-tenant 用户页与成员页', () => {
   })
 
   it('租户管理员从行内菜单改角色再改回，自己那一行带标记', async () => {
-    const { page, close } = await signIn('alice', 'acme')
+    const { page, close } = await signIn(browser, 'alice')
     try {
       await page.goto(`${BASE}/t/acme/members`)
       await page.getByRole('heading', { name: 'Members' }).waitFor()
@@ -93,7 +83,7 @@ describe('fly-tenant 用户页与成员页', () => {
   })
 
   it('operator 停用账户前要确认自己的密码，并能开通租户', async () => {
-    const { page, close } = await signIn('olivia', 'ops')
+    const { page, close } = await signIn(browser, 'olivia')
     try {
       await page.goto(`${BASE}/t/ops/orders`)
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
@@ -115,9 +105,10 @@ describe('fly-tenant 用户页与成员页', () => {
 
   it('在用户页删除用户后，该用户打开着的页面被登出', async () => {
     const stamp = randomUUID()
-    const username = `e2e-user-${stamp}`
-    const operator = await signIn('olivia', 'ops')
-    let victim: Awaited<ReturnType<typeof signIn>> | undefined
+    // 用户名最长 32 个字符，取满才能验证长名字在手机宽度放得下。
+    const username = `e2e-user-${stamp.replaceAll('-', '').slice(0, 23)}`
+    const operator = await signIn(browser, 'olivia')
+    const victim = await openFlyPage(browser)
     try {
       await operator.page.goto(`${BASE}/t/ops/users/create`)
       await operator.page.locator('#username').fill(username)
@@ -127,7 +118,8 @@ describe('fly-tenant 用户页与成员页', () => {
       await operator.page.goto(`${BASE}/t/ops/users`)
       await setUpTenant(operator.page, `e2e-${stamp}`, username)
 
-      victim = await signIn(username, `e2e-${stamp}`)
+      await login(victim.page, username)
+      expect(new URL(victim.page.url()).pathname, '只属于一个租户的账户登录后直接进入它').toBe(`/t/e2e-${stamp}/orders`)
       await victim.page.setViewportSize({ width: 375, height: 812 })
       await victim.page.goto(`${BASE}/t/e2e-${stamp}/members`)
       const ownName = victim.page.getByText(`${username} (you)`, { exact: true })
@@ -140,7 +132,7 @@ describe('fly-tenant 用户页与成员页', () => {
       await remove.waitFor({ state: 'hidden' })
       await victim.page.waitForURL('**/account/login**')
     } finally {
-      await victim?.close()
+      await victim.close()
       await operator.close()
     }
   })

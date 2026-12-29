@@ -275,7 +275,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 场景 | 取值 |
 |---|---|
 | label 与控件、label 与说明 | 可见 label 与控件隔 `--kxed-field-label-gap`（6px），说明紧接 label，错误与控件隔 `--kxed-field-meta-gap`（4px）；`inline_label()` 切换为左右两栏，八槽位同行容器与布尔字段 `hint` 排布见[字段外壳与槽位排布](SDUI-LAYOUT.md#字段外壳与槽位排布) |
-| 纵向相邻的字段 | `--kxed-space-4`（16） |
+| 纵向相邻的字段 | `--kxed-form-row-gap`（即 `--kxed-space-5`，24） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |
 | 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height-md`）。Card 的 sm 与 lg 档见尺寸表 |
