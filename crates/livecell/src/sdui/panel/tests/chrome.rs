@@ -66,13 +66,22 @@ fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
     assert!(html.contains("aria-label=\"Theme: Auto\""), "{html}");
     assert!(!html.contains(" title="), "{html}");
     assert!(
-        html.contains("x-bind:aria-label=\"mode === &#39;light&#39; ? &quot;Theme: Light&quot; : mode === &#39;dark&#39; ? &quot;Theme: Dark&quot; : mode === &#39;system&#39; ? &quot;Theme: Auto&quot; : &quot;Theme&quot;\""),
+        html.contains("x-bind:aria-label=\"modeLabel($el)\""),
         "按钮名称随当前档位改：{html}"
     );
+    for name in [
+        "data-kxed-light-label=\"Theme: Light\"",
+        "data-kxed-dark-label=\"Theme: Dark\"",
+        "data-kxed-system-label=\"Theme: Auto\"",
+        "data-kxed-label=\"Theme\"",
+    ] {
+        assert!(html.contains(name), "{name}: {html}");
+    }
+    assert!(html.contains("x-data=\"kxedThemeSwitch()\""), "{html}");
     assert!(html.contains("role=\"menu\""));
     assert_eq!(html.matches("role=\"menuitemradio\"").count(), 3);
     for mode in ["light", "dark", "system"] {
-        let set = format!("x-on:click=\"mode = $theme.set(&#39;{mode}&#39;)\"");
+        let set = format!("x-on:click=\"setMode(&#39;{mode}&#39;)\"");
         assert!(html.contains(&set), "{mode}: {html}");
     }
     let current: Vec<_> = html

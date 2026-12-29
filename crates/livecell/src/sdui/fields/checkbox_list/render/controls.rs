@@ -42,7 +42,7 @@ pub(super) fn render_option(
             (Some(g), None) => format!("{g} {label} {value}"),
             (None, _) => label.to_owned(),
         };
-        item_attrs = item_attrs.attr("x-show", show_expression(&hay));
+        item_attrs = searchable_item(item_attrs, hay);
     }
     sink.render(view! {
         <label ..item_attrs>
@@ -96,8 +96,9 @@ pub(super) fn render_bulk_toggle_button(
     });
 }
 
-/// 本地过滤：搜索词为空时全部显示，否则按标签做大小写无关的子串匹配。
-pub(super) fn show_expression(label: &str) -> String {
-    let label = serde_json::to_string(label).expect("checkbox option label serializes");
-    format!("search === '' || {label}.toLowerCase().includes(search.toLowerCase())")
+/// 本地过滤：`text` 是选项或分组参与匹配的全部文字，`kxedOptionFilter` 拿它和搜索词比对。
+pub(super) fn searchable_item(attrs: AttrBag, text: String) -> AttrBag {
+    attrs
+        .data("kxed-search-text", text)
+        .attr("x-show", "matches($el)")
 }

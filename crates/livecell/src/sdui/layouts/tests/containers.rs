@@ -159,8 +159,9 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
         "<details class=\"kxed-section kxed-section-collapsible\" data-kxed-surface=\"auto\""
     ));
     assert!(closed.contains("data-livecell-key=\"section:Billing_details\""));
-    assert!(closed.contains("x-on:toggle=\"$set(&#39;$section.Billing_details&#39;, $el.open)\""));
-    assert!(closed.contains("data-kxed-fold=\"$section.Billing_details\""));
+    assert!(closed.contains(
+        "x-data=\"kxedFold()\" data-kxed-fold=\"$section.Billing_details\" x-on:toggle=\"fold($event)\""
+    ));
     assert!(closed.contains("<summary class=\"kxed-section-header kxed-section-toggle\""));
     assert!(
         crate::sdui::strip_kx_anchors(&closed)
@@ -176,7 +177,7 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
         .key("billing")
         .collapsible()
         .render_schema_to_string(&ctx);
-    assert!(stored.contains("$set(&#39;$section.billing&#39;"));
+    assert!(stored.contains("data-kxed-fold=\"$section.billing\""));
     assert!(!stored.contains(" open "));
 }
 
@@ -195,9 +196,9 @@ fn numeric_section_keys_round_trip_their_open_state_through_the_field_store() {
     for heading in ["2024", "Billing"] {
         let html = render(&store, heading);
         let path = html
-            .split("$set(&#39;")
+            .split("data-kxed-fold=\"")
             .nth(1)
-            .and_then(|rest| rest.split("&#39;").next())
+            .and_then(|rest| rest.split('"').next())
             .expect("section toggle path")
             .to_string();
         let event = ComponentEvent {

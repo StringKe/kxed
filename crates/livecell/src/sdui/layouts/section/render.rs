@@ -93,7 +93,7 @@ impl Section {
             if !has_x_data {
                 attrs = attrs.attr("x-data", "{}");
             }
-            attrs = attrs.attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs, ctx);
         }
         if let Some(style) = style {
             attrs = attrs.attr("style", style);
@@ -124,9 +124,7 @@ impl Section {
             attrs = attrs.class(ElementKind::GRID.default_classes());
         }
         if let Some(condition) = &self.body_visible_when {
-            attrs = attrs
-                .attr("x-data", "{}")
-                .attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             // 首屏按服务端求值结果隐藏，Alpine 接管前不闪一下正文。
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
@@ -176,9 +174,7 @@ impl Section {
         footer.render_non_empty(body_ctx, sink, |html, s| {
             let mut attrs = AttrBag::new().class(ElementKind::SECTION_FOOTER.default_classes());
             if let Some(condition) = &self.body_visible_when {
-                attrs = attrs
-                    .attr("x-data", "{}")
-                    .attr("x-show", condition.expression(header_ctx));
+                attrs = condition.toggle(attrs.attr("x-data", "{}"), header_ctx);
                 if !condition.matches_for_x_show(header_ctx) {
                     attrs = attrs.attr("style", "display:none");
                 }
@@ -286,10 +282,11 @@ impl Section {
         if open {
             attrs = attrs.boolean("open", true);
         }
+        crate::sdui::bundles::push_sdui_components(sink);
         attrs = attrs
-            .attr("x-data", "{}")
-            .data("kxed-fold", &path)
-            .attr("x-on:toggle", format!("$set('{path}', $el.open)"));
+            .attr("x-data", "kxedFold()")
+            .data("kxed-fold", path)
+            .attr("x-on:toggle", "fold($event)");
         let summary = Lazy::new(|s: &mut RenderSink<'_>| self.render_summary(ctx, s));
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, true, s));
         crate::view! {

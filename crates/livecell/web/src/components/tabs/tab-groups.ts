@@ -17,6 +17,30 @@ export interface TabGroupsOptions {
   first?: number[]
 }
 
+export interface TabsOptions {
+  active: number
+}
+
+interface TabsState {
+  active: number
+  init(): void
+  activate(index: number): void
+}
+
+// 不按组筛选的页签条，不需要 tabGroups 挂在 window 上的监听。页签可以嵌套，内外层都有 active。
+export function tabs({ active }: TabsOptions): Component<TabsState> {
+  let self: TabsState
+  return {
+    active,
+    init() {
+      self = this
+    },
+    activate(index) {
+      self.active = index
+    },
+  }
+}
+
 interface TabGroupsState {
   active: number
   group: number

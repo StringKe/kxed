@@ -1,2 +1,2 @@
-export { tabGroups, type TabGroupsOptions } from './tab-groups'
+export { tabGroups, tabs, type TabGroupsOptions, type TabsOptions } from './tab-groups'
 export { tabsPlugin } from './tabs'

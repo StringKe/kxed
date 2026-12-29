@@ -7,7 +7,7 @@ import type { UploadDeadlines, UploadTransport } from '#runtime/transport/upload
 
 export interface AlpineRuntime {
   deferInit?(element: Element, ready: Promise<void>): void
-  magic(name: string, factory: () => unknown): void
+  magic(name: string, factory: (element: HTMLElement) => unknown): void
   data(name: string, factory: (...args: never[]) => object): void
   reactive?<T extends object>(target: T): T
   effect?(callback: () => void): unknown

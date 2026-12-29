@@ -73,8 +73,11 @@ fn collapsible_blocks_only_move_local_alpine_state() {
                 .render_schema_to_string(ctx)
         },
     );
-    assert!(html.contains("x-data=\"{open:false}\""), "{html}");
-    assert!(html.contains("x-on:click=\"open=!open\""), "{html}");
+    assert!(
+        html.contains("x-data=\"kxedCollectionItem({open: false})\""),
+        "{html}"
+    );
+    assert!(html.contains("x-on:click=\"toggleItem()\""), "{html}");
     assert!(html.contains("class=\"kxed-builder-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(

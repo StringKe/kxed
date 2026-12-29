@@ -2,14 +2,16 @@ import { replaceTextRange } from '#runtime/dom/field-write'
 import type { Component } from '#runtime/behavior/alpine'
 
 interface MarkdownState {
-  insert(editor: HTMLTextAreaElement | undefined, before: string, after: string, mode: string): void
+  insert(event: Event): void
 }
 
-// Markdown 工具栏。经 replaceTextRange 写入，改动进入撤销栈，input 事件由它派发。
+// Markdown 工具栏：标记与插入方式写在被点按钮的 data-kxed-md-* 上。经 replaceTextRange 写入，改动进入撤销栈，input 事件由它派发。
 export function markdown(): Component<MarkdownState> {
   return {
-    insert(editor, before, after, mode) {
+    insert(event) {
+      const editor = this.$refs.mdEditor as HTMLTextAreaElement | undefined
       if (!editor || editor.disabled || editor.readOnly) return
+      const { kxedMdBefore: before = '', kxedMdAfter: after = '', kxedMdMode: mode } = (event.currentTarget as HTMLElement).dataset
       const text = editor.value
       const to = editor.selectionEnd
       const from = mode === 'wrap' ? editor.selectionStart : text.lastIndexOf('\n', editor.selectionStart - 1) + 1

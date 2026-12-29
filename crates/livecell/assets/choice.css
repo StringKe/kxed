@@ -27,6 +27,33 @@
     margin-inline-start: auto;
   }
 
+  .kxed-checkbox-group {
+    border: 1px solid var(--kxed-border);
+    border-radius: 0.5rem;
+    padding: var(--kxed-space-3);
+    margin-bottom: var(--kxed-space-3);
+  }
+
+  .kxed-checkbox-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kxed-space-2);
+    margin-bottom: var(--kxed-space-2);
+  }
+
+  .kxed-checkbox-group-heading {
+    font-weight: 600;
+  }
+
+  .kxed-checkbox-group-description {
+    /* 相对父级字号缩一档，没有对应的字号 token。 */
+    --kxed-checkbox-group-description-size: 0.875em;
+    margin-inline-start: var(--kxed-space-2);
+    opacity: 0.75;
+    font-size: var(--kxed-checkbox-group-description-size);
+  }
+
   .kxed-option-text {
     display: inline-flex;
     flex-direction: column;

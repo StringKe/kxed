@@ -134,7 +134,7 @@ const MENU = `
     <button id="trigger" type="button" x-ref="kxedMenuTrigger" x-on:click="toggle()" x-on:keydown.arrow-up.prevent="openAt(true)">menu</button>
     <div id="panel" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open">
       <button id="one" role="menuitem" type="button">one</button>
-      <div x-data="kxedSubmenu()" x-on:mouseenter="sub = true">
+      <div x-data="kxedSubmenu()" x-on:mouseenter="enter()" x-on:mouseleave="leave()">
         <button id="more" role="menuitem" aria-haspopup="menu" type="button" x-on:click="expand($event)" x-bind:aria-expanded="sub ? 'true' : 'false'">more</button>
         <div id="sub" role="menu" x-show="sub" x-on:keydown.escape="escape($event)" x-on:keydown.arrow-left="back($event)"><button id="inner" role="menuitem" type="button">inner</button></div>
       </div>

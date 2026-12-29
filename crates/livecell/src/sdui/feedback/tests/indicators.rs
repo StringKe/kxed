@@ -189,7 +189,7 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
         .banner()
         .render_to_string();
     assert!(html.contains("kxed-alert-banner"));
-    assert!(html.contains("x-data=\"{shown:true}\""));
+    assert!(html.contains("x-data=\"kxedAlert()\""));
     assert!(html.contains("x-show=\"shown\""));
     assert!(html.contains("x-transition:leave=\"kxed-alert-leave\""));
     assert!(html.contains("x-transition:leave-end=\"kxed-alert-hidden\""));
@@ -236,7 +236,7 @@ fn alert_visible_when_hides_server_side_and_merges_with_closable() {
     };
     let alert = Alert::warning("Too heavy").visible_when(Condition::field("weight").gt(100.0));
     let shown = render(&alert, &serde_json::json!({"weight": "101"}));
-    assert!(shown.contains("x-show=\""), "{shown}");
+    assert!(shown.contains("x-show=\"$when\""), "{shown}");
     assert!(!shown.contains("display:none"), "{shown}");
     crate::sdui::csp_subset::assert_csp_subset(&shown);
     let hidden = render(&alert, &serde_json::json!({"weight": "100"}));
@@ -246,8 +246,8 @@ fn alert_visible_when_hides_server_side_and_merges_with_closable() {
         .closable()
         .visible_when(Condition::field("weight").gt(100.0));
     let html = render(&closable, &serde_json::json!({"weight": 5}));
-    assert!(html.contains("x-show=\"shown &amp;&amp; ("), "{html}");
-    assert!(html.contains("x-data=\"{shown:true}\""), "{html}");
+    assert!(html.contains("x-show=\"shown &amp;&amp; $when\""), "{html}");
+    assert!(html.contains("x-data=\"kxedAlert()\""), "{html}");
     assert!(html.contains("display:none"), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
 }

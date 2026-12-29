@@ -18,75 +18,73 @@ fn render(component: &TextInput, state: &Value) -> String {
     component.render_schema_to_string(&ctx)
 }
 
-#[test]
-fn comparisons_follow_the_loose_store_semantics() {
-    let kind = |value: Value| Condition::field("kind").eq(value);
-    assert!(holds_for(&kind(json!("a")), &json!({"kind": "a"})));
-    assert!(!holds_for(&kind(json!("a")), &json!({"kind": "b"})));
-    assert!(holds_for(&kind(json!(1)), &json!({"kind": "1"})));
-    assert!(holds_for(&kind(json!(true)), &json!({"kind": "on"})));
-    assert!(!holds_for(&kind(json!(true)), &json!({})));
-    assert!(!holds_for(&kind(json!(false)), &json!({})));
-    assert!(holds_for(&kind(json!(false)), &json!({"kind": "off"})));
-    assert!(holds_for(
-        &Condition::field("kind").ne("a"),
-        &json!({"kind": "b"})
-    ));
-    assert!(holds_for(&Condition::field("kind").ne("a"), &json!({})));
-}
-
-#[test]
-fn numeric_comparisons_read_numbers_and_decimal_strings_only() {
-    let gt = Condition::field("w").gt(100.0);
-    for (value, expected) in [
-        (json!(101), true),
-        (json!("100.5"), true),
-        (json!(" 101 "), true),
-        (json!("1e3"), true),
-        (json!(100), false),
-        (json!(""), false),
-        (json!("   "), false),
-        (json!("abc"), false),
-        (json!("inf"), false),
-        (json!(true), false),
-        (json!([200]), false),
-        (json!(null), false),
-    ] {
-        assert_eq!(
-            holds_for(&gt, &json!({ "w": value.clone() })),
-            expected,
-            "{value}"
-        );
-    }
-    assert!(!holds_for(&gt, &json!({})));
-    // 缺席与非数字对 lt/le 同样不成立，不会被当成 0。
-    for blank in [json!({}), json!({"w": ""}), json!({"w": "x"})] {
-        assert!(
-            !holds_for(&Condition::field("w").lt(1.0), &blank),
-            "{blank}"
-        );
-        assert!(
-            !holds_for(&Condition::field("w").le(1.0), &blank),
-            "{blank}"
-        );
-    }
-    let state = json!({"w": "100"});
-    assert!(holds_for(&Condition::field("w").ge(100.0), &state));
-    assert!(holds_for(&Condition::field("w").le(100.0), &state));
-    assert!(!holds_for(&Condition::field("w").lt(100.0), &state));
-}
-
-#[test]
-fn numeric_comparison_expression_reads_the_field_and_keeps_the_operand_sign() {
+fn encoded(condition: &Condition, state: &Value) -> Value {
     let errors = BTreeMap::new();
-    let state = json!({});
     let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let expression = Condition::field("w").ge(-2.5).expression(&ctx);
-    assert!(
-        expression.contains("$get('w')") && expression.ends_with(">= -2.5)"),
-        "{expression}"
+    let ctx = ClosureCtx::for_render(&errors, state, &viewer, RenderOperation::Direct, false);
+    encode(&condition.0, &ctx)
+}
+
+/// 用公开的构造方法拼出样例里那棵条件树。
+fn build(node: &Value) -> Condition {
+    let list = |nodes: &Value| -> Vec<Condition> {
+        nodes.as_array().expect("nodes").iter().map(build).collect()
+    };
+    let field = || Condition::field(node[1].as_str().expect("path"));
+    let bound = || node[2].as_f64().expect("bound");
+    match node[0].as_str().expect("op") {
+        "eq" if node[3].is_number() => field().eq(node[3].clone()),
+        "eq" => field().eq(node[2].clone()),
+        "filled" => field().filled(),
+        "checked" => field().checked(),
+        ">" => field().gt(bound()),
+        ">=" => field().ge(bound()),
+        "<" => field().lt(bound()),
+        "<=" => field().le(bound()),
+        "and" => list(&node[1])
+            .into_iter()
+            .fold(Condition(Node::All(Vec::new())), Condition::and),
+        "or" => list(&node[1])
+            .into_iter()
+            .fold(Condition(Node::Any(Vec::new())), Condition::or),
+        "not" => build(&node[1]).not(),
+        op => panic!("unknown op {op}"),
+    }
+}
+
+/// 浏览器端 `condition.test.mjs` 读同一份样例。
+#[test]
+fn every_shared_case_encodes_and_holds_as_in_the_browser() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/web/tests/fixtures/condition-cases.json"
     );
+    let cases: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("cases")).expect("cases");
+    assert!(!cases.is_empty());
+    for case in &cases {
+        let condition = build(&case["condition"]);
+        let state = &case["state"];
+        assert_eq!(encoded(&condition, state), case["condition"], "{case}");
+        assert_eq!(
+            Value::Bool(holds_for(&condition, state)),
+            case["holds"],
+            "{case}"
+        );
+    }
+}
+
+/// 数值形式会把相邻的大整数舍入成同一个，编号因此只按文本比。
+#[test]
+fn an_integer_beyond_the_safe_range_is_compared_by_its_digits() {
+    let id = |value: i64| Condition::field("id").eq(value);
+    let state = json!({"id": 9_007_199_254_740_992_i64});
+    assert_eq!(
+        encoded(&id(9_007_199_254_740_993), &state),
+        json!(["eq", "id", "9007199254740993"])
+    );
+    assert!(!holds_for(&id(9_007_199_254_740_993), &state));
+    assert!(holds_for(&id(9_007_199_254_740_992), &state));
 }
 
 #[test]
@@ -100,6 +98,8 @@ fn membership_emptiness_and_truthiness_use_the_server_definitions() {
         &Condition::field("plan").is_in(Vec::<String>::new()),
         &state
     ));
+    assert!(holds_for(&Condition::field("plan").ne("free"), &state));
+    assert!(!holds_for(&Condition::field("plan").ne("pro"), &state));
     assert!(holds_for(&Condition::field("plan").filled(), &state));
     for blank in ["note", "tags", "missing"] {
         assert!(
@@ -133,9 +133,9 @@ fn a_conditional_field_is_always_rendered_and_toggles_in_the_browser() {
         || TextInput::make("company").visible_when(Condition::field("kind").eq("business"));
     let shown = render(&company(), &json!({"kind": "business"}));
     assert!(shown.contains("name=\"company\""), "{shown}");
-    assert!(shown.contains("x-show=\""), "{shown}");
+    assert!(shown.contains("x-show=\"$when\""), "{shown}");
     assert!(
-        shown.contains("$get(&#39;kind&#39;)") || shown.contains("$get('kind')"),
+        shown.contains("data-kxed-when=\"[&quot;eq&quot;,&quot;kind&quot;,&quot;business&quot;]\""),
         "{shown}"
     );
     assert!(!shown.contains("display:none"), "{shown}");
@@ -160,17 +160,12 @@ fn the_concealed_state_shares_the_style_attribute_with_the_column_span() {
 }
 
 #[test]
-fn string_operands_cannot_break_out_of_the_expression() {
-    let errors = BTreeMap::new();
-    let state = json!({});
-    let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let hostile = "it's \\ \n') || true || ('";
-    let expression = Condition::field("kind").eq(hostile).expression(&ctx);
-    assert!(
-        expression.ends_with("=== 'it\\'s \\\\ \\n\\') || true || (\\'')"),
-        "{expression}"
-    );
+fn string_operands_stay_out_of_the_alpine_expression() {
+    let hostile = "\"><b x-init=\"$set('kind', 1)\">') || true || ('";
+    let field = TextInput::make("company").visible_when(Condition::field("kind").eq(hostile));
+    let html = render(&field, &json!({}));
+    assert!(html.contains("x-show=\"$when\""), "{html}");
+    assert!(!html.contains("<b "), "{html}");
 }
 
 #[test]

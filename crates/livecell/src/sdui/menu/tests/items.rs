@@ -167,7 +167,7 @@ fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
     assert_eq!(html.matches("role=\"menu\"").count(), 2, "{html}");
     assert!(html.contains("x-show=\"sub\""));
     assert!(html.contains("x-on:keydown.arrow-left="));
-    assert!(html.contains("x-on:mouseenter=\"sub=true\""));
+    assert!(html.contains("x-on:mouseenter=\"enter()\""));
     assert_eq!(html.matches("role=\"menuitem\"").count(), 3, "{html}");
 
     let empty = Menu::make("More")

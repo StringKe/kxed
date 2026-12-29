@@ -98,8 +98,10 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
 fn global_search_guards_modals_selects_on_focus_and_supports_platform_shortcut() {
     let state = GlobalSearchState::new("global", Arc::new(EmptySearch));
     let html = GlobalSearch::make(&state).render_to_string();
-    assert!(html.contains("$refs.input.select()"), "{html}");
-    assert!(html.contains("$el.closest("), "{html}");
+    for key in ["meta", "ctrl"] {
+        let binding = format!(r#"x-on:keydown.{key}.k.window="focusShortcut($event)""#);
+        assert!(html.contains(&binding), "{html}");
+    }
     assert!(html.contains("Ctrl K"), "{html}");
     assert!(html.contains("⌘K"), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);

@@ -177,7 +177,7 @@ impl<'a> TabStrip<'a> {
     pub(super) fn state(&self) -> String {
         let active = self.active;
         match &self.filter {
-            None => format!("{{active:{active}}}"),
+            None => format!("kxedTabs({{active: {active}}})"),
             Some(filter) => format!(
                 "kxedTabGroups({{tabs:'{}',active:{active},group:{},own:{},first:{:?}}})",
                 self.name,
@@ -190,7 +190,7 @@ impl<'a> TabStrip<'a> {
 
     pub(super) fn select(&self, index: usize) -> String {
         match &self.filter {
-            None => format!("active = {index}"),
+            None => format!("activate({index})"),
             Some(_) => format!("select({index}, {})", self.groups.own(index)),
         }
     }

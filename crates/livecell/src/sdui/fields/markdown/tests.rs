@@ -69,8 +69,9 @@ fn toolbar_buttons_call_the_runtime_markdown_component() {
     assert!(html.contains("x-ref=\"mdEditor\""));
     assert!(html.contains("x-data=\"kxedMarkdown()\""));
     assert!(html.contains(
-        "x-on:click=\"insert($refs.mdEditor, &#39;**&#39;, &#39;**&#39;, &#39;wrap&#39;)\""
+        "data-kxed-md-before=\"**\" data-kxed-md-after=\"**\" data-kxed-md-mode=\"wrap\""
     ));
+    assert!(html.contains("x-on:click=\"insert($event)\""));
     assert!(html.contains("x-on:mousedown.prevent=\"\""));
     crate::sdui::csp_subset::assert_csp_subset(&html);
     let toolbar = toolbar_of(&html);
@@ -107,7 +108,7 @@ fn custom_toolbar_buttons_replace_the_default_set() {
         .render_to_string();
     let toolbar = toolbar_of(&html);
     assert!(toolbar.contains("aria-label=\"Task item\""));
-    assert!(toolbar.contains("&#39;line&#39;"));
+    assert!(toolbar.contains("data-kxed-md-mode=\"line\""));
     assert!(!toolbar.contains("Bold"));
 }
 
@@ -126,7 +127,7 @@ fn appended_toolbar_button_keeps_the_default_set() {
         !toolbar.contains("data-kxed-tooltip-text=\"Note\""),
         "a full-name label needs no tooltip"
     );
-    assert!(toolbar.contains("&#39;block&#39;"));
+    assert!(toolbar.contains("data-kxed-md-mode=\"block\""));
 }
 
 #[test]

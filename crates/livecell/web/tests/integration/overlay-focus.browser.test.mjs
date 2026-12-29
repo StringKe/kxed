@@ -110,10 +110,10 @@ const MODAL = `
           <div class="kxed-advanced-search-item"><input id="v0"></div>
           <div class="kxed-advanced-search-item"><input id="v1"></div>
         </div>
-        <div class="kxed-tabs" data-livecell-tabs="" x-data="{active:0}">
+        <div class="kxed-tabs" data-livecell-tabs="" x-data="kxedTabs({active: 0})">
           <div role="tablist" class="kxed-tabs-list">
-            <button id="tab0" type="button" role="tab" x-bind:aria-selected="active === 0 ? 'true' : 'false'" x-on:click="active = 0">基本</button>
-            <button id="tab1" type="button" role="tab" x-bind:aria-selected="active === 1 ? 'true' : 'false'" x-on:click="active = 1">财务</button>
+            <button id="tab0" type="button" role="tab" x-bind:aria-selected="active === 0 ? 'true' : 'false'" x-on:click="activate(0)">基本</button>
+            <button id="tab1" type="button" role="tab" x-bind:aria-selected="active === 1 ? 'true' : 'false'" x-on:click="activate(1)">财务</button>
           </div>
           <div role="tabpanel" x-show="active === 0"><input id="tab-input-0"></div>
           <div role="tabpanel" x-show="active === 1" x-cloak><input id="tab-input-1"></div>

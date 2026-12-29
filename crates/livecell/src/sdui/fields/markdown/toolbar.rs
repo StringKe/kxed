@@ -1,6 +1,5 @@
-//! 工具栏按钮。按钮只声明插入什么标记与怎么插入，真正改写 textarea 的逻辑在 Alpine 作用域里。
+//! 工具栏按钮。按钮只在 `data-kxed-md-*` 里声明插入什么标记与怎么插入，改写 textarea 由字段外壳上的 `kxedMarkdown` 完成。
 
-use super::alpine::insert_call;
 use crate::sdui::i18n::msg;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, Tooltip, render_to_string, view};
@@ -131,11 +130,11 @@ impl MarkdownButton {
         let mut attrs = AttrBag::new()
             .attr("type", "button")
             .aria("label", &title)
+            .data("kxed-md-before", &self.before)
+            .data("kxed-md-after", &self.after)
+            .data("kxed-md-mode", self.insert.mode())
             .attr("x-on:mousedown.prevent", "")
-            .attr(
-                "x-on:click",
-                insert_call(&self.before, &self.after, self.insert.mode()),
-            );
+            .attr("x-on:click", "insert($event)");
         if locked {
             attrs = attrs.boolean("disabled", true);
         }

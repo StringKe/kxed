@@ -4,23 +4,28 @@ import { toolbarWrap } from '#patterns/resource-list'
 import type { KxedComponentRegistrar } from '#runtime/behavior/globals'
 import { appSwitcher } from '#shell/app-switcher'
 import { search, type SearchOptions } from '#shell/global-search'
+import { themeSwitch } from '#shell/panel'
 import { navGroup, sidebar } from '#shell/sidebar'
 import { tabsBar } from '#shell/tabs-bar'
 import { topnav } from '#shell/topnav'
-import { checkboxBulk, type CheckboxBulkOptions } from '#components/checkbox-list'
+import { checkboxBulk, optionFilter, type CheckboxBulkOptions } from '#components/checkbox-list'
 import { codeEditor, type CodeEditorOptions } from '#components/code-editor'
+import { fold } from '#components/collapse'
 import { colorPickerPlugin } from '#components/color-picker'
 import { countdown } from '#components/countdown'
 import { calendarKeysPlugin, dateRangePlugin, syncDateRanges, temporalPickerPlugin } from '#components/date-picker'
 import { drawer, type DrawerOptions } from '#components/drawer'
+import { alert } from '#components/feedback'
+import { reveal } from '#components/input'
 import { markdown } from '#components/markdown'
 import { menu, submenu, type MenuOptions } from '#components/menu'
 import { disclosure, type DisclosureOptions } from '#components/modal'
 import { notification, type NotificationOptions } from '#components/notification'
+import { collectionItem, type CollectionItemOptions } from '#components/repeater'
 import { customSelectPlugin, selectKeysPlugin } from '#components/select'
 import { spoiler, type SpoilerOptions } from '#components/spoiler'
 import { scrollShadow } from '#components/table'
-import { tabGroups, type TabGroupsOptions } from '#components/tabs'
+import { tabGroups, tabs, type TabGroupsOptions, type TabsOptions } from '#components/tabs'
 import { hover, type HoverOptions } from '#components/tooltip'
 import { uploadStatus, type UploadStatusOptions } from '#components/upload'
 import { withKxed } from './register'
@@ -50,6 +55,13 @@ function registerComponents(...[alpine, kxed, stack]: Parameters<KxedComponentRe
   alpine.data('kxedCodeEditor', (options: CodeEditorOptions) => codeEditor(options))
   alpine.data('kxedFormEffect', () => formEffect(kxed))
   alpine.data('kxedFormConfirm', () => formConfirm(stack))
+  alpine.data('kxedAlert', () => alert())
+  alpine.data('kxedCollectionItem', (options: CollectionItemOptions) => collectionItem(options))
+  alpine.data('kxedReveal', () => reveal())
+  alpine.data('kxedTabs', (options: TabsOptions) => tabs(options))
+  alpine.data('kxedThemeSwitch', () => themeSwitch(kxed))
+  alpine.data('kxedOptionFilter', () => optionFilter())
+  alpine.data('kxedFold', () => fold(kxed))
 }
 
 withKxed((api) => {

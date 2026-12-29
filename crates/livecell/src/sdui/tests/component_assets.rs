@@ -168,6 +168,70 @@ fn checkbox_bulk_scripts_follow_rendered_buttons_in_both_layouts() {
     );
 }
 
+/// 外壳写了组件名就必须带上脚本，否则页面上点不动；没写组件名的形态不多下载。
+#[test]
+fn local_state_scopes_bring_their_own_script() {
+    check(Alert::info("提示"), "kxed-alert", &[]);
+    check(Alert::info("提示").closable(), "kxedAlert()", &[COMPONENTS]);
+    let row = || RepeaterItem::make("one");
+    check(Repeater::make("rows").items([row()]), "one", &[]);
+    check(
+        Repeater::make("rows").items([row()]).collapsible(),
+        "kxedCollectionItem({open: true})",
+        &[COMPONENTS],
+    );
+    check(
+        Builder::make("content")
+            .blocks([BuilderBlock::make("one", "hero")])
+            .collapsed(),
+        "kxedCollectionItem({open: false})",
+        &[COMPONENTS],
+    );
+    check(
+        TextInput::make("pin").password(),
+        "kxedReveal()",
+        &[COMPONENTS],
+    );
+    check(
+        TextInput::make("pin").password().revealable_if(false),
+        "kxedReveal()",
+        &[COMPONENTS],
+    );
+    check(SecretInput::make("key"), "kxedReveal()", &[COMPONENTS]);
+    check(
+        CheckboxList::make("roles")
+            .searchable()
+            .options([CheckboxOption::new("one", "第一个")]),
+        "kxedOptionFilter()",
+        &[COMPONENTS],
+    );
+    check(
+        CheckboxList::make("roles")
+            .searchable()
+            .groups([CheckboxGroup::new(
+                "可读",
+                [CheckboxOption::new("one", "第一个")],
+            )]),
+        "kxedOptionFilter()",
+        &[COMPONENTS],
+    );
+    let tabs = || Tabs::make("main").tabs([Tab::make("一")]);
+    check(tabs(), "kxedTabs({active: 0})", &[COMPONENTS, UI]);
+    check(tabs().persist_tab(), "role=\"tablist\"", &[UI]);
+    check(Section::make("资料"), "kxed-section", &[]);
+    check(
+        Section::make("资料").collapsible(),
+        "kxedFold()",
+        &[COMPONENTS],
+    );
+    check(
+        Collapse::make("faq").panel(CollapsePanel::make("one", "第一条")),
+        "kxedFold()",
+        &[COMPONENTS, UI],
+    );
+    check(ThemeSwitch::make(), "kxedThemeSwitch()", &[COMPONENTS, UI]);
+}
+
 #[test]
 fn standalone_affordances_only_load_scripts_for_rendered_features() {
     check(

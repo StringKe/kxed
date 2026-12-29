@@ -6,7 +6,10 @@ use crate::sdui::schema::{
     ClosureCtx, ElementKind, field::FieldChrome, prepared::PreparedField, shape::Leaf,
 };
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
-use controls::{render_bulk_toggle_button, render_option, show_expression};
+use controls::{render_bulk_toggle_button, render_option, searchable_item};
+
+/// 可搜索时选项容器的作用域，脚本随搜索框登记。
+const FILTER_SCOPE: &str = "kxedOptionFilter()";
 
 impl CheckboxList {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -101,7 +104,7 @@ impl CheckboxList {
             leading_rows,
         );
         if searchable {
-            group_attrs = group_attrs.attr("x-data", "{search:''}");
+            group_attrs = group_attrs.attr("x-data", FILTER_SCOPE);
         }
         let resolved_ref = resolved_options.as_slice();
         let content = view! {
@@ -171,7 +174,7 @@ impl CheckboxList {
             .class(ElementKind::CHECKBOX_LIST.default_classes())
             .role("group");
         if searchable {
-            root_attrs = root_attrs.attr("x-data", "{search:''}");
+            root_attrs = root_attrs.attr("x-data", FILTER_SCOPE);
         }
         sink.render(view! {
             <div ..root_attrs>
@@ -206,8 +209,7 @@ impl CheckboxList {
                             .class("kxed-checkbox-group")
                             .data("kxed-checkbox-group", &heading);
                         if searchable {
-                            let joined = search_haystack.join(" ");
-                            card_attrs = card_attrs.attr("x-show", show_expression(&joined));
+                            card_attrs = searchable_item(card_attrs, search_haystack.join(" "));
                         }
 
                         let grid_attrs = apply_grid(
@@ -286,6 +288,7 @@ impl CheckboxList {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
+        crate::sdui::bundles::push_sdui_components(sink);
         let class = ElementKind::OPTIONS_SEARCH.default_classes();
         let placeholder = self.search_placeholder.get(ctx);
         let aria_label = prepared.search_label();

@@ -30,7 +30,7 @@ const countEvents = (page) =>
   })
 
 test('markdown toolbar edits can be undone with the keyboard', async () => {
-  const body = `<div x-data="kxedMarkdown()"><button id="bold" type="button" x-on:click="insert($refs.ed, '**', '**', 'wrap')">B</button><textarea id="ed" x-ref="ed"></textarea></div>`
+  const body = `<div x-data="kxedMarkdown()"><button id="bold" type="button" data-kxed-md-before="**" data-kxed-md-after="**" data-kxed-md-mode="wrap" x-on:click="insert($event)">B</button><textarea id="ed" x-ref="mdEditor"></textarea></div>`
   await within(body, async (page) => {
     await page.focus('#ed')
     await page.keyboard.type('hello world')

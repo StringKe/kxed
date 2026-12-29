@@ -27,8 +27,11 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
 #[test]
 fn collapsible_items_toggle_local_alpine_state_only() {
     let html = members().collapsed().render_to_string();
-    assert!(html.contains("x-data=\"{open:false}\""), "{html}");
-    assert!(html.contains("x-on:click=\"open=!open\""), "{html}");
+    assert!(
+        html.contains("x-data=\"kxedCollectionItem({open: false})\""),
+        "{html}"
+    );
+    assert!(html.contains("x-on:click=\"toggleItem()\""), "{html}");
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(

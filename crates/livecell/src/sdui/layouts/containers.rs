@@ -87,9 +87,7 @@ impl Fieldset {
         }
         let mut declarations = span_declarations(&self.span, &child_ctx);
         if let Some(condition) = &self.visible_when {
-            attrs = attrs
-                .attr("x-data", "{}")
-                .attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }
@@ -168,9 +166,7 @@ impl Grid {
         declarations.extend(span_declarations(&self.span, &child_ctx));
         let mut attrs = AttrBag::new().class(ElementKind::GRID.default_classes());
         if let Some(condition) = &self.visible_when {
-            attrs = attrs
-                .attr("x-data", "{}")
-                .attr("x-show", condition.expression(ctx));
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }

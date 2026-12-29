@@ -72,7 +72,7 @@ test('kxedCountdown renders the remaining time from data attributes every second
 test('kxedScrollShadow and kxedSpoiler measure overflow after init', async () => {
   const body = `
     <div id="scroll" style="width:100px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:data-shadow-start="start" x-bind:data-shadow-end="end"><div style="width:400px">wide</div></div>
-    <div x-data="kxedSpoiler({open:false})"><div x-ref="body" style="max-height:20px;overflow:hidden"><p style="height:200px">long</p></div><button id="more" type="button" x-show="overflow || open" x-on:click="open = !open" x-text="open ? 'Less' : 'More'"></button></div>
+    <div x-data="kxedSpoiler({open:false})"><div x-ref="body" style="max-height:20px;overflow:hidden"><p style="height:200px">long</p></div><button id="more" type="button" x-show="overflow || open" data-kxed-show-label="More" data-kxed-hide-label="Less" x-on:click="toggleSpoiler()" x-text="spoilerLabel($el)"></button></div>
     <div x-data="kxedSpoiler({open:false})"><div x-ref="body" style="max-height:200px;overflow:hidden"><p>short</p></div><button id="none" type="button" x-show="overflow || open">More</button></div>`
   await within(body, async (page) => {
     assert.equal(await page.getAttribute('#scroll', 'data-shadow-end'), 'true')
@@ -196,7 +196,7 @@ test('kxedSidebar is a drawer with a focus trap on narrow screens and a stored p
 })
 
 test('kxedSearch moves the active option within the rendered options and activates it on Enter', async () => {
-  const body = `<div x-data="{picked:''}"><div x-data="kxedSearch({open:false})" x-on:click.outside="open = false"><input id="q" x-on:input="reset()" x-on:keydown.arrow-down.prevent="next()" x-on:keydown.arrow-up.prevent="previous()" x-on:keydown.enter.prevent="activate()" x-bind:aria-expanded="open"><div x-ref="panel" x-show="open"><button role="option" type="button" x-on:click="picked = 'a'">a</button><button role="option" type="button" x-on:click="picked = 'b'">b</button></div></div><p id="picked" x-text="picked"></p></div>`
+  const body = `<div x-data="{picked:''}"><div x-data="kxedSearch({open:false})" x-on:click.outside="close()"><input id="q" x-on:input="reset()" x-on:keydown.arrow-down.prevent="next()" x-on:keydown.arrow-up.prevent="previous()" x-on:keydown.enter.prevent="activate()" x-bind:aria-expanded="open"><div x-ref="panel" x-show="open"><button role="option" type="button" x-on:click="picked = 'a'">a</button><button role="option" type="button" x-on:click="picked = 'b'">b</button></div></div><p id="picked" x-text="picked"></p></div>`
   await within(body, async (page) => {
     await page.fill('#q', 'x')
     assert.equal(await page.getAttribute('#q', 'aria-expanded'), 'true')
@@ -228,7 +228,7 @@ test('kxedSearch closes an open panel on Escape without clearing the search inpu
 
 // 结果晚于 Escape 到达：服务端按有结果渲染 open:true，morph 改写 x-data 后面板仍保持用户的收起，下一次输入才重新打开。
 test('kxedSearch keeps a panel dismissed before the results arrive closed after the results morph in', async () => {
-  const shell = (open, results) => `<div id="search" x-data="kxedSearch({open:${open}})" x-on:keydown.escape="escape($event)" x-on:click.outside="open=false"><input id="q" type="search" x-on:input="reset()" x-on:focus="open=true"><div id="panel" x-ref="panel" x-show="open">${results}</div></div>`
+  const shell = (open, results) => `<div id="search" x-data="kxedSearch({open:${open}})" x-on:keydown.escape="escape($event)" x-on:click.outside="close()"><input id="q" type="search" x-on:input="reset()" x-on:focus="show()"><div id="panel" x-ref="panel" x-show="open">${results}</div></div>`
   await within(`<div id="host">${shell(false, '')}</div>`, async (page) => {
     const morph = (html) => page.evaluate((next) => window.Kxed.patchDomTree(document.getElementById('search'), next), html)
     await page.fill('#q', 'ab')
@@ -285,7 +285,7 @@ test('kxedTagsInput accepts the draft when the input loses focus', async () => {
 
 test('kxedMarkdown wraps the selection and emits a bubbling input', async () => {
   const body = `
-    <div x-data="kxedMarkdown()"><button id="bold" type="button" x-on:mousedown.prevent="" x-on:click="insert($refs.mdEditor, '**', '**', 'wrap')">B</button><button id="quote" type="button" x-on:click="insert($refs.mdEditor, '> ', '', 'line')">Q</button><textarea id="md" x-ref="mdEditor">hello world</textarea></div>
+    <div x-data="kxedMarkdown()"><button id="bold" type="button" data-kxed-md-before="**" data-kxed-md-after="**" data-kxed-md-mode="wrap" x-on:mousedown.prevent="" x-on:click="insert($event)">B</button><button id="quote" type="button" data-kxed-md-before="> " data-kxed-md-after="" data-kxed-md-mode="line" x-on:click="insert($event)">Q</button><textarea id="md" x-ref="mdEditor">hello world</textarea></div>
     <p id="inputs" x-data="{seen:''}" x-on:input.document="seen = seen + $event.target.id + ' '" x-text="seen"></p>`
   await within(body, async (page) => {
     await page.evaluate(() => document.getElementById('md').setSelectionRange(0, 5))
@@ -305,7 +305,7 @@ test('kxedCodeEditor highlights once Prism loads after Alpine, indents with Tab 
     body,
     async (page) => {
       await page.waitForFunction(() => document.querySelector('[x-ref=gutter]').textContent === '1\n2')
-      assert.equal(await page.getAttribute('[x-ref=code]', 'data-highlighted'), 'a\nb')
+      await page.waitForFunction(() => document.querySelector('[x-ref=code]').getAttribute('data-highlighted') === 'a\nb')
       await page.focus('#code')
       await page.evaluate(() => document.getElementById('code').setSelectionRange(0, 0))
       await page.keyboard.press('Tab')

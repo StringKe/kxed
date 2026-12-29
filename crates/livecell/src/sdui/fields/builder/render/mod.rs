@@ -5,7 +5,9 @@ mod picker;
 use super::block::owned_blocks;
 use super::target::BlockTarget;
 use super::{BlockPlan, Builder, BuilderBlock};
-use crate::sdui::fields::{render_collapsible_collection_body, render_collection_toggle_button};
+use crate::sdui::fields::{
+    collection_item_scope, render_collapsible_collection_body, render_collection_toggle_button,
+};
 use crate::sdui::schema::{
     ClosureCtx, ElementKind,
     field::FieldChrome,
@@ -149,8 +151,7 @@ impl Builder {
             .data("livecell-key", format!("builder:{}:{key}", prepared.name))
             .data("builder-type", kind.as_str());
         if plan.collapsible {
-            let open = if plan.collapsed { "false" } else { "true" };
-            shell_attrs = shell_attrs.attr("x-data", format!("{{open:{open}}}"));
+            shell_attrs = collection_item_scope(shell_attrs, plan.collapsed, sink);
         }
         let ((body_html, body_assets), rendered) =
             RenderedPaths::record(&block_ctx, &scope, plan.clone_payload, |block_ctx| {

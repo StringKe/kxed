@@ -17,7 +17,7 @@ afterAll(async () => {
 }, 30_000)
 
 // 与 `Section::make(..).header_actions(Toggle::make(..).hidden_label()).body_visible_when(Condition::field(..).checked())` 的服务端输出一致，开关关着，正文首屏带 display:none。
-const checked = (name) => `($get(&#39;${name}&#39;) === &#39;true&#39; || $get(&#39;${name}&#39;) === &#39;on&#39; || $get(&#39;${name}&#39;) === &#39;yes&#39; || +$get(&#39;${name}&#39;) &gt; 0 || +$get(&#39;${name}&#39;) &lt; 0)`
+const whenChecked = (name) => `data-kxed-when="[&quot;checked&quot;,&quot;${name}&quot;]" x-show="$when"`
 const provider = (id, heading) => `
   <section id="${id}" class="kxed-section" data-kxed-surface="auto">
     <div class="kxed-section-header"><div class="kxed-section-title"><h2>${heading}</h2>
@@ -27,8 +27,8 @@ const provider = (id, heading) => `
         <p id="${id}_enabled-error" class="kxed-error" data-livecell-error-for="${id}_enabled" role="alert" hidden></p>
       </div></div>
     </div></div>
-    <div class="kxed-section-body" x-data="{}" x-show="${checked(`${id}_enabled`)}" style="display:none">
-      <div class="kxed-field" data-livecell-field="${id}_name" x-data="{}" x-show="${checked(`${id}_enabled`)}" style="display:none">
+    <div class="kxed-section-body" x-data="{}" ${whenChecked(`${id}_enabled`)} style="display:none">
+      <div class="kxed-field" data-livecell-field="${id}_name" x-data="{}" ${whenChecked(`${id}_enabled`)} style="display:none">
         <label class="kxed-label" for="${id}_name">Display name</label>
         <div class="kxed-input-wrap"><input class="kxed-input" data-livecell-bind="field:${id}_name" id="${id}_name" type="text" name="${id}_name"></div>
       </div>

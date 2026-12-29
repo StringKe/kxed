@@ -66,7 +66,6 @@ impl Spoiler {
         let body_id = format!("{}-spoiler", self.key);
         let show = self.show_label.get(ctx);
         let hide = self.hide_label.get(ctx);
-        let labels = serde_json::to_string(&[&show, &hide]).expect("labels serialize");
 
         let style = format!("--kxed-spoiler-max:{}", self.max_height);
         let x_data = format!(
@@ -79,8 +78,7 @@ impl Spoiler {
             "kxed-spoiler-body kxed-spoiler-clipped"
         };
         let aria_expanded = if open { "true" } else { "false" };
-        let x_text = format!("open ? {labels}[1] : {labels}[0]");
-        let button_text = if open { hide.as_str() } else { show.as_str() };
+        let button_text = if open { hide.clone() } else { show.clone() };
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             self.schema.get(ctx).render(ctx, s);
             if let Some(content) = &self.content {
@@ -106,8 +104,10 @@ impl Spoiler {
                     x-show="overflow || open"
                     x-cloak=""
                     x-bind:aria-expanded="open ? 'true' : 'false'"
-                    x-on:click="open = !open"
-                    x-text={&x_text}
+                    data-kxed-show-label={&show}
+                    data-kxed-hide-label={&hide}
+                    x-on:click="toggleSpoiler()"
+                    x-text="spoilerLabel($el)"
                 >
                     {button_text}
                 </button>

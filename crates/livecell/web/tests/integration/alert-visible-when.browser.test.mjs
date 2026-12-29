@@ -13,11 +13,10 @@ afterAll(async () => {
 }, 30_000)
 
 // 与 `Alert::warning(..).closable().visible_when(Condition::field("weight").gt(100.0))` 的服务端输出一致，首屏因条件为假带 display:none。
-const NUM = `($get(&#39;weight&#39;) == null ? &#39;&#39; : $get(&#39;weight&#39;) + &#39;&#39;)`
-const SHOW = `shown &amp;&amp; ((${NUM}.trim() !== &#39;&#39; &amp;&amp; +${NUM} - +${NUM} === 0 &amp;&amp; +${NUM} &gt; 100))`
+const when = (condition) => `data-kxed-when="${JSON.stringify(condition).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
 const body = `
   <button id="set" type="button" x-data="{}" x-on:click="$set('weight', $el.dataset.next)" data-next="150">set</button>
-  <div id="alert" class="kxed-alert kxed-color-warning" role="alert" x-data="{shown:true}" x-show="${SHOW}" style="display:none">
+  <div id="alert" class="kxed-alert kxed-color-warning" role="alert" x-data="{shown:true}" ${when(['>', 'weight', 100])} x-show="shown &amp;&amp; $when" style="display:none">
     <div class="kxed-alert-body"><p class="kxed-alert-title">Too heavy</p></div>
     <button id="close" class="kxed-close-button" type="button" aria-label="Close" x-on:click="shown=false">x</button>
   </div>`
@@ -57,9 +56,8 @@ test('an alert follows the field value: hidden at first, shown above the thresho
 
 // 编辑页里锁定的字段（disabled / readonly）服务端不给绑定标记，条件仍要按页面上显示的值判断。
 test('a condition on a locked field reads the value the page shows', async () => {
-  const blank = (path) => `!($get(&#39;${path}&#39;) != null &amp;&amp; ($get(&#39;${path}&#39;) + &#39;&#39;).trim() !== &#39;&#39;)`
   const locked = (path, value) => `<div data-livecell-field="${path}"><input type="hidden" name="${path}" disabled value="${value}"></div>`
-  const notice = (path) => `<div id="notice-${path}" role="alert" x-data="{}" x-show="${blank(path)}">Missing</div>`
+  const notice = (path) => `<div id="notice-${path}" role="alert" x-data="{}" ${when(['not', ['filled', path]])} x-show="$when">Missing</div>`
   const fields = notice('chosen') + notice('empty') + locked('chosen', '42') + locked('empty', '')
   const opened = await openPage(browser, `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/_livecell" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0">${fields}</main>`)
   const { page } = opened

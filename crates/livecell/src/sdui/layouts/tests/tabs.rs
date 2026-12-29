@@ -23,11 +23,11 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
         crate::RenderSsrExt::render_with_assets(&Tabs::make("bare").tabs([Tab::make("A")]));
     assert!(!assets.is_empty());
     let html = account_tabs().active(1).render_to_string();
-    assert!(html.contains("x-data=\"{active:1}\""));
+    assert!(html.contains("x-data=\"kxedTabs({active: 1})\""));
     assert!(html.contains("role=\"tablist\""));
     assert!(html.contains("id=\"account_tabs-tab-1\""));
     assert!(html.contains("aria-selected=\"true\""));
-    assert!(html.contains("x-on:click=\"active = 0\""));
+    assert!(html.contains("x-on:click=\"activate(0)\""));
     assert!(html.contains("x-cloak=\"\""));
     assert!(!html.contains("data-livecell-navigate"));
     assert!(!html.starts_with("<div class=\"kxed-field\""));
@@ -59,7 +59,7 @@ fn persisted_tabs_move_the_active_tab_into_a_shareable_address() {
     assert!(html.contains("href=\"/settings?page=2&amp;account_tabs_tab=profile\""));
     assert!(html.contains("href=\"/settings?page=2&amp;account_tabs_tab=security\""));
     assert!(html.contains("data-livecell-navigate=\"\""));
-    assert!(!html.contains("{active:"));
+    assert!(!html.contains("kxedTabs("));
     assert!(!html.contains("x-show"));
     assert!(!html.contains("x-cloak"));
     assert_eq!(tab_url_key("account tabs"), "account_tabs_tab");

@@ -88,14 +88,12 @@ impl GlobalSearch {
         for class in &self.extra_classes {
             wrapper = wrapper.class(class.get(ctx));
         }
-        const FOCUS_SHORTCUT: &str = "!$event.shiftKey && !$event.altKey && !$el.closest('[inert]') && !$el.ownerDocument.querySelector('[data-kxed-modal-open],[aria-modal=\"true\"]:not([hidden]):not([x-cloak]),dialog[open]') && ($event.preventDefault() || $refs.input.focus() || $refs.input.select())";
-
         wrapper = wrapper
             .attr("x-data", self.scope(has_content))
             .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open=false")
-            .attr("x-on:keydown.meta.k.window", FOCUS_SHORTCUT)
-            .attr("x-on:keydown.ctrl.k.window", FOCUS_SHORTCUT);
+            .attr("x-on:click.outside", "close()")
+            .attr("x-on:keydown.meta.k.window", "focusShortcut($event)")
+            .attr("x-on:keydown.ctrl.k.window", "focusShortcut($event)");
         let shortcut_class = ElementKind::GLOBAL_SEARCH_SHORTCUT.default_classes();
         let panel_id_ref = panel_id.as_str();
         view! {
@@ -148,7 +146,7 @@ impl GlobalSearch {
             .data("livecell-model", self.state.term_target())
             .data("livecell-events", "input")
             .data("livecell-debounce", self.debounce.as_millis().to_string())
-            .attr("x-on:focus", "open=true")
+            .attr("x-on:focus", "show()")
             .attr("x-on:input", "reset()")
             .attr("x-on:keydown.arrow-down.prevent", "next()")
             .attr("x-on:keydown.arrow-up.prevent", "previous()")

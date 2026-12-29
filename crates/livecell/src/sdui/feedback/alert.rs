@@ -164,7 +164,7 @@ impl Alert {
     fn close_button(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
         let mut extra = AttrBag::new()
             .class("kxed-alert-close")
-            .attr("x-on:click", "shown=false");
+            .attr("x-on:click", "closeAlert()");
         if let Some(action) = &self.close_action {
             extra = extra.data("livecell-click", action.get(ctx));
             if let Some(params) = &self.close_params {
@@ -192,23 +192,21 @@ impl Alert {
             .visible_when
             .as_ref()
             .is_some_and(|condition| !condition.matches_for_x_show(ctx));
-        let condition = self
-            .visible_when
-            .as_ref()
-            .map(|condition| condition.expression(ctx));
+        if let Some(condition) = &self.visible_when {
+            attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
+        }
         if self.closable {
             // 只有离开阶段：Alert 随页面渲染出现，关闭是用户刚做的动作，需要交代它去了哪里。
-            let show = condition.map_or_else(
-                || "shown".to_owned(),
-                |condition| format!("shown && ({condition})"),
-            );
+            let show = if self.visible_when.is_some() {
+                "shown && $when"
+            } else {
+                "shown"
+            };
             attrs = attrs
-                .attr("x-data", "{shown:true}")
+                .attr("x-data", "kxedAlert()")
                 .attr("x-show", show)
                 .attr("x-transition:leave", "kxed-alert-leave")
                 .attr("x-transition:leave-end", "kxed-alert-hidden");
-        } else if let Some(condition) = condition {
-            attrs = attrs.attr("x-data", "{}").attr("x-show", condition);
         }
         if concealed {
             attrs = attrs.attr("style", "display:none");
@@ -237,7 +235,10 @@ impl Alert {
                 {close_view}
             </div>
         };
-        (body, stylesheet(feedback_style()))
+        let script = self
+            .closable
+            .then(|| crate::sdui::Lazy::new(crate::sdui::bundles::push_sdui_components));
+        (body, stylesheet(feedback_style()), script)
     }
 }
 

@@ -25,6 +25,8 @@ interface SubmenuState {
   sub: boolean
   init(): void
   destroy(): void
+  enter(): void
+  leave(): void
   expand(event: Event): void
   escape(event: KeyboardEvent): void
   back(event: KeyboardEvent): void
@@ -160,7 +162,7 @@ export function submenu(): Component<SubmenuState> {
     return { trigger, panel: panel && panel !== trigger ? panel : undefined }
   }
   const owned = (event: Event) => event.target instanceof Element && event.target.closest('[role=dialog],[role=alertdialog],[role=menu]') === event.currentTarget
-  const leave = (event: Event) => {
+  const backToTrigger = (event: Event) => {
     self.sub = false
     ;((event.currentTarget as Element).previousElementSibling as HTMLElement | null)?.focus()
   }
@@ -188,6 +190,12 @@ export function submenu(): Component<SubmenuState> {
       floating?.stop(true)
       floating = null
     },
+    enter() {
+      self.sub = true
+    },
+    leave() {
+      self.sub = false
+    },
     expand(event) {
       const panel = (event.currentTarget as Element | null)?.nextElementSibling
       self.sub = true
@@ -196,12 +204,12 @@ export function submenu(): Component<SubmenuState> {
     escape(event) {
       if (!self.sub || !owned(event)) return
       event.stopPropagation()
-      leave(event)
+      backToTrigger(event)
     },
     back(event) {
       if (!owned(event)) return
       event.preventDefault()
-      leave(event)
+      backToTrigger(event)
     },
   }
 }

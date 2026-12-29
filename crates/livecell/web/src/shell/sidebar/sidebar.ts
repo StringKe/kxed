@@ -2,18 +2,21 @@ import { nextFrame } from '#runtime/dom/frame'
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import { trapTab as cycleTab } from '#runtime/dom/tab-trap'
 import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, visibleFocusables, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { watchAttributes } from '#runtime/behavior/watch-attributes'
 
 interface SidebarState {
   sidebar: boolean
   desktop: boolean
   narrow: boolean
   ready: boolean
+  labelRevision: number
   init(): void
   destroy(): void
   toggle(): void
   close(): void
   closeOnLink(event: Event): void
   trap(event: KeyboardEvent): void
+  toggleLabel(button: HTMLElement): string
 }
 
 const NARROW_QUERY = '(width < 48rem)'
@@ -26,7 +29,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   let self: SidebarState & AlpineMagics
   const lifetime = new AbortController()
   let stackEntry: StackEntry | null = null
-  let revealObservers: Array<MutationObserver | ResizeObserver> = []
+  let observers: Array<MutationObserver | ResizeObserver> = []
   const enterStack = () => {
     const element = self.$refs.sidebar ?? self.$el
     if (!element || stackEntry) return
@@ -57,6 +60,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     desktop: true,
     narrow: false,
     ready: false,
+    labelRevision: 0,
     init() {
       self = this
       const root: HTMLElement = this.$el
@@ -74,14 +78,17 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       self.$nextTick(reveal)
       const aside = root.querySelector<HTMLElement>('.kxed-panel-sidebar')
       if (aside) {
-        revealObservers = [new MutationObserver(reveal), new ResizeObserver(reveal)]
-        revealObservers[0].observe(aside, { subtree: true, attributes: true, attributeFilter: ['aria-current'] })
-        revealObservers[1].observe(aside)
+        const resize = new ResizeObserver(reveal)
+        resize.observe(aside)
+        const relabel = () => {
+          self.labelRevision += 1
+        }
+        observers = [watchAttributes(aside, ['aria-current'], reveal), resize, watchAttributes(aside, ['data-kxed-collapse-label', 'data-kxed-expand-label'], relabel)]
       }
     },
     destroy() {
-      for (const observer of revealObservers) observer.disconnect()
-      revealObservers = []
+      for (const observer of observers) observer.disconnect()
+      observers = []
       lifetime.abort()
       leaveStack()
     },
@@ -118,6 +125,10 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       const panel = self.$refs.sidebar
       if (!self.narrow || !self.sidebar || !panel) return
       cycleTab(event, visibleFocusables(panel))
+    },
+    toggleLabel(button) {
+      void self.labelRevision
+      return (self.sidebar ? button.dataset.kxedCollapseLabel : button.dataset.kxedExpandLabel) ?? ''
     },
   }
 }

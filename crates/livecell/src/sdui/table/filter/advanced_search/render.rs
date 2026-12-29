@@ -1,6 +1,7 @@
 //! 业务高级搜索表单的 DOM 渲染：分组栅格、纯客户端页签与草稿模式控件。
 
 use super::{AdvancedSearch, FilterSection, SearchBlock, SearchEntry, SearchTabs};
+use crate::sdui::directive::Directive;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::layout::{FilterArea, write_field};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
@@ -91,6 +92,7 @@ fn render_tabs(
     if tabs.tabs.is_empty() {
         return;
     }
+    crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_ui_extras(sink);
     push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
     let prefix = format!(
@@ -100,7 +102,7 @@ fn render_tabs(
     );
     let root_attrs = AttrBag::new()
         .class(ElementKind::TABS.default_classes())
-        .attr("x-data", "{active:0}")
+        .attr("x-data", "kxedTabs({active: 0})")
         .data("livecell-key", format!("search-tabs:{prefix}"));
     let list_attrs = AttrBag::new()
         .class(ElementKind::TAB_LIST.default_classes())
@@ -119,9 +121,9 @@ fn render_tabs(
                 .aria("selected", if idx == 0 { "true" } else { "false" })
                 .aria("controls", &panel_id)
                 .tabindex(if idx == 0 { 0 } else { -1 })
-                .attr("x-on:click", format!("active = {idx}"))
-                .attr("x-bind:aria-selected", format!("active === {idx}"))
-                .attr("x-bind:tabindex", format!("active === {idx} ? 0 : -1"));
+                .directive("x-on:click", format!("activate({idx})"))
+                .directive("x-bind:aria-selected", format!("active === {idx}"))
+                .directive("x-bind:tabindex", format!("active === {idx} ? 0 : -1"));
             s.render(crate::view! {
                 <button ..&attrs>{&label}</button>
             });
@@ -136,7 +138,7 @@ fn render_tabs(
                 .class(ElementKind::TAB_PANEL.default_classes())
                 .role("tabpanel")
                 .aria("labelledby", &tab_id)
-                .attr("x-show", format!("active === {idx}"));
+                .directive("x-show", format!("active === {idx}"));
             if idx != 0 {
                 panel_attrs = panel_attrs.attr("x-cloak", "");
             }

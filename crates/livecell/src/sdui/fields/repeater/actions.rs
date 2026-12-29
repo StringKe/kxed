@@ -2,8 +2,9 @@
 
 use super::RepeaterLayout;
 use crate::sdui::fields::{
-    CollectionIcon, collection_located_params, render_button, render_collection_action_button,
-    render_collection_step_button, render_collection_toggle_button, text_button, wire,
+    CollectionIcon, collection_item_scope, collection_located_params, render_button,
+    render_collection_action_button, render_collection_step_button,
+    render_collection_toggle_button, text_button, wire,
 };
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, SchemaSource, Size, prepared::PreparedField,
@@ -48,13 +49,14 @@ impl ItemPlan {
     }
 }
 
-/// 条目外壳。折叠开关只切 Alpine 局部状态，因此 `x-data` 挂在条目而不是整个字段上。
+/// 条目外壳。折叠开关只切条目的局部状态，因此 `x-data` 挂在条目而不是整个字段上。
 pub(super) fn item_shell_attrs(
     kind: ElementKind,
     prepared: &PreparedField<'_>,
     key: &str,
     index: usize,
     plan: &ItemPlan,
+    sink: &mut RenderSink<'_>,
 ) -> AttrBag {
     let mut shell = AttrBag::new()
         .class(kind.default_classes())
@@ -65,8 +67,7 @@ pub(super) fn item_shell_attrs(
     if !plan.collapsible {
         return shell;
     }
-    let open = if plan.collapsed { "false" } else { "true" };
-    shell.attr("x-data", format!("{{open:{open}}}"))
+    collection_item_scope(shell, plan.collapsed, sink)
 }
 
 pub(super) fn item_count(value: Option<&Value>) -> usize {

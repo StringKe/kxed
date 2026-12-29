@@ -4,7 +4,7 @@
 use crate::sdui::actions::{ActionIcon, Button};
 use crate::sdui::icons;
 use crate::sdui::schema::{ClosureCtx, Color, SchemaComponent, Size};
-use crate::sdui::{PreEscaped, RenderSink};
+use crate::sdui::{AttrBag, PreEscaped, RenderSink};
 
 /// 条目按钮的图标与语义：删除红色，其余中性灰。
 #[derive(Clone, Copy)]
@@ -126,7 +126,20 @@ pub(super) fn render_collection_step_button(
     render_button(&button.disabled_if(disabled), sink);
 }
 
-/// 折叠开关只切 Alpine 局部状态，不发请求：Repeater 与 Builder 共用。
+/// 可折叠条目的作用域，挂在条目外壳上。简化形态的条目没有折叠键也带它，脚本因此在这里登记。
+pub(super) fn collection_item_scope(
+    shell: AttrBag,
+    collapsed: bool,
+    sink: &mut RenderSink<'_>,
+) -> AttrBag {
+    crate::sdui::bundles::push_sdui_components(sink);
+    shell.attr(
+        "x-data",
+        format!("kxedCollectionItem({{open: {}}})", !collapsed),
+    )
+}
+
+/// 折叠开关只切条目的局部状态，不发请求：Repeater 与 Builder 共用。
 pub(super) fn render_collection_toggle_button(
     aria_label_key: &str,
     field_size: Size,
@@ -135,7 +148,7 @@ pub(super) fn render_collection_toggle_button(
 ) {
     let label = ctx.sdui(aria_label_key);
     let button = icon_button(&label, CollectionIcon::Toggle, field_size)
-        .alpine("x-on:click", "open=!open")
+        .alpine("x-on:click", "toggleItem()")
         .alpine(":aria-expanded", "open");
     render_button(&button, sink);
 }

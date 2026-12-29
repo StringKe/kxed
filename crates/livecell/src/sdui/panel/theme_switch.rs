@@ -1,5 +1,5 @@
 //! 配色切换器：顶栏上一个图标按钮，点开是浅色、深色、跟随系统三项的小菜单。
-//! 配色是一次性 UI 偏好，不进 wire 消息也不进 URL：菜单项经 runtime 的 `$theme` 改 `<html>` 上的 `data-kxed-theme` 与 localStorage。
+//! 配色是一次性 UI 偏好，不进 wire 消息也不进 URL：菜单项经 `kxedThemeSwitch` 改 `<html>` 上的 `data-kxed-theme` 与 localStorage。
 //! 首帧闪白由 head 里同步加载的 `assets/theme.js` 写回偏好，这里在 Alpine 初始化之后才跑得到。
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
@@ -42,25 +42,14 @@ impl ThemeSwitch {
         self
     }
 
-    /// 外层持有当前档位 `mode`，内层是 Menu 同一份开合状态；Alpine 的嵌套作用域让菜单项读写外层的 `mode`。
+    /// 外层 `kxedThemeSwitch` 持有当前档位 `mode`，内层是 Menu 同一份开合状态；组件脚本由 `dropdown::root` 登记。
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if self.options.is_empty() {
             return;
         }
-        let label = self
-            .label
-            .as_ref()
-            .map_or_else(|| ctx.sdui("sdui-theme"), |label| label.get(ctx));
         let ids = DropdownIds::new(ElementKind::THEME_SWITCH.default_classes(), "theme");
-        let names = self.current_names(ctx, &label);
 
-        let trigger_attrs = dropdown::trigger(
-            AttrBag::new()
-                .class(ElementKind::THEME_SWITCH_TRIGGER.default_classes())
-                .aria("label", &names.initial)
-                .attr("x-bind:aria-label", &names.expression),
-            &ids,
-        );
+        let trigger_attrs = dropdown::trigger(self.named_trigger(ctx), &ids);
         let panel_attrs = dropdown::panel(
             AttrBag::new()
                 .class("kxed-menu-panel")
@@ -73,7 +62,7 @@ impl ThemeSwitch {
 
         let switch_class = ElementKind::THEME_SWITCH.default_classes();
         view! {
-            <div class={switch_class} x-data="{mode: $theme.mode}">
+            <div class={switch_class} x-data="kxedThemeSwitch()">
                 <div ..&menu_attrs>
                     <button ..&trigger_attrs>
                         {Lazy::new(|s| {
@@ -102,37 +91,32 @@ impl ThemeSwitch {
     }
 }
 
-struct CurrentNames {
-    initial: String,
-    expression: String,
-}
-
 impl ThemeSwitch {
-    /// 按钮只露出一枚图标，可访问名写出当前档位（「主题：跟随系统」）。首帧按 Auto 写，接管后随 `mode` 改。
-    fn current_names(&self, ctx: &ClosureCtx<'_>, label: &str) -> CurrentNames {
-        let name = |text: String| {
-            ctx.sdui_with(
+    /// 按钮只露出一枚图标，可访问名写出当前档位（「主题：跟随系统」）。首帧按 Auto 写，接管后按当前档位取对应的 `data-kxed-<档位>-label`。
+    fn named_trigger(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
+        let label = self
+            .label
+            .as_ref()
+            .map_or_else(|| ctx.sdui("sdui-theme"), |label| label.get(ctx));
+        let mut attrs = AttrBag::new().class(ElementKind::THEME_SWITCH_TRIGGER.default_classes());
+        let mut initial = label.clone();
+        for (mode, text) in &self.options {
+            let name = ctx.sdui_with(
                 "sdui-theme-current",
-                &[("label", label.into()), ("mode", text.into())],
-            )
-        };
-        let named: Vec<(ThemeMode, String)> = self
-            .options
-            .iter()
-            .map(|(mode, text)| (*mode, name(text.get(ctx))))
-            .collect();
-        let initial = named
-            .iter()
-            .find(|(mode, _)| *mode == ThemeMode::System)
-            .map_or_else(|| label.to_owned(), |(_, text)| text.clone());
-        let quote = |text: &str| serde_json::to_string(text).expect("theme label serializes");
-        let expression = named.iter().rev().fold(quote(label), |rest, (mode, text)| {
-            format!("mode === '{}' ? {} : {rest}", mode.value(), quote(text))
-        });
-        CurrentNames {
-            initial,
-            expression,
+                &[
+                    ("label", label.as_str().into()),
+                    ("mode", text.get(ctx).into()),
+                ],
+            );
+            if *mode == ThemeMode::System {
+                initial.clone_from(&name);
+            }
+            attrs = attrs.data(&format!("kxed-{}-label", mode.value()), name);
         }
+        attrs
+            .data("kxed-label", label)
+            .aria("label", initial)
+            .attr("x-bind:aria-label", "modeLabel($el)")
     }
 }
 
@@ -173,7 +157,7 @@ fn render_option(mode: ThemeMode, label: &str, sink: &mut RenderSink<'_>) {
         .data("kxed-theme-option", value)
         .aria("checked", current)
         .attr("x-bind:aria-checked", format!("mode === '{value}'"))
-        .attr("x-on:click", format!("mode = $theme.set('{value}')"));
+        .attr("x-on:click", format!("setMode('{value}')"));
     let icon_class = ElementKind::THEME_SWITCH_ICON.default_classes();
     let svg = icon(mode);
     view! {

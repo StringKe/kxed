@@ -60,7 +60,7 @@ fn adjacent_tabs_of_one_group_share_a_frame_and_describe_each_tab() {
     }
     assert!(tag(&page, "id=\"lang-tab-4\"").contains("aria-describedby=\"lang-group-3\""));
     assert!(!tag(&page, "id=\"lang-tab-0\"").contains("aria-describedby"));
-    assert!(page.contains("x-data=\"{active:0}\""), "{page}");
+    assert!(page.contains("x-data=\"kxedTabs({active: 0})\""), "{page}");
 }
 
 #[test]

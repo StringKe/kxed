@@ -3,7 +3,7 @@ use crate::sdui::schema::{
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
 };
-use crate::sdui::{AttrBagExt, RenderSink, view};
+use crate::sdui::{AttrBagExt, RenderSink, RenderSsr, view};
 
 pub struct TextInput {
     pub(super) field: Field,
@@ -129,7 +129,7 @@ impl TextInput {
     }
     pub fn revealable_if(mut self, revealable: impl IntoClosure<bool>) -> Self {
         self.revealable = Some(revealable.into_closure());
-        self.field.wrapper_data = Closure::value("{reveal:false}".to_string());
+        self.field.wrapper_data = Closure::value(REVEAL_SCOPE.to_string());
         self
     }
 
@@ -194,38 +194,47 @@ impl TextInput {
                 prepared.set_suffix_if_absent(Closure::new(reveal_button));
             }
         }
+        // 关掉显示键的密码框外壳仍带 `REVEAL_SCOPE`，脚本跟着外壳走。
+        let scoped = self.revealable.is_some();
         let list_id_ref = list_id.as_str();
         let datalist_ref = &datalist;
-        prepared.wrap(
-            view! {
-                <input ..input>
-                @if !datalist_ref.is_empty() {
-                    <datalist id={list_id_ref}>
-                        @for option in datalist_ref key=option.as_str() {
-                            <option value={option}></option>
-                        }
-                    </datalist>
-                }
-            },
+        let control = view! {
+            <input ..input>
+            @if !datalist_ref.is_empty() {
+                <datalist id={list_id_ref}>
+                    @for option in datalist_ref key=option.as_str() {
+                        <option value={option}></option>
+                    }
+                </datalist>
+            }
+        };
+        prepared.wrap_control(
             FieldChrome::Input,
-            None,
+            |s| {
+                if scoped {
+                    crate::sdui::bundles::push_sdui_components(s);
+                }
+                control.render_to(s);
+            },
             sink,
         );
     }
 }
 
+/// 带显示键的字段外壳的作用域，TextInput 与 SecretInput 共用。
+pub(super) const REVEAL_SCOPE: &str = "kxedReveal()";
+
 pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
     let show = ctx.sdui("sdui-password-show");
     let hide = ctx.sdui("sdui-password-hide");
-    let show_js = serde_json::to_string(&show).expect("show label serializes");
-    let hide_js = serde_json::to_string(&hide).expect("hide label serializes");
-    let toggle_label = format!("reveal ? {hide_js} : {show_js}");
-    // mousedown 取消默认行为，鼠标点击后焦点留在输入框；表达式只读 `reveal`，不改状态。
+    // mousedown 取消默认行为，鼠标点击后焦点留在输入框。
     let button = super::reveal::button(&show)
-        .alpine("x-on:click", "reveal=!reveal")
-        .alpine("x-on:mousedown.prevent", "reveal")
+        .extra_attribute("data-kxed-show-label", show.as_str())
+        .extra_attribute("data-kxed-hide-label", hide.as_str())
+        .alpine("x-on:click", "toggleReveal()")
+        .alpine("x-on:mousedown.prevent", "")
         .alpine(":aria-pressed", "reveal ? 'true' : 'false'")
-        .alpine(":aria-label", toggle_label);
+        .alpine(":aria-label", "revealLabel($el)");
     super::reveal::html(&button)
 }
 
@@ -281,7 +290,11 @@ mod tests {
         assert!(zh_html.contains("kxed-icon-eye"), "{zh_html}");
         assert!(zh_html.contains("kxed-icon-eye-off"), "{zh_html}");
         assert!(
-            zh_html.contains(":aria-label=\"reveal ? &quot;隐藏&quot; : &quot;显示&quot;\""),
+            zh_html.contains("data-kxed-show-label=\"显示\" data-kxed-hide-label=\"隐藏\""),
+            "{zh_html}"
+        );
+        assert!(
+            zh_html.contains(":aria-label=\"revealLabel($el)\""),
             "{zh_html}"
         );
 
@@ -289,7 +302,7 @@ mod tests {
         let en_html = field.render_schema_to_string(&ClosureCtx::empty().with_language(&en, None));
         assert!(en_html.contains("aria-label=\"Show\""), "{en_html}");
         assert!(
-            en_html.contains(":aria-label=\"reveal ? &quot;Hide&quot; : &quot;Show&quot;\""),
+            en_html.contains("data-kxed-show-label=\"Show\" data-kxed-hide-label=\"Hide\""),
             "{en_html}"
         );
     }

@@ -1,7 +1,6 @@
 //! MarkdownEditor：源文本用 textarea 编辑，预览由服务端渲染。
 //! 每次 live 往返都会重渲染整棵组件树，预览因此天然跟随输入，浏览器不需要 Markdown 库，也不存在两套解析规则不一致的问题。
 
-mod alpine;
 #[cfg(test)]
 mod tests;
 mod toolbar;
@@ -16,7 +15,6 @@ use crate::sdui::schema::{
     shape::Leaf,
 };
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
-use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
 use std::time::Duration;
 
 /// 预览跟随输入：debounce 太小会把每次按键打成一次往返，太大预览看起来像卡住。
@@ -36,7 +34,7 @@ impl MarkdownEditor {
         // 预览是服务端渲染的，没有 live 绑定就永远停在 mount 时那一版。
         field.live = Some(LiveBinding::input().debounce(PREVIEW_DEBOUNCE));
         field.debounce = Closure::value(PREVIEW_DEBOUNCE);
-        field.wrapper_data = Closure::value(TOOLBAR_SCOPE.to_string());
+        field.wrapper_data = Closure::value("kxedMarkdown()".to_string());
         field.assets = std::mem::take(&mut field.assets)
             .styles([crate::sdui::style!(file: "assets/markdown.css")]);
         Self {
@@ -129,7 +127,8 @@ impl MarkdownEditor {
                 .name(&prepared.name),
         )
         .attr("rows", self.rows.get(ctx).max(1).to_string())
-        .attr("x-ref", EDITOR_REF)
+        // `kxedMarkdown` 按这个名字取 textarea。
+        .attr("x-ref", "mdEditor")
     }
 }
 

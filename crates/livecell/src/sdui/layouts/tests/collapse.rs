@@ -51,8 +51,10 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
             .count(),
         3
     );
-    assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
-    assert!(html.contains("data-kxed-fold=\"$collapse.faq.billing\""));
+    assert!(html.contains(
+        "x-data=\"kxedFold()\" data-kxed-fold=\"$collapse.faq.billing\" x-on:toggle=\"fold($event)\""
+    ));
+    assert!(!html.contains("data-kxed-fold-live"));
     assert!(html.contains("$collapse.faq._2024"));
     assert!(html.contains("<summary class=\"kxed-collapse-header\">"));
     assert!(html.contains("<span class=\"kxed-collapse-title\">Billing</span>"));
@@ -188,7 +190,7 @@ fn by_default_at_most_one_panel_is_open_everywhere() {
         1
     );
     crate::sdui::csp_subset::assert_csp_subset(&html);
-    assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
+    assert_eq!(html.matches("x-on:toggle=\"fold($event)\"").count(), 3);
 
     let defaults = faq().open(vec!["security".to_string(), "billing".to_string()]);
     assert_eq!(
@@ -245,7 +247,7 @@ fn disabled_panels_ignore_the_store_and_cannot_be_toggled() {
     assert!(html.contains("class=\"kxed-collapse-panel kxed-collapse-disabled\""));
     assert!(html.contains("aria-disabled=\"true\""));
     assert!(html.contains("tabindex=\"-1\""));
-    assert!(html.contains("x-on:click=\"$event.preventDefault()\""));
+    assert!(html.contains("x-on:click.prevent=\"\""));
     assert!(!html.contains("x-on:toggle"));
 }
 
@@ -253,7 +255,7 @@ fn disabled_panels_ignore_the_store_and_cannot_be_toggled() {
 fn live_mode_changes_only_its_own_markup() {
     let live = faq().live().render_to_string();
     assert!(live.contains(
-        "x-on:toggle=\"$el.dataset.kxedReopened ? $set(&#39;$collapse.faq.billing&#39;, $el.open) : $kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)\""
+        "data-kxed-fold=\"$collapse.faq.billing\" x-on:toggle=\"fold($event)\" data-kxed-fold-live=\"\""
     ));
     crate::sdui::csp_subset::assert_csp_subset(&live);
 }

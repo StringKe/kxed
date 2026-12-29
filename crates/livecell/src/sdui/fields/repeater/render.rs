@@ -227,7 +227,7 @@ impl Repeater {
                     })
                 });
             let shell_attrs =
-                item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, index, plan);
+                item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, index, plan, sink);
             let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
             sink.render(view! {
                 <div ..shell_attrs>
@@ -310,6 +310,7 @@ impl Repeater {
                 key,
                 index,
                 plan,
+                sink,
             );
             let actions =
                 self.build_item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);

@@ -133,8 +133,11 @@ fn checkbox_list_search_is_alpine_local_ui_state() {
         .searchable()
         .search_placeholder("Find country")
         .render_to_string();
-    assert!(html.contains("x-data=\"{search:&#39;&#39;}\""));
+    assert!(html.contains("x-data=\"kxedOptionFilter()\""));
     assert!(html.contains("x-model=\"search\""));
+    assert!(
+        html.contains("data-kxed-search-text=\"United Arab Emirates\" x-show=\"matches($el)\"")
+    );
     assert!(html.contains("placeholder=\"Find country\""));
     assert!(html.contains("United Arab Emirates"));
     assert!(!html.contains("data-livecell-model=\"field:countries:search\""));

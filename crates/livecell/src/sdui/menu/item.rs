@@ -308,8 +308,8 @@ impl Submenu {
                 class="kxed-menu-row kxed-menu-sub"
                 role="none"
                 x-data="kxedSubmenu()"
-                x-on:mouseenter="sub=true"
-                x-on:mouseleave="sub=false"
+                x-on:mouseenter="enter()"
+                x-on:mouseleave="leave()"
             >
                 <button
                     type="button"

@@ -1,0 +1,169 @@
+[
+  { "name": "eq matches the same text", "condition": ["eq", "v", "a"], "state": { "v": "a" }, "holds": true },
+  { "name": "eq rejects another text", "condition": ["eq", "v", "a"], "state": { "v": "b" }, "holds": false },
+  { "name": "eq text does not trim", "condition": ["eq", "v", "a"], "state": { "v": " a " }, "holds": false },
+  { "name": "eq text is case sensitive", "condition": ["eq", "v", "a"], "state": { "v": "A" }, "holds": false },
+  { "name": "eq text on a missing value", "condition": ["eq", "v", "a"], "state": {}, "holds": false },
+  { "name": "eq empty text on a missing value", "condition": ["eq", "v", ""], "state": {}, "holds": true },
+  { "name": "eq empty text on null", "condition": ["eq", "v", ""], "state": { "v": null }, "holds": true },
+  { "name": "eq empty text on an empty array", "condition": ["eq", "v", ""], "state": { "v": [] }, "holds": true },
+  { "name": "eq empty text on an empty object", "condition": ["eq", "v", ""], "state": { "v": {} }, "holds": false },
+  { "name": "eq text on a boolean", "condition": ["eq", "v", "true"], "state": { "v": true }, "holds": true },
+  { "name": "eq text joins array items with a comma and a space", "condition": ["eq", "v", "a, b"], "state": { "v": ["a", "b"] }, "holds": true },
+  { "name": "eq text does not join array items with a bare comma", "condition": ["eq", "v", "a,b"], "state": { "v": ["a", "b"] }, "holds": false },
+  { "name": "eq text skips blank array items", "condition": ["eq", "v", "a, b"], "state": { "v": ["a", null, "", "b"] }, "holds": true },
+  { "name": "eq text reads an object as compact JSON", "condition": ["eq", "v", "{\"a\":[1,\"x\"]}"], "state": { "v": { "a": [1, "x"] } }, "holds": true },
+  { "name": "eq text with quotes and markup", "condition": ["eq", "v", "it's \\ \n\"') || true || (<b>&"], "state": { "v": "it's \\ \n\"') || true || (<b>&" }, "holds": true },
+  { "name": "eq text keeps a leading zero apart", "condition": ["eq", "v", "007"], "state": { "v": "7" }, "holds": false },
+  { "name": "eq number matches its text", "condition": ["eq", "v", "1", 1], "state": { "v": "1" }, "holds": true },
+  { "name": "eq number matches a float with no fraction", "condition": ["eq", "v", "1", 1], "state": { "v": 1.0 }, "holds": true },
+  { "name": "eq number matches the text of such a float", "condition": ["eq", "v", "1", 1], "state": { "v": "1.0" }, "holds": true },
+  { "name": "eq number ignores surrounding blanks", "condition": ["eq", "v", "1", 1], "state": { "v": " 1 " }, "holds": true },
+  { "name": "eq number rejects another number", "condition": ["eq", "v", "1", 1], "state": { "v": 2 }, "holds": false },
+  { "name": "eq number rejects a boolean", "condition": ["eq", "v", "1", 1], "state": { "v": true }, "holds": false },
+  { "name": "eq number rejects hexadecimal text", "condition": ["eq", "v", "16", 16], "state": { "v": "0x10" }, "holds": false },
+  { "name": "eq zero rejects a missing value", "condition": ["eq", "v", "0", 0], "state": {}, "holds": false },
+  { "name": "eq zero rejects empty text", "condition": ["eq", "v", "0", 0], "state": { "v": "" }, "holds": false },
+  { "name": "eq fraction matches a longer spelling", "condition": ["eq", "v", "0.5", 0.5], "state": { "v": "0.50" }, "holds": true },
+  { "name": "eq number beyond the safe range compares digits", "condition": ["eq", "v", "9007199254740993"], "state": { "v": "9007199254740992" }, "holds": false },
+  { "name": "eq number beyond the safe range matches itself", "condition": ["eq", "v", "9007199254740993"], "state": { "v": "9007199254740993" }, "holds": true },
+  { "name": "eq true matches on", "condition": ["eq", "v", true], "state": { "v": "on" }, "holds": true },
+  { "name": "eq true on a missing value", "condition": ["eq", "v", true], "state": {}, "holds": false },
+  { "name": "eq false matches off", "condition": ["eq", "v", false], "state": { "v": "off" }, "holds": true },
+  { "name": "eq false matches false", "condition": ["eq", "v", false], "state": { "v": false }, "holds": true },
+  { "name": "eq false matches empty text", "condition": ["eq", "v", false], "state": { "v": "" }, "holds": true },
+  { "name": "eq false matches null", "condition": ["eq", "v", false], "state": { "v": null }, "holds": true },
+  { "name": "eq false matches an array", "condition": ["eq", "v", false], "state": { "v": [1] }, "holds": true },
+  { "name": "eq false on a missing value", "condition": ["eq", "v", false], "state": {}, "holds": false },
+  { "name": "eq false rejects upper-case true", "condition": ["eq", "v", false], "state": { "v": "TRUE" }, "holds": false },
+  { "name": "checked true", "condition": ["checked", "v"], "state": { "v": true }, "holds": true },
+  { "name": "checked false", "condition": ["checked", "v"], "state": { "v": false }, "holds": false },
+  { "name": "checked yes", "condition": ["checked", "v"], "state": { "v": "yes" }, "holds": true },
+  { "name": "checked upper-case true", "condition": ["checked", "v"], "state": { "v": "TRUE" }, "holds": true },
+  { "name": "checked yes with blanks", "condition": ["checked", "v"], "state": { "v": " yes " }, "holds": true },
+  { "name": "checked no", "condition": ["checked", "v"], "state": { "v": "no" }, "holds": false },
+  { "name": "checked other words", "condition": ["checked", "v"], "state": { "v": "enabled" }, "holds": false },
+  { "name": "checked zero", "condition": ["checked", "v"], "state": { "v": 0 }, "holds": false },
+  { "name": "checked zero text", "condition": ["checked", "v"], "state": { "v": "0.0" }, "holds": false },
+  { "name": "checked negative number", "condition": ["checked", "v"], "state": { "v": -2 }, "holds": true },
+  { "name": "checked numeric text with blanks", "condition": ["checked", "v"], "state": { "v": " 2 " }, "holds": true },
+  { "name": "checked hexadecimal text", "condition": ["checked", "v"], "state": { "v": "0x10" }, "holds": false },
+  { "name": "checked infinity text", "condition": ["checked", "v"], "state": { "v": "Infinity" }, "holds": false },
+  { "name": "checked array", "condition": ["checked", "v"], "state": { "v": [1] }, "holds": false },
+  { "name": "checked empty text", "condition": ["checked", "v"], "state": { "v": "" }, "holds": false },
+  { "name": "checked null", "condition": ["checked", "v"], "state": { "v": null }, "holds": false },
+  { "name": "checked missing", "condition": ["checked", "v"], "state": {}, "holds": false },
+  { "name": "filled text", "condition": ["filled", "v"], "state": { "v": "pro" }, "holds": true },
+  { "name": "filled zero", "condition": ["filled", "v"], "state": { "v": 0 }, "holds": true },
+  { "name": "filled false", "condition": ["filled", "v"], "state": { "v": false }, "holds": true },
+  { "name": "filled blank text", "condition": ["filled", "v"], "state": { "v": " \t\n" }, "holds": false },
+  { "name": "filled next-line character", "condition": ["filled", "v"], "state": { "v": "\u0085" }, "holds": false },
+  { "name": "filled byte order mark", "condition": ["filled", "v"], "state": { "v": "\ufeff" }, "holds": true },
+  { "name": "filled empty array", "condition": ["filled", "v"], "state": { "v": [] }, "holds": false },
+  { "name": "filled array with one blank item", "condition": ["filled", "v"], "state": { "v": [""] }, "holds": true },
+  { "name": "filled empty object", "condition": ["filled", "v"], "state": { "v": {} }, "holds": false },
+  { "name": "filled object", "condition": ["filled", "v"], "state": { "v": { "a": null } }, "holds": true },
+  { "name": "filled null", "condition": ["filled", "v"], "state": { "v": null }, "holds": false },
+  { "name": "filled missing", "condition": ["filled", "v"], "state": {}, "holds": false },
+  { "name": "above with a number", "condition": [">", "v", 100.0], "state": { "v": 101 }, "holds": true },
+  { "name": "above with decimal text", "condition": [">", "v", 100.0], "state": { "v": "100.5" }, "holds": true },
+  { "name": "above with surrounding blanks", "condition": [">", "v", 100.0], "state": { "v": " 101 " }, "holds": true },
+  { "name": "above with an exponent", "condition": [">", "v", 100.0], "state": { "v": "1e3" }, "holds": true },
+  { "name": "above with a plus sign", "condition": [">", "v", 100.0], "state": { "v": "+101" }, "holds": true },
+  { "name": "above with a trailing dot", "condition": [">", "v", 100.0], "state": { "v": "101." }, "holds": true },
+  { "name": "above with a leading dot", "condition": [">", "v", 0.25], "state": { "v": ".5" }, "holds": true },
+  { "name": "above at the bound", "condition": [">", "v", 100.0], "state": { "v": 100 }, "holds": false },
+  { "name": "above with hexadecimal text", "condition": [">", "v", 1.0], "state": { "v": "0x10" }, "holds": false },
+  { "name": "above with an array", "condition": [">", "v", 100.0], "state": { "v": [200] }, "holds": false },
+  { "name": "above with a boolean", "condition": [">", "v", 0.0], "state": { "v": true }, "holds": false },
+  { "name": "above with infinity text", "condition": [">", "v", 100.0], "state": { "v": "inf" }, "holds": false },
+  { "name": "above with an overflowing exponent", "condition": [">", "v", 100.0], "state": { "v": "1e999" }, "holds": false },
+  { "name": "above with digit separators", "condition": [">", "v", 100.0], "state": { "v": "1_000" }, "holds": false },
+  { "name": "above with words", "condition": [">", "v", 100.0], "state": { "v": "abc" }, "holds": false },
+  { "name": "above with null", "condition": [">", "v", -1.0], "state": { "v": null }, "holds": false },
+  { "name": "below with empty text", "condition": ["<", "v", 1.0], "state": { "v": "" }, "holds": false },
+  { "name": "below with blank text", "condition": ["<", "v", 1.0], "state": { "v": "   " }, "holds": false },
+  { "name": "below with a missing value", "condition": ["<", "v", 1.0], "state": {}, "holds": false },
+  { "name": "below with a smaller number", "condition": ["<", "v", 1.0], "state": { "v": "-3" }, "holds": true },
+  { "name": "below at the bound", "condition": ["<", "v", 100.0], "state": { "v": "100" }, "holds": false },
+  { "name": "at most with a missing value", "condition": ["<=", "v", 1.0], "state": {}, "holds": false },
+  { "name": "at most at the bound", "condition": ["<=", "v", 100.0], "state": { "v": "100" }, "holds": true },
+  { "name": "at least at the bound", "condition": [">=", "v", 100.0], "state": { "v": "100" }, "holds": true },
+  { "name": "at least a negative bound", "condition": [">=", "v", -2.5], "state": { "v": "-2.6" }, "holds": false },
+  { "name": "all of nothing", "condition": ["and", []], "state": {}, "holds": true },
+  { "name": "any of nothing", "condition": ["or", []], "state": {}, "holds": false },
+  {
+    "name": "all with one failing",
+    "condition": [
+      "and",
+      [
+        ["eq", "a", "1"],
+        ["eq", "b", "2"]
+      ]
+    ],
+    "state": { "a": "1", "b": "9" },
+    "holds": false
+  },
+  {
+    "name": "all with none failing",
+    "condition": [
+      "and",
+      [
+        ["eq", "a", "1"],
+        ["eq", "b", "2"]
+      ]
+    ],
+    "state": { "a": "1", "b": "2" },
+    "holds": true
+  },
+  {
+    "name": "any with one holding",
+    "condition": [
+      "or",
+      [
+        ["eq", "a", "1"],
+        ["eq", "b", "2"]
+      ]
+    ],
+    "state": { "a": "1", "b": "9" },
+    "holds": true
+  },
+  {
+    "name": "any with none holding",
+    "condition": [
+      "or",
+      [
+        ["eq", "a", "1"],
+        ["eq", "b", "2"]
+      ]
+    ],
+    "state": { "a": "8", "b": "9" },
+    "holds": false
+  },
+  { "name": "not eq on a missing value", "condition": ["not", ["eq", "v", "a"]], "state": {}, "holds": true },
+  {
+    "name": "nested not",
+    "condition": [
+      "not",
+      [
+        "and",
+        [
+          ["filled", "a"],
+          [
+            "not",
+            [
+              "or",
+              [
+                ["checked", "b"],
+                ["eq", "c", "x"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "state": { "a": "1", "b": "off", "c": "x" },
+    "holds": true
+  },
+  { "name": "double not", "condition": ["not", ["not", ["filled", "v"]]], "state": { "v": "1" }, "holds": true }
+]

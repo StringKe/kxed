@@ -190,7 +190,7 @@ impl<'a> PreparedField<'a> {
             )
             .attr("x-data", self.field.wrapper_data.get(&ctx));
         if let Some(condition) = &self.own_visible_when {
-            attrs = attrs.attr("x-show", condition.expression(&ctx));
+            attrs = condition.toggle(attrs, &ctx);
         }
         if self.field.inline.get(&ctx) || matches!(chrome, FieldChrome::Boolean) {
             attrs = attrs.class("kxed-field-inline");

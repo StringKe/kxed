@@ -198,7 +198,7 @@ mod layout_tests {
         assert!(html.contains("kxed-icon-eye"), "{html}");
         assert!(html.contains("kxed-icon-eye-off"), "{html}");
         assert!(html.contains("kxed-affix"), "{html}");
-        assert!(html.contains("x-on:click=\"reveal=!reveal\""), "{html}");
+        assert!(html.contains("x-on:click=\"toggleReveal()\""), "{html}");
     }
 }
 

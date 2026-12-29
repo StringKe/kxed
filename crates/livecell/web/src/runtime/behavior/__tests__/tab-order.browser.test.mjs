@@ -135,9 +135,9 @@ test('Tab continues from a number stepper after it was clicked', async () => {
 
 test('Tab continues from a tab that the arrow keys moved to without selecting it', async () => {
   const tab = (index) =>
-    `<button id="tab${index}" class="kxed-tab" type="button" role="tab" aria-selected="${index === 0}" aria-controls="panel${index}" tabindex="${index === 0 ? 0 : -1}" x-bind:aria-selected="active === ${index}" x-bind:tabindex="active === ${index} ? 0 : -1" x-on:click="active = ${index}">${index}</button>`
+    `<button id="tab${index}" class="kxed-tab" type="button" role="tab" aria-selected="${index === 0}" aria-controls="panel${index}" tabindex="${index === 0 ? 0 : -1}" x-bind:aria-selected="active === ${index}" x-bind:tabindex="active === ${index} ? 0 : -1" x-on:click="activate(${index})">${index}</button>`
   const panel = (index) => `<div id="panel${index}" class="kxed-tab-panel" role="tabpanel" aria-labelledby="tab${index}" x-cloak x-show="active === ${index}"><input id="field${index}"></div>`
-  const tabs = `<div class="kxed-tabs" x-data="{active:0}"><div class="kxed-tab-list" role="tablist" data-livecell-tabs>${[0, 1, 2].map(tab).join('')}</div>${[0, 1, 2].map(panel).join('')}</div>`
+  const tabs = `<div class="kxed-tabs" x-data="kxedTabs({active: 0})"><div class="kxed-tab-list" role="tablist" data-livecell-tabs>${[0, 1, 2].map(tab).join('')}</div>${[0, 1, 2].map(panel).join('')}</div>`
   await withDrawer(`<input id="name">${tabs}`, async (page) => {
     await focused(page, 'name')
     await walks(page, 'Tab', ['tab0'])

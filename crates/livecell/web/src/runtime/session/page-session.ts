@@ -8,6 +8,7 @@ import { FullPageNavFeedback } from './nav-feedback'
 import { OptimisticFields } from './optimistic'
 import { previewCurrent } from './nav-preview'
 import { modalStack } from '#runtime/dom/stack-manager'
+import { holds, type Condition } from '#runtime/behavior/condition'
 import { KxedTheme } from '#runtime/behavior/theme'
 import type { KxedBrowser, KxedDispose, KxedIslandDriver, KxedThemeControl } from '#runtime/behavior/contract'
 import { KxedEffects } from '#runtime/behavior/effects'
@@ -134,6 +135,13 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // $get/$set 让联动表达式直接读写 field store，不发请求。表达式字符串由服务端生成，绝不能拼接用户输入，拼接等于把 XSS 送进 Alpine 求值器。
     alpine.magic('get', () => (path: string) => this.#fields.get(path))
     alpine.magic('set', () => (path: string, value: unknown) => this.#fields.set(path, value))
+    // $when 求值元素自己的 data-kxed-when。属性不是响应式的：服务端只换了条件、没动到字段时，靠这个计数让 x-show 重算。
+    const morphs = alpine.reactive?.({ count: 0 }) ?? { count: 0 }
+    this.#hooks.core('morph.updated', () => (morphs.count += 1))
+    alpine.magic('when', (element) => {
+      void morphs.count
+      return holds(JSON.parse(element.dataset.kxedWhen!) as Condition, (path) => this.#fields.get(path))
+    })
     // $theme 让切换按钮直接写 <html> 上的 data-kxed-theme，配色是纯 UI 偏好，不发请求。
     alpine.magic('theme', () => this.theme)
     for (const register of this.#pendingComponents.splice(0)) register(alpine, this.api, modalStack)

@@ -175,18 +175,16 @@ impl PanelLayout {
         let collapse = ctx.sdui("sdui-panel-collapse-sidebar");
         let expand = ctx.sdui("sdui-panel-expand-sidebar");
         let open = self.default_sidebar_state() == "open";
-        let quoted = |text: &str| serde_json::to_string(text).expect("sidebar label serializes");
         let attrs = AttrBag::new()
             .class(ElementKind::NAV_ITEM.default_classes())
             .attr("type", "button")
             .aria("controls", SIDEBAR_ID)
             .aria("expanded", open.to_string())
             .aria("label", if open { &collapse } else { &expand })
+            .data("kxed-collapse-label", &collapse)
+            .data("kxed-expand-label", &expand)
             .attr("x-bind:aria-expanded", "sidebar")
-            .attr(
-                "x-bind:aria-label",
-                format!("sidebar ? {} : {}", quoted(&collapse), quoted(&expand)),
-            )
+            .attr("x-bind:aria-label", "toggleLabel($el)")
             .attr("x-on:click", "toggle()");
         view! {
             <div class={ElementKind::PANEL_SIDEBAR_COLLAPSE.default_classes()}>

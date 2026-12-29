@@ -42,12 +42,8 @@ impl Tabs {
             return;
         }
         crate::sdui::bundles::push_ui_extras(sink);
-        let name = token(&self.name.get(&child_ctx), "tabs");
-        let active = self.resolve_active(&visible, &child_ctx);
-        let strip = TabStrip::resolve(self, &visible, &name, active, &child_ctx);
-        if strip.filter.is_some() {
-            crate::sdui::bundles::push_sdui_components(sink);
-        }
+        let name = token(&self.name.get(ctx), "tabs");
+        let strip = TabStrip::resolve(self, &name, self.resolve_active(ctx), ctx);
         let active = strip.active;
         let surface = self.surface.get(&child_ctx);
         let compact = self.compact.get(&child_ctx);
@@ -78,6 +74,7 @@ impl Tabs {
             attrs = attrs.class(class);
         }
         if !self.persist {
+            crate::sdui::bundles::push_sdui_components(sink);
             attrs = attrs.attr("x-data", strip.state());
         }
         let render_tabs = |tabs_attrs: AttrBag, s: &mut RenderSink<'_>| {

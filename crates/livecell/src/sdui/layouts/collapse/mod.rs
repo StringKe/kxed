@@ -255,10 +255,15 @@ impl Collapse {
         if disabled {
             details_attrs = details_attrs.class("kxed-collapse-disabled");
         } else {
+            // 单开时的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。
+            crate::sdui::bundles::push_sdui_components(sink);
             details_attrs = details_attrs
-                .attr("x-data", "{}")
-                .data("kxed-fold", path.clone())
-                .attr("x-on:toggle", self.toggle_script(&path));
+                .attr("x-data", "kxedFold()")
+                .data("kxed-fold", path)
+                .attr("x-on:toggle", "fold($event)");
+            if self.live {
+                details_attrs = details_attrs.data("kxed-fold-live", "");
+            }
         }
         let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
         if let Some(size) = size {
@@ -270,7 +275,7 @@ impl Collapse {
                 .aria("disabled", "true")
                 .tabindex(-1)
                 .attr("x-data", "{}")
-                .attr("x-on:click", "$event.preventDefault()");
+                .attr("x-on:click.prevent", "");
         }
         let header = panel.header.get(ctx);
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
@@ -313,17 +318,5 @@ impl Collapse {
             </div>
         }
         .render_to(sink);
-    }
-
-    /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。单开时的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。
-    fn toggle_script(&self, path: &str) -> String {
-        if self.live {
-            // 浏览器为定位校验错误而展开时只暂存：此刻发请求，重绘会抹掉刚显示的错误。
-            format!(
-                "$el.dataset.kxedReopened ? $set('{path}', $el.open) : $kxed.request.update('field:{path}', $el.open)"
-            )
-        } else {
-            format!("$set('{path}', $el.open)")
-        }
     }
 }

@@ -2,13 +2,13 @@
 //! （不把明文或密文回显进 HTML `value`），用户留空或未改动提交时 `dehydrate` 归一为 `Value::Null`，
 //! 可直接配合 `fly::FormData::opt_secret` 及 `kxed::crypto::encrypt_secret` / `AppKeyRing`。
 
-use super::text_input::reveal_button;
+use super::text_input::{REVEAL_SCOPE, reveal_button};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
 };
-use crate::sdui::{AttrBagExt, RenderSink, view};
+use crate::sdui::{AttrBagExt, RenderSink, RenderSsr, view};
 use serde_json::Value;
 
 /// 标记编辑态「该记录已配置密钥」的标准哨兵字符串。
@@ -32,7 +32,7 @@ impl SecretInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
         field.sensitive = true;
-        field.wrapper_data = Closure::value("{reveal:false}".to_string());
+        field.wrapper_data = Closure::value(REVEAL_SCOPE.to_string());
         field.dehydrate.state_using = Some(Closure::new(dehydrate_secret));
         Self {
             field,
@@ -75,7 +75,6 @@ impl SecretInput {
 
     pub fn revealable_if(mut self, enabled: impl IntoClosure<bool>) -> Self {
         self.revealable = enabled.into_closure();
-        self.field.wrapper_data = Closure::value("{reveal:false}".to_string());
         self
     }
 
@@ -151,7 +150,15 @@ impl SecretInput {
                 prepared.set_suffix_if_absent(Closure::new(reveal_button));
             }
         }
-        prepared.wrap(view! { <input ..input> }, FieldChrome::Input, None, sink);
+        let control = view! { <input ..input> };
+        prepared.wrap_control(
+            FieldChrome::Input,
+            |s| {
+                crate::sdui::bundles::push_sdui_components(s);
+                control.render_to(s);
+            },
+            sink,
+        );
     }
 }
 
