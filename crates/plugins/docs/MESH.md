@@ -1,6 +1,8 @@
 # 应用间通信
 
-不同 `kxed` 应用通过 `MeshPlugin` 在独立私网端口建立全双工对称 WebSocket 长连接，承载同步 RPC、双向实时流、异步通知与多副本并发扇出。默认路径 `/_mesh/v1`，WebSocket 子协议 `kxed-mesh-v1`，协议版本 `2`，帧和业务载荷采用 `postcard` 二进制编码。
+[官方插件](README.md)
+
+用 `MeshPlugin`，不同的 `kxed` 应用可以在内网互相调用、双向传流、发送异步通知，并把一次请求同时发给多个副本。应用之间在独立的私网端口上保持 WebSocket 长连接，两端都能发起调用。默认路径 `/_mesh/v1`，WebSocket 子协议 `kxed-mesh-v1`，协议版本 `2`，帧和业务载荷采用 `postcard` 二进制编码。
 
 ## 适用边界：Fabric 与 MeshPlugin
 
@@ -24,7 +26,7 @@
 
 独立监听器的接入与宿主联动规则：
 
-1. **L4 源 IP 与连接数闸门**：收到 TCP 连接后，在 TLS 握手与 HTTP 解析之前按内核 `peer_addr`（自动规整 IPv4-mapped IPv6）校验 `mesh.allow_ips` 与 `mesh.max_connections`，绝不采信任何 `X-Forwarded-For` 或 `X-Real-IP` 转发头；超限或未命中白名单直接断连并计入 `kxed_mesh_rejects_total`。
+1. **L4 源 IP 与连接数闸门**：收到 TCP 连接后，在 TLS 握手与 HTTP 解析之前按内核 `peer_addr`（自动规整 IPv4-mapped IPv6）校验 `mesh.allow_ips` 与 `mesh.max_connections`，不读取 `X-Forwarded-For`、`X-Real-IP` 这类转发头；超限或未命中白名单直接断连并计入 `kxed_mesh_rejects_total`。
 2. **精确路径与子协议校验**：入站请求必须在 `mesh.handshake_timeout` 总预算内完成可选 TLS、精确路径 `mesh.path` 与 `Sec-WebSocket-Protocol: kxed-mesh-v1` 升级；路径不匹配回 `404`，普通非 WebSocket HTTP 请求或缺失子协议回 `426 Upgrade Required`。
 3. **端口冲突预检**：`mesh.bind` 纳入宿主 `check_config` 与启动前监听去重，禁止与 `server.http.bind`、`server.management.bind` 或其他 TCP 监听器绑定同一地址。
 4. **进程角色与 Worker 跳过**：`ProcessRole::Worker` 默认跳过 `mesh.bind`（`ctx.mesh().bound_addr()` 与 `Running::mesh_addr()` 返回 `None`），仅保留出站拨号器以支持后台任务主动调用其他服务；确需在 Worker 接听时显式设置 `mesh.listen_in_worker = true`。
@@ -34,7 +36,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["mesh"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["mesh"] }
 ```
 
 在服务端与调用端注册 `MeshPlugin`（同一应用可同时暴露处理器并主动拨号其他服务）：
@@ -220,7 +222,7 @@ WebSocket 升级完成后，双方在 `mesh.handshake_timeout` 窗口内交换�
 
 | 场景 | 判定条件 | 行为与结果 |
 | --- | --- | --- |
-| 多连接池化与 0ms 幽灵淘汰 | 同 `(peer_slug, instance_id, boot_id)` | 不同 `dial_slot` 并存（如 `connections = 4`），对外聚合为 1 个实例；同 `dial_slot` 闪断重连且 `conn_epoch` 更高时 0ms 原子淘汰旧非排水会话（计 `kxed_mesh_sessions_evict_total{reason="slot_reconnect"}`），绝不强杀已标记 `draining` 的会话；`conn_epoch` 不高于现存连接时拒绝并回 `HelloRejectCode::StaleEpoch` |
+| 多连接并存与断线重连 | 同 `(peer_slug, instance_id, boot_id)` | 不同 `dial_slot` 并存（如 `connections = 4`），对外聚合为 1 个实例；同 `dial_slot` 闪断重连且 `conn_epoch` 更高时立即原子淘汰未在排水的旧会话（计 `kxed_mesh_sessions_evict_total{reason="slot_reconnect"}`），不强制断开已标记 `draining` 的会话；`conn_epoch` 不高于现存连接时拒绝并回 `HelloRejectCode::StaleEpoch` |
 | 固定 `instance_id` 进程重启 `<= 1.5s` 探活接管 | 同 `(peer_slug, instance_id)`、新 `boot_id`，旧会话失活 | 注册表返回 `NeedProbe`；锁外向旧会话代表连接发送高位标记（`1 << 63`）即时探活 `Ping`，限时 `min(handshake_timeout / 2, 1.5s)`；旧连接关闭或超时未回 `Pong` 即淘汰旧 `boot_id` 全部会话（计 `reason="ghost_incarnation"`）并由新会话接管 |
 | 双活误配 `InstanceIdConflict`（First-Live-Wins） | 同 `(peer_slug, instance_id)`、新 `boot_id`，旧会话探活回复 `Pong` | 原实例确认为活体，保留先到连接；后到连接收到 `HelloRejectCode::InstanceIdConflict` 与 `MeshError::InstanceIdConflict`（`mesh_instance_id_conflict`），出站不重置退避并记录 `ERROR` 日志 |
 | 双向互拨确定性 Tie-Break | 同 `(peer_slug, instance_id, boot_id)` 同时存在入站与出站非排水连接 | 按 `(app_slug, instance_id, boot_id)` 字典序确定胜出方向：本端键小于对端键保留 `Outbound`，否则保留 `Inbound`；主动淘汰劣势旧连接（`reason="duplicate_direction"`）并对劣势新连接回 `HelloRejectCode::DuplicateDirection`（`MeshError::DuplicateDirection` / `mesh_direction_conflict`）；让步拨号器在本地存在健康入站连接时挂起等待该实例的健康入站会话注销，避免连接风暴与互踢死锁。双方都带 `CAP_WORKERS_DIAL` 时互拨是预期行为，只记 `debug`（`role_capabilities`），不再告警；否则每 peer 每小时记一条 `warn`（`mutual dialing detected`），滚动升级期间旧版对端按这一规则收敛 |

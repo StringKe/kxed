@@ -1,5 +1,7 @@
 # Cedar 授权
 
+[官方插件](README.md)
+
 登录只确认身份。修改数据前，用 `ctx.auth()` 检查当前用户能否执行指定动作。启用 `auth` 后，`AuthPlugin` 同时提供认证和 Cedar 授权。
 
 ## 快速接入
@@ -29,6 +31,21 @@ permit(principal in Role::"admin", action == Biz::Action::"Manage", resource);
 | 后台代表用户操作 | `authorize_as(principal, context, action, &record)` | 使用指定主体与上下文 |
 
 资源类型实现 `AccessResource`。过滤条件无法转换为 SQL 时终止查询，避免取出完整列表再分页。界面隐藏按钮后，写入接口仍需独立鉴权。
+
+### 哪些策略条件能用来筛列表
+
+`plan_filter` 把策略里还没算出结果的条件翻译成对列的比较。`resource` 的属性要先在 `ColumnMapping` 里登记对应的列。
+
+| 策略里的写法 | 能否转成 SQL |
+| --- | --- |
+| 已登记的列与常量比较：`==`、`!=`、`<`、`<=`、`>`、`>=` | 能 |
+| `&&`、`\|\|`、`!`，以及直接用布尔属性作条件 | 能 |
+| `resource has tag` | 能，转成列非空 |
+| `resource.region in ["ap", "eu"]`，或 `["ap", "eu"].contains(resource.region)` | 能，集合里只能放常量 |
+| `resource in Folder::"x"` 这类层级归属 | 不能，表里没有祖先关系 |
+| `like` 通配、算术表达式、多层属性的 `has`、没有登记的属性 | 不能 |
+
+遇到不能转换的条件，或策略求值报错（例如整数溢出），`plan_filter` 返回 `AuthzError::FilterTranslation`，不会生成放宽的条件。单条授权不受这个限制，但求值报错时同样拒绝。见[翻译实现](../src/auth/engine/filter/translate.rs)和[拒绝用例](../src/auth/engine/tests_tidb/reject.rs)。
 
 ### 内存过滤
 
@@ -72,7 +89,7 @@ permit(principal in Role::"admin", action == Biz::Action::"Manage", resource);
 | 现象 | 检查顺序 |
 | --- | --- |
 | 401 | 检查登录凭据和请求匹配的 [guard](AUTH.md#多用户体系) |
-| 403 | 核对主体与角色关系、动作 ID、资源、租户及[令牌权限](AUTH-README.md#token-abilities-与授权上限)。`forbid` 优先于 `permit` |
+| 403 | 核对主体与角色关系、动作 ID、资源、租户及[令牌权限](AUTH.md#令牌权限)。`forbid` 优先于 `permit` |
 | 500 `auth_authorizer_not_registered` | 检查是否注册 `AuthPlugin` 并提供授权引擎 |
 | 503 `authorization_unavailable` | 恢复授权依赖后重试，避免绕过权限检查 |
 

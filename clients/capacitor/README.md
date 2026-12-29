@@ -21,6 +21,25 @@
 | 移动端要执行 Rust 逻辑 | 用进程内 UniFFI 桥。配置回环 HTTP 监听会被拒绝 |
 | 接口要求升级 | `initCapacitorShell` 在 `426` 或 `rpc_upgrade_required` 后发起更新检查。原调用仍以失败结束，升级后再决定是否重试 |
 
+本地执行 Rust 逻辑有两种办法，编译成 WASM 放在 Web Worker 里，或编译成原生库经 UniFFI 在进程内调用。下例把两者接到混合传输上。`remote`、`worker` 与 `bridge` 由应用提供。
+
+```ts
+import {
+  capacitorHybridTransport,
+  type CapacitorHybridOptions,
+  type HybridTransport,
+} from '@kxed/capacitor'
+
+export function createTransport(
+  remote: CapacitorHybridOptions['remote'],
+  wasmWorker: CapacitorHybridOptions['wasmWorker'],
+): HybridTransport {
+  return capacitorHybridTransport({ remote, wasmWorker, localPrefixes: ['pricing.'] })
+}
+```
+
+返回的 `HybridTransport` 多两个方法。`placement(name)` 返回 `local` 或 `remote`，用来确认某个过程实际在哪里执行。`verifyRemote` 检查两端的声明是否冲突。需要单独使用执行器时调用 `createWasmWorkerExecutor`（单次调用缺省 15 秒超时，用完调用 `dispose`）或 `createUniffiExecutor`。
+
 ## 更新和子页面
 
 `KxedUpdaterClient` 调用原生更新插件，`OtaUpdaterStateMachine` 提供独立的 TypeScript 更新逻辑。服务端使用 [Delivery](../../crates/plugins/docs/DELIVERY.md) 生成资源。检查清单签名、吊销序号、最低运行时版本和文件摘要后再激活。运行时版本不足时先升级应用。最低运行时版本按 SemVer 2.0 比较，`0.0.19-alpha.1` 低于 `0.0.19`。
@@ -35,9 +54,13 @@
 
 `package.sha256` 是整包的摘要，和 Android、iOS、Rust 端的校验方式一致，可以和原生端共用同一个 channel。解包由宿主实现：构造时传入 `unpackBundle(bytes)`，返回 `{ path, bytes }` 条目列表。状态机自己计算每个条目的 SHA-256，不信任任何未签名的摘要。任一条目路径为空、含 `..` 或 `.` 段、含空段或 `\`、以 `/` 开头时，以 `unsafe_asset_path` 拒绝；含 `sw.js` 时以 `forbidden_service_worker_in_native_bundle` 拒绝。拒绝发生在写入 CAS 和槽位之前。
 
-资源按摘要复用，每次下载整包，解包后内容已在 CAS 中的条目不再重复存储，然后暂存在备用槽。切槽后默认等待启动确认 10 秒，未确认时回退并标记失败构建。按需包使用 `installPack(packId)`：原生端自己下载 `pack.json` 和签名，验签、查吊销表后按签名里的 `url`、`size` 和 `sha256` 下载整包，JS 不经手清单内容。原生端的 `baseUrl` 必须是 `https://`，只有回环地址允许 `http://`。下载有大小上限，状态写盘失败直接报错。`asset-manifest.json` 列出却不在整包里的文件直接报错。原生端只在 `revocations.json` 验签通过后使用吊销表，按包摘要、分包 id 和签发密钥吊销都生效，序号和缺失的处理与上表一致。通过 `cleanupLru` 回收旧资源。排查更新时同时检查活动槽、待确认槽和原生端的失败记录。
+资源按摘要复用，每次下载整包，解包后内容已在 CAS 中的条目不再重复存储，然后暂存在备用槽。切槽后默认等待启动确认 10 秒，未确认时回退并标记失败构建。
 
-`KxedSubWebViewClient.openFromPack` 从已验证的分包清单提取入口、权限和允许连接的来源。传入当前吊销表及 `handlers`，先检查能力，再通过宿主原生界面确认高风险操作。没有确认回调时拒绝此类请求。关闭时等待返回句柄的 `dispose()`，释放监听和子窗口。打开失败时监听已经移除，不会拿到 `dispose`。吊销表按服务端字段读取，`revoked_packages` 按摘要吊销，`revoked_packs` 按分包 id 或摘要吊销。
+按需包使用 `installPack(packId)`：原生端自己下载 `pack.json` 和签名，验签、查吊销表后按签名里的 `url`、`size` 和 `sha256` 下载整包，JS 不经手清单内容。原生端的 `baseUrl` 必须是 `https://`，只有回环地址允许 `http://`。下载有大小上限，状态写盘失败直接报错。`asset-manifest.json` 列出却不在整包里的文件直接报错。原生端只在 `revocations.json` 验签通过后使用吊销表，按包摘要、分包 id 和签发密钥吊销都生效，序号和缺失的处理与上表一致。
+
+通过 `cleanupLru` 回收旧资源。排查更新时同时检查活动槽、待确认槽和原生端的失败记录。
+
+`KxedSubWebViewClient.openFromPack` 从已验证的分包清单提取入口、权限和允许连接的来源。传入当前吊销表及 `handlers`，先检查能力，再通过宿主原生界面确认高风险操作。没有确认回调时拒绝此类请求。自己实现打开子页面的流程时，先调用 `assertPackNotRevoked(pack, revocations)`，分包被吊销时它抛 `sub_pack_revoked`。不传吊销表时它直接通过。关闭时等待返回句柄的 `dispose()`，释放监听和子窗口。打开失败时监听已经移除，不会拿到 `dispose`。吊销表按服务端字段读取，`revoked_packages` 按摘要吊销，`revoked_packs` 按分包 id 或摘要吊销。
 
 `window.$kxedSubApp.call` 每次调用都有期限，默认 30 秒。`buildSubAppBootstrapScript` 和 `KxedSubWebViewClient.openFromPack` 都接受 `callTimeoutMs`，Android 与 iOS 插件注入的脚本行为相同。宿主一直不回复时以 `504 sub_rpc_timeout` 结束，之后到达的回复被丢弃。调用时传入的 `signal` 在等待期间也生效，中止时以 `499 rpc_cancelled` 结束。要等用户操作的能力（例如支付）需调大 `callTimeoutMs`，否则子页面可能先看到超时，宿主端却已经执行完成。
 

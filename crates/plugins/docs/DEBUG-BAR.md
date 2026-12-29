@@ -1,14 +1,14 @@
 # 页面调试条与全框架 Trace（`debug_bar`）
 
+[官方插件](README.md)
+
 `DebugBarPlugin` 把当前查看者的请求耗时、SQL、渲染与插件事件汇总到页面底部。先检查请求响应头 `X-Kxed-Debug-Id`，再按编号查看详情。要查当前进程的跨请求记录，可使用独立的 [Inspect](INSPECT.md)。
 
 ## 快速接入
 
-`debug-bar` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["debug-bar"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["debug-bar"] }
 ```
 
 <!-- 不编译：应用入口示例片段，需在完整 kxed 工程中构建 -->
@@ -104,7 +104,7 @@ console.log(await response.json())
 
 ## 面板清单
 
-内置与官方插件共提供 13 个面板（按顺序）：`timeline`（含 HTTP 请求与响应摘要）、`business`（Procedure / Task / Mesh）、`sql`、`livecell`、`web_ssr`、`cedar`、`cache`、`redis`、`session`、`http_client`、`outbox`、`i18n`、`logs`。未启用的插件不注册对应面板。
+调试条自带 `timeline`（含 HTTP 请求与响应摘要）和 `logs` 两个面板。官方插件启用后注册自己的面板：`business`（Procedure / Task / Mesh）、`sql`、`livecell`、`web_ssr`、`cedar`、`cache`、`redis`、`session`、`http_client`、`outbox`、`i18n`、`security`、`settings`、`templates`、`state_machine`、`mail`、`object_store`、`webhook`、`delivery` 和 `nsh`。未启用的插件不注册对应面板。
 
 ## 插件自报 Trace 能力
 

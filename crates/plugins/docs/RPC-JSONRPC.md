@@ -1,5 +1,7 @@
 # 收发 JSON-RPC 2.0 请求
 
+[官方插件](README.md)
+
 启用 `rpc-jsonrpc` 后可以接收 JSON-RPC 2.0 调用。要[调用外部服务](#出站客户端jsonrpcclient)，再启用 `http-client`。
 
 | 使用场景 | 入口 | 未匹配自定义方法时 |
@@ -14,7 +16,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-jsonrpc", "http-client"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-jsonrpc", "http-client"] }
 ```
 
 下例同时提供加法接口和外部余额查询。运行前将示例地址和令牌换成应用配置中的值。
@@ -89,7 +91,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | `with_path(path)` | `/jsonrpc` | 以 `/` 开头，末尾不能有 `/` |
 | `with_max_batch_size(n)` | 32 | 批量请求的最大条目数，须大于 0 |
-| `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0；显式设置并挂到独立 HTTP 监听时同步覆写该独立监听的准入上限，不影响主端口 |
+| `with_max_body_bytes(n)` | 1 MiB | 整个 HTTP 请求的字节上限，须大于 0。它和监听层上限的关系见[大请求被拒绝](#为什么大请求仍被拒绝) |
 | `with_method_alias(alias, proc)` | 无 | `addNumbers` 直接匹配 `math.add` |
 | `with_prefix_mapping(ext, proc)` | 无 | 将 `v1.` 替换为 `math.` |
 | `with_batch_enabled(bool)` | `true` | 设为 `false` 时数组批量请求返回 `-32600` |
@@ -109,7 +111,7 @@ async fn main() -> kxed::Result<()> {
 
 将 `JsonRpcRouter` 转为 `HttpListenerService` 后，可用 `App::http_listener` 注册。插件也可以在 `start` 中调用 `ctx.register_http_listener`。独立监听可与主端口的 `JsonRpcPlugin` 共存，由 `TransportPlugin` 检查端口冲突、处理就绪与优雅停机。
 
-`JsonRpcStrictSingleOptions::new()` 禁用批量和通知。默认要求 `id` 为非空、非纯空白字符串，最长 128 字节。只接受 `jsonrpc`、`method`、`params` 和 `id` 四个顶层字段，嵌套对象也会检查重复键。传 `with_max_id_bytes(None)` 取消长度限制，`Some(0)` 会导致配置检查失败。按需链式调用 `with_require_params_field(true)` 可拒绝省略 `params` 字段的请求，同时允许显式 `"params": null` 与对象参数进入分发。
+`JsonRpcStrictSingleOptions::new()` 禁用批量和通知。默认要求 `id` 为非空、非纯空白字符串，最长 128 字节。只接受 `jsonrpc`、`method`、`params` 和 `id` 四个顶层字段，嵌套对象也会检查重复键。传 `with_max_id_bytes(None)` 取消长度限制，`Some(0)` 会导致配置检查失败。
 
 严格模式默认保留原鉴权顺序。下面的配置先做来源检查，再用 `auth` 验证请求头，通过后才检查媒体类型、读取请求体并解析 JSON。`auth` 和 `handle_rtp_set` 由应用提供。该示例只在 `server.role = "worker"` 时绑定。
 

@@ -66,6 +66,7 @@ fn readers_projects(tracked: &Tracked) -> Vec<String> {
         .filter(|name| catalog::number(name).is_some());
     let single = catalog::SINGLE
         .iter()
+        .chain(catalog::SEQUELS)
         .map(|(_, document)| (*document).to_owned());
     pages
         .map(|name| format!("{}/{name}", catalog::GUIDE_DIR))

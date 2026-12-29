@@ -1,16 +1,16 @@
 # 通用交付与吊销控制面（`delivery`）
 
+[官方插件](README.md)
+
 启用 `delivery` 并注册 `DeliveryPlugin`，用同一份发布记录提供应用更新清单、Tauri 更新信息、Sparkle 订阅源和按需分包。管理端通过 `DeliveryHandle` 写入发布记录，客户端通过[公开 HTTP 端点](#公开-http-端点默认前缀-_delivery)读取。
 
 若应用还要托管 Native Shell 静态页面或渲染 TSX，可用 [`NshPlugin::with_shared_delivery()`](NSH.md#存储契约与可选默认实现) 共用存储、签名和吊销列表。
 
 ## 快速接入
 
-`delivery` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["delivery"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["delivery"] }
 ```
 
 <!-- 不编译：此片段位于应用的异步入口，需在 kxed 应用中运行。 -->
@@ -24,7 +24,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-默认在内存中保存发布记录。导入 `AppCtxDelivery` 后，使用 `ctx.delivery()?` 获取句柄。只注册插件不会生成更新包。以下选项放在`config` 目录的 `delivery.toml`，构建器显式传入的值优先。
+默认在内存中保存发布记录。导入 `AppCtxDelivery` 后，使用 `ctx.delivery()?` 获取句柄。只注册插件不会生成更新包。以下选项放在 `config` 目录的 `delivery.toml`，构建器显式传入的值优先。
 
 | 配置项 | 默认值 | 用途 |
 | --- | --- | --- |

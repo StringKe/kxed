@@ -4,7 +4,7 @@
 
 ## 编写第一个读写接口
 
-`#[query]` 声明查询，`#[mutation]` 声明写操作。框架自动注册带路径的接口，`public` 允许匿名访问。
+`#[query]` 声明查询，`#[mutation]` 声明写操作。这两种函数和 `#[subscription]` 声明的订阅统称 Procedure。框架自动注册带路径的接口，`public` 允许匿名访问。
 
 新建 `Cargo.toml`。
 
@@ -100,7 +100,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: 
 
 ## 列表、记录绑定与发货
 
-要存数据，先接入 [SQLite 与分页](05-database.md)。在 [流式订单](17-procedure-streams.md) 中，发货与订阅都要先确认身份，再按订单 ID 加载记录。对象权限的检查见[认证](07-auth.md#对象级授权)。
+要存数据，先接入 [SQLite 与分页](05-database.md)。在 [流式订单](17-procedure-streams.md) 中，发货与订阅都要先确认身份，再按订单 ID 处理记录。对象权限的检查见[认证](07-auth.md#对象级授权)。
 
 在服务端调用另一个 Procedure 用 `ctx.call`。`/_rpc` 使用 kxed 的调用格式。需要 `jsonrpc`、`method`、`id` 字段的客户端请看[独立 JSON-RPC](32-jsonrpc-listener.md)。前端可按[订单客户端示例](../../examples/rpc-clients/README.md)生成 TypeScript、Java 或 PHP 客户端。
 

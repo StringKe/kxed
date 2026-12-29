@@ -1,15 +1,17 @@
 # 调用外部 HTTP 服务
 
+[官方插件](README.md)
+
 `HttpClient` 复用连接池，按请求或任务的剩余时间限制调用。测试替身 `HttpFake` 需在开发依赖中开启 `testing`。见[调用教程](../../../docs/guide/22-openapi-http-client.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["http-client"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["http-client"] }
 
 [dev-dependencies]
-kxed = { version = "0.0.19-alpha", features = ["http-client", "testing"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["http-client", "testing"] }
 ```
 
 以下为默认超时。要覆盖默认值，在 `config` 目录下的 `http_client.toml` 中设置相应字段。
@@ -88,10 +90,10 @@ async fn main() -> kxed::Result<()> {
 
 上传文件时可用 `MultipartForm::new().text("kind", "report").file("report", "rows.csv", Some("text/csv"), bytes)`，再把表单传给 `multipart(form)`。文件参数接收的是内容字节，编码会把整个表单放入内存。自定义文件名或类型可用 `MultipartPart`。
 
-示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次，依次等 200 毫秒和 400 毫秒。默认框架只尝试一次。按[失败分类](#失败分类与状态码)决定能否重试。
+示例的 `retry(3, Duration::from_millis(200))` 包含首次发送，最多再试两次。第一次等待落在 100 到 200 毫秒之间，第二次落在 200 到 400 毫秒之间。框架在指数退避上加随机抖动，避免大量调用方同时重试，单次退避不超过 30 秒。默认框架只尝试一次。按[失败分类](#失败分类与状态码)决定能否重试。
 
 - `NotExecuted` 包括建连失败和上游 408、429、503，配置重试后可重发。
-- `Indeterminate` 包括超时、传输中断和其余 5xx，仅幂等请求重发。GET、HEAD、PUT、DELETE 默认幂等。POST、PATCH 需上游支持去重，自行传入幂等键后再调用 `idempotent()`，该方法不生成键。
+- `Indeterminate` 包括超时、传输中断和其余 5xx，仅幂等请求重发。GET、HEAD、PUT、DELETE、OPTIONS 和 TRACE 默认幂等。POST、PATCH 需上游支持去重，自行传入幂等键后再调用 `idempotent()`，该方法不生成键。
 - `Settled` 不重试。
 
 每次尝试取 `timeout` 和 `ctx.deadline()` 剩余时间中的较小值。若 `Retry-After` 比退避更长，按它等待。超过单次超时或剩余时间不足时停止重试。

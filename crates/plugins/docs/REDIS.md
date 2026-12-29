@@ -1,12 +1,14 @@
 # 连接 Redis 和 Valkey
 
+[官方插件](README.md)
+
 `RedisPlugin` 为缓存、会话、限流和业务命令提供共享连接池，统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。使用加密协议时再开 `redis-tls` 或 `redis-tls-ring`。见[多实例教程](../../../docs/guide/16-cluster.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["redis"] }
 ```
 
 在 `config` 目录的 `redis.toml` 中填写连接地址。单机、主备、Sentinel、Cluster 与 Unix Socket 通过 URL 协议区分。
@@ -70,12 +72,11 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 
 ### 分布式锁与冷却去重
 
-`kxed::plugins::redis` 专注提供有界 Fred 连接池与健康探测；跨 Local / Redis / SQL 三后端统一的分布式互斥锁（`Cache::try_lock`、`Cache::run_exclusive`、`CacheLock`）与冷却去重（`CooldownDeduper`、`Cache::try_cooldown`）已统一收口至 `kxed::plugins::cache`，请参见 [CACHE.md](./CACHE.md)。
+分布式互斥锁（`Cache::try_lock`、`Cache::run_exclusive`、`CacheLock`）和冷却去重（`CooldownDeduper`、`Cache::try_cooldown`）在 `kxed::plugins::cache` 中，本地、Redis 和 SQL 三种后端接口相同，见 [CACHE.md](./CACHE.md)。
 
 ### 在多个实例间分配固定槽位
 
 需要让多个实例分担固定数量的连接或分片时，使用 `SlotLeasePool`。这里的槽位是应用定义的资源编号，范围为 0 到 `slot_count - 1`，与 Redis Cluster 的哈希槽无关。
-
 <!-- 不编译：应用提供跨实例唯一的节点标识和共享 RedisPool。 -->
 ```rust,ignore
 use kxed::plugins::redis::{SlotLeaseOptions, SlotLeasePool};
@@ -99,7 +100,6 @@ let lease = slots.try_acquire_any().await?;
 ### 全副本跨进程广播（`BroadcastBus`）
 
 需要在同一应用的全部在线 `web` / `worker` 副本之间做实时推送或本地缓存失效时，使用 `kxed::plugins::redis::BroadcastBus`（区别于单副本消费的 Task、Outbox 与 `Mesh::notify_ack`）。注册 `RedisPlugin` 后，`start` 阶段自动向 `AppState` 注入绑定停机令牌的 `BroadcastBus`：配置了 `redis.url` 时走 Redis Pub/Sub，未配置时自动降级为单进程 `tokio::sync::broadcast`。
-
 <!-- 不编译：需在注册了 RedisPlugin 的 kxed 应用上下文中运行 -->
 ```rust,ignore
 use kxed::plugins::redis::{
@@ -154,17 +154,17 @@ async fn listen_invalidations(ctx: AppCtx) -> Result<(), AppErr> {
 
 | 主包 Feature | 解锁能力 | 使用约束 |
 |---|---|---|
-| `redis` | 单机、主备、Cluster（`redis-cluster://`、`valkey-cluster://`）与基础 Sentinel 主从发现 | 内置各存储后端均兼容四类拓扑（含 [Redis Task 存储](../../runtime/docs/REDIS.md)）；业务多键命令可用 `tagged_key` 同槽或 `mget_values` / `del_keys` 跨槽并发；`-cluster` 地址拒绝非零 DB 路径 |
+| `redis` | 单机、主备、Cluster（`redis-cluster://`、`valkey-cluster://`）与基础 Sentinel 主从发现 | 内置各存储后端均兼容四类拓扑（含 [Redis Task 存储](../../runtime/docs/TASK-REDIS.md)）；业务多键命令可用 `tagged_key` 同槽或 `mget_values` / `del_keys` 跨槽并发；`-cluster` 地址拒绝非零 DB 路径 |
 | `redis-tls` / `redis-tls-ring` | `rediss://`、`valkeys://` 及 `-cluster`、`-sentinel` 对应的 TLS 加密连接 | 分别使用 `aws-lc-rs` 或 `ring`（显式绑定不抢占全局默认 `CryptoProvider`，未开启时写加密 URL 直接报错拒启，绝不退化明文） |
 | `redis-sentinel` | Sentinel 节点独立账号认证 | URL 含 `sentinelUsername` / `sentinelPassword` 参数时必须开启 |
 | `redis-replicas` | 副本只读路由 `Pool::replicas()` 与 `redis.replica.*` 配置 | 支持无可用副本时自动回落主节点 |
 | `redis-unix-sockets` | 本机 Unix Domain Socket 连接（`redis+unix://` / `valkey+unix://`） | 未开启时配置预检直接提示所需特性名 |
 
-注意：仅注册 `RedisPlugin` 不会隐式改变其他插件的存储位置，Session、Cache、限流与可靠推送仍需在各自配置中显式设 `backend = "redis"`（或开启 `cluster-backends` 配合配置）。`redis.url` 为空字符串时插件静默跳过建连。
+只注册 `RedisPlugin` 不会改变其他插件的存储位置，Session、Cache、限流与可靠推送仍需在各自配置中显式设 `backend = "redis"`（或开启 `cluster-backends` 配合配置）。`redis.url` 为空字符串时插件静默跳过建连。
 
 ## 配置
 
-| key | default | contract |
+| 配置键 | 默认值 | 含义与范围 |
 |---|---:|---|
 | `redis.url` | `""` | 连接 URL（`SecretString` 自动脱敏；为空时不建连，<= 8192 字节） |
 | `redis.pool_size` | `8` | 连接池客户端数量，范围 `1..=256`（`pool_size * max_command_buffer_len <= 1048576`） |

@@ -1,5 +1,7 @@
 # 常见业务场景
 
+[操作指南](README.md)
+
 | 场景 | 操作 |
 | --- | --- |
 | 定时执行 | [重启后接着倒计时](#倒计时与整点结算) · [恢复对象](#进程重启后自动重建) · [按时区开赛](#按-ist-整点开赛) |
@@ -23,7 +25,7 @@
 
 ### 进程重启后自动重建
 
-默认在首次调用时才激活对象。要在启动或归属变化时恢复计时，给 `App::resident_roster::<AuctionRoom, _, _>` 提供查询函数。函数接收 `&AppCtx`，返回结果为 `Vec<String>` 的异步任务。各项为尚未结算的房间 ID。
+默认在首次调用时才激活对象。要在启动或归属变化时恢复计时，给 `App::resident_roster::<AuctionRoom, _, _>` 提供查询函数。函数接收 `&AppCtx`，返回一个输出为 `Vec<String>` 的 Future，每一项是一个尚未结算的房间 ID。
 
 框架从清单中选出归属本机、尚未激活的对象。重启后不发送任何房间请求，检查倒计时是否仍然触发结算。详见[获得归属后重建](../../crates/runtime/docs/RESIDENT.md#54-获得归属后重建)。
 
@@ -31,7 +33,7 @@
 
 ### 按 IST 整点开赛
 
-要在印度标准时间 18 点至 23 点每小时开赛，先配置[持久任务存储](../../crates/runtime/docs/STORAGE.md#facade-配置)，再注册计划。
+要在印度标准时间 18 点至 23 点每小时开赛，先配置[持久任务存储](../../crates/runtime/docs/TASK-STORAGE.md#facade-配置)，再注册计划。
 
 <!-- 不编译：OpenMatchRound 是应用定义的任务，示例放在返回 Result 的启动函数中 -->
 ```rust,ignore
@@ -70,7 +72,7 @@ let app = App::new().cron(schedule, OpenMatchRound);
 
 同一笔支付重新投递时，签名和时间戳可能不同。要避免重复记账，用验签后取得的业务事件 ID 去重。
 
-1. 用 `VerifiedWebhook<S>` [验证签名](../../crates/core/src/crypto/README.md#webhook)，从已验证的正文中读取事件 ID。
+1. 用 `VerifiedWebhook<S>` [验证签名](../reference/CRYPTO.md#webhook)，从已验证的正文中读取事件 ID。
 2. 在数据库建立唯一约束，例如「支付渠道、商户、事件 ID」。
 3. 在同一事务中插入事件并更新订单。提交成功后再应答。写入失败时回滚并返回错误，让上游可以重试。
 4. 若命中已提交事件的唯一键，直接返回成功。其他数据库错误不能当作重复事件。

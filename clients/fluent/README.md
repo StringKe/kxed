@@ -36,6 +36,24 @@ i18n.t('cart', { count: 2 })
 
 切换语言用 `await i18n.setLocale(tag)`。需要和图片等资源同时换上时，用 `prepare(tag)` 准备好，再调用返回值的 `commit()`。准备期间又切了别的语言时，`isStale()` 返回 `true`，`commit()` 返回 `false`。
 
+## 只用目录或语言匹配
+
+不需要加载、切换和订阅时，例如在构建脚本或 Worker 里拼文案，直接用 `FluentCatalog`。它只管按语言存文案和取文案。
+
+```ts
+import { FluentCatalog, fallbackChain, parseLocale } from '@kxed/fluent'
+
+const catalog = new FluentCatalog({ defaultLocale: 'en', numberingSystem: 'latn' })
+catalog.add('en', 'title = Orders')
+catalog.add('zh-CN', 'title = 订单')
+
+const locale = parseLocale('zh_cn') ?? 'en'
+catalog.format(locale, 'title')
+fallbackChain('zh-Hant-TW', 'en')
+```
+
+`parseLocale` 把 `zh_cn` 规范成 `zh-CN`，非法标签返回 `undefined`。`fallbackChain` 返回查词顺序，这里是 `zh-Hant-TW`、`zh-Hant`、`zh`、`en`。`catalog.get` 查不到返回 `undefined`，`catalog.format` 查不到返回键名并上报一次。
+
 ## 构建时检查译文
 
 运行时会跳过写错的条目，界面只会显示别的语言或键名。构建脚本或测试里用 `@kxed/fluent/check` 提前拦下：
@@ -69,7 +87,7 @@ export const App = () => (
 )
 ```
 
-换语言、换参数、换上新文案时只更新用到的文字，节点不重建。服务端渲染时每个请求创建自己的实例。
+换语言、换参数、换上新文案时只更新用到的文字，节点不重建。服务端渲染时每个请求创建自己的实例。`createSolidFluent` 返回 `SolidFluent`，除 `t` 和 `dir` 外还有 `locale`、`has` 和 `dispose`。`dispose` 只停止跟踪，不释放传入的实例。
 
 ## 换上服务端发布的文案
 

@@ -1,6 +1,8 @@
 # 列表分页
 
-需要跳页或显示总数时用 `PageQuery`。按顺序加载下一批数据时用 `CursorQuery`。两者都由 `kxed::prelude::*` 导出，配套示例见[数据库教程](../../../../../docs/guide/05-database.md)。
+[参考手册](README.md)
+
+需要跳页或显示总数时用 `PageQuery`。按顺序加载下一批数据时用 `CursorQuery`。两者都由 `kxed::prelude::*` 导出，配套示例见[数据库教程](../guide/05-database.md)。
 
 ## 核心类型速查
 
@@ -17,7 +19,7 @@
 2. 页码模式用 `page.offset()` 和 `page.per_page()` 取数，用相同条件计数，返回 `Collection::paged(rows, total, &page)`。
 3. 游标模式按 `query.after()` 取出上一页末行的排序值，例如 `[时间, id]`。用 `Cursor::decode` 解码到对应类型，按相同排序查 `query.limit() + 1` 行。若多出一行，移除多出的行，用本页最后一行构造 `Some(Cursor::new(values))`。末页传 `None`。返回 `Collection::cursored(rows, next, &query)`。
 
-[列表 Procedure](../../../../../docs/reference/PROCEDURE.md#列表查询与远程选项) 没有可重用的 HTTP 请求地址。用 `Collection::from_list` 或 `from_cursor` 构造结果，`links` 各项均为 `null`，下一次调用在 `ListInput` 中传 `page` 或 `after`。`Collection::map` 可以转换每条记录并保留分页信息。
+[列表 Procedure](PROCEDURE.md#列表查询与远程选项) 没有可重用的 HTTP 请求地址。用 `Collection::from_list` 或 `from_cursor` 构造结果，`links` 各项均为 `null`，下一次调用在 `ListInput` 中传 `page` 或 `after`。`Collection::map` 可以转换每条记录并保留分页信息。
 
 ## 响应结构与边界约定
 

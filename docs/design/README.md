@@ -16,11 +16,11 @@
 
 | 页面 | 画板数 | 对照内容 | 实现参考 |
 | --- | ---: | --- | --- |
-| 00 使用说明 | 8 | 库的用法、命名、变量分层、组件与代码对照、修改步骤、变更记录 | [设计系统](../../crates/livecell/docs/SDUI.md#设计系统) |
-| 10 颜色 | 4 | 色板、语义颜色与组件派生色 | [Token 分层](../../crates/livecell/docs/SDUI.md#token-分层) |
-| 11 字体与图标 | 2 | 字号、行高、字重与图标尺寸 | [Token 分层](../../crates/livecell/docs/SDUI.md#token-分层) |
-| 12 间距、尺寸与圆角 | 5 | 间距、圆角、控件高度、组件尺寸与断点 | [Token 分层](../../crates/livecell/docs/SDUI.md#token-分层) |
-| 13 层级、阴影与动效 | 3 | 层级、浮层阴影与动效 | [Token 分层](../../crates/livecell/docs/SDUI.md#token-分层) |
+| 00 使用说明 | 8 | 库的用法、命名、变量分层、组件与代码对照、修改步骤、变更记录 | [设计系统](../../crates/livecell/docs/SDUI-DESIGN.md) |
+| 10 颜色 | 4 | 色板、语义颜色与组件派生色 | [Token 分层](../../crates/livecell/docs/SDUI-DESIGN.md#token-分层) |
+| 11 字体与图标 | 2 | 字号、行高、字重与图标尺寸 | [Token 分层](../../crates/livecell/docs/SDUI-DESIGN.md#token-分层) |
+| 12 间距、尺寸与圆角 | 5 | 间距、圆角、控件高度、组件尺寸与断点 | [Token 分层](../../crates/livecell/docs/SDUI-DESIGN.md#token-分层) |
+| 13 层级、阴影与动效 | 3 | 层级、浮层阴影与动效 | [Token 分层](../../crates/livecell/docs/SDUI-DESIGN.md#token-分层) |
 | 20 操作 | 6 | 按钮、链接、关闭与汉堡按钮、快捷键与代码 | [组件索引](../../crates/livecell/docs/SDUI.md) |
 | 21 表单 | 11 | 字段外壳、输入框、选择器、勾选与开关、上传与重复条目 | [表单](../../crates/livecell/docs/SDUI-FORMS.md) |
 | 22 数据展示 | 15 | 表格、徽标、头像、卡片、详情、指标、图表、列表与树 | [表格](../../crates/livecell/docs/SDUI-TABLES.md) |
@@ -34,7 +34,7 @@
 | 41 账户、登录与错误页 | 7 | 登录、两步验证、个人中心与错误页 | [账户与租户](../../crates/livecell/docs/FLY-DESIGN.md#账户租户与管理设置) |
 | 42 业务页面 | 9 | 渠道管理示例、看板与复杂交互、员工管理列表 | [完整后台示例](../../examples/full-admin/README.md) |
 | 43 移动端 | 7 | 390 像素宽度下的抽屉、列表、表单与账户页 | [整页验收](../../crates/livecell/docs/FLY-DESIGN.md#整页验收清单) |
-| 44 主题与换肤 | 10 | 外壳变量、亮暗、主色与可换范围 | [配色与对比度](../../crates/livecell/docs/SDUI.md#配色与对比度) |
+| 44 主题与换肤 | 10 | 外壳变量、亮暗、主色与可换范围 | [配色与对比度](../../crates/livecell/docs/SDUI-DESIGN.md#配色与对比度) |
 
 开发按下面的顺序查：
 
@@ -45,6 +45,6 @@
 
 修改设计稿前先读 00 使用说明里的命名规则和修改步骤。
 
-画板用于讨论信息层级和交互状态。颜色、间距、断点和默认组件行为以[现行设计系统](../../crates/livecell/docs/SDUI.md#设计系统)及实际渲染为准。检查权限、提交失败、重新进入与键盘焦点时，要在运行中的页面操作。
+画板用于讨论信息层级和交互状态。颜色、间距、断点和默认组件行为以[现行设计系统](../../crates/livecell/docs/SDUI-DESIGN.md)及实际渲染为准。检查权限、提交失败、重新进入与键盘焦点时，要在运行中的页面操作。
 
 后端执行模型、授权与 OAuth 的设计说明见[框架原理](../concepts/README.md)。

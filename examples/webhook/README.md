@@ -2,6 +2,8 @@
 
 在本机接收订单 42 的发货回调，核对时间戳、签名和订单正文。
 
+写法见[签名链接与 Webhook 教程](../../docs/guide/23-signing-webhooks.md)，规则见 [Webhook 手册](../../crates/plugins/docs/WEBHOOK.md)。
+
 ## 启动
 
 在仓库根目录启动。示例显式设置 `webhooks.subscriber.secret` 作为共享演示密钥，接收端使用相同的值。默认 Kxed 格式允许从 `app.key` 派生签名密钥。对接真实订阅方时应单独分配共享密钥。两种来源都缺失时预检失败。

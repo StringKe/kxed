@@ -51,7 +51,7 @@ fn json_view() -> impl View {
 | 组件 | 用途与常用配置 |
 | --- | --- |
 | `List` + `ListState` | 复用 `RecordSource` 的富条目列表，支持 `avatar`、`title`/`url`、`description`、`content`、`extra`、`actions`、`bordered` 与 `grid`/`grid_sm`/`grid_md`/`grid_lg` 卡片网格 |
-| `Timeline` + `TimelineItem` | `<ol>` 时间线。支持 `time`/`datetime`、颜色、圆点、`mode`（`TimelineMode::Left`/`Right`/`Alternate`）、`side`、`reverse`、`pending` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)） |
+| `Timeline` + `TimelineItem` | `<ol>` 时间线。支持 `time`/`datetime`、颜色、圆点、`mode`（`TimelineMode::Left`/`Right`/`Alternate`）、`side`、`reverse`、`pending` 与 `size`（见[尺寸表](SDUI-DESIGN.md#尺寸体系)） |
 | `JsonView` / `render_json` | 只读 JSON 树（供 `JsonEntry`/`JsonColumn` 复用）。支持 `expand_depth`、`max_depth`/`max_items`/`max_string`/`max_nodes` 与 `data-json-path` 复制（`without_copy_paths()` 关） |
 | `Kbd` | `Kbd::make("K")` 或组合键 `Kbd::keys(["Ctrl", "K"])`，渲染嵌套 `<kbd>` |
 | `Highlight` / `highlight` | 转义前按字符不区分大小写匹配词组并包裹 `<mark>` |
@@ -90,7 +90,7 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Tag::make(text)` | 复用 `kxed-tag` 样式，支持 `color`、`size`。调用 `close_action(action)`、`close_arguments(values)`、`close_label`（默认 `Remove tag`）后渲染可点击移除按钮 |
 | `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠 10px 圆点或 `value(n)` 数字，默认主色（超 `max` 99 显 `99+`，0 照常显示，`without_zero()` 隐藏，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |
-| `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 `LIVECELL.md` 的 `data-livecell-copy`；行内形态用 `weight(TextWeight)` 取字重档） |
+| `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 [Livecell](LIVECELL.md) 的 `data-livecell-copy`；行内形态用 `weight(TextWeight)` 取字重档） |
 | `CopyButton::make(text)` | 点击把 `text` 写进剪贴板的灰色图标键，复制成功后换勾并显示「已复制」。不带悬停说明。`label(..)` 改可访问名（默认 i18n `sdui-copy`），`copied_label(..)` 改复制成功后通知与状态区的文案（默认 i18n `sdui-copied`），`size(Size)` 指定档位。自带所需脚本与样式 |
 | `TextBlock::make(text)` | 排版文本，默认 `<p>`，文本转义。`size(Size)`（`Xs` 到 `Xl`，默认 `Md`）、`weight(TextWeight::Regular/Medium/Bold)`、`dimmed()` 次要色、`span()` 改行内、`truncate()` 单行省略，全部走 token，自定义页面不必写内联样式 |
 | `MoneyValue::make(value)` | 独立金额文本，`value` 是最小货币单位整数或数字字符串，格式化与表格 `MoneyColumn`、`MoneyEntry` 一致：`currency(Currency)`、`signed()`、`colored()`；无法解析时显示 `EmptyValue` |
@@ -109,6 +109,26 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | 主单位十进制字符串 `"1234.56"` | `MoneyValue::decimal("1234.56", "USD")` | 金额列和详情项加 `.major_units()` |
 
 两种输入都应显示同一金额。需要展示盈亏时，`signed()` 给正数加正号，`colored()` 用绿、红、中性色区分正、负、零。解析失败时显示空值占位。对 `decimal` 的未知币种，超过两位小数也显示占位。普通的 `NumberFormatter` 与 `NumberEntry::currency` 只做数字格式化，不能代替单位换算。见[独立金额组件](../src/sdui/display/money_value.rs)。
+
+### 在 Rust 代码里把最小单位转成带千分位的文本
+
+导出文件、通知正文、单元格闭包里要自己拼金额时，调用下列函数，不要手写除法、补零和千分位。路径是 `kxed::money`。
+
+| 函数 | 输入 | 输出示例 |
+| --- | --- | --- |
+| `money::format_minor_grouped_i64` | `i64` 最小单位整数和小数位数 | `(123456, 2)` 得 `1,234.56` |
+| `money::format_minor_grouped_i128` | `i128` 汇总值和小数位数 | 见下方断言 |
+| `money::format_minor_ungrouped_i64` | 同 `i64` 版本，用于表单回显 | `(123456, 2)` 得 `1234.56` |
+
+`decimals` 由调用方给出，6 位精度的账本直接传 `6`。`MoneyColumn` 与 `MoneyEntry` 的小数位由币种决定（自定义币种固定 2 位），精度不同的列改用文本列加本组函数。已经持有 `Money` 时用 `Money::format_plain`、`Money::format_with_symbol` 或 `Money::format_with_code`。
+
+<!-- 不编译：摘自 crates/utils/src/money/tests.rs，测试断言片段 -->
+```rust,ignore
+assert_eq!(
+    format_minor_grouped_i128(-10_000_000_000_000_000_000_005, 2),
+    "-100,000,000,000,000,000,000.05"
+);
+```
 
 ### Card
 
@@ -143,7 +163,7 @@ fn order_card(view_all_link: PreEscaped<String>, cover_image_html: PreEscaped<St
 }
 ```
 
-- **外观与尺寸** `surface(Surface)` 控制外框（见[容器外观](SDUI-LAYOUT.md#容器外观)），`hoverable()` 悬停时边框加深，`href(url)` 让整张卡片渲染成 `<a href>`（`is_safe_href` 校验，被拒时退回普通卡片；HTML 不允许 `<a>` 嵌套链接或按钮，设了 href 的卡片里不要放 `extra`、正文或 `footer` 交互控件），`size(Size)` 切换头部高度、字号与内边距（见[尺寸表](SDUI.md#尺寸体系)），`loading(closure)` 为真时仅将正文替换为 `Skeleton`。
+- **外观与尺寸** `surface(Surface)` 控制外框（见[容器外观](SDUI-LAYOUT.md#容器外观)），`hoverable()` 悬停时边框加深，`href(url)` 让整张卡片渲染成 `<a href>`（`is_safe_href` 校验，被拒时退回普通卡片；HTML 不允许 `<a>` 嵌套链接或按钮，设了 href 的卡片里不要放 `extra`、正文或 `footer` 交互控件），`size(Size)` 切换头部高度、字号与内边距（见[尺寸表](SDUI-DESIGN.md#尺寸体系)），`loading(closure)` 为真时仅将正文替换为 `Skeleton`。
 - **分区排版** `extra` 始终贴头部行尾。正文为单列 grid（头像组、浮层锚点等块级元素勿放进 `<p>`）。`CardSection` 抵消内边距贴满卡片边缘且自身不带内边距，`inherit_padding()` 补回卡片的左右内边距，`divided()` 添加上下分隔线（贴着卡片边的那条省略）。
 
 ### Avatar 与 Image
@@ -305,7 +325,7 @@ fn collapse(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 默认同一时刻只展开一项，`.multiple()` 允许多项同时展开。焦点在标题上时，上下方向键在同一组的标题间移动并循环，Home 与 End 跳到首尾，禁用的面板跳过。
 
-支持方向键、Home 与 End 切换的页签。
+`Tabs` 页签支持用方向键、Home 与 End 切换。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -321,7 +341,7 @@ fn tabs(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 }
 ```
 
-上方为可交互的 `Wizard` 分步表单，下方为只读的 `FlowSteps` 流转步骤条。
+下面的示例上方是可交互的 `Wizard` 分步表单，下方是只读的 `FlowSteps` 流转步骤条。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -350,7 +370,7 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 组件 | 状态管理与常用配置 |
 | --- | --- |
-| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）；Repeater、Builder 条目与弹窗里的组各自互斥，路径在组名后多一段条目或弹窗作用域。单开时用户展开的面板优先于默认展开项。支持 `multiple()`、`live()`（`change` 解出 `CollapseChange`）、面板的 `icon`、`extra` 与 `disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)）。服务端校验失败时，单开的组只展开第一个有错误的面板，`multiple()` 的组展开所有含错误的面板，并聚焦第一个出错字段；`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
+| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）；Repeater、Builder 条目与弹窗里的组各自互斥，路径在组名后多一段条目或弹窗作用域。单开时用户展开的面板优先于默认展开项。支持 `multiple()`、`live()`（`change` 解出 `CollapseChange`）、面板的 `icon`、`extra` 与 `disabled`、`surface` 与 `size`（见[尺寸表](SDUI-DESIGN.md#尺寸体系)）。服务端校验失败时，单开的组只展开第一个有错误的面板，`multiple()` 的组展开所有含错误的面板，并聚焦第一个出错字段；`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
 | `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。`Tabs` 支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`、`compact(_if)`、`contained(_if)` 与字段级头尾（`label`、`tooltip`、`hint`、`helper_text`、`required(_if)`、`mark_as_required(_if)`，声明 `label` 后自动以 `aria-labelledby` 关联 `tablist`）；`Tab` 支持 `badge`、`badge_color`、`icon`、`visible` 与 `hidden(_if)`（`tabs.css`）。页签多于容器宽度时换行，带分组的页签条改为横向滚动。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |

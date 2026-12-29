@@ -5,6 +5,9 @@
 | 要完成的事 | 操作步骤 |
 | --- | --- |
 | 从发布包升级到源码，核对旧配置和特性名 | [升级对照与回退条件](UPGRADING.md) |
+| 升级后改 Fly 与 SDUI 页面代码 | [页面代码迁移](UPGRADING-PAGES.md) |
+| 升级后核对应用自己的样式与脚本 | [样式与脚本迁移](UPGRADING-STYLES.md) |
+| 让多个 Fly 后台共用登录、互相切换 | [单点登录与应用切换](FLY-SSO.md) |
 | 让服务读取另一套配置 | [加载与覆盖](../guide/03-config.md) · [检查生效值](../reference/CONFIGURATION.md#配置预检) |
 | 给接口加权限，检查拒绝结果 | [登录](../guide/07-auth.md) · [授权](../../crates/plugins/docs/AUTHZ.md) |
 | 把内部 JSON-RPC 限制在回环地址 | [独立端口实测](../guide/32-jsonrpc-listener.md) · [绑定策略](../reference/HTTP.md#独立-http-监听) |
@@ -13,7 +16,7 @@
 | 判断超时的数据库事务能否重试 | [回滚确认](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认) |
 | 把数据库变更随应用发布 | [执行迁移](../guide/06-migrations.md) |
 | 让倒计时跨重启，防止回调重复处理 | [业务场景](COOKBOOK.md) |
-| 测试请求和返回内容 | [集成测试](../../crates/kxed/src/testing/README.md) · [快照测试](../guide/29-snapshot-tests.md) |
+| 测试请求和返回内容 | [集成测试](../reference/TESTING.md) · [快照测试](../guide/29-snapshot-tests.md) |
 | 选择部署环境，检查就绪和下线 | [上线与值班](OPERATIONS.md) |
 | 把单个进程扩到多个实例 | [扩容](SCALING.md) |
 | 排查单次请求和页面渲染 | [慢请求记录](../../crates/plugins/docs/INSPECT.md) · [页面调试条](../../crates/plugins/docs/DEBUG-BAR.md) |

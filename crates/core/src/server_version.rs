@@ -46,7 +46,7 @@ impl Server {
         }
     }
 
-    /// 受支持的最低 `(主版本, 次版本)`，与 STORAGE.md 和 search README 的版本表一致。
+    /// 受支持的最低 `(主版本, 次版本)`，与 TASK-STORAGE.md 和 SEARCH.md 的版本表一致。
     pub fn floor(self) -> (u32, u32) {
         match self {
             Self::Postgres => (14, 0),

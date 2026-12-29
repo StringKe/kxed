@@ -1,12 +1,14 @@
 # 运行时设置
 
+[官方插件](README.md)
+
 用 `#[derive(SettingsGroup)]` 定义设置项，交给 `SettingsPlugin` 写入 `kxed_settings`。启用 `livecell-fly` 可在后台编辑。按用户控制功能见[功能开关](FEATURES.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "settings",
     "seaorm-sqlite",
     "seaorm-migration",

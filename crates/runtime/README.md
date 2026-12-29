@@ -20,8 +20,8 @@
 | 将过程转发到远端 | `procedure-client` 包含 `procedure` 和 `http-client` | [过程调用](../../docs/reference/PROCEDURE.md) |
 | 实现接收外部调用和凭据的宿主适配器 | `procedure-host` 包含 `procedure`。仓库对启用方有白名单 | [依赖方向](../../docs/maintainers/LAYOUT.md) |
 | 提交后台任务、定时执行或编排子任务 | `task` | [Task](docs/TASK.md) |
-| 将任务写入 SQL | `task-sqlite`、`task-postgres` 或 `task-mysql`，均含 `task-sql` 和 `task` | [持久化与事务](docs/STORAGE.md) |
-| 用 Redis 或 Valkey 存任务 | `task-redis` 含 `task`，启用 TLS 选 `task-redis-tls` | [Redis 接入](docs/REDIS.md) |
+| 将任务写入 SQL | `task-sqlite`、`task-postgres` 或 `task-mysql`，均含 `task-sql` 和 `task` | [持久化与事务](docs/TASK-STORAGE.md) |
+| 用 Redis 或 Valkey 存任务 | `task-redis` 含 `task`，启用 TLS 选 `task-redis-tls` | [Redis 接入](docs/TASK-REDIS.md) |
 | 通知订阅者 | `event` | [投递模式与重试](docs/EVENT.md) |
 | 查询用户在线状态、推送消息或广播 | `presence` | [接入](docs/PRESENCE-GUIDE.md) · [投递结果](docs/PRESENCE.md) |
 | 按实体串行处理请求、故障后接管 | `resident` | [Resident](docs/RESIDENT.md) |

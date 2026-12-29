@@ -4,6 +4,8 @@
 
 工具链由 [rust-toolchain.toml](rust-toolchain.toml) 固定。根锁文件变化后，运行 `cargo xtask fuzz lock` 派生本目录的锁文件，核对差异后同步提交。共享依赖要保持版本和来源一致，两个工作区可以各自保留专用依赖。
 
+下表按安全域列出主要目标。完整清单用 `cargo xtask fuzz list` 查看。
+
 | 安全域 | 覆盖的 fuzz target |
 | --- | --- |
 | 跨节点通信 | Fabric 帧与 Noise 握手、gossip 加密报文、Task 与 Resident 跨节点 wire、`dispatch_envelope`、`presence_peer_frame`、业务 CBOR（`task_payload`、`resident_payload`、`event_payload`）、`app_err_wire`、`node_stat` |
@@ -41,7 +43,7 @@
 | --- | --- |
 | 变长与定长编解码 | postcard（允许冗长 varint）与 CBOR（拒绝尾随字节与不定长 bignum）解码成功后，首次重编码即幂等且再解出同值；定长协议（Fabric `Hello`、gossip KV）直接逐字节相等 |
 | 信封、路由与统计 | `dispatch_envelope` 坏帧在进 handler 前按 schema mismatch 拒绝，合法帧重编码字段不变；`presence_peer_frame` 的 `uid` 不越出 `MAX_UID_BYTES` 且禁尾随字节；`node_stat` 饱和相加零 panic |
-| 加密、防重放与验签 | Noise 与 gossip 拒绝任何篡改密文，重放滑动窗口与参照模型一致；`app_signed_token` 与四种 `webhook_signature` 通过验签时必在时间窗内且重签必过 |
+| 加密、防重放与验签 | Noise 与 gossip 拒绝任何篡改密文，重放滑动窗口与参照模型一致；`app_signed_token` 解开的内容重新签名或加密后能原样读回；`webhook_signature` 的五种签名格式验过后重签必过，带时间戳的格式签发时刻必在时间窗内 |
 
 ### 2. 存储、配置与认证不变式
 

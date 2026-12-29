@@ -1,5 +1,7 @@
 # 容量与限制
 
+[参考手册](README.md)
+
 按资源查上限及耗尽时的行为。可调整的值见[配置键](CONFIGURATION.md#配置键)，复现过载用[容量测试](../../benchmark/docs/BENCH.md#21-有界资源)。
 
 ## 1. 有界资源
@@ -40,8 +42,8 @@
 | `ctx.after_response` 回调 | 单次请求最多 16 个 | 注册第 17 个回 500 `http_after_response_exceeded`；按序串行执行并受停机排空窗口约束；`crates/core/src/handler/context/after_response.rs` |
 | JSON 列表分页参数 | `per_page` 与 `limit` 最大 100，游标最长 2048B | 越界回 400 `invalid_page`；`crates/core/src/handler/pagination/mod.rs` |
 | [列表 Procedure](PROCEDURE.md#列表查询与远程选项) | 每页最多 100 条，排序和高级筛选各至多 16 项，单个候选数组最多 100 项 | 搜索词按字符计，最多 256 个。输入校验后还须按业务规格检查字段和操作符 |
-| 业务 TCP 与 UDP 入站 | TCP 解码后最多 64 KiB，UDP 数据报最多 65,507 字节 | TCP 帧长还要预留协议头。UDP 并发满会丢包。见[入站监听](../../crates/kxed/src/protocol/README.md#注册具名监听) |
-| 主动连接上游 | TCP 每会话默认 64 个等待名额，UDP 每客户端默认 1024 个 | 名额满时等待。响应超时不含排队时间。见 [TCP 提交结果](../../crates/kxed/src/protocol/README.md#如何处理提交结果)和 [UDP 重发](../../crates/kxed/src/protocol/README.md#出站-udp-请求) |
+| 业务 TCP 与 UDP 入站 | TCP 解码后最多 64 KiB，UDP 数据报最多 65,507 字节 | TCP 帧长还要预留协议头。UDP 并发满会丢包。见[入站监听](TCP-UDP.md#注册具名监听) |
+| 主动连接上游 | TCP 每会话默认 64 个等待名额，UDP 每客户端默认 1024 个 | 名额满时等待。响应超时不含排队时间。见 [TCP 提交结果](TCP-UDP.md#如何处理提交结果)和 [UDP 重发](TCP-UDP.md#出站-udp-请求) |
 | 单条 WS / 业务 TCP 出站队列 | 256 项，驻留内存 1MiB | 写满返回 `Busy`；`crates/runtime/src/presence/types.rs`、`crates/kxed/src/outbound/mod.rs` |
 | UDP 在线绑定与出站队列 | 绑定上限 4096（空闲默认 30s，最大 1h）；出站队列 256 项 | 直接回包与每个绑定各享 1MiB 内存预算；`crates/kxed/src/server/udp/bindings.rs`、`crates/kxed/src/outbound/datagram.rs` |
 | 全进程长连接出站总内存 | 64MiB | WS、业务 TCP 与 UDP 共享进程级出站字节配额；`crates/kxed/src/outbound/mod.rs` |
@@ -78,16 +80,16 @@
 | 父子任务图（Map / MapReduce） | 单根默认 1024 子项、32 并发、64MiB；全局 4096 子项、256MiB、重排窗 64 | 超限拒绝派生子任务；`tasks.map.*` |
 | 任务总超时与单次尝试超时 | `execution_timeout` 与单次 attempt 超时上限各 24h | 绝对截止时刻（deadline）与相对 `execution_timeout` 二选一；`crates/runtime/src/task/options/mod.rs` |
 | 内存任务结果保留 | 默认 4096 项、128MiB；保留期默认 5m、最大 24h | 提交时按结果上限预扣额度，执行结束后缩减为实际字节数；`tasks.results.*` |
-| 持久化任务结果物理清理 | 最长约 `2 × tasks.results.ttl` | 逻辑过期后再留一倍宽限期返回 410 `Expired`，随后物理删除（磁盘容量按两倍 TTL 估算）；`crates/runtime/docs/STORAGE.md` |
+| 持久化任务结果物理清理 | 最长约 `2 × tasks.results.ttl` | 逻辑过期后再留一倍宽限期返回 410 `Expired`，随后物理删除（磁盘容量按两倍 TTL 估算）；`crates/runtime/docs/TASK-STORAGE.md` |
 | 内存定时任务（Cron） | 活跃计划 1024 个、在途触发 1024 次、去重窗每计划 8 条、单轮扫描与交接各 32 条 | 超限拒绝注册新计划或新触发；`tasks.cron.*` |
 | 任务跨节点载荷与亲和键 | 载荷受 Fabric 64KiB 帧扣除信封头限制；亲和 `namespace` 与 `key` 各 256B | 输入上限至少留 1B、结果上限至少 64B；亲和键须为非空合法 UTF-8；`crates/runtime/src/task/host/routing.rs`、`crates/runtime/src/task/task_id/affinity.rs` |
-| 持久事件（durable Event）与启动扫描 | 每个 `#[on(E, durable)]` 订阅者对应一条持久 Task | 事务内 `.within(&txn)` 同事务写入 `1 + (N + 1)` 条 SQL（见 [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳)）；启动自检最多扫 16 页死信与 512 条在途任务；`crates/kxed/src/assembly/durable_event/` |
+| 持久事件（durable Event）与启动扫描 | 每个 `#[on(E, durable)]` 订阅者对应一条持久 Task | 事务内 `.within(&txn)` 同事务写入 `1 + (N + 1)` 条 SQL（见 [事务内接纳](../../crates/runtime/docs/TASK-STORAGE.md#事务内接纳)）；启动自检最多扫 16 页死信与 512 条在途任务；`crates/runtime/src/event/durable/startup_scan.rs` |
 | 死信单次批量重放 | 每页最多 256 条（`MAX_DEAD_LETTER_PAGE`），单次调用耗时上界约 4 至 6 个 `control_timeout` | 单轮循环预算为 1 个 `tasks.control_timeout`，到时即停并返回游标 `next` 供续跑；`crates/runtime/src/task/service/dead/replay.rs` |
 | 维护模式与队列暂停轮询 | 开启持久任务存储时每 `poll_interval`（默认 100ms）轮询一次；仅用业务库时每 1s 一次 | 请求处理层直接读内存快照，零数据库查询开销；`crates/runtime/src/task/service/control/rows.rs` |
 | SQL 任务速率限制与进度查询 | 无待跑任务时零查询；有候选任务时每项限额最多 2 次读 | 唯一键随终态清理批次回收；`TaskHandle::progress()` 按子任务数走索引统计；`crates/runtime/src/task/storage/sql` |
 | 任务与业务共用单个 SQLite 文件 | 业务池（默认 20）+ 健康探测 1 + 任务池（默认 4）争用单文件写锁 | 按 `busy_timeout`（默认 5s）排队等锁，高频提交任务会推高业务写入尾延迟（见 [S27](../../benchmark/docs/BENCH.md#39-性能面)），重度写入建议配独立 `tasks.storage.url`；`crates/runtime/src/task/storage/sql/driver/sqlite/mod.rs` |
 
-使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单实例 `ready.items` 限制（协议细节见 [Task 存储协议](../../crates/runtime/docs/STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../../benchmark/docs/BENCH.md#39-性能面)）。
+使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单实例 `ready.items` 限制（协议细节见 [Task 存储协议](../../crates/runtime/docs/TASK-STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../../benchmark/docs/BENCH.md#39-性能面)）。
 
 ### 1.6 Resident 与插件执行池
 
@@ -108,7 +110,7 @@
 | 安全插件请求体与限流桶 | 请求体最大 1GiB；代理转发头总长 2048B；内存限流桶 65536 个 | 请求体超限回 413，转发头超长或限流桶满回 503；`crates/plugins/src/security/config/mod.rs`、`crates/plugins/src/security/rate.rs` |
 | 业务代码内 `RateLimiter` | 单实例最多注册 64 种配额，每种配额最多 65536 个计数键 | 键表满时对新键回 503 `rate_limit_unavailable`（每秒最多执行一次过期键清理）；`crates/plugins/src/security/rate_limiter/process.rs` |
 | 通用认证防爆破限流 | `AuthRateLimiter` 占用 `RateLimiter` 的 3 种配额（每种最多 65536 键） | 按 IP、标识+IP、标识三维扣减对应配额，键表满回 503；`crates/plugins/src/auth/rate_limit.rs` |
-| Session 存储容量与过期回收 | 单条会话上限 1MiB；内存模式已登录池与匿名池各最多 100 万条，总内存上限 256MiB | Redis 靠 `EXAT` 自动过期；SQL 每次新建会话顺带清理最多 64 条过期行（清理失败仅记 `kxed_session_sweep_failure_total`）；`crates/plugins/src/session` |
+| Session 存储容量与过期回收 | 单条会话上限 1MiB；内存模式已登录池与匿名池各最多 100 万条，总内存上限 256MiB | Redis 靠 `EXAT` 自动过期；SQL 每累计新建 32 条会话顺带清理一批过期行，每张表最多 64 条（清理失败仅记 `kxed_session_sweep_failure_total`）；`crates/plugins/src/session` |
 | Argon2id 密码哈希并发名额 | Auth 插件最多 32 并发（峰值约 512MiB）；Fly 默认按 CPU 核数（`1..=8`，默认上限约 152MiB） | 并发占满时不排队，立即返回暂不可用错误防内存耗尽；`crates/plugins/src/auth/config.rs`、`crates/livecell/src/fly/account/primitives.rs` |
 | Cache 内存后端与本地互斥锁 | 内存缓存上限 `1GiB` 且 `1048576` 条；本地锁最多 65536 把 | 本地锁表满回 503 `cache_unavailable`，按最小堆自动淘汰过期锁；`crates/plugins/src/cache/config.rs`、`crates/plugins/src/cache/lock/local.rs` |
 | 数据库与 Redis 连接池 | 连接串最长 8192B；单个连接池最大 256 连接；Redis 命令缓冲上限 1048576 | `./app db seed` 在命令进程单事务内执行，框架不限播种行数；`crates/plugins/src/redis/config.rs`、`crates/plugins/src/seaorm` |

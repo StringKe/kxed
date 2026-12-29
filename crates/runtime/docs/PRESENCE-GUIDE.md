@@ -1,5 +1,7 @@
 # 查询在线用户和房间成员
 
+[运行时](../README.md)
+
 `kxed` 主包默认装配 Presence。在 [WebSocket](../../../docs/guide/24-websocket.md) 连接上绑定用户并加入房间后，用 `ctx` 查询。单独依赖运行时见[独立组装](#快速上手与独立组装)。
 
 | 想知道什么 | 主包调用 | 统计范围 |
@@ -51,7 +53,7 @@
 | `topic_presence_count(topic)` | O(1) 零网络开销返回本机副本中该 `topic` 的去重在线成员数，避免克隆成员列表 |
 | `set_presence_listener(listener)` | 注册监听器串行接收 `PresenceDiff`（先处理 `leaves` 再处理 `joins`）与积压超 16384 条时的 `presence_resync` |
 
-跨节点增量按发送端序号广播，遇缺号或每秒摘要比对不符时自动单点拉取快照补齐；节点下线后在下一个 250ms 对账周期批量生成 `leaves`。
+增量丢失或节点下线时本机副本的修复过程，见[房间成员跟踪](PRESENCE.md#主动断连与房间成员跟踪)。
 
 ## 快速上手与独立组装
 
@@ -59,7 +61,7 @@
 
 ```toml
 [dependencies]
-kxed-runtime = { version = "0.0.19-alpha", features = ["presence"] }
+kxed-runtime = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["presence"] }
 ```
 
 使用 `PluginManager` 独立组装时，组合根负责注入并在停机最后关闭 `FabricHandle`（单个 `FabricHandle` 只承载一个 `PresenceRuntime`，重复启动返回 `PresenceStartError::FabricInUse`）：

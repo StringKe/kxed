@@ -1,12 +1,14 @@
 # 文件上传与对象存储
 
+[官方插件](README.md)
+
 `ObjectStoreClient` 可写入本机目录或兼容 S3 的存储。HTTP 表单上传还需 `multipart`。见[文件上传教程](../../../docs/guide/20-files-storage.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "object-store",
     "multipart",
 ] }
@@ -107,7 +109,7 @@ async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectSt
 
 ### 保存上传的文件
 
-1. 启用 `object-store` 和 `multipart`。限制上传者身份并[配置限流](SECURITY.md#来源-key-与限流)。超过 2 MiB 时同时调大 `server.http.max_body_bytes` 和 `security.max_body_bytes`，为表单边界留出空间。
+1. 启用 `object-store` 和 `multipart`。限制上传者身份并[配置限流](HTTP-SECURITY.md#来源-key-与限流)。超过 2 MiB 时同时调大 `server.http.max_body_bytes` 和 `security.max_body_bytes`，为表单边界留出空间。
 2. 按业务主键或随机 ID 生成对象路径。不要拼接客户端文件名。
 3. 用 `FilePart::store(&stores, &path)` 写入，保存返回的 `StoredFile.mime` 和 `size`，分别为实测类型和字节数。
 
@@ -116,7 +118,6 @@ async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectSt
 ### 核对文件内容
 
 先对文件头调用 `sniff_media(head)`，建议取前 8 KiB。结果 `MediaProbe` 包含 `mime`、`kind` 与可选的 `dimensions`。无法识别时 MIME 为 `application/octet-stream`。只需按 MIME 分组时用 `classify_media_kind`，只读图片宽高时用 `probe_image_dimensions`。
-
 文件头检查不能保证整份文件可以解码。将探测结果与允许的类型、尺寸和大小一起校验。文件头过短时可能缺少尺寸，避免把缺失当作零。参见[媒体探测实现](../src/object_store/store/sniff.rs)。
 
 ### 下载与内联显示

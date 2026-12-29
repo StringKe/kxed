@@ -2,6 +2,8 @@
 
 用同一份 JWT 对照 REST、RPC 和 MCP 查询结果，再尝试读取另一位用户的订单。
 
+接入步骤和权限规则见 [MCP 手册](../../crates/plugins/docs/RPC-MCP.md)。
+
 ## 启动
 
 在仓库根目录设置仅供本机使用的演示密钥。

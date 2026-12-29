@@ -2,6 +2,8 @@
 
 转账两笔共 350，再提交一批余额不足的转账。核对两个账户的余额，确认失败批次没有扣款。
 
+做法见[复式账本教程](../../docs/guide/27-ledger.md)和 [Raft 共识教程](../../docs/guide/28-consensus.md)，接口与规则见[复式账本手册](../../crates/plugins/docs/LEDGER.md)和[共识手册](../../crates/plugins/docs/CONSENSUS.md)。
+
 ## 单机运行
 
 在仓库根目录启动单节点，默认监听 `127.0.0.1:8080`。

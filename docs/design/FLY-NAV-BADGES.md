@@ -4,7 +4,7 @@
 
 ## 1. 现状
 
-| 已有能力 | 位置 | 本次怎么用 |
+| 已有能力 | 位置 | 角标怎么用 |
 | --- | --- | --- |
 | `NavigationBadge` 同步计数、延迟空壳与 morph 推送，侧栏折叠后收成圆点并写进名称说明 | `crates/livecell/src/sdui/panel/navigation/badge.rs` | Panel 在 render 时给已解析导航的条目挂同步计数。新增 `dot()`，只显示状态点；分组入口新增状态点 |
 | 通知中心：铃铛未读数，mount 时订阅 `PanelNotificationSource::topic`，收到消息重取 | `crates/livecell/src/fly/panel/notifications` | 角标沿用同一套「mount 订阅、`info` 重取、失败隐藏数字」的做法。站内信与铃铛不改 |
@@ -13,10 +13,11 @@
 | `Notification` 浮层：级别、`persistent()`、动作链接 | `crates/livecell/src/sdui/notification` | 计数上升时的提醒。`EventCtx::notify` 只显示在发起它的页面上 |
 | `livecell.notify(uid, notice)`、notify 插件 `push` | `crates/plugins/docs/NOTIFY.md` | 不改。需要点对点通知某个人时继续用它们 |
 
-Panel 原来没有把 `NavigationBadge` 交给业务的入口，计数、订阅、权限和提醒都要业务自己写进每个页面。
+`Panel::badge` 把这些能力接成一个接口。业务声明计数来源和 topic，不用在每个页面里自己写计数、订阅、权限和提醒。
 
 ## 2. 业务侧写法
 
+<!-- 不编译：Orders 与 shop 由应用实现，panel 与 runtime 来自注册处 -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::PanelBadge;
 use kxed::plugins::livecell::sdui::Color;

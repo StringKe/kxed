@@ -8,7 +8,7 @@
 
 ```toml
 [dependencies]
-kxed-utils = "0.0.19-alpha"
+kxed-utils = { git = "https://github.com/StringKe/kxed.git", branch = "main" }
 ```
 
 ```rust

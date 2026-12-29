@@ -1,12 +1,14 @@
 # 生成 TypeScript 客户端
 
+[官方插件](README.md) · [客户端生成示例](../../../examples/rpc-clients/README.md)
+
 用 `rpc describe` 导出服务端的过程描述，再用 `rpc ts` 生成 `kxed-rpc.ts`。客户端默认无需第三方运行时。使用 Vite 时也能[随开发服务器同步](VITE.md)。已有客户端可直接查[传输层选型](#传输层选型与混合路由)和[订阅超时与重连](#websocket-订阅超时与重连)。
 
 ## 生成并校验
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-ts"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-ts"] }
 ```
 
 ```bash
@@ -76,7 +78,7 @@ for await (const change of rpc.orders.feed({ id: 7 }, { signal: abort.signal }))
 | `capacitorTransport(opts?)` | 调用原生 `KxedRpc` 插件（绕开移动端 WebView 跨域 Cookie/预检），支持离线 `503`、426 升级回调与 32 帧 `ackStream` |
 | `webviewTransport(bridgeOrOpts?)` | 直连自研 WebView 双向通道 `window.__kxed_ipc__`，支持流式、`cancel` 与 256/32 背压确认 |
 | `nshTransport(baseUrl?, opts?)` | 适配 NSH QuickJS `fetch`（优先 `res.text()` 解析）与 Bearer 凭据 |
-| `subAppTransport(opts?)` | 子应用与小游戏受限传输，仅走 `kxed_sub_rpc`（`window.$kxedSubApp` 或校验 `hostOrigin` 的沙箱 `iframe` `MessageChannel`），绝不访问宿主 `kxed_rpc` |
+| `subAppTransport(opts?)` | 子应用与小游戏受限传输，仅走 `kxed_sub_rpc`（`window.$kxedSubApp` 或校验 `hostOrigin` 的沙箱 `iframe` `MessageChannel`），不访问宿主的 `kxed_rpc` |
 | `hybridTransport(opts)` | 端侧统一混合路由器：与 Rust `RpcRouter` 等价的前缀放置、启动/登录后 `verifyPlacement()` 核对 `500 rpc_placement_conflict`、断网立即抛 `503 unavailable`（`reason = "offline"`）及 `426` 升级回调 |
 
 ```ts
@@ -143,13 +145,13 @@ for await (const change of feed) apply(change)
 
 ### 可靠订阅如何续传
 
-收到代际 `e`、序号 `42` 的事件后，SSE 重连发送 `Last-Event-ID: e:42`，WebSocket 重连发送 `resume_epoch: "e"` 和 `resume_from: 42`。没有代际时只传序号。客户端收到 `topic_lagged` 会丢弃旧游标并重新订阅。需要恢复完整状态时，还应按[可靠推送手册](RELIABLE-PUSH.md#断线后恢复订阅)读取快照。
+可靠订阅的数据带主题代际 `epoch`，主题重建后，它用来区分新旧两批相同的序号。收到 `epoch` 为 `e`、序号为 `42` 的事件后，SSE 重连发送 `Last-Event-ID: e:42`，WebSocket 重连发送 `resume_epoch: "e"` 和 `resume_from: 42`。没有 `epoch` 时只传序号。客户端收到 `topic_lagged` 会丢弃旧游标并重新订阅。需要恢复完整状态时，还应按[可靠推送手册](RELIABLE-PUSH.md#断线后恢复订阅)读取快照。
 
 客户端只接受从 0 到 `Number.MAX_SAFE_INTEGER` 的整数序号。超出范围时抛出 `rpc_invalid_frame`，避免按舍入后的序号跳过事件。WebSocket 一旦建连成功，即使首个调用还没收到回执，也不会通过 HTTP 重发。已知是变更流时，带续订序号的异常帧会终止调用并报告 `rpc_invalid_frame`。
 
 ### 没有序号的流如何恢复
 
-已经收到 `seq` 的订阅在 `rpc_disconnected` 后使用最后一个序号作为 `resume_from`。可靠订阅的数据带主题 `epoch`，续传时一并带回：WebSocket 发 `resume_epoch`，HTTP 的 `Last-Event-ID` 写成 `<epoch>:<seq>`。没有序号时，重新订阅可能收到重复数据或错过断线期间的变化。需要连续记录时，应使用服务端支持补发的可靠订阅。mutation 和没有过程描述的调用不按无序号策略重订，超时也不当作正常结束。
+没有序号时，重新订阅可能收到重复数据或错过断线期间的变化。需要连续记录时，应使用服务端支持补发的可靠订阅。mutation 和没有过程描述的调用不按无序号策略重订，超时也不当作正常结束。
 
 对无序号流，`wsTransport` 的 `unsequencedStream` 提供默认策略，单次调用用 `unsequenced` 逐项覆盖。
 
@@ -166,8 +168,8 @@ for await (const change of feed) apply(change)
 ## 类型映射、错误与版本保护
 
 - 未覆盖重连策略时，查询流和订阅遇到 `rpc_disconnected`、`rpc_ws_connect_timeout` 和 503 `unavailable` 会退避重连，mutation 仍直接报错。可靠订阅需在服务端声明 `delivery = "reliable"`。
-- 页面脚本 `$kxed.rpc`（`/_rpc/_client.js`）经 WebSocket 的 `await` 调用能拿到一元调用的值。它在调用帧上带 `ack_open: true`，服务端流开始推送前回 `open` 帧（见[协议帧](../../../docs/reference/SPEC.md)），无序号订阅据此在断线后按退避自动重订。mutation 和一元调用不重发。调用帧已发出、`open` 帧还没到时断线，不重订。
+- 页面脚本 `$kxed.rpc`（`/_rpc/_client.js`）经 WebSocket 的 `await` 调用能拿到一元调用的值。它在调用帧上带 `ack_open: true`，服务端流开始推送前回 `open` 帧（见[协议帧](../../../docs/reference/SPEC.md#42-对外传输-_rpc)），无序号订阅据此在断线后按退避自动重订。mutation 和一元调用不重发。调用帧已发出、`open` 帧还没到时断线，不重订。
 - `./app rpc ts` 只把运行时的类型名当作保留名，命名类型与之同名时生成失败。
-- 变更流断线后直接抛错；断网状态下调用归属 `remote` 的过程由 `hybridTransport` / 原生传输立即抛出 `503 unavailable`（`details.reason === "offline"`），禁止隐式队列重放。
+- 变更流断线后直接抛错。断网时调用归属 `remote` 的过程，`hybridTransport` 和原生传输立即抛出 `503 unavailable`（`details.reason === "offline"`）。客户端不排队这些调用，联网后也不重放，避免重复写入。
 - 用 `isRpcError(e, code?)` 判断错误。`RpcError` 提供 `status`、`code`、`fields`、`violations`、`details` 与 `failure`。
-- 收到 `426 rpc_upgrade_required` 时，客户端发送的 `X-Kxed-Api` 低于 `rpc.min_api_version`，触发 `onUpgradeRequired` 回调引导更新。
+- 客户端发送的 `X-Kxed-Api` 低于 `rpc.min_api_version` 时，服务端返回 `426 rpc_upgrade_required`。`hybridTransport`、`ssrTransport`、`capacitorTransport`、`webviewTransport`、`nshTransport` 和 `subAppTransport` 会调用 `onUpgradeRequired` 回调，应用在回调里引导用户更新。`fetchTransport`、`wsTransport` 和 `tauriTransport` 没有这个选项，调用方从抛出的 `RpcError` 判断。

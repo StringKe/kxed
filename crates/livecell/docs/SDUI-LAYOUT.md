@@ -94,13 +94,13 @@ fn filled_group() -> Fieldset {
 ```
 
 - **自动去重** `Auto` 由 CSS 选择器在外层有框容器内自动降级为 `Plain`，避免卡片套卡片（显式嵌套两个 `Surface::Card` 会在开发期报错）。
-- **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框（不影响改页签头的 `Tabs::card()`）；另支持 `compact()`/`compact_if(...)` 收紧页签条与面板间距，以及 `contained()`/`contained_if(...)` 在嵌套场景下保留带浅底头部栏的独立卡片边界。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
+- **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框，`Tabs::card()` 只改页签头，两者互不影响。`Tabs` 另支持 `compact()`/`compact_if(...)` 收紧页签条与面板间距，以及 `contained()`/`contained_if(...)` 在嵌套场景下保留带浅底头部栏的独立卡片边界。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
 
 ### 字段外壳与槽位排布
 
 - **同行标签** 普通字段与 `Placeholder` 支持 `inline_label()` / `inline_label_if(...)`（输出 `kxed-field-inline-label`），宽容器下将标题列与控件列左右并排，窄屏折回上下堆叠。
 - **八槽位同行布局** `field_slot_builders!()` 提供 `above_label`、`before_label`、`after_label`、`below_label`、`above_content`、`before_content`、`after_content`、`below_content` 八个插槽。其中 `before_label`/`after_label` 与标题同排包在 `.kxed-field-label-row`，`before_content`/`after_content` 与控件同排包在 `.kxed-field-content-row`。
-- **布尔字段与展示/隐藏字段对齐** `FieldChrome::Boolean`（`Checkbox`、`Toggle`）现渲染字段级 `hint` 并排在标题后。`Placeholder` 补齐 `AsField`、八个槽位及 `hidden_label(_if)` / `inline_label(_if)`；`Hidden` 补齐 `AsField`，与常规字段共用统一字段引用接口。
+- **布尔字段与展示/隐藏字段对齐** `FieldChrome::Boolean`（`Checkbox`、`Toggle`）会把字段级 `hint` 排在标题后。`Placeholder` 补齐 `AsField`、八个槽位及 `hidden_label(_if)` / `inline_label(_if)`；`Hidden` 补齐 `AsField`，与常规字段共用统一字段引用接口。
 
 ### 布局与导航
 
@@ -124,14 +124,16 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 | 组件 / 能力 | 关键配置与运行行为 |
 | --- | --- |
-| `PanelLayout` 外壳 | `width(ContentWidth)`。含 `topbar_start`/`end`、`sidebar_header`/`footer`、`header_action`、`without_fixed_header`、`fixed_sidebar`、`without_sidebar` |
-| 侧栏折叠 | 桌面点侧栏底部的「收起侧边栏」，收起后只留图标，不带悬停说明。它排在 `sidebar_footer` 与启动器之后，不随菜单滚动。`fixed_sidebar()` 时不出现。展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
+| `PanelLayout` 外壳 | `width(ContentWidth)`。含 `topbar_start`/`end`、`sidebar_header`/`footer`、`header_action`、`without_fixed_header`、`fixed_sidebar`、`without_sidebar`。`without_topbar()` 去掉顶栏，`page_header(PageHeader)` 换页头 |
+| `PageLayout` 外壳 | 官网、落地页这类不带后台导航的页面。用 `brand`、`header_start`/`center`/`end`、`heading`、`schema`、`footer` 组装，`narrow()` 与 `wide()` 控制内容宽度 |
+| 应用之间跳转 | `app_launcher(url, label)` 在顶栏最左端放回到应用总入口的图标。`app_switcher(组件)` 放应用切换器，`Side` 布局在侧栏头部，`Top` 与 `Mix` 在顶栏左端并替代品牌位。Fly 后台改用 [`Panel::with_apps`](FLY.md#侧栏多应用切换器) |
+| 侧栏折叠 | 桌面点侧栏底部的「收起侧边栏」，收起后只留图标，不带悬停说明。它排在 `sidebar_footer` 与启动器之后，不随菜单滚动。`fixed_sidebar()` 时不出现。展开 256px（Mix 布局 220px）、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
 | 首字徽记与分组折叠 | 折叠态生成 `kxed-nav-initial` 与 `sdui-navigation-badge` 说明。`NavigationGroup::collapsible()`/`collapsed()` 由 `kxedNavGroup` 持久化 |
 | `Brand` 与骨架 | `Brand` 含 `logo_image*`、`wordmark_image*`。`NavigationItem`/`Link::skeleton` 写 `data-kxed-skeleton`（`RouteSkeleton`），`Table::route_skeleton()` 按表格声明给出形状。启用 `fly` 特性时，`RouteSkeleton::form(&schema)` 与 `form_with_tabs(页签数, &schema)` 按表单声明给出形状 |
 | `tabs_bar()` 多标签栏 | 由 `kxedTabsBar` 在 `TABS_STORAGE_KEY`（`kxed-tabs` 或 `tabs_bar_scope`）记录访问路径并切换（不保活实例）。已登录时记录按登录身份分开保存，key 为 `<data-kxed-tabs-key>:<viewer>`，读回地址时只接受同源的站内路径，首个导航项固定为不可关闭的首页，溢出显示横向滚动箭头 |
 | `Navigation` 裁决 | `NavigationAccess`（并发 `NAVIGATION_CONCURRENCY` = 8，`navigation_access`/`AllowAllNavigation`）配 `authorize_with`（`data-kxed-active`/`trail`） |
 | `NavigationBadge` | 支持同步计数，`dot()` 只显示状态点（文字留给读屏）。条目在顶栏下拉、混合布局的其他业务域或收起的分组里时，入口显示同色状态点。或调 `deferred()` 后通过 `navigation_badge_target`、`navigation_badge_html`、`navigation_badge_name_target`、`navigation_badge_name_html` 异步 morph 推送 |
-| `Breadcrumb` / `SubNavigation` | `Breadcrumb::from_navigation` 自动提取路径（超 5 段折叠中间层至 Tooltip，`link_at` 可改写链接）。`SubNavigation` 在内容区顶部渲染二级页签导航 |
+| `Breadcrumb` / `SubNavigation` | `Breadcrumb::from_navigation` 自动提取路径（超 5 段折叠中间层至 Tooltip，`link_at` 可改写链接）。`SubNavigation` 在内容区顶部渲染二级页签导航。记录页要在面包屑显示上一级记录名时，实现 `LiveComponent::parent_label` |
 | `GlobalSearch` | `GlobalSearchState`（`MAX_SEARCH_CHARS`、`DEFAULT_MIN_LENGTH`）调 `GlobalSearchSource::search`/`search_loader`（`SearchResult`），`kxedSearch` 响应 `⌘K` |
 | `Group` / `Stack` | 把 `.schema(..)` 里的组件排成一行或一列，不带 chrome。`Group` 默认换行、竖向居中、靠起始端；`Stack` 默认子组件横向拉伸、靠顶端；两者间距默认 md（16px）。`gap(Size)` 取 `--kxed-spacing-*` 同名档（xs 10、sm 12、md 16、lg 20、xl 32），`justify(FlexJustify)`、`align(FlexAlign)` 改两条轴的对齐；`Group` 另有 `nowrap()` 与 `grow()`（子组件等分整行，每个不超过等分宽）、`title(text)`（悬停说明，输出 `title` 属性）与 `max_width("24rem")`（最大宽度，只放行数字加单位的 CSS 长度）。都支持 `column_span*`、`visible` / `hidden_if` |
 | `FusedGroup` | 将一组相邻控件与按钮去除内侧圆角拼成一体，通过 `label(..)` 设置 `aria-label` |
@@ -142,7 +144,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 反馈组件同步显示传入的状态。取数和轮询由宿主负责。
 
-提示条、可关闭提示条、空态与输入骨架。
+下面的示例渲染提示条、可关闭提示条、空态与输入骨架。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -213,7 +215,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 | `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，固定在视口底部） |
 | `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |
 
-- **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 4 秒消失，可用 `duration` 或 `persistent()` 调整；指针或焦点停在通知栈上时全部暂停，离开后按完整时长重新计）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
+- **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`。`Notification::danger` 默认常驻，带动作的通知总是常驻，其余默认 5 秒后消失。`duration` 指定停留时间，短于 5 秒按 5 秒算，传零等于 `persistent()`。给 `danger` 通知设了时长，它也会自动消失。指针停在通知栈上时全部停表，键盘焦点只停所在的那一条，离开后按完整时长重新计。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
 - **通知位置** `NotificationPosition` 有 `TopStart`、`TopCenter`、`TopEnd`（默认）、`BottomStart`、`BottomCenter`、`BottomEnd` 六个取值，`Start` 与 `End` 跟随书写方向。整个应用改默认位置时用 `LivecellPlugin::with_notification_renderer(NotificationTheme::new().position(NotificationPosition::BottomEnd).renderer())`，只改一条时用 `Notification::position(..)`。窄屏铺满一行，只区分上下，同一边的不同位置同时有通知时会重叠。底部的通知遇到断线条或会话过期提示会上移。
 - **通知无障碍与多节点** 关闭键读屏名取 `sdui-notification-close`（见[界面语言](SDUI.md#界面语言)）。多节点集群下经 relay 校验封印并扇出（见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)）。
 
@@ -225,9 +227,9 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 - 模态打开时背景停用，不能聚焦也不能点击，点遮罩仍能关闭。根元素同时变成 `overflow: hidden`，由弹窗上的 `data-kxed-open` 触发。
 - 模态浮层（`Modal`、`Drawer`、高级筛选弹窗与抽屉、576px 以下的查询抽屉、窄屏主导航侧栏）打开时焦点落在 `[data-autofocus]` 元素，没有则落在第一个可见的可聚焦元素：是单选组时落在选中项，是可编辑区时落在可编辑区里。标题栏关闭键、问号说明、折叠标题与嵌入页（默认预设的富文本正文也是嵌入页）不作初始焦点，仍能用 Tab 到达；Tab 在浮层内首尾相接；Esc 在焦点于浮层内或已落到 `body` 时都关闭浮层，关闭后焦点回到触发键。
 - 顶栏下拉（应用切换器、时区、用户菜单、主题）同一时间只开一个，后开的立即收起前一个，不播离场过渡。
-- 样式见 `overlay.css` 和 `menu.css`，进出场动画见[动效表](SDUI.md#动效)。
+- 样式见 `overlay.css` 和 `menu.css`，进出场动画见[动效表](SDUI-DESIGN.md#动效)。
 
-悬停或键盘聚焦触发的 `Tooltip`。
+`Tooltip` 在指针悬停或键盘聚焦时出现。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -238,7 +240,7 @@ fn tooltip(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 }
 ```
 
-轻量二次确认气泡 `Popconfirm`。
+`Popconfirm` 是轻量的二次确认气泡。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -271,7 +273,7 @@ impl LiveComponent for Reset {
 }
 ```
 
-侧滑表单面板 `Drawer`。
+`Drawer` 是从侧边滑入的表单面板。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore

@@ -1,5 +1,7 @@
 # 嵌入式 Web 服务端渲染（web_ssr）
 
+[官方插件](README.md)
+
 需要首屏 HTML 并由浏览器继续接管交互时，启用 `web-ssr`，注册 `WebSsrPlugin`。插件在应用进程中用 QuickJS-NG 执行前端构建的 ESM 文件。前端要导出 `render(req)`，依赖的浏览器 API 和 Node.js 模块需符合[沙箱限制](#沙箱白名单与-4-宿主原语)。
 
 | 目标 | 做法 |
@@ -103,7 +105,7 @@ let result = template.render(request).await?;
 
 ## 沙箱白名单与 4 宿主原语
 
-可用能力包括 `url`、`buffer`、`crypto`、`events`、`stream/web`、`util`、`AbortController`、`Event`、`EventTarget`、`CustomEvent`、`DOMException`、`Blob`、`File`、`atob`、`btoa`、`crypto`、`performance` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。
+脚本可以导入 `url`、`buffer`、`crypto`、`events`、`stream/web` 和 `util` 模块。全局对象包括 `AbortController`、`Event`、`EventTarget`、`CustomEvent`、`DOMException`、`Blob`、`File`、`atob`、`btoa`、`crypto`、`performance` 和 `Intl`。`setTimeout`、`setInterval`、`setImmediate` 和 `queueMicrotask` 随请求清理。向 `clearTimeout`、`clearInterval`、`clearImmediate` 传入无效 ID 会被忽略。
 
 `Intl` 有下列成员，第一次读取时才装入，`Intl.Collator`、`Intl.DisplayNames` 等其他成员不存在：
 
@@ -116,7 +118,7 @@ let result = template.render(request).await?;
 
 语言列表只取第一个，没有数据时按 `en` 输出。数据与 [`kxed-i18n`](../../i18n/README.md#数字金额与日期) 相同，所以 `@kxed/fluent` 可以直接在直出里使用。浏览器自带的数据版本可能不同，个别语言水合前后文字会有差别。
 
-严格禁用并在静态冒烟阶段拦截 `fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等（含 `node:` 与 `llrt:` 前缀）。
+`fs`、`net`、`http`、`https`、`os`、`dgram`、`child_process`、`tls`、`dns`、`dns_cache`、`process` 等模块不能导入，带 `node:` 或 `llrt:` 前缀也一样。静态冒烟检查会拦下这些导入。
 
 ### 浏览器全局
 
@@ -183,7 +185,7 @@ Error: boom
 
 `SsrContributor` 按 `priority` 升序（同优先级按注册顺序）向 `context.plugins[namespace]`、响应头和 Cookie 提供数据；多个贡献者写入同一 `namespace` 时，后者同时覆盖数据和 `hydrate` 开关（最终 `hydrate = false` 的命名空间不会写入 `__KXED_DATA__`）。`SsrDocumentHook` 支持 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 五个插入位置。要在跳过 SSR 或失败后的入口页也运行，覆写 `apply_to_unrendered` 返回 `true`，或使用 `with_unrendered_document_hook`。
 
-`req.url` 和同源重定向校验优先使用本次请求的 `RequestOrigin`，包括 [SecurityPlugin](SECURITY.md) 信任的协议和转发主机信息。无法取得有效 Host 时才使用 `origin`。设置 `with_csp_nonce_header(true)` 后，响应头会加入本次请求的 nonce。可用 `with_csp_policy` 设置带 `{nonce}` 的模板，未提供时继承站点的 CSP。
+`req.url` 和同源重定向校验优先使用本次请求的 `RequestOrigin`，包括 [SecurityPlugin](HTTP-SECURITY.md) 信任的协议和转发主机信息。无法取得有效 Host 时才使用 `origin`。设置 `with_csp_nonce_header(true)` 后，响应头会加入本次请求的 nonce。可用 `with_csp_policy` 设置带 `{nonce}` 的模板，未提供时继承站点的 CSP。
 
 ## 产物校验、离线自检与配置项
 
@@ -214,6 +216,7 @@ Error: boom
 | `dir` | 无（必填或 builder 指定） | 构建产物根目录（含 `web/` 与 `server/`） |
 | `origin` | 无（缺省回退 `http://127.0.0.1`） | 请求缺少或无法解析 `RequestOrigin` 时使用的兜底 HTTP(S) Origin |
 | `mount_path` | `"/"` | SSR 挂载前缀 |
+| `public` | `true` | 页面与静态资源是否匿名可访问。设为 `false` 时由认证层拦截未登录请求；builder 为 `.with_public(...)` |
 | `pool_size` | `min(num_cpus, 4)` | 预热 QuickJS Worker 数量 |
 | `max_concurrency` | `4` | 并发信号量上限 |
 | `max_queued` | `max_concurrency` 的 4 倍 | 名额满时最多排队的请求数，`0` 表示满额立即 `503`；builder 为 `.with_max_queued(n)` |

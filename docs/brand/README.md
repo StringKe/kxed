@@ -27,9 +27,9 @@
 
 | 色彩角色 | Hex 色值 | 对应 CSS Token |
 | --- | --- | --- |
-| 主色亮端 | `#228be6` | `--kxed-blue-6` |
-| 品牌主色 | `#1971c2` | `--kxed-primary`（`--kxed-blue-8`） |
-| 主色深端 | `#145594` | `--kxed-primary-hover` 深阶 |
+| 主色亮端 | `#228be6` | `--kxed-blue-6`（浅色模式的 `--kxed-primary`） |
+| 品牌主色 | `#1971c2` | `--kxed-blue-8`（深色模式的 `--kxed-primary`） |
+| 主色深端 | `#145594` | 只用于标志图形，没有对应的颜色变量 |
 | 浅底次级光面 | `#e7f5ff` -> `#a5d8ff` | `--kxed-blue-0` / `--kxed-blue-2` |
 | 深色模式单标光面 | `#74c0fc` | `--kxed-blue-3` |
 | 深色背景底面 | `#141414` | `--kxed-dark-9` |

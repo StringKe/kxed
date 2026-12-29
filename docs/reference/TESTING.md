@@ -1,4 +1,6 @@
-# 集成测试客户端
+# 集成测试
+
+[参考手册](README.md)
 
 启用 `testing` 后，用 `TestApp::start(app).await?` 在测试进程中启动完整应用。HTTP、WebSocket、TCP 和 UDP 客户端会连接真实的本地端口。测试结束时调用 `app.shutdown().await?`，让测试同时检查停机错误。
 
@@ -8,25 +10,25 @@
 | 延迟工作、重试和事件 | [控制时间](#控制时间) · [执行 Task](#执行-task) · [推送断言](#eventbroadcast-与-push-断言) |
 | 过程内部校验或流式输出 | [直接调用](#直接调用-procedure) |
 | 握手、分帧和数据报 | [WebSocket](#websocket) · [TCP 与 UDP](#业务-tcpudp-与-cli-命令) |
-| 真正的命令进程、信号和节点重启 | [多进程](#并行与多进程) · [进程测试](../../../../tests/runtime/README.md) |
+| 真正的命令进程、信号和节点重启 | [多进程](#并行与多进程) · [进程测试](../../tests/runtime/README.md) |
 
 ## 选择测试配置
 
 未传 `App::config` 时，`TestApp::start` 使用 `kxed::testing::config()`，不读取配置文件和环境变量。Fabric、HTTP、TCP、UDP 均使用回环临时端口。显式传入 `App::config(loader)` 后，测试会原样使用这个加载器。需要读取测试配置目录又想保留临时端口时，先调用 `kxed::testing::ephemeral(loader)`。
 
-只有启用 `task-sqlite` 时，`config()` 和 `ephemeral(loader)` 才会把 Task 的默认文件地址改成 `sqlite::memory:`。这个[测试默认值](../server/public_config.rs)不会覆盖显式配置，也不会阻止[复用业务库](../../../runtime/docs/STORAGE.md#复用业务库)。若未启用 `task-sqlite`，未指定 Task 后端和地址，也没有可复用的业务库，普通任务就在进程内存中运行。
+只有启用 `task-sqlite` 时，`config()` 和 `ephemeral(loader)` 才会把 Task 的默认文件地址改成 `sqlite::memory:`。这个[测试默认值](../../crates/kxed/src/server/public_config.rs)不会覆盖显式配置，也不会阻止[复用业务库](../../crates/runtime/docs/TASK-STORAGE.md#复用业务库)。若未启用 `task-sqlite`，未指定 Task 后端和地址，也没有可复用的业务库，普通任务就在进程内存中运行。
 
 | 测试目标 | 配置与判据 |
 | --- | --- |
 | 普通任务只在当前进程执行 | 用默认测试配置。若已配置业务库但仍要隔离 Task，可将 `tasks.storage.backend` 显式设为 `"memory"`，此时存储 URL 不生效 |
-| 事务内提交 | 让业务和 Task 使用同一测试库。以 PostgreSQL 为例，启用 `seaorm-postgres` 和 `task-postgres`，只指定 `database.url`。SQLite 用同一个临时文件，两个连接池即使都写 `sqlite::memory:` 也各有一份库。分别断言提交后可见、回滚后不可见，见[事务记录测试](record_tests.rs) |
+| 事务内提交 | 让业务和 Task 使用同一测试库。以 PostgreSQL 为例，启用 `seaorm-postgres` 和 `task-postgres`，只指定 `database.url`。SQLite 用同一个临时文件，两个连接池即使都写 `sqlite::memory:` 也各有一份库。分别断言提交后可见、回滚后不可见，见[事务记录测试](../../crates/kxed/src/testing/record_tests.rs) |
 | 持久事件订阅或重启后恢复 | 给 `tasks.storage.url` 指定测试专用的持久库并启用对应驱动。不要保留 `backend = "memory"`。进程内存与内存 SQLite 都会被 `#[on(E, durable)]` 的预检拒绝 |
 
-测试连接了意料之外的库时，先检查传给 `App::config` 的加载器、编译特性和显式覆盖项。可对照[临时端口与存储默认值测试](../tests/config/task_storage.rs)。需要保留业务库、隔离任务库时，显式覆盖 `tasks.storage.url`，并使用不同的测试文件或命名空间。
+测试连接了意料之外的库时，先检查传给 `App::config` 的加载器、编译特性和显式覆盖项。可对照[临时端口与存储默认值测试](../../crates/kxed/src/tests/config/task_storage.rs)。需要保留业务库、隔离任务库时，显式覆盖 `tasks.storage.url`，并使用不同的测试文件或命名空间。
 
 需要记录 Outbox、同时停用后台投递时，启用 `domain-events` 并导入 `kxed::testing::TestConfigExt`。测试 Mesh 通信时用 `loader.without_domain_events()` 保留 Mesh。连 Mesh 也要关闭时，启用 `mesh` 并用 `loader.without_mesh_and_domain_events()`。
 
-将返回的加载器传给 `App::config`。应用在预检和启动时只为已注册或声明的插件将 `domain_events.enabled` 或 `mesh.enabled` 设为 `false`。手工写入未注册插件的配置仍会报错。插件自身的 `with_config` 仍优先，见[预设用例](../../tests/domain_events_preset.rs)。
+将返回的加载器传给 `App::config`。应用在预检和启动时只为已注册或声明的插件将 `domain_events.enabled` 或 `mesh.enabled` 设为 `false`。手工写入未注册插件的配置仍会报错。插件自身的 `with_config` 仍优先，见[预设用例](../../crates/kxed/tests/domain_events_preset.rs)。
 
 预设只停用当前应用的后台投递。测试应使用独立的 Outbox 和 Redis 命名空间。写入事件仍会发送唤醒通知，共用 Outbox 的其他进程仍可投递；显式调用投递或重放也能外发。
 
@@ -88,7 +90,7 @@ user.get("/me").await.assert_status(401);
 ```
 
 - **受虚拟时钟驱动**：签名 URL / Token 过期、认证记录与 JWT `exp`/`nbf`、内存与 SQL Session 过期、进程内 `RateLimiter`、延迟 Task 到期与重试退避。
-- **仍走真实单调时钟（测试中请配短超时）**：Task 存储租约与保留期、Redis 限流、全局 `tower_governor` 限流、Redis Session 过期及原生 Tokio 定时器。
+- **仍走真实单调时钟（测试中请配短超时）**：Task 存储租约与保留期、Redis 限流、`SecurityPlugin` 的全局请求限流、Redis Session 过期及原生 Tokio 定时器。
 
 ## Task 提交断言
 
@@ -148,6 +150,8 @@ let mut stream = app.subscribe("orders.ticks", ()).await?;
 
 `app.ws(path)` 携带同源 `Origin` 建立原始 WebSocket 连接并返回 `TestWs`（单次接收超时 5 秒）：
 
+握手需要带 `Authorization` 等请求头时用 `app.ws_with(path, headers)`。服务端拒绝握手时两者返回 `TestWsError::Rejected`，里面有状态码和响应体。要验证未登录被拒，就匹配这个变体。
+
 | `TestWs` 方法 | 作用 |
 | --- | --- |
 | `send_text`、`send_binary`、`send_json(&value)` | 发送文本、二进制或 JSON 数据帧 |
@@ -169,9 +173,9 @@ let mut stream = app.subscribe("orders.ticks", ()).await?;
 
 同一进程中的 `TestApp` 会排队，前一个应用停机或被释放后才能启动下一个。验证多实例协作时，在 Unix 上用 `TestCluster::builder(binary)` 启动独立进程。进程内的提交记录、事件记录和 `TestClock` 不会传播给它们。
 
-1. 默认启动两个节点，`nodes(n)` 改变数量，`env(key, value)` 可覆盖传给各进程的监听、种子和存储配置。[测试集群](cluster.rs)默认用 `KXED__TASKS__STORAGE__URL` 给各节点指向同一个临时 SQLite 文件的绝对路径。目标程序须启用 `task-sqlite`，也可以改用已编入驱动的共享库。若程序显式选择 `memory`，只覆盖 URL 无法切换后端。
+1. 默认启动两个节点，`nodes(n)` 改变数量，`env(key, value)` 可覆盖传给各进程的监听、种子和存储配置。[测试集群](../../crates/kxed/src/testing/cluster.rs)默认用 `KXED__TASKS__STORAGE__URL` 给各节点指向同一个临时 SQLite 文件的绝对路径。目标程序须启用 `task-sqlite`，也可以改用已编入驱动的共享库。若程序显式选择 `memory`，只覆盖 URL 无法切换后端。
 2. 多节点启动时，第一个节点会在其他节点就绪后重启一次。`start().await?` 返回后再读取 `node(index)`，并在各节点调用 `wait_live_nodes(index, expected, timeout)`，确认成员已经互见。
 3. `stop` 暂停进程，`resume` 恢复。`kill` 后该节点的地址为 `None`。`restart` 重启后重新读 PID 和地址。按 `log_path(index)` 查本节点的合并日志，重启会追加到同一文件。
 4. 使用共享 SQLite 时，测试进程自身不要打开同一个库。暂停工具会避开持写锁的瞬间，若返回 `TimedOut` 或 `NotFound`，目标仍在运行。测试结束释放集群会清理子进程，若要检查优雅退出，应在释放前单独验证信号和退出码。
 
-见[冻结、恢复与重启用例](../../../smoke/tests/cluster.rs)和[独立进程测试说明](../../../smoke/README.md)。
+见[冻结、恢复与重启用例](../../crates/smoke/tests/cluster.rs)和[独立进程测试说明](../../crates/smoke/README.md)。

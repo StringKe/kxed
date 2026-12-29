@@ -20,10 +20,12 @@
 | --- | --- |
 | Kustomize 与拓扑不变量 | 渲染 `template`、`app`、`split` 与两阶段 `rollback`：强制 30s 退出窗口、无 `preStop`、非 root 只读根文件系统、私网隔离运维端口、PSK 仅经 Secret/配置卷注入，以及多数派滚动不变量 `2 × quorum > sum(replicas + maxSurge)` 且 `sum(replicas) - sum(maxUnavailable) >= quorum` |
 | EC2 与 systemd | `xtask ec2-env-contract` 检查环境预设和代理句柄上限。命令与服务共用沙箱，服务另查启动预检、`RestartPreventExitStatus=78` 和 `WatchdogSec=30s` |
-| `static-proxy.sh` | 检查 NGINX、Caddy 语法和转发头，确认公网屏蔽 `/metrics`、`/healthz`、`/readyz`。核对 Traefik 每客户端并发上限 256 和上游空闲超时 20 秒 |
+| `static-proxy.sh` | 核对 NGINX、Caddy 与 Ingress 的端口、缓冲、停机时限和上游空闲超时。EC2 的 NGINX 与 Caddy 对公网 `/metrics` 返回 404，并把 `/readyz` 转发到私网 9090。Traefik 每客户端并发上限 256，上游空闲超时 20 秒 |
 | `static-entrypoint.sh` | 用替身二进制验证容器入口：服务启动前预检透传全局选项、运维命令与 `--help` 跳过预检、服务模式误传 `--json`/`--color` 以退出码 64 拦截 |
-| `static-observability.sh` | 调用 `promtool` 校验 `prometheus-*.yaml` 告警规则与单测，校验 Grafana 看板 JSON，并用失配指标反向验证私网指标断言必定输出 `FAIL` |
+| `static-observability.sh` | 调用 `promtool` 校验 `prometheus-*.yaml` 告警规则与单测，校验 Grafana 看板 JSON |
 | `static-manifests.sh` | 核对镜像 digest 与 Compose 一致、Dockerfile 工具链对齐 `rust-toolchain.toml` 且带 `--locked`、不暴露 `9090`、通用模板零硬编码安全配置且 `.dockerignore` 排除本地配置与库文件 |
+
+`static.sh` 还会给私网指标断言一组对不上的指标，确认它输出 `FAIL`。
 
 Compose 拓扑单独跑 `cargo xtask compose-contract`。运行[Compose 校验脚本](../../deploy/compose/validate.sh)可一并检查 Compose 渲染结果。若某个 Kustomize 变体失败，可单独渲染并将内容传给相同的约束检查。
 
@@ -54,7 +56,7 @@ kind delete cluster --name kxed-schema
 
 `k8s-runtime` 检查以下行为。
 
-| 验证维度 | 覆盖合同与断言 |
+| 验证维度 | 检查内容 |
 | --- | --- |
 | 拓扑演进与切换 | 依次切换 `app`、`split` 与两阶段 `rollback`，经 `wait-app-endpoints.sh` 确认三类 EndpointSlice 收敛后再前台级联清理旧工作负载 |
 | 全协议与鉴权互通 | `protocol-smoke` 验证匿名回 401、越权回 403，合法 JWT 跑通 HTTP、WS、TCP、UDP、Task 及 `public -> background -> public` 跨 Pod 事件回推 |

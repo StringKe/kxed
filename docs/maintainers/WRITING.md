@@ -9,8 +9,9 @@
 | 项目首页 | 用途、最小工程、两次请求与结果 | [README](../../README.md) |
 | 教程 | 一个能运行的工程，按顺序写文件、执行命令、核对输出 | [guide](../guide/README.md) |
 | 操作指南 | 已有项目的前提、动作、成功信号和失败恢复 | [how-to](../how-to/README.md) 或对应部署目录 |
-| 参考手册 | 输入、默认值、约束、返回值与错误 | [reference](../reference/README.md) 或对应包的 `docs/` |
+| 参考手册 | 输入、默认值、约束、返回值与错误 | [reference](../reference/README.md) 或对应包的 `docs/`，按下节的表选 |
 | 原理 | 用一个场景解释为什么这样设计、代价和适用范围 | [concepts](../concepts/README.md) |
+| 设计稿 | 还要改代码才能完成的方案，或跨端结构的说明 | [design](../design/README.md)。实施完后把仍然有效的规则并进手册，再删掉设计稿 |
 | 示例 | 依赖、启动、验证和清理命令 | [examples](../../examples/README.md) 的项目目录 |
 | 维护 | 改动范围、检查命令和失败处理 | [maintainers](README.md) |
 
@@ -18,7 +19,31 @@
 
 把「框架提供完善的内置配置预检能力」改为「运行 `./app config check`。命令失败时，按报告中的键名修改配置，再次检查」。读者能据此继续操作。
 
-目录用 `README.md` 导航，独立文档用大写短横线文件名。每次新增页面，在所属索引加链接。删除标题时同步修改指向它的链接。
+每次新增页面，在所属索引加链接。删除标题时同步修改指向它的链接。
+
+### 参考手册放哪个目录
+
+看使用者怎样得到这个能力，不看代码写在哪个包里。
+
+| 能力怎样启用 | 目录 | 例子 |
+| --- | --- | --- |
+| 有了 `App` 就能用，最多再开一个 Cargo 特性 | `docs/reference/` | HTTP、加密、上传、测试 |
+| 要在 `App` 上注册官方插件，从 `kxed::plugins` 导入 | `crates/plugins/docs/` | 数据库、认证、账本 |
+| 任务、事件、推送、有状态对象与节点通信 | `crates/runtime/docs/` | TASK、EVENT |
+| 服务端页面、组件与管理后台 | `crates/livecell/docs/` | SDUI、FLY |
+| 自己写插件 | `crates/core/docs/` | PLUGIN |
+
+账本和电子表格的代码在独立的包里，使用者仍然从 `kxed::plugins` 导入，手册因此放在插件目录。其余包只写 `README.md`，说明这个包做什么、怎样单独依赖、手册在哪里。
+
+包的 `docs/` 只放手册。教程、设计稿和维护流程放在仓库的 `docs/` 下，读者不用先猜它属于哪个包。源码目录 `src/` 里不放使用手册，那里的文档没有索引链接，代码示例也不受检查。给改代码的人看的说明写成模块注释。
+
+### 文件怎么命名
+
+- 目录的导航页叫 `README.md`，其他文档用大写短横线命名。教程用两位序号加小写主题，例如 `05-database.md`。
+- 名字写出主题，单看文件名就知道内容。`TASK-STORAGE.md` 能看出是任务的存储，`STORAGE.md` 会和文件存储混淆。
+- 新手册不要和其他目录里的手册重名，正文只写文件名时读者才找得到。插件手册与它支撑的底层手册主题相近时，在名字里写出差别，例如 `LIVECELL.md` 讲运行时，`LIVECELL-HOST.md` 讲怎样接进应用。
+- 同一主题有多篇时用相同前缀，例如 `AUTH.md`、`AUTH-SETUP.md`、`AUTH-SYNC.md`。
+- 名字里不写状态和版本。`REDESIGN`、`V2` 这类词在方案落地后就不再准确。
 
 ## 哪些改动要一起写
 
@@ -108,6 +133,7 @@ cargo xtask guide-check
 | 链接、锚点与目录树 | `links.rs`、`slug.rs`、`layout.rs`、`doc_index.rs`、`table_columns.rs` |
 | 节号与外部站点链接 | `section_refs.rs`、`site_links.rs`、`published_docs.rs` |
 | 代码路径、特性与补丁 | `code_paths.rs`、`features.rs`、`patches.rs`、`patch_retirement.rs`、`licenses.rs` |
+| 代理说明里的名字与手册路径，`ai docs` 命令打印的文档路径 | `guide_names.rs`、`cli_catalog.rs` |
 | 代码示例、摘录与 curl | `snippets.rs`、`hidden_lines.rs`、`excerpts.rs`、`curl.rs`、`escape_hatch.rs` |
 | 配置键与进程内数据面 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
 | 指标、错误码、告警与工具 | `metrics.rs`、`codes.rs`、`sources.rs`、`alerts.rs`、`tools.rs`、`diagnostics.rs` |

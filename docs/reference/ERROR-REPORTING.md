@@ -1,28 +1,35 @@
 # 错误上报
 
+[参考手册](README.md)
+
 `App::report_errors` 接收脱敏的 `ErrorEvent`。HTTP 5xx、panic、后台任务失败和事件订阅错误会自动上报。
 
-需要改变返回给调用方的错误内容时，使用[错误响应格式化](../../../../docs/reference/ERRORS.md)。需要保留业务操作历史时，使用[审计记录](../../../../docs/reference/AUDIT.md#记录业务操作)。这里的上报会采样，过载时也可能丢弃事件。
+需要改变返回给调用方的错误内容时，使用[错误响应格式化](ERRORS.md)。需要保留业务操作历史时，使用[审计记录](AUDIT.md#记录业务操作)。这里的上报会采样，过载时也可能丢弃事件。
 
 ## 快速上手
 
 示例忽略 `conflict`，其余错误按 20% 采样。
 
-```rust
+<!-- 不编译：只展示注册方式，需放进应用入口 -->
+```rust,ignore
 App::new()
     .report_errors(|event: &kxed::report::ErrorEvent| eprintln!("{event:?}"))
     .dont_report(["conflict"])
     .report_sample(0.2)
 ```
 
-外部服务失败后改用缓存返回 200 时，用 `ctx.report(&error)` 主动上报。错误类型需实现 `CallFailure`。
+外部服务失败后改用缓存返回 200 时，用 `ctx.report(&error)` 主动上报。错误类型需实现 `CallFailure`，[HTTP 客户端](../../crates/plugins/docs/HTTP-CLIENT.md)的错误已经实现。
 
-```rust
-match client.get(url).json::<Rates>().await {
-    Ok(rates) => Ok(Json(rates)),
-    Err(error) => {
-        ctx.report(&error);
-        Ok(Json(cached_rates))
+<!-- 不编译：Rates 与 cached_rates 由应用提供 -->
+```rust,ignore
+async fn rates(ctx: AppCtx) -> Result<Json<Rates>, AppErr> {
+    let request = ctx.http()?.get("https://rates.example.com/latest");
+    match request.receive_json::<Rates>().await {
+        Ok(rates) => Ok(Json(rates)),
+        Err(error) => {
+            ctx.report(&error);
+            Ok(Json(cached_rates()))
+        }
     }
 }
 ```

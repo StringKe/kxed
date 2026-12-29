@@ -1,5 +1,7 @@
 # 复式账本
 
+[官方插件](README.md)
+
 一笔转账同时记入借方与贷方。资金需要先冻结再结算时，先预留金额，再确认或撤销。应用接入见[账本教程](../../../docs/guide/27-ledger.md)。
 
 ## 核心能力
@@ -56,11 +58,11 @@ assert!(engine.trial_balance(1).balanced);
 | `LinkedEventFailed` / `LinkedChainOpen` | 链内其他单据失败，或末笔仍带 `LINKED`。检查整条链，避免只重提其中一笔 |
 | `NeedColdLoad(id)` | 同步引擎缺少历史单据。服务层会合并相同 ID 的回查，仅重跑涉及该单据的原子链 |
 
-将同一组中除末笔以外的转账标记为 `LINKED`，末笔去掉该标志。一次传入多组时，原子性按链划分。`is_committed()` 只对 `Ok` 和 `VoidedNoop` 返回真。参照[原子链与冷数据回查测试](../tests/runtime_regression.rs)。
+将同一组中除末笔以外的转账标记为 `LINKED`，末笔去掉该标志。一次传入多组时，原子性按链划分。`is_committed()` 只对 `Ok` 和 `VoidedNoop` 返回真。参照[原子链与冷数据回查测试](../../ledger/tests/runtime_regression.rs)。
 
 ### 预留、确认和退款
 
-[部分确认测试](../src/core/tests/finance.rs)从可用余额 1000 开始。
+[部分确认测试](../../ledger/src/core/tests/finance.rs)从可用余额 1000 开始。
 
 1. 以单号 201 提交 `PENDING`，预留 400，可用余额变为 600。
 2. 以新单号 202 提交 `POST_PENDING`，设 `pending_id = 201`，确认 260。剩余 140 一并释放，可用余额回到 740，收款账户的已入账额增加 260。
@@ -80,6 +82,7 @@ assert!(engine.trial_balance(1).balanced);
 | --- | --- | --- |
 | `ledger.backend` | `memory` | 存储后端：`memory`、`wal` 或 `sql`（多实例集群下 `memory` 与 `wal` 默认 fail-closed，除非在 `fabric.allow_process_local` 显式承认 `ledger`） |
 | `ledger.wal_dir` | `./data/ledger-wal` | `backend = "wal"` 时的本地日志与快照目录 |
+| `ledger.table_prefix` | 未设置 | SQL 后端的表名前缀，非法值在预检和启动时拒绝 |
 | `ledger.batch_size` | `64` | `GroupCommitter` 单次攒批上限（`1..=4096`） |
 | `ledger.batch_wait` | `2ms` | 攒批等待窗口时长（`0ms..=5s`） |
 | `ledger.hot_window_limit` | `100000` | 单分片热窗口保留的已完结单据上限（`0` 表示不限制） |
@@ -99,7 +102,7 @@ assert!(engine.trial_balance(1).balanced);
 
 ### 共享 SQL 的单写者与安全交接
 
-`ledger.backend = "sql"` 只提供共享持久化存储与基于 `fence`（代次令牌）的并发守卫，不自带选主或跨进程归属仲裁。多个未组网实例共用同一 SQL 库时，每个进程都会把同一 `group_id` 视为 `Owned` 并各自推进 `fence`。进程角色（如 `worker`）、队列白名单、关闭任务调度或共用同一数据库，都不等价于指定账本所有者。
+`ledger.backend = "sql"` 只提供共享持久化存储与基于 `fence`（代次令牌）的并发守卫，不自带选主或跨进程归属仲裁。多个未组网实例共用同一 SQL 库时，每个进程都会把同一 `group_id` 视为 `Owned` 并各自推进 `fence`。进程角色（如 `worker`）、队列白名单、关闭任务调度或共用同一数据库，都不能指定账本所有者。
 
 并非所有只读接口都对当前写者无害，调用前须区分是否触发分片认领：
 
@@ -119,4 +122,4 @@ assert!(engine.trial_balance(1).balanced);
 4. 新所有者装载分片，核对账户状态、事件流与 `commit_seq` 一致后再放行写流量。
 5. 交接期间若遇到 `Indeterminate` 或结果未明的写入，先按原业务流水号查证，重试时保持相同 ID 与内容，禁止换号盲目重发。
 
-核对故障恢复时，可按[放置测试](../tests/integration/placement.rs)切换所有权，按[多进程共享 SQL 归属与交接测试](../tests/multiprocess_sql_ownership.rs)验证三进程单写者隔离、只读事件流与代次交接，按[运行时回归测试](../tests/runtime_regression.rs)检查并发换代和原子链回查。集群示例见[共识账本](../../../examples/consensus-ledger/README.md)。
+核对故障恢复时，可按[放置测试](../../ledger/tests/integration/placement.rs)切换所有权，按[多进程共享 SQL 归属与交接测试](../../ledger/tests/multiprocess_sql_ownership.rs)验证三进程单写者隔离、只读事件流与代次交接，按[运行时回归测试](../../ledger/tests/runtime_regression.rs)检查并发换代和原子链回查。集群示例见[共识账本](../../../examples/consensus-ledger/README.md)。

@@ -151,7 +151,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-注册和登录还应按来源限制尝试次数，见[来源与限流](../../crates/plugins/docs/SECURITY.md#来源-key-与限流)。
+注册和登录还应按来源限制尝试次数，见[来源与限流](../../crates/plugins/docs/HTTP-SECURITY.md#来源-key-与限流)。
 
 ## 验证
 

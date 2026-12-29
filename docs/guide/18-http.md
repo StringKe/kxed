@@ -104,7 +104,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 请求提取与类型化配置
 
-`echo` 先拿到 `AppCtx`，再把请求体解析成 `EchoRequest`。通常一次只能消费一遍请求体，所以把读取正文的提取器放在最后。解析失败时不会调用 `echo`。
+`echo` 先拿到 `AppCtx`，再把请求体解析成 `EchoRequest`。请求体只能读一遍，所以把读取正文的提取器放在最后。解析失败时不会调用 `echo`。
 
 | 参数类型 | 用途 | 参数位置要求 |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-运行 `cargo test`。断言失败时查看 `diagnosis:` 提示和[测试说明](../../crates/kxed/src/testing/README.md)。
+运行 `cargo test`。断言失败时查看 `diagnosis:` 提示和[测试说明](../reference/TESTING.md)。
 
 ## 常见排错
 

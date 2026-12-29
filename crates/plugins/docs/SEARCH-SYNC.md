@@ -1,5 +1,7 @@
 # 同步业务表与搜索索引
 
+[官方插件](README.md) · [文章检索示例](../../../examples/search/README.md)
+
 外部索引允许短暂延迟时，用 `Search::record_change` 在业务事务内记录变更。后台工作进程合并同一主键的变更并投递。投递可能重复，各引擎处理旧版本的方式见[版本与乱序](#版本与乱序)。
 
 ```mermaid
@@ -36,13 +38,13 @@ flowchart TD
 
 同一索引同一主键的多次变更可以合并。投递端再把多个主键合成一批，减少发往外部引擎的请求。
 
-**自定义存储要同时修改写入端。** `with_sync_store` 可以把自定义 `SearchSyncStore` 交给后台投递器，`with_table_prefix` 和 `with_sync_tables` 可以调整其 SQL 表名。业务事务中使用同一个存储的 `record_changes_in_tx`。
+**换存储或改表名。** `with_sync_store` 把自定义 `SearchSyncStore` 交给插件，`with_table_prefix` 和 `with_sync_tables` 调整默认 SQL 存储的表名。插件提供的 `Search` 句柄和 `SyncRelay` 使用同一个存储，[`record`、`record_change` 和 `record_changes`](../src/search/sync/handle.rs) 写入它的 SQL 表。自定义存储没有 SQL 表时，这三个方法返回 `SearchError::Unsupported`，业务事务改用该存储的 `record_changes_in_tx`。
 
-[Search 句柄的便捷方法](../src/search/sync/handle.rs)仍直接用默认表，包括 `record`、`record_change`、`record_changes`、`sync_status`、死信接口和 `import`。如果只替换投递器的表名，可能出现找不到表或写入成功却没有投递。自定义接入要分别核对事务写入、领取和查询使用的表名。
+自己组装投递器时要注意，`SyncRelay::new` 固定使用默认表名。用了自定义存储或表名时改用 `SyncRelay::with_store`，传入写入端使用的同一个存储。
 
 ### 业务事务内写入规则
 
-1. 先在事务中更新或删除业务行。使用默认存储时，随后调用 `Search::record::<Entity>(&txn, &model)`，或直接传入索引和主键调用 `record_change(&txn, index, key)`。批量登记用 `record_changes`。
+1. 先在事务中更新或删除业务行。使用 SQL 存储时，随后调用 `Search::record::<Entity>(&txn, &model)`，或直接传入索引和主键调用 `record_change(&txn, index, key)`。批量登记用 `record_changes`。
 2. 写入失败时回滚业务事务。业务修改和变更记录一起提交后，投递器才能看见新状态。
 3. Outbox 只记录 1 到 255 字节的单列主键字符串。投递器回读业务表，行不存在或 `Searchable::document()` 返回 `None` 时向引擎发送删除指令。
 
@@ -111,12 +113,12 @@ flowchart TD
 
 `SearchPlugin` 启动时对 `SyncRegistry` 登记的每个实体执行一次 `ensure_index`：
 
-- **外部引擎暂不可达不阻断启动**：若启动时引擎返回 `Unavailable`（如容器尚在拉起），仅记录 `warn` 并正常通过 `/readyz`，待首次检索或写入该索引时单飞自动补建。
-- **Schema 冲突立即拒启**：若线上已有索引的字段类型与代码声明冲突，启动直接失败报错，杜绝带病运行。
+- **外部引擎暂不可达不阻断启动**：若启动时引擎返回 `Unavailable`（如容器尚在拉起），仅记录 `warn` 并正常通过 `/readyz`，首次检索或写入该索引时自动补建，并发请求共用同一次建索引。
+- **Schema 冲突立即拒启**：若线上已有索引的字段类型与代码声明冲突，启动直接失败报错。
 
 ## 改字段类型
 
-当需要修改 Elasticsearch 或 OpenSearch 已有字段的数据类型时，按以下四步平滑在线迁移：
+当需要修改 Elasticsearch 或 OpenSearch 已有字段的数据类型时，按以下四步在线迁移：
 
 1. **升级索引名并发布**：在代码中修改字段类型的同时将 `Searchable::INDEX` 改为新名字（如 `articles_v2`）并滚动发布，新进程启动自动创建新索引并开始同步新变更。
 2. **首次全量导入**：调用 `Search::import::<M>(ImportOptions::default())` 导入存量数据。
@@ -127,7 +129,7 @@ flowchart TD
 
 用 `search dead list <index>` 确认失败范围。修好映射或数据后，用 `search dead retry <index> <id>...` 重新入队。变更命令 `search dead retry`、`search relay run` 和 `search outbox purge` 支持 `--dry-run` 只读预览，见[命令测试](../src/search/commands/dry_run.rs)。
 
-在默认表上调用 `Search::dead_letters` 时，用上一页末条 ID 作为下一页的 `after`。`replay_dead_letters` 会以新序号重新入队，投递时读取当前业务行。逐页检查返回的 `error` 和 `next`，中途失败前已经入队的记录仍然有效。只重放指定记录时用 `replay_dead_letters_by_id`，不存在或属于其他索引的 ID 会被跳过。
+调用 `Search::dead_letters` 时，用上一页末条 ID 作为下一页的 `after`。`replay_dead_letters` 会以新序号重新入队，投递时读取当前业务行。逐页检查返回的 `error` 和 `next`，中途失败前已经入队的记录仍然有效。只重放指定记录时用 `replay_dead_letters_by_id`，不存在或属于其他索引的 ID 会被跳过。
 
 同步运行期导出以下 Prometheus 指标（配套 `KxedSearchSyncLagHigh`、`KxedSearchSyncRelayStalled` 等预置告警）：
 

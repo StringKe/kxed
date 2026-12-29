@@ -1,4 +1,7 @@
 mod alerts;
+mod cli_catalog;
+#[cfg(test)]
+mod cli_catalog_tests;
 mod cluster_keys;
 #[cfg(test)]
 mod cluster_keys_tests;
@@ -47,6 +50,9 @@ mod fixtures_tests;
 mod glossary_coverage;
 #[cfg(test)]
 mod glossary_coverage_tests;
+mod guide_names;
+#[cfg(test)]
+mod guide_names_tests;
 mod guide_pages;
 #[cfg(test)]
 mod guide_pages_tests;

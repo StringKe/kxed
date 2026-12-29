@@ -2,6 +2,8 @@
 
 准备 `grpcurl`。示例用 [protox](build.rs) 构建协议，编译时不依赖系统安装的 `protoc`。HTTP 首页、一次问候、服务端倒计时和异步归档共用 8080 端口。
 
+配置步骤见 [TLS、HTTP/2 与 gRPC 教程](../../docs/guide/25-tls-grpc.md)。
+
 ## 启动
 
 服务监听 `127.0.0.1:8080`，允许明文 HTTP/2。归档任务写入 `kxed-tasks.sqlite`。

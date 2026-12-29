@@ -138,7 +138,7 @@ curl --fail --silent http://127.0.0.1:8080/openapi.json | grep -o '"/rate"'
 
 ## 列表分页
 
-换成数据库查询时，页码分页和游标分页都需要稳定的顺序。同一时间戳可能对应多行，可再按唯一主键排序。参数和响应结构见[分页参考](../../crates/core/src/handler/pagination/README.md)。
+换成数据库查询时，页码分页和游标分页都需要稳定的顺序。同一时间戳可能对应多行，可再按唯一主键排序。参数和响应结构见[分页参考](../reference/PAGINATION.md)。
 
 | 分页方式 | 提取器与查询参数 | 构造方法 | 适用场景 |
 | --- | --- | --- | --- |
@@ -161,7 +161,7 @@ curl --fail --silent http://127.0.0.1:8080/openapi.json | grep -o '"/rate"'
 
 示例的 `.retry(3, Duration::from_millis(200))` 最多尝试三次，含第一次请求。连接失败以及 `408`、`429`、`503` 可以触发重试。超时和其余 `5xx` 还要求请求具备幂等性。调用上游写接口时，要先约定幂等键并确认上游会去重。
 
-传输层也可能自行重发，例如 HTTP/2 对端返回 `REFUSED_STREAM`。需要关闭该行为时，设置 `.protocol_retry(ProtocolRetryPolicy::Never)`。若应用层也只允许一次尝试，还需去掉 `.retry(3, …)` 或把次数改为 `1`。详见[出站 HTTP](../../crates/plugins/docs/HTTP-CLIENT.md)。
+传输层也可能自行重发，例如 HTTP/2 对端返回 `REFUSED_STREAM`。需要关闭该行为时，设置 `.protocol_retry(ProtocolRetryPolicy::Never)`。若应用层也只允许一次尝试，还需去掉 `.retry(3, ..)` 或把次数改为 `1`。详见[出站 HTTP](../../crates/plugins/docs/HTTP-CLIENT.md)。
 
 ## 常见排错
 

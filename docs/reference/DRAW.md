@@ -1,14 +1,14 @@
 # 随机抽取与结果核验
 
+[参考手册](README.md)
+
 用 `kxed::utils::draw` 洗牌、不放回抽取或公开核验抽签结果。开启 `utils-draw` 后直接调用，无需注册插件。
 
 ## 快速接入
 
-`utils-draw` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["utils-draw"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["utils-draw"] }
 ```
 
 下面的 Procedure 演示从一组字符串中抽取指定数量的结果。正式活动应从服务端读取已经确认的名单，先检查参与资格、人数和名额。抽取按位置去重，同一用户多次出现在名单中仍可能多次入选。
@@ -93,7 +93,7 @@ fn draw_with_custom_source() -> Result<(), DrawError> {
 
 ### Commit-Reveal 公开核验见证
 
-[Commitment::verify](../../utils/src/draw/commitment.rs) 按收到的结果长度重新抽取。承诺只绑定种子，应用还需提前公布候选名单、顺序和抽取数量。否则即使核验通过，也无法证明公布了全部名额。
+[Commitment::verify](../../crates/utils/src/draw/commitment.rs) 按收到的结果长度重新抽取。承诺只绑定种子，应用还需提前公布候选名单、顺序和抽取数量。否则即使核验通过，也无法证明公布了全部名额。
 
 1. 抽取前固定本轮标识、名单、顺序与名额。用 `Seed::random()?` 生成种子，调用 `Commitment::new(seed)`，公布 64 个十六进制字符组成的承诺值，保管好 `reveal`。
 2. 用同一个揭示值调用 `reveal.shuffle` 或 `reveal.pick_without_replacement`，保存有序结果。

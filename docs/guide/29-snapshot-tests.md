@@ -143,4 +143,4 @@ curl --fail --silent --header 'Content-Type: application/json' --data '{"item":"
 | 第二次跑 `cargo test` 快照对比失败 | 新增动态字段，或本应固定的字段发生变化 | 先确认变化是否符合契约。只替换确实需要忽略的字段，并单独检查它的业务约束 |
 | 修改接口结构后 `.snap` 文件快照报错 | 返回结构有意变更，旧快照尚未更新 | 安装 `cargo-insta` 后运行 `cargo insta review` 逐条审阅确认新快照 |
 
-继续阅读 [HTTP 参考的 TestApp 方法](../reference/HTTP.md#testapp-方法)、[SPEC 第 1.1 节](../reference/SPEC.md#11-能力边界)、[`crates/kxed/src/testing/README.md`](../../crates/kxed/src/testing/README.md)。
+继续阅读 [HTTP 参考的 TestApp 方法](../reference/HTTP.md#testapp-方法)、[SPEC 第 1.1 节](../reference/SPEC.md#11-能力边界)、[集成测试参考](../reference/TESTING.md)。

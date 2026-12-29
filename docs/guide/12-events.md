@@ -82,7 +82,9 @@ async fn count_seen(_event: OrderPlaced) {
 }
 ```
 
-新建 `src/main.rs`，注入计数器并挂载 `/ws` 实时看板入口（`#[event]`、`#[on]` 与 `#[mutation]` 在编译期自动注册）。
+`#[event]`、`#[on]` 与 `#[mutation]` 在编译期自动注册，启动入口不用逐个登记。
+
+新建 `src/main.rs`，注入计数器并挂载 `/ws` 实时看板入口。
 
 ```rust
 mod orders;
@@ -165,7 +167,7 @@ order_events_seen_total 1
 
 快速示例没有启用 SQL 事务发布。接入业务数据库时，先为主包选择匹配的驱动。例如 SQLite 同时开启 `seaorm-sqlite` 和 `task-sqlite`。内存 SQLite 的不同连接池各有自己的库，联调时用同一个临时文件。
 
-任务存储必须与业务事务使用同一个 SQL 库。本例只声明了两个普通订阅者，单独配置 `database.url` 不会打开完整任务存储。可以显式把 `tasks.storage.url` 指向同一个业务库。若另外声明了 Task 或 `#[on(E, durable)]`，也可按[存储选择规则](../../crates/runtime/docs/STORAGE.md)复用业务库。
+任务存储必须与业务事务使用同一个 SQL 库。本例只声明了两个普通订阅者，单独配置 `database.url` 不会打开完整任务存储。可以显式把 `tasks.storage.url` 指向同一个业务库。若另外声明了 Task 或 `#[on(E, durable)]`，也可按[存储选择规则](../../crates/runtime/docs/TASK-STORAGE.md)复用业务库。
 
 用 `begin_write` 开启事务，在事务中保存订单，再调用 `ctx.emit(event).within(&txn).await?`。只有提交后才会派发，回滚时订单与事件一起撤销。验证时各做一次提交和回滚，回滚那笔不应产生回执。可运行代码见[下单示例](../../examples/task-queues/src/orders.rs)。
 

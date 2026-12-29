@@ -91,7 +91,7 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 
 ## 客户端 IP
 
-用 `ClientIp` 提取来源地址，按 IP 限流用 `client.bucket()`。禁止直接信任客户端传来的 `X-Forwarded-For`。
+用 `ClientIp` 提取来源地址，按 IP 限流用 `client.bucket()`。不要直接信任客户端传来的 `X-Forwarded-For`，客户端可以随意填写它。
 
 走代理时，在 `Cargo.toml` 启用 `security` 并注册 `SecurityPlugin`。
 
@@ -122,7 +122,7 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 明文 gRPC 客户端连 `8080` 握手失败 | 默认端口仅开 HTTP/1.1，未打开明文 HTTP/2（h2c）支持 | 同时开启 `server.http.h2.enabled = true` 与 `server.http.h2.h2c = true`（或配置进程内 TLS） |
+| 明文 gRPC 客户端连 `8080` 握手失败 | 默认端口仅开 HTTP/1.1，未打开明文 HTTP/2（h2c）支持 | 同时开启 `server.http.h2.enabled = true` 与 `server.http.h2.h2c = true`。改用进程内 TLS 时不需要 `h2c`，但仍要开启 `h2.enabled` |
 | 挂在反向代理后 `ClientIp` 全是代理内网 IP | 未启用可信代理转发头解析策略 | 注册 `SecurityPlugin` 并配置 `security.trusted_proxy.policy = "forwarded_headers"` 与代理 `cidrs` |
 | 长时间上传多条 gRPC 消息后中断 | 默认按整个请求体计大小，且受普通请求超时约束 | 确认请求使用 HTTP/2，按需设置 `server.http.grpc.streaming = true`。仍要检查单条消息大小、空闲时长和代理超时 |
 

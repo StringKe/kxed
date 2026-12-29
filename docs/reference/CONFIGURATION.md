@@ -1,5 +1,7 @@
 # 配置参考
 
+[参考手册](README.md)
+
 | 问题 | 位置 |
 | --- | --- |
 | 单机或多实例需要哪些键 | [最少配置](#最少配置) · [进程默认行为](#进程缺省行为) |
@@ -289,7 +291,7 @@
 - 二进制包含 `#[resident]` 声明且 `residents.hosting.enabled = true`（默认）时，必须保持 `tasks.execution.enabled = true`。否则预检与启动均失败，错误信息以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。只转发请求、不托管实体的网关节点设 `residents.hosting.enabled = false`。
 - `server.http.max_body_bytes` 与 `security.max_body_bytes` 都不能小于 Livecell 的 `max_upload_bytes`。
 - 开启 `server.http.grpc.streaming = true` 时必须同时开启 `server.http.h2.enabled = true`。
-- `server.http.handler_timeout` 不能小于 Livecell 的 `command_timeout` 加 100ms（超时摘页的判定余量），否则 `config check` 与启动都失败。反向代理的读超时应大于 `server.http.handler_timeout`。见 [Livecell 宿主超时层次](../../crates/plugins/docs/LIVECELL.md#超时层次)。
+- `server.http.handler_timeout` 不能小于 Livecell 的 `command_timeout` 加 100ms（超时摘页的判定余量），否则 `config check` 与启动都失败。反向代理的读超时应大于 `server.http.handler_timeout`。见 [Livecell 宿主超时层次](../../crates/plugins/docs/LIVECELL-HOST.md#超时层次)。
 - `tasks.map.per_root_in_flight` 不能超过 `tasks.concurrency`。
 - `residents.placement.release_timeout` 必须小于 `call_timeout` 与接管窗口。
 - Session、Cache 或限流任一后端设为 `redis` 时必须配置非空的 `redis.url`。
@@ -445,8 +447,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
   - 用 `.logging(Logging::new().filter("info,kxed_runtime::task=debug"))` 调整过滤条件。`.layer(my_layer)` 接入采集器，`.without_logging()` 由应用初始化 subscriber。见[日志命名](../maintainers/NAMING.md#7-指标告警日志与-span)。
 - 机器上没有外部日志收集器时，写 `.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 改为按天写本地文件。文件在 UTC 零点切分，名为 `<程序名>.<YYYY-MM-DD>.log`。
 - 日志文件默认保留 7 份，含正在写的一份，只清理同名程序前缀的旧日志。目录不可写或 `max_files(0)` 时启动报 `LoggingError::File`。
-- `App::report_errors(reporter)` 收集 HTTP 5xx、捕获的 panic、失败或丢失的任务、死信和订阅者错误。应用主动捕获的错误用 `ctx.report(&error)` 上报。没有注册时，失败的任务写一条 `error` 日志，见[没有注册回调时的日志](../../crates/core/src/report/README.md#没有注册回调时的日志)。
-- 报告只含错误码、源码位置、`request_id` 和 `trace_id`。`dont_report(["conflict"])` 忽略指定错误码，`report_sample(0.5)` 设置采样率。见[错误报告](../../crates/core/src/report/README.md)。
+- `App::report_errors(reporter)` 收集 HTTP 5xx、捕获的 panic、失败或丢失的任务、死信和订阅者错误。应用主动捕获的错误用 `ctx.report(&error)` 上报。没有注册时，失败的任务写一条 `error` 日志，见[没有注册回调时的日志](ERROR-REPORTING.md#没有注册回调时的日志)。
+- 报告只含错误码、源码位置、`request_id` 和 `trace_id`。`dont_report(["conflict"])` 忽略指定错误码，`report_sample(0.5)` 设置采样率。见[错误报告](ERROR-REPORTING.md)。
 - 插件托管池 `PluginTasks::spawn_blocking` 到停机时限就放弃等待。直接调 `tokio::task::spawn_blocking` 或 `tokio::fs`（含静态文件与 TLS 证书热重载）时，如果卡在慢盘 I/O 上，退出时最多额外等待 2 秒后强制结束（见 [SPEC 第 13 节](SPEC.md#13-生命周期)）。
 
 ## 取值写法
@@ -476,7 +478,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64 编码，可带 `base64:` 前缀，解码后至少 64 字节。用作 `Crypto`、`Signer`、签名/加密 Cookie 及派生子密钥的主密钥（见 [密钥派生](../../crates/core/src/crypto/README.md#密钥派生)）。集群内必须一致 |
+| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64 编码，可带 `base64:` 前缀，解码后至少 64 字节。用作 `Crypto`、`Signer`、签名/加密 Cookie 及派生子密钥的主密钥（见 [密钥派生](CRYPTO.md#密钥派生)）。集群内必须一致 |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；密钥轮换期间保留的旧主密钥列表（逗号分隔），仅用于解密和验签；配置此项时必须同时设有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；站点对外公开的 `http://` 或 `https://` 根地址，`sign_url` 凭此拼接完整链接（不信请求 `Host` 头），未配时返回站内相对路径 |
 | `app.name` | `KXED__APP__NAME` | 未设置（trim 后 1..=128 字节）；应用名，未配 `app.slug` 时用它派生机器前缀，规则见表后。集群内必须一致 |
@@ -549,11 +551,11 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.storage.backend` | 选择顺序与失败条件 |
 | --- | --- |
 | `memory` | 始终使用本进程内存，即使还写了 `tasks.storage.url`。重启后记录丢失 |
-| `redis` 或 `valkey` | 先用 `tasks.storage.url`，未写时取 `redis.url`。需要 `task-redis` 和有效的 [Redis 或 Valkey 地址](../../crates/runtime/docs/REDIS.md) |
+| `redis` 或 `valkey` | 先用 `tasks.storage.url`，未写时取 `redis.url`。需要 `task-redis` 和有效的 [Redis 或 Valkey 地址](../../crates/runtime/docs/TASK-REDIS.md) |
 | `sql` 或 `database` | 依次检查显式任务 URL、可复用的业务库、`task-sqlite` 提供的默认文件。没有可用的 SQL 地址时启动失败 |
 | 未设置 | 显式任务 URL 决定后端。未设置 URL 时先尝试复用业务库，再选 `task-sqlite` 提供的 `sqlite://kxed-tasks.sqlite?mode=rwc`。两者都不具备时使用进程内存 |
 
-要复用 `database.url`，须同时编入匹配的 SeaORM 和任务 SQL 驱动，例如 `seaorm-postgres` 与 `task-postgres`。内存 SQLite 的不同连接池无法共用同一个库。复用业务库时，如果程序未声明 `#[task]` 或 `#[on(E, durable)]`，框架只使用共享维护表，不会因此打开任务队列。需要显式打开时，设置 `tasks.storage.url`。详见[任务存储接入](../../crates/runtime/docs/STORAGE.md#facade-配置)。
+要复用 `database.url`，须同时编入匹配的 SeaORM 和任务 SQL 驱动，例如 `seaorm-postgres` 与 `task-postgres`。内存 SQLite 的不同连接池无法共用同一个库。复用业务库时，如果程序未声明 `#[task]` 或 `#[on(E, durable)]`，框架只使用共享维护表，不会因此打开任务队列。需要显式打开时，设置 `tasks.storage.url`。详见[任务存储接入](../../crates/runtime/docs/TASK-STORAGE.md#facade-配置)。
 
 ### `tasks.*`
 
@@ -587,7 +589,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.map.total_bytes` | `KXED__TASKS__MAP__TOTAL_BYTES` | `268435456`（256MiB），范围 `1..=u32::MAX`；Map/MapReduce 全局内存预算 |
 | `tasks.map.reorder_window` | `KXED__TASKS__MAP__REORDER_WINDOW` | `64`，范围 `per_root_in_flight..=per_root_children` |
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，范围 `> 0` 且 `<= 60s`（`MAX_TASK_ADMISSION_TIMEOUT_LIMIT`）；提交任务等待队列或存储接纳的超时上限 |
-| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `lease_duration` / 3)；后台续租、领取、结算与跨节点查询的单次超时（见 [Task 存储合同](../../crates/runtime/docs/STORAGE.md)） |
+| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `lease_duration` / 3)；后台续租、领取、结算与跨节点查询的单次超时（见 [Task 存储合同](../../crates/runtime/docs/TASK-STORAGE.md)） |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，最大 `24h`（`MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`）；无显式 deadline 的任务转发到远端节点执行的默认时限 |
 | `tasks.slow_threshold` | `KXED__TASKS__SLOW_THRESHOLD` | `0s`（关闭），范围 `1ms..=24h`；单次任务执行超过该时长打印 WARN 慢任务日志（可用 `#[task(slow = "5s")]` 按任务覆盖） |
 | `tasks.storage.backend` | `KXED__TASKS__STORAGE__BACKEND` | 默认自动选择。可选 `memory`、`sql`、`redis` 及其[别名](#任务存储的选择顺序) |
@@ -629,6 +631,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m..=24h`；已下线节点记录的清理保留期 |
 | `fabric.detector.deletion_grace` | `KXED__FABRIC__DETECTOR__DELETION_GRACE` | `15m`，范围 `1m..=dead_node_grace + 10m`（`dead_node_grace` 短于 `5m` 时须同步调小此项） |
 | `event.handler_timeout` | `KXED__EVENT__HANDLER_TIMEOUT` | `30s`；进程内与全节点广播事件订阅函数的执行超时（超时取消并记 `kxed_event_handler_timeout_total{name}`；持久订阅归 Task 超时管理） |
+| `event.max_hops` | `KXED__EVENT__MAX_HOPS` | `8`，范围 `1..=32`；事件链的最大跳数，超过后发布失败（见 [级联跳数](../../crates/runtime/docs/EVENT.md#级联跳数与处理超时)） |
 | `fabric.session.retire_timeout` | `KXED__FABRIC__SESSION__RETIRE_TIMEOUT` | `3s`，范围 `100ms..=60s`；运行期替换旧节点连接时的排空等待上限 |
 | `fabric.psk` | `KXED__FABRIC__PSK` | 空；跨机通信共享密钥（UTF-8 至少 32 字节），监听或宣告非回环地址时必填（见 [安全说明](../../SECURITY.md#fabricpsk-的安全属性)） |
 | `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；不停机轮换 `fabric.psk` 过渡期额外接受的第二把密钥（见 [密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)） |
@@ -820,6 +823,7 @@ require_manifest_registered = true
 | `reliable_push.key_prefix` | `KXED__RELIABLE_PUSH__KEY_PREFIX` | `kxed:push:`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>:push:`；非空）；Redis 后端键前缀 |
 | `ledger.backend` | `KXED__LEDGER__BACKEND` | `memory`（默认）、`wal`（本机日志与快照）或 `sql`（需 `ledger-sql` feature 与 `SeaOrmPlugin`） |
 | `ledger.wal_dir` | `KXED__LEDGER__WAL_DIR` | `./data/ledger-wal`；`ledger.backend = "wal"` 时的本地目录，不可为空 |
+| `ledger.table_prefix` | `KXED__LEDGER__TABLE_PREFIX` | 未设置；SQL 后端的表名前缀，非法值在预检和启动时拒绝 |
 | `ledger.batch_size` | `KXED__LEDGER__BATCH_SIZE` | `64`，范围 `1..=4096`；单分片攒批提交的请求批数上限 |
 | `ledger.batch_wait` | `KXED__LEDGER__BATCH_WAIT` | `2ms`，范围 `0ms..=5s`；攒批等待窗口时长 |
 | `ledger.hot_window_limit` | `KXED__LEDGER__HOT_WINDOW_LIMIT` | `100000`，范围 `0..=10000000`；单分片热窗口保留单据上限，`0` 为不限 |
@@ -1374,31 +1378,31 @@ Livecell 前端静态资产在插件构建阶段解析一次，本地覆盖目�
 
 配置只覆盖插件声明的配置段。跨站应用的后台链接由 `AppAuthzManifest.admin_url` 随[授权清单](../../crates/plugins/docs/AUTH-SYNC.md)登记。要调整侧栏入口时，核对发布清单的应用和读取清单的总台。
 
-各官方插件的完整参数表维护在 [官方插件总表](../../crates/plugins/docs/README.md) 对应的插件文档中。下表汇总最常改动的跨站安全、可信代理与数据库读写分离配置：
+各官方插件的完整参数表维护在 [官方插件总表](../../crates/plugins/docs/README.md) 对应的插件文档中。例如统一身份的 `identity.*` 见[身份插件的顶层配置键](../../crates/plugins/docs/IDENTITY.md#顶层配置键)。下表汇总最常改动的跨站安全、可信代理与数据库读写分离配置：
 
 | Config key | 默认值 | 作用说明 | 详细文档 |
 |---|---|---|---|
-| `security.cors.allow_origins` | `[]` | 允许跨域访问的前端 Origin 列表（最多 128 项；填 `["*"]` 时不可同时开启 `allow_credentials`） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项，按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录。启用 `WebSsrPlugin` 时自动豁免其静态子目录 | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.exempt_paths` | `[]` | 跳过 CORS 的非根规范精确路径，最多 64 项。仅精确匹配，命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于 `/sw.js`、`/manifest.webmanifest` 等根目录静态单文件（启用 `WebSsrPlugin` 时自动豁免） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.csrf.enabled` | `true` | 基于现代浏览器 `Sec-Fetch-Site` 与 `Origin` 头自动拦截跨站写请求（无需表单隐藏 token，反向代理须保留原始 `Host` 头） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst, on_backend_failure? }`（最多 32 档），集群内必须一致 | [Security](../../crates/plugins/docs/SECURITY.md) |
-| 限流识别键来源 | 客户端 IP | 如需按 API Key 或请求头限流，可在代码调 `SecurityPlugin::with_rate_limit_key` 自定义提取闭包 | [Security](../../crates/plugins/docs/SECURITY.md#来源-key-与限流) |
-| `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时按 `on_backend_failure` 处置 | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
-| `security.rate_limit.on_backend_failure` | `"local"` | Redis 共享 HTTP 限流故障/超时时的降级策略：`local`（退回本机同额度限流，连续失败自动短路并定时试探恢复）或 `reject`（503）；防爆破 `RateLimiter` 仍严格 fail-closed | [Security](../../crates/plugins/docs/SECURITY.md#集群共享限流) |
-| `security.trusted_proxy.policy` | `unset` | 客户端真实 IP 采信策略：`peer` 只看直连 IP，`forwarded_headers` 从代理转发头还原真实 IP（公网绑定时必填其一） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.cors.allow_origins` | `[]` | 允许跨域访问的前端 Origin 列表（最多 128 项；填 `["*"]` 时不可同时开启 `allow_credentials`） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项，按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录。启用 `WebSsrPlugin` 时自动豁免其静态子目录 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.exempt_paths` | `[]` | 跳过 CORS 的非根规范精确路径，最多 64 项。仅精确匹配，命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于 `/sw.js`、`/manifest.webmanifest` 等根目录静态单文件（启用 `WebSsrPlugin` 时自动豁免） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket 握手 `Origin` 必须与 `Host` 同源或命中 `allow_origins`，缺失或不匹配回 403 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.cors.websocket_origin_exempt_paths` | `[]` | 豁免 WebSocket `Origin` 校验的非根规范精确路径列表（最多 64 项，仅精确匹配） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.csrf.enabled` | `true` | 基于现代浏览器 `Sec-Fetch-Site` 与 `Origin` 头自动拦截跨站写请求（无需表单隐藏 token，反向代理须保留原始 `Host` 头） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.rate_limit.routes` | `[]` | 按路由前缀定制分档限流 `{ path_prefix, requests_per_second/minute/hour, burst, on_backend_failure? }`（最多 32 档），集群内必须一致 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| 限流识别键来源 | 客户端 IP | 如需按 API Key 或请求头限流，可在代码调 `SecurityPlugin::with_rate_limit_key` 自定义提取闭包 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md#来源-key-与限流) |
+| `security.rate_limit.backend_timeout` | `"100ms"` | Redis 共享限流每次判定的超时上限（范围 `1ms..=5s`），超时按 `on_backend_failure` 处置 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md#集群共享限流) |
+| `security.rate_limit.on_backend_failure` | `"local"` | Redis 共享 HTTP 限流故障/超时时的降级策略：`local`（退回本机同额度限流，连续失败自动短路并定时试探恢复）或 `reject`（503）；防爆破 `RateLimiter` 仍严格 fail-closed | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md#集群共享限流) |
+| `security.trusted_proxy.policy` | `unset` | 客户端真实 IP 采信策略：`peer` 只看直连 IP，`forwarded_headers` 从代理转发头还原真实 IP（公网绑定时必填其一） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（最多 1024 项，仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../../SECURITY.md) |
 | `security.trusted_proxy.trust_forwarded_host` | `false` | 是否在命中可信代理时采信经校验的 `X-Forwarded-Host` 作为对外权威主机（默认关闭、严格 fail-closed，仅 `policy = "forwarded_headers"` 可开启） | [CDN 契约](../../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
 | `security.trusted_proxy.origin_secrets` | `[]` | 多值回源校验密钥列表（最多 16 项，支持与 `origin_secret` 并存实现零停机轮换，配合 `origin_secret_header` 使用） | [CDN 契约](../../deploy/CDN-REVERSE-PROXY-CONTRACT.md) |
-| `security.trusted_hosts` | `[]` | 允许访问的 `Host` 域名白名单（支持精确域名或 `*.example.com`），不匹配回 400 `http_host_denied` | [Security](../../crates/plugins/docs/SECURITY.md#host-白名单) |
-| `security.https_redirect.enabled` | `false` | 开启后将明文 HTTP 的 GET/HEAD 请求 308 重定向到 `https://`，其余明文写方法回 400 `http_https_required` | [Security](../../crates/plugins/docs/SECURITY.md#https-跳转) |
-| `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 HSTS（默认遵守 RFC 6797 仅在 HTTPS 响应下发） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.headers.csp_preset` | `null`（等价 `strict`） | 全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`），未显式配置 `content_security_policy` 时生效 | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.headers.content_security_policy` | 见 README | 显式全局默认 CSP 响应头（优先于 `csp_preset` 与插件代码预设；若具体路由如 Livecell 已自带 CSP 头则优先保留路由自带值） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.trusted_hosts` | `[]` | 允许访问的 `Host` 域名白名单（支持精确域名或 `*.example.com`），不匹配回 400 `http_host_denied` | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md#host-白名单) |
+| `security.https_redirect.enabled` | `false` | 开启后将明文 HTTP 的 GET/HEAD 请求 308 重定向到 `https://`，其余明文写方法回 400 `http_https_required` | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md#https-跳转) |
+| `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 HSTS（默认遵守 RFC 6797 仅在 HTTPS 响应下发） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.headers.csp_preset` | `null`（等价 `strict`） | 全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`），未显式配置 `content_security_policy` 时生效 | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
+| `security.headers.content_security_policy` | 见 README | 显式全局默认 CSP 响应头（优先于 `csp_preset` 与插件代码预设；若具体路由如 Livecell 已自带 CSP 头则优先保留路由自带值） | [HTTP 安全](../../crates/plugins/docs/HTTP-SECURITY.md) |
 | `database.auto_migrate` | `all` | 启动期自动迁移的角色策略（`AutoMigrateMode`）：`all` 全角色执行、`worker_only` 仅 `all`/`worker` 执行（`web` 跳过主库与具名库 DDL）、`off` 服务进程均跳过改由 `migrate up` 独占执行；不影响 CLI 迁移命令 | [SeaORM](../../crates/plugins/docs/SEAORM.md#业务表迁移) |
 | `database.statement_timeout` | `30s` | 单条 SQL 语句服务端执行超时（PostgreSQL 设 `statement_timeout`，MySQL/TiDB 设 `max_execution_time`，`null` 关闭） | [SeaORM](../../crates/plugins/docs/SEAORM.md) |
 | `database.slow_statement_threshold` | `0s` | 慢 SQL 日志阈值（`0s` 关闭，范围 `1ms..=1m`，超过时记录 SQL 形状但不打印绑定参数值） | [SeaORM](../../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |

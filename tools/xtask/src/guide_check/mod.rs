@@ -56,7 +56,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     let selected = catalog::select(all.clone(), &args)?;
     let mut planned = Vec::new();
     for guide in all {
-        let markdown = read(&root.join(&guide.document))?;
+        let markdown = guide_source(&root, &guide.document)?;
         let stages = plan(&guide.document, &markdown)
             .with_context(|| format!("parse {}", guide.document))?;
         planned.push((guide, stages));
@@ -196,6 +196,19 @@ fn shared_packages(guides: &[(Guide, Vec<Stage>)]) -> Result<Vec<String>> {
         }
     }
     Ok(failures)
+}
+
+/// 首篇与续篇拼成一份正文。
+// shortcut: 解析错误里的行号与文件名按拼接后的首篇计，续篇多到难以定位时改为按文件分别解析。
+fn guide_source(root: &Path, document: &str) -> Result<String> {
+    let mut source = read(&root.join(document))?;
+    for (first, sequel) in catalog::SEQUELS {
+        if *first == document {
+            source.push('\n');
+            source.push_str(&read(&root.join(sequel))?);
+        }
+    }
+    Ok(source)
 }
 
 fn guide_dir_listing(root: &Path) -> Result<Vec<String>> {

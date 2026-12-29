@@ -1,10 +1,12 @@
 # 签发 OAuth 令牌与验证受保护资源
 
+[官方插件](README.md)
+
 要让其他应用使用本系统的账号登录，启用 `auth-oauth-provider`，从 `kxed::plugins::auth::provider` 导入服务端类型。让用户用外部账号登录本系统见[第三方登录](OAUTH.md)。两处都叫 `OAuthProviderConfig`，导入时请区分模块。
 
 ## 接入授权服务器
 
-1. 实现 [`OAuthSubjectSource`](../src/auth/provider/subject.rs)，把授权请求接到业务账号与登录页。注册 `OAuthProviderPlugin::new(source)`。需要限流时注册 [SecurityPlugin](SECURITY.md)，需要后台投递登出消息时注册 [HttpClientPlugin](HTTP-CLIENT.md)。
+1. 实现 [`OAuthSubjectSource`](../src/auth/provider/subject.rs)，把授权请求接到业务账号与登录页。注册 `OAuthProviderPlugin::new(source)`。需要限流时注册 [SecurityPlugin](HTTP-SECURITY.md)，需要后台投递登出消息时注册 [HttpClientPlugin](HTTP-CLIENT.md)。
 2. 设置 `oauth_provider.toml` 的 `enabled = true`、公开 `issuer`、[签名密钥](#签名密钥)和允许访问的[客户端](#登记与管理客户端)。未启用时不挂路由、不启动清理或投递任务。调用 `ctx.oauth_provider()?` 需要导入 `AppCtxOAuthProvider`，服务缺失返回 500 `state_not_registered`。
 3. 多实例使用[共享存储](#存储和部署)，统一 `app.key`、签名密钥集和公开地址。先执行应用的 `config check`，再核对发现文档的 `issuer`、实际授权地址和 JWKS 中的 `kid`。
 4. 先用客户端凭据验证一个受保护接口，再走一次浏览器授权。未携带令牌应被拒绝，缺少指定权限也应被拒绝。照[可运行的授权服务器示例](../../../examples/oauth-provider/README.md)操作。示例的演示 Cookie、请求头和临时密钥仅用于本机验证。
@@ -120,4 +122,6 @@
 
 注入 `with_store` 时使用自定义 `OAuthProviderStore`。无论选择哪种存储，多节点表单还依赖相同的 `app.key` 派生防伪密钥。缺少共享密钥时，同意页在一个实例生成、提交到另一个实例可能失败。审计事件用 `with_audit_sink` 接收。独立挂载 `oauth_provider_router` 时，宿主还要负责静态客户端同步、登出投递和过期记录清理。
 
-`oauth-provider-logout-relay` 与 `oauth-provider-cleanup` 通过 `spawn_batch_worker` 托管，接入 `/drain/tasks` 排空并只在 `worker` 或 `all` 角色运行，`web` 进程不启动这两项循环。清理任务删除过期的授权记录，以及送达或最终失败满 7 天的登出投递；待投递的不删。授权服务器部署在 `web` 进程上时，该进程会按清理周期检查登录登出投递与过期记录是否有真实积压，确有积压且超过一个清理周期以上的宽限才向 `kxed::oauth_provider` 记录 `warn`（`oauth_provider background work is overdue and this process does not run it`，带 `role`、`overdue`、`suppressed`，每小时最多一条），有 `worker` 进程代跑时不再报；生产环境拆角色时必须配套至少一个 `worker` 进程，详见[四种进程拓扑组合与切换](../../../docs/how-to/SCALING.md#四种进程拓扑组合与切换)。
+登出投递和过期记录清理由 `oauth-provider-logout-relay` 与 `oauth-provider-cleanup` 两个后台循环完成。它们只在 `worker` 或 `all` 角色运行，响应 `/drain/tasks` 排空，`web` 进程不启动。清理任务删除过期的授权记录，以及送达或最终失败满 7 天的登出投递，待投递的不删。Redis 后端改用键过期时间，登出投递记录在最后一次写入一天后消失。
+
+拆分进程角色时，生产环境至少要有一个 `worker` 进程，见[四种进程拓扑组合与切换](../../../docs/how-to/SCALING.md#四种进程拓扑组合与切换)。没有 `worker` 代跑时，`web` 进程会按清理周期检查登出投递和过期记录。积压超过宽限时间后（宽限时间不短于一个清理周期），它向 `kxed::oauth_provider` 记一条 `warn`（`oauth_provider background work is overdue and this process does not run it`，带 `role`、`overdue`、`suppressed`），每小时最多一条。

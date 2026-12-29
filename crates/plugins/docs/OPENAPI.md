@@ -1,5 +1,7 @@
 # 生成 OpenAPI 和 AsyncAPI 文档
 
+[官方插件](README.md)
+
 `OpenApiPlugin` 从 Procedure 和标注过的原生路由生成 OpenAPI 3.1。声明了 `topic` 的订阅另有 AsyncAPI 3 文档。完整步骤见[接口文档教程](../../../docs/guide/22-openapi-http-client.md)。
 
 ## 快速接入
@@ -8,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["openapi"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["openapi"] }
 ```
 
 2. 配置文档路径。需要交互式参考页时设置 `docs_path`。
@@ -51,7 +53,7 @@ async fn main() -> kxed::Result<()> {
 
 启动后打开 [本机参考页](http://127.0.0.1:8080/docs)，检查 `GET /api/notes/{id}` 是否出现。Scalar 从同一站点加载脚本，详见[静态资源与版本](../assets/openapi/vendor/README.md)。
 
-使用 `AuthPlugin` 且允许匿名浏览时，在 `auth.anonymous_paths` 中加入要公开的文档和脚本路径。
+使用 `AuthPlugin` 且要允许匿名浏览时，设 `openapi.public = true`，或调用 `OpenApiPlugin::new().with_public(true)`。插件会把文档 JSON、AsyncAPI JSON、参考页和两个脚本的 GET 路径登记为匿名访问。同一路径不能再列入 `auth.required_paths`。`v0.0.19-alpha` 标签没有 `openapi.public` 和 `openapi.asyncapi_path`，AsyncAPI 固定挂在 `/asyncapi.json`。使用该标签时在 `auth.anonymous_paths` 中逐个加入文档和脚本路径。
 
 ## 发布接口文档
 
@@ -101,11 +103,13 @@ App::new()
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `openapi.path` | `/openapi.json` | OpenAPI JSON 的 GET 路径 |
+| `openapi.asyncapi_path` | `/asyncapi.json` | AsyncAPI JSON 的 GET 路径。设为空字符串时不挂载，代码里可用 `without_asyncapi()` |
+| `openapi.public` | `false` | 是否把上述文档路径登记为匿名访问 |
 | `openapi.docs_path` | 未设 | 开启后同时挂载 `init.js` 和 `scalar.js`，页面 CSP 为 `script-src 'self'` |
 | `openapi.title` | `API` | 非空的 `info.title` |
 | `openapi.version` | `1.0.0` | 非空的 `info.version` |
 
-两条路径必须不同。以 `/` 开头，末尾不能有 `/`。只允许 ASCII 字母、数字、斜杠、点、下划线、波浪号和连字符。避免使用 `/healthz`、`/readyz` 等保留路径。
+三个路径配置必须互不相同。每个路径以 `/` 开头，末尾不能有 `/`。只允许 ASCII 字母、数字、斜杠、点、下划线、波浪号和连字符。避免使用 `/healthz`、`/readyz` 等保留路径。
 
 在 `openapi.toml` 中还可指定 `lang` 和 `favicon`。未指定语言时参考页的 HTML 语言为 `en`。图标地址以 `.svg` 结尾时，输出 `image/svg+xml` 类型。默认页面标题为 `API Reference`，自定义标题会附加「· API Reference」。
 

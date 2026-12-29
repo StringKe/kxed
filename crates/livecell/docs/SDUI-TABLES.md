@@ -442,7 +442,9 @@ Table::make(state)
   - `Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。
   - 切换标签写 URL 的 `<表>_tab` 并重置分页，默认保留当前筛选。`TableTab::make("access", "权限").columns(["name", "role"])` 限制该标签显示的列并指定默认顺序。用户设置的列顺序优先，列仍需通过显隐条件。
   - 调用 `FilterTabs::reset_filters_on_switch()` 后，切换标签时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值，默认查询里的固定范围仍在。排序、分组、每页条数与列设置保留。点当前标签不清空。
-- **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
+- **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染，写法见[汇总行与列分组](#汇总行与列分组)。
+- **搜索防抖** 全局搜索和单列搜索停止输入 300 毫秒后才请求数据。用 `search_debounce(Duration)` 与 `column_search_debounce(Duration)` 调整。两者分别设置，改一个不影响另一个。
+- **生效筛选条** 表格上方默认列出正在生效的筛选并可逐个清除，`with_active_chips(false)` 关闭。
 - **列显隐与密度**
   - 工具条上的列设置入口只显示图标，名称（`columns_label`）只进可访问名，不带悬停说明。
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
@@ -451,7 +453,7 @@ Table::make(state)
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
   - 列设置默认只在用得上时出现，满足一条即可：有 `hidden_by_default()` 列（且非 `always_visible()`），写了 `reorderable_columns()` 或 `pinnable_columns()`，或地址里已带 `<表>_cols`。其余表格（包括全部列均默认显示的宽表）不放，工具条因此不会为它单独占一行。总要放就写 `with_column_settings()`。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
-  - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
+  - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI-DESIGN.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列。`Table::stacked_on_narrow()` 在 36rem 以下把每行排成卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../web/src/components/table/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
 - **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。指针点击不画焦点框与底色，开始用键盘操作后才显示。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../web/src/components/table/table-grid.ts)。
@@ -463,9 +465,10 @@ Table::make(state)
   - 按住 Cmd 或 Ctrl 点行、中键点行，在新标签页打开记录链接。`record_action` 的行没有地址，不开新标签页。
   - 表里已有选中项时，点行改为切换这一行的勾选，不跳转。树形表里半选的父行、收起的子行和别的页上的选中项都算。点链接本身仍然跳转。
   - 主列的单元格渲染成行标题 `<th scope="row">`。按 `td` 选主列单元格的自定义样式或测试要改用类名或 `th`。
-  - 标题列自己写了 `.url()` 或关闭了 `record_link` 时没有整行入口。
+  - 标题列自己写了 `.url()`，或没有一列能承载链接时，整行点不动。调试构建渲染到有地址的行时 panic，报出表名、列名与改法。
+  - 行内的上移、下移、展开与树开合按钮，可访问名带上这一行标题列的文字（取值为空时用行主键），如「上移：华东一区」。
   - 什么表该整行可点、链接怎么配色见[行点击的写法](#行点击的写法)。
-- **标题列** 记录入口写在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。
+- **标题列** 记录入口写在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。整行可点的表跳过关了 `record_link` 的列（可编辑列、动作列、快捷筛选列），标了 `.record_title()` 的也一样。
   - 首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。
   - 整行可点的表里，标题列被列设置或标签页收起后，链接改落到第一个能承载它的列（没有自己的 `.url()`、没关 `record_link`）。
   - 标题列取值为空时显示占位文字并保留入口（列自己的 `.url()` 优先）。整格可点，读屏读到的是行主键。
@@ -509,7 +512,7 @@ TableWidget::make("成员").column("name", "姓名").record_url(member);
 ```
 
 - Fly 资源列表默认进本资源的详情页或编辑页。某一行两个页面都进不了时（例如详情子表只给了 `List` 权限），用资源 `table()` 里声明的 `record_url`。
-- `RepeatableEntry` 只在 `table()` 与 `compact_table()` 下支持。它和 `TableWidget` 的链接固定写在首列；首列自带链接或按钮的行没有整行入口。
+- `RepeatableEntry` 只在 `table()` 与 `compact_table()` 下支持。它和 `TableWidget` 的链接默认写在首列。名称不在首列时用 `.record_title()` 指定：前者写在子 entry 上（`compact_table` 写在 `RepeatableColumn` 里的 entry 上），后者写在 `TableWidgetColumn` 上，用 `column_with` 加列。主列自带链接或按钮的行没有整行入口。
 
 ### 动作驱动列与行内编辑
 
@@ -550,7 +553,7 @@ Table::make(state)
     - `Table::claimed_action_names()` 按声明顺序返回各列用到的动作名，已去重。
 - **可编辑列**
   - 所有可编辑列共用 `.disabled()`、`.disabled_if(..)`、`.debounce(Duration)`、`.inline_action(name)` 与 `.run(procedure)`。`.run(procedure)` 向页面登记 `ProcedureUsage::Write`。整表的可编辑条件用 `Table::row_editable_if(..)` 与 `Table::column_editable_if(..)` 设置。
-  - `ToggleColumn` 支持 `.on_label(..)` / `.off_label(..)` / `.without_labels()`。
+  - `ToggleColumn` 支持 `.on_label(..)` / `.off_label(..)` / `.without_labels()`。缺省文案取 i18n 键 `sdui-toggle-on` 与 `sdui-toggle-off`。
     - `.confirm(title)` 在开和关时都确认，`.confirm_turn_on(title)` 与 `.confirm_turn_off(title)` 只确认一个方向。
     - `.confirm_description(..)` 设置说明，`.confirm_color(..)` 默认 `Color::Danger`，`.confirm_placement(OverlayPlacement)` 默认 `OverlayPlacement::Top`。
     - 确认后以 `data-livecell-optimistic="false"` 提交布尔 `$edit`，等服务端返回后再更新显示。
@@ -571,11 +574,12 @@ Table::make(state)
 - `DateColumn` 和 `DateEntry` 接受 ISO 时间、Unix 秒或毫秒。时刻可用 `viewer_time_zone()`、`relative()`。纯日期用 `calendar_date()`，不加 `data-livecell-tz`。
 - `DatePicker` 和 `DateTimePicker` 支持双向时区转换。`DateRangeFilter` 可按 `ViewerTimezone` 或 IANA 时区转换为 UTC 半开区间。
 - 使用 `viewer_time_zone()` 显示瞬时时刻时，页面已指定的时区优先，包括显式设置的 UTC。未设置面板时区上下文时，由浏览器按本地时区显示，服务端保留 UTC 回退文本。
+- 整数时间戳默认按数值大小判断是秒还是毫秒。要固定时调用 `unix_secs()` 或 `unix_ms()`。`utc()` 或 `without_viewer_time_zone()` 让时刻固定按 UTC 显示。
 - `TextColumn::monospace()` 让单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码；详情里的同类字段用 `TextEntry::monospace()`。只要 `description_above`/`description_below` 的说明文字用等宽字（如名称下方的 slug）时加 `description_monospace()`。
 - **长文本截断**
   - `limit(n)` 在服务端按字符数切，多宽的屏幕都只给 n 个字符。`truncate()` 让单元格单行显示，宽度取列实际分到的宽度，放不下用省略号，不撑宽表格。
 
-    <!-- 不编译：片段示意，仅展示单列链式配置 -->
+    <!-- 不编译：只有一列的片段，省略外层 Table -->
     ```rust,ignore
     TextColumn::make("url").label("链接").monospace().copyable().truncate()
     ```
@@ -587,6 +591,81 @@ Table::make(state)
   - `stacked_on_narrow()` 的表格在窄屏卡片里改为折行显示全文。
 - **安全与扩展** 编号列用 `nowrap()`/`wrap()`，行操作用 `ActionGroup::overflow(2)`。仅 `TextColumn::html` 直出 HTML，链接走 `is_safe_href`。
 - **自定义列** 实现 `TableColumn` 并调 `column_builders!`、`column_link_builders!`、`column_edit_builders!`（见 `examples/livecell-foundation` `/users`）。
+
+### 列类型
+
+列类型决定一格画成什么。文字用 `TextColumn`，其他值按下表换类型。标题、排序、宽度和显隐的写法各类型相同。
+
+| 类型 | 画什么 | 容易错的默认值 |
+| --- | --- | --- |
+| `BadgeColumn` | 带颜色的徽章 | `TextColumn` 的布尔值默认也画徽章，要原值时调用 `raw_bool()` |
+| `BooleanColumn` | 布尔值的文字或图标 | 默认「是」「否」，`enabled()` 换成「已启用」「已停用」，`on_off()` 换成「开启」「关闭」。`as_icon()` 才画图标 |
+| `IconColumn` | 按值选图标 | 框架不带业务图标，用 `icon(value, svg)` 或 `boolean(真, 假)` 提供。没有匹配项也没有 `fallback` 时显示原文 |
+| `ImageColumn` | 缩略图 | 不安全的地址只画占位。`alt` 默认取列标题 |
+| `ColorColumn` | 色块 | 默认只画色块，`with_value()` 同时显示色值。不认识的颜色按文字显示 |
+| `ProgressColumn` | 进度条 | 默认范围 0 到 100。默认不显示数值，`with_value()` 打开 |
+| `RatingColumn` | 星级，只读 | 默认 5 颗星。值四舍五入到整星，超出范围按边界显示 |
+| `MoneyColumn` | 金额 | 默认把值当最小货币单位整数，1234 显示为 12.34。存元为单位的值时调用 `major_units()` |
+| `JsonColumn` | 可展开的 JSON | 默认最多 4 层、每层 20 项、共 100 个节点 |
+
+可以直接编辑的列见[动作驱动列与行内编辑](#动作驱动列与行内编辑)。下面是几种列的写法，`state` 是页面持有的 `TableState`：
+
+<!-- 不编译：截取的片段，省略 use 与外层函数；列定义取自 examples/full-admin -->
+```rust,ignore
+Table::make(state)
+    .column(BooleanColumn::make("active").label("启用").enabled())
+    .column(ImageColumn::make("image").label("主图").dimensions(40, 40).alt(field("name")))
+    .column(ProgressColumn::make("on_sale_ratio").label("在售占比").value_suffix("%").with_value())
+    .column(RatingColumn::make("turnover").label("周转评级").stars(5))
+    .column(ColorColumn::make("color").label("颜色"))
+    .column(MoneyColumn::make("amount").label("金额").currency_field("currency"))
+```
+
+`currency_field` 从同一行读币种代码。全表一个币种时改用 `currency(Currency::from_static("CNY"))`。
+
+### 汇总行与列分组
+
+汇总行放在表尾，分页时也能看到整个结果集的合计。合计由数据源算好，列只负责显示：数据源用 `RecordPage::with_summaries` 或 `MemoryRecords::summarize` 给出数值，列再调用 `summarize()`。忘了在数据源给值时，汇总格是空的。`MoneyColumn::summarize()` 不会把不同币种加在一起。
+
+需要自定义的行时用 `SummaryRow`。`from_values` 写固定内容，`computed` 根据当前页记录和数据源汇总现算。`computed` 拿到的记录只有当前页，用它算整个结果集的比率会偏。
+
+列分组给相邻几列加一层共同表头。`ColumnGroup` 与 `SummaryRow` 从 `kxed::livecell::sdui::table` 引入。
+
+<!-- 不编译：截取的片段，写法取自 src/sdui/table/tests -->
+```rust,ignore
+Table::make(state)
+    .column(TextColumn::make("name").label("订单批次").fixed_start().width("10rem"))
+    .column_group(
+        ColumnGroup::make("指标")
+            .align(ColumnAlign::Center)
+            .column(TextColumn::make("cost").label("费用").summarize().summary_label("合计"))
+            .column(TextColumn::make("count").label("单数")),
+    )
+    .summary_row(SummaryRow::from_values([("name", "目标"), ("cost", "1000.00")]))
+```
+
+### 空状态
+
+没有记录时默认显示一句「暂无记录」。要引导用户做第一步时，用下面几个方法。设置标题、说明、图标或按钮中的任意一个后，单句提示换成由它们组成的空状态。
+
+| 方法 | 作用 |
+| --- | --- |
+| `empty_message(..)` | 只换那一句话 |
+| `empty_heading(..)`、`empty_description(..)` | 标题和说明 |
+| `empty_icon(..)` | 图标 |
+| `empty_actions(schema)` | 按钮或链接，例如「新建订单」 |
+| `forbidden_actions(schema)` | 无权查看时显示的按钮 |
+
+<!-- 不编译：截取的片段，写法取自 src/sdui/table/tests/aggregate.rs -->
+```rust,ignore
+Table::make(state)
+    .column(TextColumn::make("name").label("姓名"))
+    .empty_heading("还没有成员")
+    .empty_description("添加第一位成员后会显示在这里")
+    .empty_actions([Link::make("新建成员", "/members/create")])
+```
+
+用户正在搜索或筛选而结果为空时，自定义的标题和按钮不显示，换成「无匹配结果」和清除筛选按钮。原因是空结果不代表还没有数据。
 
 ## 批量操作条
 

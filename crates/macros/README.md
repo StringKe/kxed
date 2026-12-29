@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | `#[kxed::main]` | 应用唯一启动入口，接收 `async fn main() -> kxed::Result<()>`，分发服务与 CLI 子命令 | 无参数 |
 | `#[kxed::tokio::main]`、`#[kxed::tokio::test]` | 启动 Tokio 异步函数或测试。需要框架命令分发时用 `#[kxed::main]` | 使用 Tokio 对应宏的参数，框架代填 crate 路径 |
-| `#[query(...)]` | 声明只读 Procedure 契约，经 8 步流水线暴露 `/_rpc` 与可选 `get` REST / SSE 路由 | `name`、`public`、`internal`、`get`、`status`、`role`、`permission`、`can`、`rate_limit`、`recent_auth`、`errors`、`delivery`、`dispatch`、`resident(Type, key = "..")` |
+| `#[query(...)]` | 声明只读 Procedure 契约，经 8 步流水线暴露 `/_rpc` 与可选 `get` REST / SSE 路由 | `name`、`public`、`internal`、`get`、`status`、`role`、`permission`、`can`、`rate_limit`、`recent_auth`、`errors`、`delivery`、`dispatch`、`resident(Type, key = "..")`、`group`、`risk`、`dry_run` |
 | `#[mutation(...)]` | 声明写操作 Procedure 契约，支持绑定写路由、幂等标记与转入持久 Task | 同 `query`（`get` 换为 `post`/`put`/`patch`/`delete`），另支持 `idempotent`、`task` / `task(..)` |
-| `#[subscription(...)]` | 声明实时事件流契约，返回 `Result<Streamed<T>, AppErr>`，支持首帧快照与断线续订 | `name`、`public`、`internal`、`get`、`role`、`permission`、`can`、`rate_limit`、`errors`、`delivery`、`topic`、`emits`、`snapshot` |
-| `#[task(...)]` | 标注在 `NormalTask` / `MapTask` / `MapReduceTask` 的 `impl` 块上注册后台任务 | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`unique_period`、`unique_on_conflict`、`rate`、`global_concurrency` |
+| `#[subscription(...)]` | 声明实时事件流契约，返回 `Result<Streamed<T>, AppErr>`，支持首帧快照与断线续订 | `name`、`public`、`internal`、`get`、`role`、`permission`、`can`、`rate_limit`、`errors`、`delivery`、`topic`、`emits`、`snapshot`、`group`、`risk` |
+| `#[task(...)]` | 标注在 `NormalTask` / `MapTask` / `MapReduceTask` 的 `impl` 块上注册后台任务 | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`unique_period`、`unique_on_conflict`、`rate`、`global_concurrency`、`encrypted`、`slow` |
 | `#[event(...)]` | 标注在结构体上生成 `Event` 实现并登记跨进程事件名 | `name` |
 | `#[on(E, ...)]` | 将 `async fn` 注册为事件 `E` 的本机、全进程或持久订阅者 | 事件类型必填；可选 `every_process` 或 `durable`（`durable` 另支持 `name`、`aliases`） |
 | `#[dispatch(...)]` | 生成跨进程计算转发函数 | `name` |
@@ -56,6 +56,7 @@ pub async fn create_order(_ctx: &AppCtx, input: CreateOrder) -> Result<OrderView
 | `rate_limit`、`recent_auth`、`idempotent`、`errors` | 见上表 | 分别声明 `RateQuota` 限流、近期密码确认时长（如 `"15m"`）、写操作幂等标记与 `ErrorCode` 文档列表 |
 | `dispatch`、`task(..)`、`resident(Type, key = "field")` | `query`、`mutation` | 指定转发执行、转入持久后台任务（返回 `TaskRef`）或按字段路由到 `Resident`（签名为 `(&AppCtx, &mut Type, Input)`） |
 | `delivery`、`topic`、`emits`、`snapshot` | 流与订阅 | 配置流投递级别（`lossy` / `reliable`，缺省 `ordered`）、含单个 `{field}` 的订阅主题、覆盖事件类型与首帧快照函数 |
+| `group`、`risk`、`dry_run` | 全部（`dry_run` 不支持订阅） | 治理分组、风险等级与演练声明，取值见 [Procedure 参考](../../docs/reference/PROCEDURE.md) |
 
 ## `#[derive(Validate)]`
 
@@ -196,7 +197,7 @@ impl Command for ChargeOrder {
 
 - `FlyForm` 从对象提取字段。`trim` 清理字符串边界，`rename` 绑定外部名字，`default` 在缺字段时使用默认值，`skip` 忽略提交值。`from_fly_payload_errors` 保留分字段的错误，输入不是对象时使用 `_form`。
 - `FlyRecord` 从显式 `#[fly(id)]` 或名为 `id` 的字段提取主键。生成字段常量、`fly_id`、`to_fly_map`、`from_fly_record` 和 `project_cells` 等方法。反向转换依赖反序列化实现，跳过和重命名的字段也要核对往返结果。
-- `FlyResource` 用于连接 `SeaOrmStore` 的资源类型，使用 `livecell-fly-seaorm`。`#[fly(entity = path::Entity)]` 指定实体。具名字段默认为 `store`，可用 `store = 字段名` 改写。`permission` 与 `custom_access` 互斥。检查访问规则时要覆盖看不见、只读、允许更新和提交后权限变更。
+- `FlyResource` 用于连接 `SeaOrmStore` 的资源类型，使用 `livecell-fly-seaorm`。`#[fly(entity = path::Entity)]` 指定实体。具名字段默认为 `store`，可用 `store = 字段名` 改写。`permission` 与 `custom_access` 互斥。`plural` 改复数名，`custom_table` 与 `custom_actions` 换成自己写的列和动作。完整例子和属性表见[用派生宏声明资源](../livecell/docs/FLY.md#用派生宏声明资源)。检查访问规则时要覆盖看不见、只读、允许更新和提交后权限变更。
 
 ## E0277 编译诊断说明
 

@@ -85,7 +85,7 @@ pub(super) fn is_path(name: &str) -> bool {
     name.contains("::") && name.split("::").all(is_segment)
 }
 
-fn is_segment(name: &str) -> bool {
+pub(super) fn is_segment(name: &str) -> bool {
     name.chars()
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')

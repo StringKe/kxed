@@ -1,6 +1,6 @@
 # 仓库布局
 
-找包先查[各包职责](../../crates/README.md)。下方目录树由 `cargo xtask docs-check` 核对。
+找包先查[各包职责](../../crates/README.md)。下方目录树由 `cargo xtask docs-check` 核对。新文档放在哪里，见[选择位置](WRITING.md#选择位置)。
 
 ## 1. 分层和依赖方向
 
@@ -33,7 +33,7 @@ CHANGELOG.md               用户可见的行为变更记录
 CONTRIBUTING.md            代码规范、本地门禁与真实库验证指南
 SECURITY.md                信任边界、默认防线与漏洞报告流程
 
-crates/                    主包与冒烟测试
+crates/                    框架各包与冒烟测试
   cli-ops/                 独立运维服务后端（systemd、launchd 单元生成与管理）
   core/                    Config、Plugin SPI、生命周期、请求流水线、加密与测试工具
   duration/                时长文本与时间戳解析格式化叶子包
@@ -59,16 +59,15 @@ crates/                    主包与冒烟测试
       tests/e2e/           启动真实服务的端到端回归测试
   runtime/                 运行时（fabric、procedure、task、event、presence、resident）
     assets/                Procedure 浏览器客户端脚本资产
-    docs/                  FABRIC、FABRIC-TRANSPORT、TASK、STORAGE、REDIS、EVENT、PRESENCE 与 RESIDENT 合同
+    docs/                  任务（TASK、TASK-STORAGE、TASK-REDIS）、EVENT、PRESENCE、RESIDENT 与 FABRIC 手册
     src/                   运行时子模块源码
     tests/                 运行时集成测试与 trybuild 契约测试
   plugins/                 官方通用插件包（按 feature 启用）
     assets/                i18n 内置校验文案、OpenAPI Scalar 离线脚本、rpc-ts 浏览器客户端与 vite-plugin（`crates/plugins/assets/vite-plugin/`）
-    docs/                  官方插件总表、AUTH、SEARCH-SYNC 与各插件使用说明
+    docs/                  官方插件总表与各插件手册，含独立包提供的账本和电子表格
     src/                   官方通用插件子模块源码（含 delivery、web_ssr、nsh、rpc 等）
     tests/                 官方通用插件集成测试与契约测试
   ledger/                  独立垂直生态包（`kxed-ledger`）：Sans-I/O 复式记账引擎、分片运行时与 WAL/SQL 存储
-    docs/                  LEDGER 架构与合同说明
     src/                   复式账本核心、运行时与存储实现
     tests/                 复式账本集成与回归测试
   spreadsheet/             独立垂直生态包（`kxed-spreadsheet`）：CSV/XLSX 导入导出、异步流式编排与 Fly 集成
@@ -139,7 +138,7 @@ deploy/                    基于同一镜像的多环境部署模板
 tests/                     工作区级黑盒进程测试、部署静态审计与打包消费者夹具
   runtime/                 真实进程协议往返、Task 恢复与优雅退出黑盒测试
   deploy/                  镜像、代理、Kustomize、systemd 与可观测性静态及运行时校验脚本
-  repo/                    验证发布 tarball 独立可用性的外部消费者工程集合
+  repo/                    发布包的外部消费者工程、SMT 不变量模型与布局检查脚本
 
 tools/xtask/               全 Rust 编写的门禁、文档与代码形状审计、clients 管理、测试服务与故障注入工具
 clients/                   独立跨端客户端工作区与前端基座（core、tauri、capacitor、webview、fluent、solid、game）
@@ -153,7 +152,7 @@ third_party/               带安全或功能补丁的上游 crate 本地副本
 docs/                      产品规格、运行模型、Procedure、配置、容量、可靠性与设计文档
 ```
 
-仓库不保留 `experiments/` 目录，原型验证收口后并入正式包或 `benchmark/`；`target/`、运行日志与 `.local/` 均为临时生成物，不纳入版本控制。
+仓库不保留 `experiments/` 目录，原型验证完成后并入正式包或 `benchmark/`。`target/`、运行日志与 `.local/` 均为临时生成物，不纳入版本控制。
 
 ## 3. `kxed-core`
 
@@ -199,7 +198,7 @@ crates/core/src/
 
 ## 4. `kxed-runtime`（Fabric）
 
-`kxed-runtime` 是框架私有的有界通信与成员底座。所有队列同时受条数与字节配额约束，载荷按 `Bytes` 分段零拷贝传递，成员变化通过不可变快照无锁发布：
+`kxed-runtime` 是框架私有的运行时包，提供有界的节点通信与成员管理。所有队列同时受条数与字节配额约束，载荷按 `Bytes` 分段零拷贝传递，成员变化通过不可变快照无锁发布：
 
 ```text layout
 crates/runtime/src/fabric/
@@ -210,7 +209,7 @@ crates/runtime/src/fabric/
   fuzz_entry/              fuzz feature 下的帧、Noise 握手、加密记录、Hello 与 gossip 解码入口
   handle/                  FabricHandle 所有权与运行状态管理
     delivery/              本机与跨节点 tell、ask、用户及主题投递
-    lifecycle/             底座引导启动、后台任务监管与独立预算停机
+    lifecycle/             运行时引导启动、后台任务监管与独立预算停机
     mesh/                  连接接纳、种子拨号、会话切换与成员快照发布
     placement/             放置候选集计算、quorum 一致性判定与周期探针
     tests/                 句柄投递、会话汇合与放置行为测试
@@ -227,7 +226,7 @@ crates/runtime/src/fabric/
   budget.rs                进程级线路字节配额管理
   executor.rs              入站 Tell/Ask 处理器调用与 panic 隔离
   inbound.rs               入站租约与空闲回收
-  metrics/                 低基数底座 Prometheus 指标
+  metrics/                 运行时的低基数 Prometheus 指标
   parts.rs                 零拷贝分段载荷 Bytes 组装
   task_gate.rs             外部根任务与内部子任务双层准入门控
   task_load.rs             执行节点队列深度快照广播
@@ -306,7 +305,7 @@ crates/runtime/src/task/
 ```text layout
 crates/kxed/src/
   app/                     App 构建器、Policy 与健康检查登记、启停监督及 cli/ 运维命令树分发
-  assembly/                私有默认装配：启动 Fabric、组装插件图并将底座实现反向注入各能力 SPI
+  assembly/                私有默认装配：启动 Fabric、组装插件图并把运行时实现注入各能力 SPI
   connection/              TCP/WS 连接状态、线路长度校验、ConnectionSink 实现与出站过滤回调
   context/                 HTTP 请求守卫、AppCtx 重导出及命令进程内的投递拦截
   jobs.rs                  Task、Dispatch 与 Resident 跨注册表键冲突校验
@@ -359,7 +358,7 @@ crates/kxed/src/
 | Fabric 与 Resident 协议 | 多数派 quorum、接管握手、Noise 篡改拒绝、Presence 反熵收敛与 wire 往返 | `cargo xtask gate --only test` |
 | 零环境单进程全表面 | 默认装配下的全协议往返、Task/Event/Presence/Resident 协作与 SIGTERM 干净退出（见 [`tests/runtime/README.md`](../../tests/runtime/README.md)） | `cargo xtask default-process-smoke` |
 | Livecell 与 Task 多进程冒烟 | 跨进程页面归址代理、共享上传、SIGKILL 快照重挂；共享库跨进程控制、故障接管与 Cron 延续 | `cargo xtask livecell-cluster-smoke`、`task-cluster-smoke` |
-| 底座终局故障自停机 | 注入 Fabric 内部任务异常后，进程无需外部信号即走停机路径并以非零码退出 | `cargo xtask fabric-failure-smoke` |
+| 运行时终局故障自停机 | 注入 Fabric 内部任务异常后，进程无需外部信号即走停机路径并以非零码退出 | `cargo xtask fabric-failure-smoke` |
 | Event 多进程扇出与隔离 | 单/多发布者完整序号、慢订阅者背压隔离、panic 恢复、崩溃无重放与停机排空 | `kxed-event-orchestrator` |
 | 发布包外部消费者 | 打包 `.crate` 后在仓库外独立解析编译默认 facade、直接内核/插件组合与重命名宏展开 | `cargo xtask package` |
 | Livecell 浏览器构建与端到端 | `runtime.js` 产物逐字节可复现；亮暗主题与移动端无脚本错误、无 CSP 违规、通过 WCAG 2.1 AA 且满足体积与 morph 预算 | `browser-check`、`browser-bundle`、`browser-regression` |

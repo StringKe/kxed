@@ -17,7 +17,7 @@
 
 - 先按[仓库布局](docs/maintainers/LAYOUT.md)选择模块。应用通过 `kxed` 接入，集群节点、连接和放置细节保留在运行时内部。
 - 使用根 `target/`，各工作区以自身 `Cargo.toml` 的调试配置为准。改根锁后运行 `cargo xtask fuzz lock` 并同步提交 `fuzz/Cargo.lock`。
-- 代码与配置每文件最多 350 行（样式文件不设行数上限），连续注释最多 3 行。按职责拆模块，含子模块时用 `mod.rs`。禁止用编号分片。
+- 代码与配置每文件最多 350 行，纯测试文件最多 500 行，样式文件和 `Cargo.toml` 不设行数上限。连续注释最多 3 行。按职责拆模块，含子模块时用 `mod.rs`。禁止用编号分片。
 - 按[命名规范](docs/maintainers/NAMING.md)命名。工作区拒绝不安全代码和失效的 rustdoc 内链。FFI 例外限定在最小范围，说明原因。
 - 提交使用 `type(scope): 简体中文说明`，每次提交只包含一项可独立验证的改动。行为变化同次更新测试、文档和变更记录。
 
@@ -94,11 +94,21 @@
 
 ### 宏诊断快照
 
-过程宏与 `on_unimplemented` 的编译报错快照位于四组 `tests/ui/fail*` 目录（`crates/kxed`、`crates/runtime/src/procedure` 与 `crates/plugins/src/seaorm`）。调整报错文案后用 `TRYBUILD=overwrite` 刷新快照并逐行审查 `git diff`，最后去掉变量重跑确认：
+过程宏与 `on_unimplemented` 的编译报错快照位于以下目录。
+
+- `crates/kxed/tests/ui/fail` 与 `fail_all_features`
+- `crates/runtime/tests/procedure/ui/fail`
+- `crates/plugins/tests/seaorm/ui/fail` 与 `crates/plugins/tests/rollups/ui/fail`
+- `crates/view/tests/ui`
+
+调整报错文案后用 `TRYBUILD=overwrite` 刷新快照并逐行审查 `git diff`，最后去掉变量重跑确认：
 
 ```bash
 TRYBUILD=overwrite cargo test --locked -p kxed --all-features --test macro_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-runtime --features procedure,testing --test procedure_ui
 TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test seaorm_audit_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features rollups --test rollups_macro_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-view --test view_macro_e2e
 ```
 
 ### README consumer
@@ -167,14 +177,14 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test 
 | 轮次 | 后端 | 执行命令与覆盖要点 |
 |---|---|---|
 | `task-kv` | redis、valkey | 先运行 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey`，再分常规批与容器故障批运行 `cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，最后跑 `kxed-smoke` 跨进程控制测试 |
-| `event-durable` | pg、mysql、tidb、redis、valkey | 用 nextest 分非中断与 `outage_` 两步运行 `kxed --all-features --run-ignored only --test integration` 下的 `durable_event::backends::*` |
+| `event-durable` | pg、mysql、tidb、redis、valkey | 用 nextest 分非中断与 `outage_` 两步运行 `kxed --all-features --run-ignored only --test durable_event` 下的 `durable_event::backends::*` |
 | `cache` | redis、valkey | 依次运行 `kxed` 的 `webhook_replay::`、`cli_exclusive_redis` 与 `kxed-plugins --features cache-redis --lib --test cache_redis` |
-| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugins --features session-redis -- --ignored --skip cluster::` |
+| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugins --features session-redis --lib --test session_redis_blackhole -- --ignored` |
 | `redis` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --all-features --test redis_real_server`，黑洞换连用例单独串行执行 |
 | `security-shared` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --features security-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`（含墙钟跳变用例） |
 | `redis-cluster` / `redis-sentinel` | `--only` 或 `verify-all` | 重建对应集群或哨兵拓扑后，依次运行 `kxed-plugins` 的 `--test redis_topology`、`--test cache_topology`、`--test security_topology`（cluster 另含 `--test session_topology`）故障切换与分区用例 |
 | `search-engines` | pg、mysql、tidb（`--only`） | 拉起五个外部检索引擎后运行 `kxed-plugins` 全引擎读写、进程同步与容器停机暂停恢复测试 |
-| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugins --features object-store-multipart --test object_store_s3` 与 `kxed-plugins --features livecell-object-store --test livecell_upload_s3` |
+| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugins --features object-store-multipart,object-store-s3 --test object_store_s3` 与 `kxed-plugins --features livecell-object-store --test livecell_upload_s3` |
 
 ## 部署和性能验证
 

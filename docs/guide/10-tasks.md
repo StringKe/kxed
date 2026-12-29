@@ -102,7 +102,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 导出大型报表时，请求可能等不到任务结束。可以在 `ctx.submit(task).await?` 返回 `TaskHandle` 后，把 `handle.id()` 交给客户端。另设查询接口，先核对任务归属，再用 `ctx.lookup_task::<WordCount>(id).await?` 找回句柄。示例中的 `/digest` 没有提供这个查询接口。
 
-本例在进程内执行。需要重启后查询，或把接收请求和执行任务拆成两个进程时，改用[持久存储](../../crates/runtime/docs/STORAGE.md)。两端应连接同一后端，使用相同的命名空间，且至少一个工作进程可以领取对应队列的任务。
+本例在进程内执行。需要重启后查询，或把接收请求和执行任务拆成两个进程时，改用[持久存储](../../crates/runtime/docs/TASK-STORAGE.md)。两端应连接同一后端，使用相同的命名空间，且至少一个工作进程可以领取对应队列的任务。
 
 同时提交同一类型的任务时，`ctx.submit_all(tasks).await?` 按输入顺序返回句柄，一次最多 1000 条。内置 SQL 和 Redis 存储分别用单个事务和单次脚本接纳整批任务。内存模式逐条接纳，中途失败不会撤回前面的任务。批量入队成功后，仍要分别检查每个任务的执行结果。
 
@@ -148,7 +148,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 `.key(k)` 在纯内存模式也能去重。只要记录仍在保留期内，同一进程用相同键提交同一个任务、相同内容，就能拿到相同的任务 ID。换个进程或重启后，内存里的记录无法复用。
 
-要跨进程去重，或使用下面的 `unique`、`exclusive`、`rate` 和 `global_concurrency`，需配置[持久存储](../../crates/runtime/docs/STORAGE.md)。多个实例应共用后端和 `tasks.storage.namespace`。
+要跨进程去重，或使用下面的 `unique`、`exclusive`、`rate` 和 `global_concurrency`，需配置[持久存储](../../crates/runtime/docs/TASK-STORAGE.md)。多个实例应共用后端和 `tasks.storage.namespace`。
 
 | 目标 | 写法 |
 | --- | --- |
@@ -218,7 +218,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | 提交任务返回 `500` `task_internal`，错误详情提示 `need Task storage` | 在纯内存模式声明了唯一键、互斥键或任务链（`.then` / `.catch`） | 启用对应的任务存储特性，如 `task-sqlite`，并配置 `tasks.storage.url`。需要死信管理时也要使用持久化存储 |
 | `.within(&txn)` 返回 `500` `task_transaction_database_mismatch` | 业务事务连接与任务存储不在同一个 SQL 库（或单测用了 `sqlite::memory:`） | 删掉单独指向别处的 `tasks.storage.url`，单测改指临时 SQLite 文件 |
-| 提交返回 `400` `task_invalid_exclusive_key` | `exclusive` 或 `unique` 展开后的键值混入了空格、中文或空字符串 | 键内只拼数字或英文 ASCII ID，任意长文本先算哈希再拼入 |
+| 提交返回 `400` `task_invalid_exclusive_key` 或 `task_invalid_unique_key` | `exclusive` 展开后的键为空、超过 128 字节，或混入了空格、中文等非可见 ASCII 字符。`unique` 的键只要求 1 到 256 字节 | `exclusive` 键内只拼数字或英文 ASCII ID。任意长文本先算哈希再拼入 |
 | `NormalTask::run` 编译提示错误类型不可序列化 | 返回类型误写成了只供 `main` 使用的 `kxed::Result` | 将 `run` 返回类型改为 `Result<Output, AppErr>` |
 
 继续阅读 [封闭类型和声明](../../crates/runtime/docs/TASK.md#1-封闭类型和声明)、[handle、状态和结果](../../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果)、[任务队列示例](../../examples/task-queues/README.md)、[调用第三方 HTTP API](22-openapi-http-client.md#调用第三方-http-api)。

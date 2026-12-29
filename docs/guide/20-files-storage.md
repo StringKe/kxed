@@ -181,4 +181,4 @@ x-content-type-options: nosniff
 | 多实例集群启动拦截 `object_store` | 集群模式下仍配置了单机 `object_store.local.root` | 生产集群切换为 `object_store.s3.*`；确有共享网络盘时再写入 `fabric.allow_process_local` |
 | 本地测试调用 `signed_url` 失败 | 本地盘和内存盘不支持预签名，返回 500 `object_store_failed` | 本地开发用 `download` 代理。要测试预签名链接，选用 S3 后端 |
 
-继续阅读 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)、[multipart README](../../crates/core/src/handler/multipart/README.md)、[多语言、模板与缓存](21-i18n-templates.md)。
+继续阅读 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)、[表单上传参考](../reference/UPLOADS.md)、[多语言、模板与缓存](21-i18n-templates.md)。

@@ -1,5 +1,7 @@
 # Livecell 运行时
 
+[Livecell](../README.md) · [跨节点恢复示例](../../../examples/livecell-cluster/README.md)
+
 用 `LiveComponent` 管理页面状态。浏览器发送交互事件，服务端更新状态并返回 HTML 或局部变更。
 
 | 任务 | 参考 |
@@ -18,7 +20,7 @@
 
 `kxed-livecell` 使用 `kxed-core` 的公共接口。运行时、[SDUI](SDUI.md) 和 [Fly](FLY.md) 在同一个包内按[功能开关](../README.md#分层与-feature)启用。
 
-应用通过 [LivecellPlugin](../../plugins/docs/LIVECELL.md) 注册页面。主包通过 `LivecellMesh` 接入 Fabric，组件无需知道节点 ID。
+应用通过 [LivecellPlugin](../../plugins/docs/LIVECELL-HOST.md) 注册页面。主包通过 `LivecellMesh` 接入 Fabric，组件无需知道节点 ID。
 
 ```mermaid
 flowchart LR
@@ -89,7 +91,7 @@ fn browser() -> impl View {
 | 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$when`/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise。字段 `Err` 保留 store 并写校验信息 |
-| 忙碌态（Busy） | 命令在途时，触发元素带 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另加 `aria-disabled="true"` 以保留焦点。超过 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
+| 忙碌态（Busy） | 命令在途时，触发元素带 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另加 `aria-disabled="true"` 以保留焦点。超过 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 动效](SDUI-DESIGN.md#动效)。乐观动作与表单控件照常排队 |
 | 跨页导航反馈 | 超过 `--kxed-delay-progress` 显示进度条与骨架屏 `.kxed-route-skeleton`，完成后播 `kxed-fade`。骨架屏有 `list`/`form`/`detail`/`dashboard` 四种预设，Resource 与表格按自己的声明推出形状 |
 | 页内与菜单高亮 | 点击跨页链接时，不等响应就高亮 `nav` 与 `.kxed-panel-tabs` 里的目标项。只改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
 
@@ -182,7 +184,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | --- | --- |
 | `data-livecell-update="<路径>"` + `data-livecell-update-value="<JSON>"` | 表单控件在 `change`、普通元素在 `click` 时乐观写入并发送更新（表单控件 busy 时照常排队，普通元素忽略） |
 | `data-livecell-bind="field:<路径>"` | 挂在非 `.live()` 控件上，修改过的值随下一次表单动作批次一并提交 |
-| `data-livecell-copy="<文本>"` | 点击写入剪贴板，并弹出 2 秒自动收起的 `copy` 组通知。失败时通知为 danger，并派发 `livecell:error`。复制键的外观见表后 |
+| `data-livecell-copy="<文本>"` | 点击写入剪贴板，并弹出 5 秒后收起的 `copy` 组通知，指针或焦点停在上面时暂停计时。失败时通知为 danger，留到手动关闭，并派发 `livecell:error`。复制键的外观见表后 |
 | `data-livecell-hide-broken` / `data-livecell-indeterminate` | 图片加载失败时隐藏（含 runtime 启动前已失败图片）。同步 checkbox 的 `indeterminate` 半选态 |
 | `data-livecell-local-time="datetime\|date"` | 将带 `Z` 或时区偏移的 `<time>` 按浏览器本地时区与 `<html lang>` 改写为 `YYYY-MM-DD[ HH:mm:ss]`（无时区文本保留原样） |
 | `data-livecell-shortcut='["mod+s"]'` / `data-livecell-tabs` | 全局快捷键拦截并触发按钮点击。tablist 方向键、Home/End 移焦及 Delete 关闭标签 |
@@ -206,13 +208,13 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 | 分类 | 核心变量 | 取值与规则 |
 | --- | --- | --- |
-| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/success/warning/danger/info 分别取 blue/green/orange/red/cyan，实心底亮色 6 档、暗色 8 档，均配白字（见 [SDUI 配色与对比度](SDUI.md#配色与对比度)） |
+| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/success/warning/danger/info 分别取 blue/green/orange/red/cyan，实心底亮色 6 档、暗色 8 档，均配白字（见 [SDUI 配色与对比度](SDUI-DESIGN.md#配色与对比度)） |
 | 中性色与焦点 | `--kxed-{body,surface,subtle,text,bright,muted,placeholder,overlay,border,border-hover,divider,skeleton,readonly}`、`--kxed-focus-*` | `readonly`（gray-1/dark-5）只给只读的选择类控件画未选中项，输入框只读不换底色。`border-hover` 提供双主题控件悬停边框。焦点为 2px 主色 outline（输入框只改边框色） |
-| 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,xl,pill}`（2/4/8/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-38px） | 正文 `14px/22px`，行高为字号加 8px，字重分 regular/medium/bold（400/600/700） |
-| 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）。`--kxed-control-height-compact..lg`（22-42px） | 8px 网格。按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI.md#尺寸体系)） |
+| 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,lg,xl,pill}`（2/4/8/16/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-34px） | 正文默认用 `md` 档（16px，行高 1.55），字重分 regular/medium/bold（400/600/700） |
+| 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）。`--kxed-control-height-{xs..xl}`（30-60px），紧凑按钮另用 `--kxed-control-height-compact-{xs..xl}`（22-40px） | 8px 网格。按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI-DESIGN.md#尺寸体系)） |
 | 容器上限与叠放层级 | `--kxed-{dropdown,panel,editor}-max-height`（16/24/32rem）。`--kxed-z-sticky..expired`（10..2147483000） | 桌面侧栏低于顶栏 1 级。吸顶元素与固定格里的 Modal 打开期间，所在容器抬到 `overlay` 层，遮罩才盖得住顶栏。锚点浮层与通知在浏览器顶层，不用这组变量 |
 | 书写方向 | `--kxed-dir`（从左到右 `1`，从右到左 `-1`） | 取自最近一层的 `dir` 属性，位移、角度与阴影乘它就会镜像。只写 CSS `direction` 或 `dir="auto"` 时不变 |
-| 动效时长与曲线 | `--kxed-duration-{fast,mid,slow}`（0.1/0.2/0.3s）、`--kxed-duration-{popover,drawer,notification}`（0.15/0.2/0.25s）、`--kxed-delay-{busy,progress}`（0.1/0.15s）、`--kxed-ease-*`、`--kxed-loop-*` | `prefers-reduced-motion: reduce` 下缩放、位移与闪烁循环归零，`loop-spin` 放慢至 `2.4s` |
+| 动效时长与曲线 | `--kxed-duration-{fast,mid,slow}`（0.1/0.2/0.3s）、`--kxed-duration-{popover,drawer,notification}`（0.15/0.2/0.25s）、`--kxed-delay-{busy,progress}`（均为 0.15s）、`--kxed-ease-*`、`--kxed-loop-*` | `prefers-reduced-motion: reduce` 下缩放、位移与闪烁循环归零，`loop-spin` 放慢至 `2.4s` |
 
 浮层复用 `motion.css` 的过渡类。
 
@@ -262,7 +264,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | --- | --- |
 | `RequestLanguage` | HTTP 提取器（与 `kxed::plugins::i18n::RequestLanguage` 同类型），复用 `LivecellRuntime::negotiate_locale` 协商并实现 `PageLanguage`。两个插件均未注册时回 500 `state_not_registered` |
 | `ctx.livecell()?.language(locale)` | 供 Task 与命令按记录下的语言标签构造 `Language`，不在 `i18n.supported` 中时回退默认语言 |
-| `RequestViewer` | 按 `auth.guard_paths` 读取当前 guard 的身份。未登录返回带 guard 的匿名 viewer，认证存储故障返回 503 `authentication_unavailable`。无状态 SSO 子站的 `roles()` 见[租户成员角色与应用岗位](FLY-GUIDE.md#区分租户成员角色与应用岗位) |
+| `RequestViewer` | 按 `auth.guard_paths` 读取当前 guard 的身份。未登录返回带 guard 的匿名 viewer，认证存储故障返回 503 `authentication_unavailable`。无状态 SSO 子站的 `roles()` 见[租户成员角色与应用岗位](../../../docs/how-to/FLY-SSO.md#区分租户成员角色与应用岗位) |
 
 应用自己保存用户语言时，可在 handler 中调用 `language.prefer(Some(tag))`，优先级变为 `cookie > 账户语言 > Accept-Language`。也可在登录时调用 `kxed_livecell::i18n::locale_set_cookie` 下发 cookie。
 
@@ -534,7 +536,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 锁与执行期限 | 等页锁与执行共用一个 `command_timeout`。拿到锁时剩余不足一半回 Busy，计 `kxed_livecell_command_lock_timeout_total`。执行超时计 `command_timeout_total` / `mount_timeout_total` |
 | Panic 捕获 | 所有组件入口都捕获 panic。命令期间 panic 时摘除页面并回组件错误，重发得到 `page_gone`。`mount`、首屏与 remount 渲染 panic 时不登记页面，`drop_component` panic 时照常清理索引 |
 
-命令超时后摘除页面，另留 100ms 判定余量，所以引擎最迟在 `command_timeout` 加 100ms 时响应。宿主经 HTTP 返回时，`server.http.handler_timeout` 与反向代理读超时都要更大，见 [Livecell 宿主超时层次](../../plugins/docs/LIVECELL.md#超时层次)。
+命令超时后摘除页面，另留 100ms 判定余量，所以引擎最迟在 `command_timeout` 加 100ms 时响应。宿主经 HTTP 返回时，`server.http.handler_timeout` 与反向代理读超时都要更大，见 [Livecell 宿主超时层次](../../plugins/docs/LIVECELL-HOST.md#超时层次)。
 
 - `morph`、`redirect`、`navigate`、`validation`、`event`、`append`、`stream_insert`、`stream_delete` 与 `remount` 是内置 Effect，名字保留。第三方用 `Effect::custom`，浏览器侧由 `$kxed.effect` 或 `kxed:effect` 处理。
 - 请求的可选字段 `guard`（1-32B）只能在该请求已认证的身份里选一个 guard。
@@ -570,7 +572,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 启动期探测与 `procedure_uses()` | 注册时调 `factory()` 试渲染，核对引用的 procedure 是否存在、类型是否一致，不符时返回 `MountError::ProcedureMismatch`。`mount` 后动态构造的集合用 `LiveComponent::procedure_uses()` 补报 |
 | `ctx.procedures().call(name, input)` | 以当前页面不可篡改的 `Viewer` 执行与 `/_rpc` 相同的调用管线。字段类型转换失败同 garde 违例返回 422 `type` 规则错误 |
 | `admit_many` / `admit` / `validate` / `describe` | 批量或单次预判身份与记录权限、仅校验入参不执行、查询元信息 |
-| `procedures().owned()` / `current_procedures()` | 导出 `OwnedProcedures` 供异步数据源持有，或在无 `ctx` 回调期内获取句柄（见 [Livecell 宿主接入插件](../../plugins/docs/LIVECELL.md#调用-procedure)） |
+| `procedures().owned()` / `current_procedures()` | 导出 `OwnedProcedures` 供异步数据源持有，或在无 `ctx` 回调期内获取句柄（见 [Livecell 宿主接入插件](../../plugins/docs/LIVECELL-HOST.md#调用-procedure)） |
 
 ## 6. Render 和 morph
 
@@ -1124,14 +1126,14 @@ flowchart LR
 
 | 约束项 | 生产配置与安全要求 |
 | --- | --- |
-| 1. 共享上传存储 | 多节点 `UploadHandler` 必须写共享存储。`LivecellPlugin::with_object_store_uploads()` 复用 S3，由 `livecell-upload-late-write` 清理超时后才写完的对象。镜像失败回 `object_store_mirror_failed` |
+| 共享上传存储 | 多节点 `UploadHandler` 必须写共享存储。`LivecellPlugin::with_object_store_uploads()` 复用 S3，由 `livecell-upload-late-write` 清理超时后才写完的对象。镜像失败回 `object_store_mirror_failed` |
 | 上传 Token 与安全下载 | 签发绑定租户的 BLAKE3 MAC token，密钥取 `app.key` 或 `livecell.uploads.token_key`，轮换时保留 `previous_keys`。下载走 `download`/`inline`，或强制 `attachment` + `nosniff`，防止存储型 XSS |
-| 2. 集群规模与协议版本 | 节点总数加 `maxSurge` 不超过 `32`（Fabric `MAX_NODES`）。路由头 `LC_VERSION` 当前为 `6`，跨版本帧会被拒收并计入 `kxed_livecell_relay_total{outcome="rejected"}` |
-| 3. 公开连接能力 | 启用跨节点转发的节点必须开启 `server.public.enabled: true`（`PUBLIC_CONNECTIONS`），否则启动报错 |
-| 4. 页面 CSP 与请求体上限 | 下发 `REQUIRED_CSP`（`script-src 'self'`、样式放行 `'unsafe-inline'`）。`server.http.max_body_bytes` 与 `security.max_body_bytes` 须 `>= max_upload_bytes` |
-| 5. 集群共享密钥 | `fabric.psk` 用于加密节点间 mesh 通信与成员准入，不替代服务端对浏览器 page token 的会话与权限校验 |
+| 集群规模与协议版本 | 节点总数加 `maxSurge` 不超过 `32`（Fabric `MAX_NODES`）。路由头 `LC_VERSION` 当前为 `6`，跨版本帧会被拒收并计入 `kxed_livecell_relay_total{outcome="rejected"}` |
+| 公开连接能力 | 启用跨节点转发的节点必须开启 `server.public.enabled: true`（`PUBLIC_CONNECTIONS`），否则启动报错 |
+| 页面 CSP 与请求体上限 | 下发 `REQUIRED_CSP`（`script-src 'self'`、样式放行 `'unsafe-inline'`）。`server.http.max_body_bytes` 与 `security.max_body_bytes` 须 `>= max_upload_bytes` |
+| 集群共享密钥 | `fabric.psk` 用于加密节点间 mesh 通信与成员准入，不替代服务端对浏览器 page token 的会话与权限校验 |
 
-镜像与安全下载见 [镜像](../../plugins/docs/OBJECT-STORE.md#镜像) 与 [object-store README 的下载与内联显示](../../plugins/docs/OBJECT-STORE.md#下载与内联显示)，体积一致性检查见 [配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)。
+镜像与安全下载见 [镜像](../../plugins/docs/OBJECT-STORE.md#镜像) 与[下载与内联显示](../../plugins/docs/OBJECT-STORE.md#下载与内联显示)，体积一致性检查见 [配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)。
 
 ## 9. 安全合同
 

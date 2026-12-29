@@ -17,7 +17,7 @@ rust-version = "1.101.0"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }
 ```
 
-指定本地 SQLite 数据库文件（请把生成的 `notes.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。
+指定本地 SQLite 数据库文件。把生成的 `notes.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`。
 
 新建 `config/database.toml`。
 

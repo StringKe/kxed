@@ -27,8 +27,8 @@
 
 | 数据 | 保存内容 | 恢复时注意 |
 | --- | --- | --- |
-| SQL 任务、Cron、MapReduce | `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 和 `kxed_task_control` | 保持原 `namespace`，参见 [SQL 存储](../crates/runtime/docs/STORAGE.md) |
-| [Redis 或 Valkey 任务](../crates/runtime/docs/REDIS.md) | 用 RDB 或 AOF 保存 `kxed:task:{<namespace>}:` 下全部键 | 缺 `:format` 可能报 `CorruptRecord`，不要只还原任务正文 |
+| SQL 任务、Cron、MapReduce | `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 和 `kxed_task_control` | 保持原 `namespace`，参见 [SQL 存储](../crates/runtime/docs/TASK-STORAGE.md) |
+| [Redis 或 Valkey 任务](../crates/runtime/docs/TASK-REDIS.md) | 用 RDB 或 AOF 保存 `kxed:task:{<namespace>}:` 下全部键 | 缺 `:format` 可能报 `CorruptRecord`，不要只还原任务正文 |
 | 搜索同步 | `kxed_search_outbox`、`kxed_search_dead_letter`、`kxed_search_import_progress` | 丢失后要重建索引 |
 | 站内信与推送 | `kxed_notifications`、`kxed_notify_outbox`、`kxed_notify_dead_letter` | 包括待发送项与死信 |
 | SQL 认证 | 默认 `kxed_auth_records`、`kxed_auth_subjects` | 与账户、凭据和恢复码一起备份，恢复后检查撤销状态 |
@@ -75,7 +75,7 @@ sqlite3 kxed-tasks.sqlite "VACUUM INTO '/backup/kxed-tasks-$(date +%Y%m%d%H%M%S)
 | 新版本变更项 | 旧 binary 的表现 | 回退前置动作 |
 | --- | --- | --- |
 | Task SQL 记录 `format_version` 变化 | 探针与领取遇到未知 `format_version` 返回 `CorruptRecord`，启动失败 | 禁止直接回退；先等新版本跑完存量记录并过保留期，或从升级前备份恢复 |
-| Task SQL 表结构新增列或新终态 | 可能不识别新结构 | 按[存储回退规则](../crates/runtime/docs/STORAGE.md#降级与回退)清理或恢复 |
+| Task SQL 表结构新增列或新终态 | 可能不识别新结构 | 按[存储回退规则](../crates/runtime/docs/TASK-STORAGE.md#降级与回退)清理或恢复 |
 | Durable 帧版本升级 | 高版本兼容低版本帧（如 v3 读 v1/v2），低版本无法解码高版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程建不成 mesh session | 整批替换：全部停机后再启动上一版本，禁止滚动回退 |
 | Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 可组网就绪，但低版本领到新格式记录不执行，计入 `kxed_task_unexplained_records_total{outcome="foreign_format"}` | 整批替换；先排空在途任务，按[格式检查](#不能滚动的升级)处理残留项 |

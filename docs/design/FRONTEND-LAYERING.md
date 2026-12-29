@@ -92,7 +92,7 @@ flowchart LR
 
 **防止倒退靠源码检查。** 渲染后的 HTML 分不出表达式来自内置组件还是使用者，所以 `csp_subset.rs` 查不了。内置组件把算出来的指令值交给 `crates/livecell/src/sdui/directive.rs` 的 `Directive::directive`，它在 debug 构建里拒绝赋值。`cargo xtask code-shape` 的 `frontend_inline.rs` 拦下绕过它的写法、固定外观的内联样式和内联脚本。
 
-检查没有拦下的存量写法逐处列在基线里，只减不增。它们是内联样式和没有走这个入口的指令，都不含赋值。写法与检查范围见[Rust 里的前端代码检查](../../crates/livecell/docs/SDUI.md#rust-里的前端代码检查)。
+检查没有拦下的存量写法逐处列在基线里，只减不增。它们是内联样式和没有走这个入口的指令，都不含赋值。写法与检查范围见[Rust 里的前端代码检查](../../crates/livecell/docs/SDUI-DESIGN.md#rust-里的前端代码检查)。
 
 ### 3.3 重交互组件
 
@@ -328,7 +328,7 @@ export function menu(options: MenuOptions = {}) {
 
 组件的状态类型由 `component()`（`#runtime/behavior/alpine`）从返回对象推断，不另写接口。
 
-- 方法的参数类型写在方法上，返回类型不写。getter 必须写返回类型，不写时读 `this` 的 getter 会变成 `any`，写错字段名也不报错。
+- 方法的参数类型写在方法上，返回类型不写。组件对象里读 `this` 上字段的 getter 要写返回类型：不写时它的 `this` 会变成 `any`，写错字段名也不报错。不读 `this` 字段的 getter 和类里的 getter 照「返回类型」一条，推断得出就不写。
 - 初值推得太窄时，`null` 和 `[]` 用断言写宽，例如 `null as Element | null`、`[] as OpenedTab[]`；`{}` 先在函数体里声明成带类型的 `const`，再放进对象。
 - 逻辑多到能单独命名、不需要读 Alpine 状态时才拆成 class。
 - `init` 建立的监听和定时器由 `destroy` 全部撤销。监听统一用 `AbortController` 的 `signal`，不成对写移除。只在一段操作期间挂上、随后摘下的才写 `removeEventListener`，例如列宽拖拽、面板打开时的窗口尺寸监听、有未保存输入时的 `beforeunload`。
@@ -437,7 +437,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 - **给外部调整用的组件变量，默认值写在读取处。** 写成 `var(--kxed-x, 默认值)`，不在组件自己的类上声明。元素自身的声明总是压过继承来的值，声明在组件类上会让应用在外层容器的覆盖失效。尺寸档位这类内部变量不受此限。
 - **不新增 `!important`，也不新增带标签名的类选择器**，如 `div.kxed-x`。现有的用来提高优先级，或区分同名类的不同元素。
 - **第三方编辑器的覆盖样式不进层。** Jodit 和 Ace 在运行时自己插入样式，这些样式不在任何层里。`richtext-theme.css` 进层后会全部失效。
-- **应用样式不进层，普通声明会优先于框架样式。** 应用里 `a {}`、`button {}` 这类宽选择器也会赢过框架。带 `!important` 时相反，框架层内的会赢过应用的。自查办法见[升级指南](../how-to/UPGRADING.md#内置样式进入层叠层)。
+- **应用样式不进层，普通声明会优先于框架样式。** 应用里 `a {}`、`button {}` 这类宽选择器也会赢过框架。带 `!important` 时相反，框架层内的会赢过应用的。自查办法见[升级指南](../how-to/UPGRADING-STYLES.md#内置样式进入层叠层)。
 - **改别的组件的外观，用变量，不直接写属性。** 高层直接写底色、文字色或边框，会连对方的悬停、禁用和忙碌态一起盖掉。
 
 不引入 SCSS：它编译后仍是普通 CSS，不解决优先级问题；嵌套由浏览器支持，变量用 CSS 变量才能随主题切换。
@@ -472,7 +472,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 ### 5.2 文件归层
 
-每个样式文件都以层顺序声明开头，首行和层外规则由 `css_layers.rs` 检查。功能开关页的样式 `crates/plugins/src/settings/fly/flags/features.css` 也进内置层，写在 `components`。层检查与内联检查的范围见[CSS token 检查](../../crates/livecell/docs/SDUI.md#css-token-检查)与[Rust 里的前端代码检查](../../crates/livecell/docs/SDUI.md#rust-里的前端代码检查)。
+每个样式文件都以层顺序声明开头，首行和层外规则由 `css_layers.rs` 检查。功能开关页的样式 `crates/plugins/src/settings/fly/flags/features.css` 也进内置层，写在 `components`。层检查与内联检查的范围见[CSS token 检查](../../crates/livecell/docs/SDUI-DESIGN.md#css-token-检查)与[Rust 里的前端代码检查](../../crates/livecell/docs/SDUI-DESIGN.md#rust-里的前端代码检查)。
 
 | 层 | 文件 |
 | --- | --- |
@@ -525,7 +525,7 @@ layout  slots  table-tools  fly-table-ux
 
 ### 5.4 用变量调整组件外观
 
-其他组件和应用都通过变量调整外观，名单见[用变量调整组件](../../crates/livecell/docs/SDUI.md#用变量调整组件)。变量按三种写法分工：
+其他组件和应用都通过变量调整外观，名单见[用变量调整组件](../../crates/livecell/docs/SDUI-DESIGN.md#用变量调整组件)。变量按三种写法分工：
 
 - **档位变量**由组件自己按尺寸或外观赋值，如 `--kxed-button-tier-height`、`--kxed-surface-pad-size`。
 - **对外变量**组件从不赋值，读取时以档位变量为默认值，如 `var(--kxed-surface-pad, var(--kxed-surface-pad-size))`。

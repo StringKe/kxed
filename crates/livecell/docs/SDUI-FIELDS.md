@@ -1,6 +1,6 @@
 # SDUI 字段与选择器
 
-[组件索引](SDUI.md) · [编辑器](#编辑器字段) · [选择器](#选择器字段) · [多行互斥](#为重复条目限制选项) · [验证码](#pininput-与-maskinput) · [日期](#日期字段) · [标签](#tagsinput-与-pillsinput) · [树](#树与-treeselect)
+[组件索引](SDUI.md) · [编辑器](#编辑器字段) · [选择器](#选择器字段) · [多行互斥](#为重复条目限制选项) · [验证码](#pininput-与-maskinput) · [金额](#金额输入-moneyinput) · [勾选组](#勾选组-checkboxlist) · [日期](#日期字段) · [标签](#tagsinput-与-pillsinput) · [文件](#文件与图片字段) · [树](#树与-treeselect)
 
 ## 编辑器字段
 
@@ -44,7 +44,7 @@ fn main() {
 
 页面应同时包含「正文」「代码片段」和「更新说明」。要改成编辑 TOML 配置，给 `CodeEditor` 设置 `.syntax(CodeSyntax::Toml).rows(20u16)`。Markdown 长文可用 `.rows(16u16)` 调整编辑区高度。
 
-| 字段 | 架构与常用配置 |
+| 字段 | 行为与常用配置 |
 | --- | --- |
 | `RichText` | 最上面一行切换「富文本」与「HTML」，下面一次只显示一种。HTML 模式是 Jodit 自带的 Ace 代码框。配置见[富文本正文](#富文本正文) |
 | `CodeEditor` | `kxedCodeEditor` 用 Prism 1.30.0 高亮代码，并处理缩进。`with_line_numbers()` 显示行号，`syntax` 选择语言 |
@@ -55,6 +55,7 @@ fn main() {
 - `CodeSyntax` 的取值有 `PlainText`（`language-none`）、`Markup`、`Css`、`Clike`、`JavaScript`、`Rust`、`Json`、`Bash`、`Sql`、`Python`、`Yaml` 与 `Toml`。
 - `Textarea` 开启 `autosize()` 后，用 `min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条。伸缩靠 CSS `field-sizing: content`，不跑测量脚本。
 - `MarkdownEditor` 的外层是 `.kxed-markdown-wrap`，默认绑定 `LiveBinding::input()`。预览用 pulldown-cmark 渲染，支持表格、删除线、任务列表与脚注，脚注的 id 以 `kxed-fn-` 开头。
+- **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。`rows()` 决定初始高度，范围是 10rem 到 32rem，用户可以拖拽外框下沿调整。代码超出时整个外框滚动，行号固定在起始侧。
 
 ### 富文本正文
 
@@ -159,11 +160,13 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 
 挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。
 
+`Schema::options_procedures` 返回表单里所有 `remote` 查询的名字，可在启动时核对它们都已注册。
+
 `Select` 默认没有清空按钮，也不会追加「未选择」选项。对可选字段调用 `.clearable()`，有值且可以编辑时才显示清空按钮。条件清空用 `.clearable_if(...)`。
 
 `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选由服务端计算和过滤。后三个字段的浮层与列表样式在 `pickers.css`，`Cascader` 的分列与勾选框另在 `cascader.css`，触发框的外框在 `input.css`；`Transfer` 的样式在 `transfer.css`。后三个字段带浮层，外壳是 `.kxed-picker-root`。浏览器只负责开合浮层、用键盘移动当前项（`combobox.ts`）和写回选中值。
 
-级联选择、穿梭框、提及与自动补全。
+下面的示例演示级联选择、穿梭框、提及与自动补全。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -198,7 +201,7 @@ fn pickers(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 }
 ```
 
-原生下拉、可搜索下拉、多选框组与单选组。
+下面的示例渲染原生下拉、可搜索下拉、多选框组与单选组。
 
 - **选项前缀** `SelectOption::dot(Color)` 在选项前加色点，`SelectOption::icon(Icon)` 加 Lucide 图标；单选选中后触发键沿用同一个前缀。多选的标签胶囊不带前缀，前缀只出现在面板选项里。
 - **独占选项** 多选里的「全部」用 `SelectOption::new("all", "全部").exclusive()`。选中它会清掉其余选项，选中其余任一项会清掉它，标签胶囊同步更新。可以声明多个，它们之间也互斥。`Select::remote` 返回的候选不支持。它只决定点选的结果，不校验提交值，服务端仍要自己处理「全部」与其他取值同时提交的情况。
@@ -283,7 +286,7 @@ fn pickers() {
 - **搜索** `searchable()` 默认关闭，选项多时由调用方打开。本地搜索词随下拉收起清空。可搜索多选在浮层顶部放搜索框，可搜索单选的触发器本身就是 `role="combobox"` 输入框，行为如下。
   - 点击或按 Tab 进入即展开，脚本放回的焦点不展开。
   - 打字即在本地过滤，远程搜索照旧回传搜索词。浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。
-  - 上下键移到选项，回车选中第一个可见项，Esc 收起。
+  - 上下键移到选项，回车选中高亮项，没有高亮项时回车不选任何项，Esc 收起。
   - 已选项标签写在输入框的占位上。失焦或选中后搜索词清空，输入框回到已选项标签。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
@@ -360,7 +363,6 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
   - 步进键 `tabindex="-1"`，键盘用上下方向键步进。
   - `without_controls()` 去掉步进列，方向键仍能步进。只读字段不渲染步进列。
 - **`TextInput` 等宽字** `monospace()` 让输入文字用 `--kxed-font-mono`，适合项目标识、事件编码、目录前缀与文件路径这类逐字符核对的值。
-- **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。`rows()` 决定初始高度，范围是 10rem 到 32rem，用户可以拖拽外框下沿调整。代码超出时整个外框滚动，行号固定在起始侧。
 - **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符，`\` 把下一个字符当字面量。
   - 服务端自动注册 `mask` 规则，要求值匹配掩码。
   - 没写 `placeholder()` 时，掩码占位（如 `(___) ___-____`）在聚焦时显示。
@@ -421,7 +423,47 @@ fn choices() {
 - **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
 - **`Toggle` 与 `Checkbox` 在多列 `Grid` 里** 没有顶部标题，与带标题的输入框同排时沉到格底并撑到输入框高度，控件行与输入框垂直居中对齐，行间距与普通字段相同。
 - **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`），选中项为主色实心。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
-- **`TreeSelect` 连接线** 默认绘制，`with_lines_if(false)` 关掉。`Tree` 默认不画。
+
+### 金额输入 MoneyInput
+
+`MoneyInput` 让用户按元输入，程序按分处理。默认提交和保存的值是最小货币单位的整数，人民币就是分。记录里的 `1234` 显示为 `12.34`。
+
+<!-- 不编译：截取的片段，写法取自 src/sdui/fields/tests/money.rs -->
+```rust,ignore
+MoneyInput::make("amount")
+    .label("结算金额")
+    .currency(Currency::from_static("CNY"))
+    .min("0.00")
+    .max("999999.99")
+```
+
+- `currency` 同时按币种决定小数位。没有币种时默认两位，可用 `scale(..)` 改。币种写在记录里时用 `currency_field(字段名)`。
+- 数字值按最小单位解释，字符串值按元解释。`.value("128.5")` 显示 128.50 元。
+- 记录里存的是元时调用 `major_units()`，否则金额会缩小 100 倍。
+- `min` 与 `max` 写元，用字符串是为了避免浮点误差。
+
+### 勾选组 CheckboxList
+
+`CheckboxList` 是一组复选框，值是选中项组成的数组。选项多时用 `groups` 分组，典型场景是按模块勾选权限。
+
+<!-- 不编译：截取的片段，省略 use 与外层表单 -->
+```rust,ignore
+CheckboxList::make("abilities")
+    .label("权限")
+    .searchable()
+    .bulk_toggleable()
+    .groups([
+        CheckboxGroup::new("订单", [
+            CheckboxOption::new("order.view", "查看订单"),
+            CheckboxOption::new("order.refund", "退款"),
+        ]),
+        CheckboxGroup::new("成员", [CheckboxOption::new("member.view", "查看成员")]),
+    ])
+```
+
+- 默认排成一列，`columns(n)` 改列数。
+- `bulk_toggleable()` 增加全选。分组时每组各有自己的全选。
+- 选项依赖当前用户时用 `options_with` 或 `groups_with`。提交时服务端仍要核对选中的值是否允许。
 
 ### 日期字段
 
@@ -484,6 +526,9 @@ fn dates(value: String) {
   - `DatePicker` 选日发 `$field.select`，声明了 `live()` 时改发 `field:{name}` 更新，组件能收到。`DateTimePicker` 选日发 `$field.date`。日面板翻月发 `$field.prev`/`$field.next`，月、年面板翻页发 `$field.select`。
 - **时间面板** 只有时、分（步长小于 60 秒时加秒）数字列与快捷项，点面板外或按 Esc 关闭。
 - **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`。
+- **限制可选日期** `disabled_dates` 传一组 `YYYY-MM-DD`，这些日期不能点选。`first_day_of_week(n)` 设每周第一列，1 是周一，7 是周日。
+- **快捷值与秒** `datalist` 在面板顶部放几个可直接点选的值。时间默认按分钟选，`with_seconds()` 打开秒，`without_seconds()` 去掉秒。
+- **`calendar()`** 调用没有效果，日期字段总是使用月历面板。
 - **选完关闭** `DatePicker` 点选日期后写入输入框并关闭浮层，`RangePicker` 在选完结束日期后关闭，`DateTimePicker` 保持打开以便接着选时间。用 `close_on_date_selection_if(..)` 改缺省。
 - **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels`、`weekday_labels`、`previous_month_label` 与 `next_month_label`。
 - **`RangePicker`**
@@ -516,11 +561,68 @@ fn tags(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 - **分隔与判重细节** 输入文本也可按 `separator` 切分，退格在空输入框中移除末项。`unique()` 输出 `data-livecell-unique`，服务端规则按去除首尾空白后的文本判重。
 
+## 文件与图片字段
+
+`FileUpload` 收任意文件，`ImageUpload` 收图片并带缩略图。字段里保存的是文件描述符，包含 `token`、`name`、`content_type`、`size`，可带 `url`。服务端怎么接收字节见[接收上传文件](LIVECELL.md#接收上传文件)。
+
+<!-- 不编译：截取的片段，字段定义取自 examples/full-admin -->
+```rust,ignore
+ImageUpload::make("photos")
+    .label("售后照片")
+    .multiple()
+    .keep_existing_files()
+    .max_files(5)
+    .max_size(2048)
+    .verify_token(accepts_upload)
+```
+
+`accepts_upload` 是应用写的 `fn(&str, &Viewer) -> bool`，判断这个 token 能不能被当前用户使用。没有调用 `verify_token`，字段会拒绝所有文件。`unverified_tokens()` 跳过校验，只适合本机演示。
+
+### 字节走哪条路
+
+| 写法 | 浏览器怎么传 |
+| --- | --- |
+| 默认 | 发给框架的上传端点，由 `UploadHandler` 接收 |
+| `direct()` | 先向框架要签名地址，再直传对象存储，见[直传对象存储](LIVECELL.md#直传对象存储) |
+| `upload_url(url)` | 用 multipart 把 `field` 和 `file` 发给应用自己的接口 |
+| `presign_url(url)` | 向应用接口要直传授权，再把字节直接传给对象存储 |
+
+自定义接口要遵守下面的约定。接口地址不要以 `/upload` 开头，浏览器会把这类地址当作框架端点并加上 Livecell 前缀。
+
+- 请求带 `X-Kxed-Csrf`、`X-Kxed-Page`、`X-Kxed-Upload-Field` 等请求头，接口要自行鉴权。
+- `upload_url` 的接口返回 JSON `{token, name, content_type, size}`。
+- `presign_url` 的接口返回 `{url, content_type, token, complete_url}`。浏览器用 `PUT` 把文件传到 `url`，再请求 `complete_url`。`complete_url` 是空串时不请求，直接使用 `token`。
+- 返回的 `token` 仍要通过字段的 `verify_token`。
+
+### 大小和数量限制
+
+- 字段默认不限大小。`max_size` 与 `min_size` 按 KiB，`max_size_bytes` 与 `min_size_bytes` 按字节。
+- 框架端点另有运行时上限，中转上传默认 2 MiB，直传默认 100 MiB，见[配置参考](../../../docs/reference/CONFIGURATION.md)。字段写得再大也越不过它。
+- `max_files(n)` 限制个数，只在 `multiple()` 下有意义。
+- `multiple()` 默认用新选的文件替换旧的，`keep_existing_files()` 改为追加。
+- `FileUpload::accept` 用逗号分隔的字符串或切片。`ImageUpload` 默认只收 JPEG、PNG、WebP 和 GIF。
+
+### 已传文件的查看与整理
+
+| 写法 | 作用 | 默认 |
+| --- | --- | --- |
+| `file_url(闭包)` | 给出每个文件的访问地址 | 无，下面两项依赖它 |
+| `openable()` | 在新标签页打开 | 关 |
+| `downloadable()` | 下载按钮 | 关 |
+| `preview_url(闭包)` | 图片缩略图地址 | 用 `file_url` |
+| `without_preview()` | 不显示图片预览 | 预览默认开 |
+| `reorderable()` | 用上移、下移按钮排序 | 关，多文件且超过一个时显示 |
+| `without_delete_button()` | 隐藏删除按钮 | 只改界面，不是权限控制 |
+
+`file_url` 的闭包从 `ctx.get("token")` 读当前文件的 token。闭包是同步的，不能在里面现签对象存储地址。私有文件把地址指向应用自己的下载路由，路由里检查权限后再签发，见[下载与内联显示](../../plugins/docs/OBJECT-STORE.md#下载与内联显示)。不安全协议的地址会被丢弃。
+
+布局用 `panel_layout(FilePanelLayout::List)`，可选 `Grid` 与 `Compact`。`dropzone()` 把 `FileUpload` 画成拖放区。
+
 ## 树与 TreeSelect
 
 `Tree` 显示可搜索、勾选、拖动和异步加载的树。`TreeSelect` 在下拉面板中显示树。两者的交互状态都存入服务端的 `TreeState`。
 
-支持搜索、展开与父子联动勾选的树。
+下面的树支持搜索、展开与父子联动勾选。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -599,7 +701,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
 }
 ```
 
-以树作为下拉面板的多选字段 `TreeSelect`。
+`TreeSelect` 是以树作为下拉面板的多选字段。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -674,3 +776,4 @@ regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 - **保存拖动结果** `$move` 先经 `validate_move` 复核，再返回 `TreeEvent::Move(TreeMove)`，此时树还没变。应用落库后调 `apply_move` 与 `sync(ctx)`。
 - **键盘与 ARIA** 树用 `role="tree"`、`role="treeitem"` 与 `role="group"`，同一时刻只有一个节点是 `tabindex="0"`。`kxed:tree` 扩展处理方向键与 Home/End，Enter 选择，Space 勾选。
 - **拖拽落点** 落在目标行上方四分之一是 `before`，下方四分之一是 `after`，中间二分之一是 `inside`。
+- **连接线** `TreeSelect` 默认绘制连接线，`with_lines_if(false)` 关掉。`Tree` 默认不画。

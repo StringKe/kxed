@@ -9,7 +9,7 @@
 | 跨节点 WebSocket 推送 | [`--test realtime`](tests/realtime.rs) | 排除发送连接时其他连接仍能收到广播。断开指定用户后各节点连接都关闭 |
 | 命令行输出和存储变化 | [`--test cli`](tests/cli/main.rs) | 同时检查退出码、结构化输出和再次查询后的状态 |
 
-只测处理函数或局部配置时用 [`TestApp`](../kxed/src/testing/README.md)。跨进程测试不能依赖主测试进程的虚拟时钟与事件捕获。
+只测处理函数或局部配置时用 [`TestApp`](../../docs/reference/TESTING.md)。跨进程测试不能依赖主测试进程的虚拟时钟与事件捕获。
 
 ## 进程故障注入覆盖
 

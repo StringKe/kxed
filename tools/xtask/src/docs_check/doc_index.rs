@@ -9,7 +9,7 @@ use std::path::Path;
 
 pub(super) const INDEX: &str = "docs/README.md";
 const DOCS: &str = "docs";
-pub(super) const SECTIONS: &[&str] = &["reference", "concepts", "how-to", "maintainers"];
+pub(super) const SECTIONS: &[&str] = &["reference", "concepts", "how-to", "maintainers", "design"];
 
 pub(super) fn is_manual(path: &str) -> bool {
     path.strip_prefix("docs/").is_some_and(|name| {

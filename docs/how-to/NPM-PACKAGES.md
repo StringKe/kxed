@@ -1,5 +1,7 @@
 # 前端与小游戏 npm 包接入与发布
 
+[操作指南](README.md)
+
 已有 SolidJS 2 项目可以只接入 RPC，也可以加上主时钟、PixiJS 舞台和页面外壳。需要原生宿主时先读[客户端选择](../../clients/README.md)。
 
 ## 选择包

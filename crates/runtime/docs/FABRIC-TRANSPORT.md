@@ -28,12 +28,12 @@ Fabric 只承载同一集群的内部通信。`FabricKernel` 在插件 `build` �
 | 对端不在视图、代次或能力不符、本机停机、已有同代/新代连接或连接已满 | 回拒绝字节并断开，不安装 session | 出站计 `kxed_fabric_dial_failure_total`，日志仅 debug |
 | 网络、密钥或版本错误导致连续拨号失败 | 按 `(NodeId, generation, capability)` 指数退避（200ms 翻倍至 5s，装上或换代清零） | 每次失败照常计数 |
 | 因 gossip 未收敛被拒导致拨号失败 | 重拨间隔封顶一个 mesh tick（100ms），不翻倍 | 每次失败照常计数 |
-| 对端已发 `Departing` 宣告同代退出 | 停止对该代重拨，直至移出视图或换新代次 | - |
+| 对端已发 `Departing` 宣告同代退出 | 停止对该代重拨，直至移出视图或换新代次。安装连接与记录 `Departing` 共用同一把锁 | - |
 | 写出接纳确认后、安装路由前本机开始停机 | 拒绝安装并关连接，窗口内在途 ask 结算为 `Interrupted` | - |
-| preamble 魔数非 `KXEN` 或 `HELLO_VERSION`不符 | 明文头与 gossip 层双重 fail-closed 拦截断开 | 异版本写 warn 并计 `kxed_fabric_hello_version_mismatch_total` |
+| preamble 魔数非 `KXEN` 或 `HELLO_VERSION` 不符 | 明文头与 gossip 层都拒绝并断开 | 异版本写 warn 并计 `kxed_fabric_hello_version_mismatch_total` |
 | 版本不符或密钥不一致日志限频 | 出站在首败与原因变化时打 warn，入站按原因共享 30 秒限频窗口 | 其余降为 debug 并累计 `suppressed` |
 
-- **单条 Session 信用分档与字节双控**：每条连接维护 `0..=256` 条应用信用与 `8MiB` 字节预算，触底或超字节立即回 `Reject::Busy`，最后 1 条槽位（`PROBE_CREDIT_RESERVE`）专留给 24 字节放置探针且免计 8MiB 预算：
+- **Session 的信用分档与字节预算**：每条连接维护 `0..=256` 条应用信用与 `8MiB` 字节预算，触底或超字节立即回 `Reject::Busy`，最后 1 条槽位（`PROBE_CREDIT_RESERVE`）专留给 24 字节放置探针且免计 8MiB 预算：
 
 ```mermaid
 flowchart LR
@@ -165,7 +165,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 | Config key | 默认值与合法范围 | 含义 |
 |---|---|---|
 | `fabric.detector.phi_threshold` | `8.0`（`(0.0, 64.0]`） | phi accrual 判死阈值，越大越容忍网络与调度抖动 |
-| `fabric.detector.gossip_interval` | `500ms`（`50ms..=5s`） | gossip 同步与孤立期域名解析周期；采样窗口取 `[1×, 10×]` |
+| `fabric.detector.gossip_interval` | `500ms`（`50ms..=5s`） | gossip 同步与孤立期域名解析周期。phi 采样窗口保留 1000 个样本，初值等于本项，上界为本项的 10 倍（默认 `5s`） |
 | `fabric.detector.dead_node_grace` | `1h`（`1m..=24h`） | 已判死节点在 gossip 状态中的保留时长 |
 | `fabric.detector.deletion_grace` | `15m`（`1m..=dead_node_grace + 10m`） | KV 删除标记保留期（`dead_node_grace < 5m` 时须同步调短） |
 | `fabric.session.retire_timeout` | `3s`（`100ms..=60s`） | 运行期被新连接替换的旧 session 排空时限（停机直接 abort） |

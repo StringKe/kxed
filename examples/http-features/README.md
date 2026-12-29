@@ -2,6 +2,8 @@
 
 先用 HTTP 订阅事件、上传文件并检查模板转义。测试 TLS 时再生成本地证书。
 
+写法见[路由与测试教程](../../docs/guide/18-http.md)，规则见 [HTTP 手册](../../docs/reference/HTTP.md)和[表单上传手册](../../docs/reference/UPLOADS.md)。
+
 ## 启动
 
 在仓库根目录启动。程序自动加载示例的配置、翻译、模板和静态资源。

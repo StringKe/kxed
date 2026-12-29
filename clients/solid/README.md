@@ -32,6 +32,26 @@ export function NoteCount(props: { transport: Transport }) {
 | 订阅 | `createRpcStream` 暴露 `status()`、`latest()`、`items()` 和 `error()`。持续推送时设置 `maxItems` 限制保留条数。`stop` 停止，`restart` 重开，组件清理会中止底层流。输入变化触发重新订阅时，先清空旧条目 |
 | 认证失效 | `401` 或认证过期会清除客户端脱水缓存并触发 `onAuthError`。收到 `426` 或 `rpc_upgrade_required` 时通过 `onUpgradeRequired` 通知更新逻辑 |
 
+写入和订阅的写法如下。`RpcProvider` 里的组件不用再传 `transport`，组件要读公共设置时用 `useRpc()`。
+
+```ts
+import { createRpcMutation, createRpcStream } from '@kxed/solid'
+
+export function useOrders() {
+  const save = createRpcMutation<{ title: string }, { id: number }>({
+    name: 'orders.create',
+    idempotencyKey: () => crypto.randomUUID(),
+  })
+  const events = createRpcStream<void, { status: string }>({
+    name: 'orders.events',
+    maxItems: 100,
+  })
+  return { save, events }
+}
+```
+
+`idempotencyKey` 写进 `idempotency-key` 请求头，服务端据此识别重复提交。给函数时每次调用取一个新值，同一次提交要重试时应传固定值。`maxItems` 不设时条目一直累积。
+
 ## 让首屏复用服务端查询
 
 可运行的主包示例见 [Solid SSR 与 PWA](../../crates/kxed/examples/web-ssr-solid/README.md)。[服务端入口](../../crates/kxed/examples/web-ssr-solid/web/src/entry-server.tsx)负责生成首屏，[浏览器入口](../../crates/kxed/examples/web-ssr-solid/web/src/entry-client.tsx)接管。清单和脚本响应见 [Web 站点参考](../../crates/web-site/README.md#发布-web-manifest-和-service-worker)。
@@ -64,6 +84,66 @@ export async function confirmBoot(invoke: (name: string) => Promise<unknown>) {
   })
 }
 ```
+
+### 断线遮罩
+
+`ReconnectOverlay` 在连接处于重连中或已断开时盖住页面。它读 `createConnection` 返回的对象。`createGameConnection` 是 `createConnection` 的另一个名字。
+
+```tsx
+import { ReconnectOverlay, type Connection } from '@kxed/solid'
+
+export function Offline(props: { connection: Connection }) {
+  return (
+    <ReconnectOverlay
+      connection={props.connection}
+      reconnectLabel="网络不稳定，正在重连"
+      disconnectedLabel="连接已断开"
+      retryLabel="重新连接"
+      onRetry={() => void props.connection.reconnect()}
+    />
+  )
+}
+```
+
+三个文案缺省是英文。「重新连接」按钮只在已断开且传了 `onRetry` 时出现。遮罩样式来自 `@kxed/solid/styles.css`。
+
+### 安装、推送与更新提示
+
+```tsx
+import { Show } from 'solid-js'
+import { UpdateBanner, useAppUpdate, usePwaInstall, useWebPush } from '@kxed/solid'
+
+export function AppShell(props: { vapidPublicKey: string }) {
+  const install = usePwaInstall()
+  const push = useWebPush(props.vapidPublicKey)
+  const update = useAppUpdate({ checkIntervalMs: 60 * 60 * 1000 })
+
+  return (
+    <>
+      <UpdateBanner update={update} />
+      <Show when={install.canInstall()}>
+        <button onClick={() => void install.promptInstall()}>安装应用</button>
+      </Show>
+      <Show when={push.supported}>
+        <button onClick={() => void push.subscribe()}>开启通知</button>
+      </Show>
+    </>
+  )
+}
+```
+
+- `canInstall()` 只在浏览器给出安装提示后为真。不支持安装提示的浏览器里按钮不出现。
+- `subscribe` 会返回订阅内容，要自己发给服务端保存。浏览器要求在用户点击中申请通知权限。
+- `useAppUpdate` 缺省监听 Service Worker 更新，切回前台时再检查一次。定时检查默认关闭，用 `checkIntervalMs` 打开。
+
+### 其他导出
+
+| 用途 | 导出 |
+| --- | --- |
+| 错误判断 | `isRpcError`、`getRpcErrorCode`、`getRpcErrorStatus` |
+| 平台识别 | `detectPlatform`、`detectOs`、`detectDisplayMode`、`subscribeDisplayMode`、`createDocumentVisibilitySource` |
+| SSR 上下文 | `useSsrContext`、`sanitizeSsrContext`、`scopeMatches`、`buildRpcCacheKey`、`buildSsrCallKey` |
+| 推送订阅格式 | `serializePushSubscription`、`urlBase64ToUint8Array`、`uint8ArrayToUrlBase64` |
 
 ## 嵌入子应用
 

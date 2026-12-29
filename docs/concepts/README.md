@@ -47,9 +47,9 @@
 
 ## 身份与授权
 
-- [Cedar 授权设计](AUTHZ-CEDAR-REDESIGN.md)讨论单条记录授权、列表过滤和分页。早期方案的测量条件见[原型实测](AUTHZ-CEDAR-PROTOTYPE.md)。
+- [Cedar 授权设计](AUTHZ-CEDAR.md)讨论单条记录授权、列表过滤和分页。
 - [多站点清单](AUTHZ-MULTI-SITE-MANIFEST.md)解释子站如何登记资源、角色和应用入口，如何判断总台是否已接受。
-- [OAuth 与 OIDC](OAUTH-PROVIDER.md)解释签发方、客户端和资源服务的职责，区分令牌验签、撤销与内省。
+- [OAuth 与 OIDC](OAUTH-ROLES.md)解释签发方、客户端和资源服务的职责，区分令牌验签、撤销与内省。
 
 ## 请求管线与进程生命周期
 

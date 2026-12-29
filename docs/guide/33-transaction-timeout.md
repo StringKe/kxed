@@ -91,7 +91,7 @@ Confirmed saved
 | --- | --- |
 | `TimeoutPhase::Begin` 或 `Body` | 记录失败阶段。需要知道连接清理结果时等待 `RollbackHandle`，把清理时间计入调用方的响应预算 |
 | `TimeoutPhase::Commit` | 提交可能已生效。用业务幂等键查询最终状态，再决定是否重试 |
-| `TimedOut` 或 `Isolated` | 连接被丢弃。核对会话终止和数据库锁状态，不能按已确认回滚处理 |
+| `RollbackHandle` 返回 `TimedOut` 或 `Isolated` | 连接被丢弃。核对会话终止和数据库锁状态，不能按已确认回滚处理 |
 | TiDB 中断正在执行的语句 | 即使 `session_terminated` 为真，跨键写操作仍可能留下短期锁。按隔离结果处理 |
 
 需要限制自管事务中的某条语句，或给单笔事务设置锁等待上限，见[事务取消与回滚确认](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)。

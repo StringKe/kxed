@@ -137,7 +137,7 @@ addr = "127.0.0.1:19103"
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 切到 `mode = "cluster"` 启动报配置错误 | 漏配了必填的 `consensus.listen_addr`、`consensus.data_dir` 或合法 `node_id`（须 `>= 1`） | 按上方 3 节点示例为每个节点补齐独立端口、唯一 ID 与 WAL 数据目录 |
+| 切到 `mode = "cluster"` 启动报配置错误 | 漏配了必填的 `consensus.listen_addr`、`consensus.data_dir`、`consensus.psk`，或 `node_id` 小于 1 | 按上方 3 节点示例为每个节点补齐独立端口、唯一 ID 与 WAL 数据目录，各节点填同一个 `psk` |
 | 写接口返回 `503` `consensus_no_quorum` | 在线节点少于多数派（3 节点至少需 2 台存活）或尚未选出 Leader | 检查 `consensus status` 确认对端 `listen_addr` 网络连通与各节点 `psk` 一致 |
 | 请求返回 504 `consensus_timeout` 或 `consensus_leadership_lost` | 超时或切主时，写入结果可能还未确认 | 恢复后读回业务状态。对不能重复执行的动作，改用下述带请求标识的写入 |
 

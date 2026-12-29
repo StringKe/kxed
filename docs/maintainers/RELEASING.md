@@ -19,7 +19,7 @@ Rust 框架当前只发布 `0.0.<N>-alpha`。Git 标签必须与工作区版本�
 ## 确认用户能按新版本接入
 
 1. 从 [Unreleased](../../CHANGELOG.md#unreleased) 提取会影响旧项目的改动。对照[能力索引](../reference/CAPABILITIES.md)核对特性名、配置迁移、废弃项和恢复方法。
-2. 执行 `cargo xtask docs-check --strict-prose` 和 `cargo xtask guide-check`。后者在仓库源码上执行教程。若依赖的特性尚未发布，在入口标明需要当前源码。
+2. 执行 `cargo xtask docs-check --strict-prose` 和 `cargo xtask guide-check`。后者在仓库源码上执行教程。手册的依赖示例用[git 写法](../guide/01-start.md#依赖怎么写)，页面里不逐条标注特性是否已发布。
 3. 运行 [README 消费者检查](../../CONTRIBUTING.md#readme-consumer)。默认用本机打包结果，`--crates-io` 使用注册表。比较两次结果前先确认注册表里是否已有候选版本。
 
 ## 发布步骤
@@ -27,7 +27,7 @@ Rust 框架当前只发布 `0.0.<N>-alpha`。Git 标签必须与工作区版本�
 1. 运行 `cargo xtask bump-version --next-alpha --dry-run` 核对变更。确定版本后去掉 `--dry-run`，检查锁文件、示例和 [CHANGELOG](../../CHANGELOG.md)。
 2. 执行 `cargo xtask publish-plan`，核对下表的依赖顺序。
 3. 执行 `cargo xtask gate`。通过后在本地提交候选版本，用 `git status --porcelain` 确认工作区没有改动。
-4. 对同一提交执行 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，并在 Linux 上执行 `cargo xtask reliability`。最后运行 `cargo xtask verify-all`，解决失败或环境缺失后重新验证。
+4. 对同一提交执行 `cargo xtask release`，并在 Linux 上执行 `cargo xtask reliability`。最后运行 `cargo xtask verify-all`，解决失败或环境缺失后重新验证。
 5. 运行 `cargo xtask publish --alpha --dry-run` 和 `cargo xtask readme-consumer --out <空目录>`，检查打包和仓库外的安装结果。
 6. 确认受影响的行为用例已通过。获准推送后，按[推送规则](../../AGENTS.md)将验证过的提交快进推送到 `main`。用 `gh run list --commit "$(git rev-parse HEAD)"` 确认该提交的 CI 全部通过。
 7. 获准发布后，为同一提交创建签名标签并推送。确认 Publish 成功，所有包都已上架，GitHub Release 标为预发布。

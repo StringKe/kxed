@@ -1,5 +1,7 @@
 # Presence 连接路由与推送
 
+[运行时](../README.md)
+
 `ctx.push(uid, event).await` 发给用户，`ctx.broadcast(topic, event).await` 发给房间。Presence 维护实时连接，不保存离线消息。[在线查询](PRESENCE-GUIDE.md#在线查询)读取本机副本，跨节点变更有延迟。
 
 `push` 返回 `Ok(true)` 表示发送队列已接纳。遇到 `Unconfirmed` 时帧可能已送达，先做业务去重再重发。见[完整结果表](#单播-push-与收敛期扇出)。
@@ -29,7 +31,7 @@ flowchart TD
 
 - 同一 uid 可在本进程绑定多条 WebSocket、TCP 或 UDP 通道。`ConnMap` 用写时复制的 `Arc<[ConnEntry]>` 保存列表。投递时以 O(1) 克隆快照，在分片锁外入队。
 - [连接关闭期间](../../../docs/reference/SPEC.md#52-websocket)，路由保留到最终 `unbind`。全部连接都在收尾时才返回 `Closed`。
-- **平滑重绑与广播自愈**：重绑新 uid 时先接纳新路由再移除旧路由（失败时旧 uid 仍可收消息，同 uid 重复 `bind` 为空操作）。`bind` / `unbind` 返回成功仅代表本机状态已提交；增量广播若漏投个别对端，写限频 warn 并在下一轮 reconcile tick 向漏投对端补发权威快照（全员未入队时抬高 recovery revision 重发）。
+- **重绑与增量补发**：重绑新 uid 时先接纳新路由再移除旧路由（失败时旧 uid 仍可收消息，同 uid 重复 `bind` 为空操作）。`bind` / `unbind` 返回成功仅代表本机状态已提交；增量广播若漏投个别对端，写限频 warn 并在下一轮 reconcile tick 向漏投对端补发权威快照（全员未入队时抬高 recovery revision 重发）。
 
 ### 跨节点 LWW 与单登录抢占
 
@@ -47,7 +49,7 @@ flowchart LR
 
 - `Put` 按最后写入生效（LWW）。`seq` 较大者胜出，相同时取较小的 `NodeId`。
 - `Evict` 仅在 `node` 仍持有该用户路由且 `seq` 不小于路由当前值时生效。旧节点迟到的驱逐消息不会删除新节点的路由。
-- **异常时钟与坏帧拦截**：防止单个时钟前跳节点污染全局序号，接收端与本机 reconcile 按下表自愈：
+- **异常时钟与坏帧拦截**：为避免一个时钟前跳的节点污染全局序号，接收端与本机 reconcile 按下表处理：
 
 | 异常情形 | 框架处置行为 | 观测指标 |
 |---|---|---|
@@ -76,7 +78,7 @@ flowchart LR
 
 `push` 根据本机路由表是否命中该 uid 自动走两条路径：
 
-1. **已知路由（单跳直投）**：只向记录的 canonical owner 投递一次（本机走连接钩子，远端发单帧不等 Ack），绝不打扰其他节点。`NoRoute` 转为 `Ok(false)`，`Busy` / 断连 / `PeerDead` 归为 `Rejected(Busy)`。
+1. **已知路由（单跳直投）**：只向记录的 canonical owner 投递一次（本机走连接钩子，远端发单帧不等 Ack），不向其他节点发帧。`NoRoute` 转为 `Ok(false)`，`Busy` / 断连 / `PeerDead` 归为 `Rejected(Busy)`。
 2. **未知路由（收敛期有界扇出）**：刚 `bind` 但增量 Put 尚未到达本机时，同时试探本机并向至多 31 个远端候选发送带 Ack 的探测帧（上限等待 1 秒，在途 Ack 额度 16 帧）：
 
 | 收敛期探测结果 | `push` 返回值 |
@@ -135,8 +137,6 @@ flowchart LR
 - 服务端可用 `ctx.subscribe_topic(topic)?` 接收广播。缓冲满后需按[落后重订规则](../../../docs/reference/WEBSOCKET.md#服务端订阅-topic)恢复。运维命令进程没有投递服务，推送、广播和服务端订阅均返回关闭错误。
 
 ### 主动断连与房间成员跟踪
-
-主动断连按目标连接执行。房间成员变更另行同步。
 
 `ctx.disconnect_user(uid, CloseReason)` 先关闭本机连接，再广播 `SyncFrame::Disconnect { uid, code }`。成功值为本机关闭条数。参见[凭据撤销](../../plugins/docs/AUTH.md#撤销与活动)。
 

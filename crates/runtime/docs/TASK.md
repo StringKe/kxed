@@ -1,15 +1,18 @@
 # Task 后台任务与定时调度
 
+[运行时](../README.md) · [任务队列示例](../../../examples/task-queues/README.md)
+
 把耗时操作交给后台执行时，用 `ctx.submit(task).await?` 取得句柄。[任务教程](../../../docs/guide/10-tasks.md)提供可运行示例。仅需通知订阅方时先看 [Task 与 Event 的区别](../../../docs/reference/SPEC.md#7-taskresult-dispatch-和-event)。
 
 | 要做什么 | 参考 |
 | --- | --- |
 | 查询状态、取结果或取消 | [句柄和状态](#2-taskidhandle状态和结果) |
 | 设置超时，避免重复执行副作用 | [重试与幂等](#4-deadlineretry-和幂等) |
+| 同一业务对象只排一条，或同时只执行一条 | [互斥与唯一](#互斥与唯一) |
 | 定时运行、修改或取消计划 | [Cron](#5-trigger-和-cron-occurrence) |
 | 暂停一个计划，核对成功执行记录 | [暂停和恢复](#暂停和恢复计划) · [Cron 心跳](#按执行结果报告心跳) |
 | 滚动升级时停止领取新任务 | [管理端口预排空](#96-双-admission-gatedrain-和恢复) |
-| 共享队列、重放死信 | [持久化](STORAGE.md) · [队列与死信](#8-死信优先级与队列分组) |
+| 共享队列、重放死信 | [持久化](TASK-STORAGE.md) · [队列与死信](#8-死信优先级与队列分组) |
 
 ## 1. 封闭类型和声明
 
@@ -54,7 +57,7 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 | `rate = "60/1m"` / `global_concurrency = 2` | 仅限持久 Normal Task：全集群窗口限速（窗口 1ms..=24h）与全集群并发上限（1..=1024） | 不限速 / 仅本机并发 |
 | `slow = "5s"` | 仅限 Normal Task：单次 attempt 超阈值限频写 WARN（`0s` 关闭，覆盖 `tasks.slow_threshold`） | `tasks.slow_threshold` |
 
-- **平滑开关 `encrypted`**：读方按首字节区分密文与明文，增删属性或配合 `aliases` 改名均可平滑读取；轮换密钥时旧 key 须留在 `app.previous_keys` 直至旧记录结束；幂等指纹使用 `app.key` 对明文做 keyed hash。
+- **开关 `encrypted`**：读方按首字节区分密文与明文，增删这个属性或配合 `aliases` 改名后，旧记录仍能读取；轮换密钥时旧 key 须留在 `app.previous_keys` 直至旧记录结束；幂等指纹使用 `app.key` 对明文做 keyed hash。
 - **启动普查 `name_census`**：`TaskPlugin` 启动时扫描无声明或别名认领的未结束记录，按 `(键, 名字)` 写 warn 并更新 `kxed_task_unregistered_name_records`（超时仅 warn 不阻断启动）。
 
 ### 提交与计划注册
@@ -84,9 +87,57 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 
 - 一批最多 1000 条。空批返回空列表，超出上限整批返回 `TaskSubmitError::TooLarge`。拆成多批时每批独立提交。
 - 任务立即入队，保留声明里的优先级、唯一键与互斥键等选项。需要给每条指定 `.key(..)`、延迟时间或加入业务事务时，改用单条 `submit`。
-- 内置 SQL 和 Redis 后端[整批原子接纳](STORAGE.md#接纳与幂等)。确认丢失时返回 `TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id))`：`id` 优先取第一条不带唯一键与幂等键的候选任务号，查到该记录即确认整批已落库；若全批任务都带唯一键或幂等键，则回退为第一条的候选任务号，当该条复用存量任务时该号不会落库。按 `id` 查不到记录不等于整批未执行，整批结果仍为未知；此时不得直接重发，应按业务结果或既有任务记录核对。显式内存模式逐条处理，中途失败时已入队的项继续执行。
+- 内置 SQL 和 Redis 后端[整批原子接纳](TASK-STORAGE.md#接纳与幂等)。确认丢失时返回 `TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id))`：`id` 优先取第一条不带唯一键与幂等键的候选任务号，查到该记录即确认整批已落库；若全批任务都带唯一键或幂等键，则回退为第一条的候选任务号，当该条复用存量任务时该号不会落库。按 `id` 查不到记录不等于整批未执行，整批结果仍为未知；此时不得直接重发，应按业务结果或既有任务记录核对。显式内存模式逐条处理，中途失败时已入队的项继续执行。
 
 核对[内存模式及数量上限](../tests/task/integration/submit_all.rs)和[SQL 批量提交与唯一键](../tests/task/storage_sql/submit_all.rs)。
+
+### 互斥与唯一
+
+按目的选键。三种键可以同时用。
+
+| 想要的效果 | 用什么 |
+| --- | --- |
+| 客户端重发同一请求时只接纳一次 | `.key(..)`，见[重试与幂等](#4-deadlineretry-和幂等) |
+| 同一业务对象已有一条在等或在跑时，不再入队 | 唯一键 `unique` |
+| 同一业务对象可以排多条，但同一时刻只执行一条 | 互斥键 `exclusive` |
+
+在声明上写键模板，`{sku}` 取任务自己的字段。下面的补货任务，同一商品只排一条待执行的记录。同一货架正在补货时，后到的任务直接跳过。
+
+<!-- 不编译：摘自 ../../kxed/tests/submit_declared_strategy.rs，是测试里的任务声明 -->
+```rust,ignore
+#[task(
+    unique = "restock:{sku}",
+    unique_until = "started",
+    exclusive = "shelf:{sku}",
+    exclusive_policy = "skip"
+)]
+impl NormalTask for Restock {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```
+
+单次提交可以换键，阶段与处置仍取声明的值。
+
+<!-- 不编译：摘自 ../../kxed/tests/submit_declared_strategy.rs，接上面的任务声明 -->
+```rust,ignore
+let rekeyed = app
+    .app()
+    .submit(Restock { sku: 2 })
+    .unique("restock:2:retry")
+    .exclusive("shelf:2:retry")
+    .await;
+```
+
+- 唯一键默认挡到任务进入终态。`unique_until = "started"` 只挡到开始执行，执行期间新的提交可以入队。命中时返回已有记录的句柄，这次提交的输入被丢弃。
+- `unique_on_conflict = "replace"` 改为取消尚未开始的旧记录，接纳新输入。旧记录已经开始时仍保留旧记录。
+- `unique_period = "10m"` 限制挡住新提交的时长，从接纳时起算。
+- 互斥冲突默认排队。`skip` 在轮到执行时发现键被占用，就以 `Cancelled` 结束，等待结果的调用方收到 409 `task_cancelled`。
+- `.exclusive_or_queue(k)` 与 `.exclusive_or_skip(k)` 同时指定键和处置，不看声明。
+- 两种键都要求持久 Task 存储。内存模式下声明了它们的任务让启动失败，提交时指定则返回 `InvalidOptions`。
+
+取消任务后，框架在下一个 `.await` 处停止执行处理函数。长时间不 `.await` 的计算要在循环里检查 `ctx.is_cancelled()`，发现取消就返回。停机信号是另一回事，用 `ctx.is_draining()` 判断。
 
 ### 输入与结果上限
 
@@ -114,7 +165,7 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 | 全图 `Active` 之前调用 `submit` / `schedule_cron` 或收到远端执行 | 分别返回 `Closed` 与 `RemoteRejection::Closed`（不分配 `TaskId`） |
 | 启动首次受控 `poll` 发现 scheduler 已停止 | 应用启动直接失败 |
 | 运行期非停机退出，或持久 dispatcher 遇非暂时存储错误 / panic | 关闭准入并拉低 readiness；持久模式在 `control_timeout` 内并发释放已领租约供其他节点接管，内存模式将未完项置为 `Lost` |
-| Cron 扫描遇单行损坏 vs 无法定位单行的错误 | 单行按 `(id, incarnation)` 排除一租期；无法定位则暂停本机 Cron 一租期（见 `STORAGE.md`） |
+| Cron 扫描遇单行损坏 vs 无法定位单行的错误 | 单行按 `(id, incarnation)` 排除一租期；无法定位则暂停本机 Cron 一租期（见 `TASK-STORAGE.md`） |
 | 进入停机 `drain_for` | 停止接收外部任务和 Cron，允许已接纳的任务及子图继续运行。停机流程每次最多等待 3 秒，时间用尽时返回 `TaskControlError::Timeout` |
 | 随后执行 `shutdown_for` | 取消剩余执行并释放持久租约。仅排空超时且清理成功时记录警告，清理出错才报告本阶段失败 |
 
@@ -202,12 +253,12 @@ stateDiagram-v2
 3. 产出全部子任务后调用 `seal()`，任务才进入 `WaitingChildren`。
 
 - **Map** 返回定长 `MapReport`。全部成功时为 `Succeeded(report)`，有失败时为 `Failed(Children { report })`。
-- **进度**。用 `TaskHandle::progress().await` 读取 `BatchProgress`。SQL 用索引聚合，Redis 以 O(1) 累加。见 [Task 存储协议](STORAGE.md#graphstore-协议)。
+- **进度**。用 `TaskHandle::progress().await` 读取 `BatchProgress`。SQL 用索引聚合，Redis 以 O(1) 累加。见 [Task 存储协议](TASK-STORAGE.md#graphstore-协议)。
 - **MapReduce 流式归约**：全部 child 终态后按 ordinal 逐条流式解码 `MapChildOutcome<T>` 运行 `reduce`；接管重跑时从 `map` 检查点与完整子结果序列重新归约，副作用须保持幂等。
 
 ### 后继与失败钩子的持久化
 
-`.then`、`.catch` 与 `failed` 钩子经 `TaskStore::finish_with` 在赢得终态结算的同一 SQL 事务或同一 Redis `finish` 脚本内原子写入（见 [Task 存储协议](STORAGE.md#终态取消与保留)），保证恰好接纳一次且不因崩溃丢失。
+`.then`、`.catch` 与 `failed` 钩子经 `TaskStore::finish_with` 在赢得终态结算的同一 SQL 事务或同一 Redis `finish` 脚本内原子写入（见 [Task 存储协议](TASK-STORAGE.md#终态取消与保留)），保证恰好接纳一次且不因崩溃丢失。
 
 ## 4. Deadline、retry 和幂等
 
@@ -276,13 +327,13 @@ impl NormalTask for BackfillJob {
 }
 ```
 
-`IdempotencyKeyHeader` 对登录请求使用 `<guard>:<len>:<subject>:<key>`，匿名请求用 `-:<key>`。格式非法返回 400 `task_invalid_idempotency_key`，认证不可用返回 503 `authentication_unavailable`。
+`IdempotencyKeyHeader` 对登录请求使用 `<guard>:<len>:<subject>:<key>`，身份带租户时为 `<guard>:t:<len>:<tenant>:<len>:<subject>:<key>`，匿名请求用 `-:<key>`。格式非法返回 400 `task_invalid_idempotency_key`，认证不可用返回 503 `authentication_unavailable`。
 
 使用 `.key(..)` 后，保留期内同键、同声明、同摘要复用句柄，同时带唯一键时也先核对幂等键，命中或冲突均零写入且不取消已有任务。摘要包含整条任务链（每环的业务内容、顺序及 `.then`/`.catch` 分支），忽略追踪 ID、请求号和加密随机密文等无关字段；任一环变动均返回 `IdempotencyConflict`，原链保持不变且只执行一次。
 
 新旧进程混跑时，不带后继链的旧记录仍按原摘要规则比对并正常复用；带后继链的记录在新旧版本间摘要口径不同，跨版本以同键重提会返回 `IdempotencyConflict`，已接纳的原链只执行一次，不会重复执行或被替换。升级后给同一幂等键新增后继同样触发 `IdempotencyConflict`。
 
-SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#事务内接纳)的[身份](../../../docs/reference/GLOSSARY.md#db-identity)。SQLite 用 `db.begin_write()` 开启 IMMEDIATE 事务，避免升级锁时返回 503 `task_storage_unavailable`。
+SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](TASK-STORAGE.md#事务内接纳)的[身份](../../../docs/reference/GLOSSARY.md#db-identity)。SQLite 用 `db.begin_write()` 开启 IMMEDIATE 事务，避免升级锁时返回 503 `task_storage_unavailable`。
 
 | `.within(&txn)` 条件 | 结局与状态码 |
 |---|---|
@@ -343,7 +394,7 @@ let app = App::new().crons(|cron| {
 例如结算系统维护时，只暂停夜间对账，保持同一队列的其他工作运行。
 
 1. 从计划列表取 `CronScheduleId`，调用 `tasks.pause_cron(id).await?`。调度器停止自动触发该计划，已提交的实例继续执行。
-2. 重新查询计划，确认 `paused` 为 `true`。内存模式只影响本进程。持久模式按计划 ID 写入[共享控制行](STORAGE.md#队列控制与互斥键)，本机立即同步，其他进程轮询更新。暂停没有自动到期时间。
+2. 重新查询计划，确认 `paused` 为 `true`。内存模式只影响本进程。持久模式按计划 ID 写入[共享控制行](TASK-STORAGE.md#队列控制与互斥键)，本机立即同步，其他进程轮询更新。暂停没有自动到期时间。
 3. 调用 `tasks.resume_cron(id).await?` 清除暂停并唤醒本机调度器。持久计划恢复后按[错过触发与防重叠策略](#持久-cron-的扫描错过触发与防重叠)处理积压。
 
 ID 无效返回 `CronLookupError::InvalidId`，不存在或已取消返回 `NotFound`。存储超时返回 `Storage(TaskStoreError::Unavailable)`，重新读取状态再决定是否重试。
@@ -399,7 +450,7 @@ ID 无效返回 `CronLookupError::InvalidId`，不存在或已取消返回 `NotF
 ## 7. N=1、N>1、Fabric adapter 和 durability
 
 - **优先级领取与亲和选路**：持久队列按 `High > Normal > Low` 及到期时间领取（满批自动发提示接力唤醒同伴）；`.affinity(TaskAffinity::new(R::NAME, key)?)`（上限各 256 字节）复用 Resident HRW 将任务优先路由至实体所在节点（degraded 时退回普通选路）。
-- **远端执行**。`KIND_TASK_EXECUTE` 转发持久任务时携带完整租约。接收端持续[核对同一存储的租约](STORAGE.md#租约与执行权)，失租立即中止并返回 `Aborted`。
+- **远端执行**。`KIND_TASK_EXECUTE` 转发持久任务时携带完整租约。接收端持续[核对同一存储的租约](TASK-STORAGE.md#租约与执行权)，失租立即中止并返回 `Aborted`。
 - **交还**。亲和目标不可达或停机时，将同一 attempt 写回未开始状态，计 `kxed_task_handoff_total`。最多交还 8 次，耗尽后交给 `RetryPolicy`。
 
 | 亲和或远端异常条件 | 分类 | 持久任务处置 | 关键指标 |
@@ -408,8 +459,7 @@ ID 无效返回 `CronLookupError::InvalidId`，不存在或已取消返回 `NotF
 | 目标停机（`Closed`）、不可达，或停机打断（`Interrupted`） | `NotExecuted` / `Indeterminate` | 至多指数退避交还 8 次，耗尽按对应分类交 `RetryPolicy` | `kxed_task_handoff_total{outcome="released\|exhausted"}` |
 | 传输超时、应答损坏、确定性存储错误或本机 attempt 超时 | `Indeterminate` | 不交还，直接交 `RetryPolicy` | `kxed_task_attempt_total{outcome="indeterminate\|timeout"}` |
 
-- **持久信封**。读写格式 7/6，兼容读取格式 5。损坏记录在第 5 次领取时结算为 `Failed(Unreadable)`。
-- **未知格式**。不结算，计 `kxed_task_unexplained_records_total{outcome="foreign_format"}` 并触发 `KxedTaskForeignFormatReleased`。用 `task list/cancel --foreign-format` 处置。
+- **持久记录**。兼容的格式号、解不开的记录和未知格式的处理见 [Task 存储协议](TASK-STORAGE.md#taskservice-接入)。
 
 Task 错误可按 HTTP 状态码和机器码定位。
 
@@ -468,20 +518,15 @@ SQL 后端做一次聚合查询。Redis 逐页读取状态，耗时随积压增�
 
 ### 9.2 Handle、状态、result TTL 和 cancel
 
-```text
-Scheduled, Queued, Running, Mapping, WaitingChildren, Reducing,
-Succeeded, Failed, Cancelled, DeadlineExceeded, Lost, Dead
-```
-
-完成、取消与超时竞争单一终态 CAS，胜者将最大结果预留缩减为实际编码大小；`TaskStore::inspect` 分离逻辑过期（410）与 `2 × result_ttl` 后的物理删除（404）。
+状态列表和结果过期规则见[第 2 节](#2-taskidhandle状态和结果)。完成、取消与超时竞争单一终态 CAS，胜者将最大结果预留缩减为实际编码大小。
 
 ### 9.3 Deadline、retry 和幂等
 
-所有重试统一收敛至 `class.can_retry(policy.is_idempotent())`（见[第 4 节](#4-deadlineretry-和幂等)）；`SqlTaskStore::admit_within` 写入前查询比对库身份防误写同实例其他库的同名表。
+所有重试都由 `class.can_retry(policy.is_idempotent())` 判定，规则见[第 4 节](#4-deadlineretry-和幂等)。
 
 ### 9.4 Normal、Map 和 MapReduce
 
-Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见[第 3 节](#3-normalmap-和-mapreduce)；MapReduce 通过有界流逐条解码子结果免全量装入内存。
+Normal worker 原地轮询业务 future，不为每个任务单独 spawn。Map 的分块接纳和 MapReduce 的子结果解码见[第 3 节](#3-normalmap-和-mapreduce)。
 
 ### 9.5 Trigger、Cron occurrence 和 routing
 
@@ -498,7 +543,13 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 
 ### 9.6 双 admission gate、drain 和恢复
 
-收到 `SIGTERM` 进入摘流段（即使 `server.shutdown.drain_delay = 0`）时，同一状态转换会摘除 `/readyz`、关闭 `work_intake`，并不可逆地触发 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`：本实例立刻停止领取新任务、Cron 触发与受管插件批次，`GET /drain/tasks` 报告 `draining=true`，恢复接口返回 409；业务 HTTP 照常服务到摘流结束，在途任务保持续租并收到协作排空信号。此时若后端是无法交接的临时存储（纯内存或内存 SQLite），新任务提交会返回可重试错误 `TaskSubmitError::Closed`（HTTP 503），而文件 SQLite、MySQL/PostgreSQL/TiDB、Redis 等持久存储照常接收提交。摘流与排空共用同一份时间预算：进入完整停机时，`MailboxPlugin` barrier 与 `TaskPlugin::drain` 均会抵扣自信号起已排空的时长（不重复计满额排空窗口），并保留独立的取消、租约归还与后续清理预算，单次等待任务结束默认最多 3 秒。排空或关闭超时但取消、租约清理成功时只记警告，其他错误会报告给插件宿主。关闭连接池排在清理任务之后。
+进程收到 `SIGTERM` 后先进入摘流段，即使 `server.shutdown.drain_delay = 0` 也会经过这一段。摘流段开始时，框架同时摘除 `/readyz`、关闭 `work_intake`，并调用 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`，这两个调用不可撤销。
+
+本实例随即停止领取新任务、触发 Cron 和执行受管插件批次。`GET /drain/tasks` 报告 `draining=true`，恢复接口返回 409。业务 HTTP 照常服务到摘流结束。在途任务保持续租，并收到协作排空信号。
+
+新任务提交取决于存储后端。纯内存和内存 SQLite 无法把任务交给其他实例，提交返回可重试错误 `TaskSubmitError::Closed`（HTTP 503）。文件 SQLite、MySQL、PostgreSQL、TiDB、Redis 等持久存储照常接收提交。
+
+摘流与排空共用同一份时间预算。进入完整停机后，`MailboxPlugin` barrier 与 `TaskPlugin::drain` 会扣掉从收到信号起已经排空的时长，取消、租约归还与后续清理另有预算。单次等待任务结束默认最多 3 秒。排空或关闭超时、但取消和租约清理成功时只记警告，其他错误报告给插件宿主。连接池在清理任务之后关闭。
 
 内网管理端口提供两阶段任务排空，不在业务端口挂载。
 

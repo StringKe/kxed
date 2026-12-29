@@ -1,14 +1,14 @@
 # 按 IP 查询国家和自治系统
 
+[官方插件](README.md)
+
 `ClientMetaPlugin` 读取本地 MaxMind DB（`.mmdb`）。用 `IpInfo` 获取客户端归属地，用 `require_country` 限制可访问路由的国家。
 
 ## 快速接入
 
-`client-meta-ip` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["client-meta-ip", "security"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["client-meta-ip", "security"] }
 ```
 
 在 `config` 目录的 `client_meta.toml` 中指定本地 `.mmdb` 文件路径。
@@ -58,7 +58,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 查询地址和限制访问
 
-子 crate 可编译用法示例：
+直接依赖 `kxed-core` 和 `kxed-plugins` 的 crate 这样写：
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -122,11 +122,11 @@ fn routes() -> Router {
 
 | 键 | 缺省 | 范围与含义 |
 | --- | --- | --- |
-| `client_meta.ip.database` | 空 | 必填，启动前必须已存在的本地 `.mmdb` 文件路径 |
-| `client_meta.ip.update.url` | 空 | 为空不开启热更新；非空为 `.mmdb` 下载 URL（按密钥脱敏，不在 `config show` 或错误中回显） |
+| `client_meta.ip.database` | 空 | 启动前已存在的本地 `.mmdb` 文件路径。只开 `client-meta-ip` 时必填。同时开 `client-meta-device` 且没设 `update.url` 时可以留空，此时不查 IP，`ctx.ip_info` 返回 `state_not_registered` |
+| `client_meta.ip.update.url` | 空 | 为空不开启热更新；非空为 `.mmdb` 下载 URL，须以 `http://` 或 `https://` 开头（按密钥脱敏，不在 `config show` 或错误中回显） |
 | `client_meta.ip.update.interval` | `24h` | 两次热更新下载之间的等待间隔，范围 `10ms..=365d` |
 
 ## 多实例与测试说明
 
-- **多实例独立加载**：每个实例在内存中独立持有一份词库（内存占用约等于文件大小）；同机多实例共用同一路径开启热更新时各自写独立临时文件再原子 `rename`，互不破坏；若上游有下载频次配额，建议通过内网对象存储或镜像站统一分发。
+- **多实例独立加载**：每个实例在内存中各持一份地址库，内存占用约等于文件大小。同一台机器上的多个实例共用一个路径并开启热更新时，各自先写独立的临时文件再原子 `rename`，不会互相破坏。上游限制下载频次时，用内网对象存储或镜像站统一分发。
 - 用[测试地址库](../tests/ip/data/README.md)和 `ConfigLoader::testing().with_override("client_meta.ip.database", path)` 验证查询结果。

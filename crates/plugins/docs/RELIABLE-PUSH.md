@@ -1,5 +1,7 @@
 # 订阅断线补发
 
+[官方插件](README.md)
+
 需要恢复断线期间的事件时，为 `#[subscription]` 声明 `delivery = "reliable"`。客户端保存游标，在保留窗口内续订。详见[订阅协议](../../../docs/reference/SPEC.md#42-对外传输-_rpc)。
 
 ## 快速接入
@@ -11,7 +13,7 @@
 ```toml
 [dependencies]
 futures-util = "0.3"
-kxed = { version = "0.0.19-alpha", features = ["reliable-push-redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["reliable-push-redis"] }
 ```
 
 使用 Redis 时，分别配置连接和保留策略。`retention` 限制每个主题的记录条数，`ttl` 控制过期时间。
@@ -28,6 +30,8 @@ retention = 1024
 ttl = "24h"
 key_prefix = "kxed:push:"
 ```
+
+示例写出了 `key_prefix`，写出后框架不再按应用名派生前缀。多个应用共用一套 Redis 时，删掉这一行或各写各的值。
 
 改用 SQL 时，启用 `reliable-push-sql` 和对应的 `seaorm-*` 驱动，注册 [SeaOrmPlugin](SEAORM.md)。默认表为 `kxed_reliable_push_topics` 和 `kxed_reliable_push_events`。插件启动时会检查建表，也可把 `reliable_push_migrations()` 合入应用的 `Migrator::migrations()`。
 
@@ -120,7 +124,7 @@ async fn main() -> kxed::Result<()> {
 | `reliable_push.backend` | `memory` | 内存、`redis`（别名 `valkey`）或 `database`（别名 `sql`） |
 | `reliable_push.retention` | `1024` | 每个主题保留的条数，范围 `1..=100000` |
 | `reliable_push.ttl` | `24h` | 必须大于零 |
-| `reliable_push.key_prefix` | `kxed:push:` | Redis 键前缀，配置应用名或 slug 后可派生为 `<slug>:push:` |
+| `reliable_push.key_prefix` | `kxed:push:` | Redis 键前缀。没有显式写这一项且应用配置了名称或 slug 时，实际使用 `<slug>:push:` |
 
 - 内存最多保留 10,000 个活跃主题，重启后换代。
 - 内存和 SQL 按单条事件的写入时间过期。SQL 在同一主题下次写入时清理过期行。长期停写的主题需安排清理。

@@ -7,7 +7,7 @@
 | 配置加载、环境选择与文件凭据 | [加载器](../../crates/core/src/config/loader.rs)、[来源与优先级](../../docs/reference/CONFIGURATION.md#来源与优先级)、[文件凭据](../../crates/core/src/config/secret_files.rs) |
 | 配置段、类型与插件预检 | [插件扩展](../../crates/core/docs/PLUGIN.md)、[官方插件目录](../../crates/plugins/docs/README.md) |
 | 监听、角色、独立端口与请求大小 | [角色与监听](../../docs/reference/CONFIGURATION.md#进程角色与监听)、[独立端口示例](../../docs/guide/32-jsonrpc-listener.md) |
-| 任务数据源与故障恢复 | [存储协议](../../crates/runtime/docs/STORAGE.md)、[任务排空](../../docs/how-to/OPERATIONS.md#任务排空与恢复) |
+| 任务数据源与故障恢复 | [存储协议](../../crates/runtime/docs/TASK-STORAGE.md)、[任务排空](../../docs/how-to/OPERATIONS.md#任务排空与恢复) |
 | 多实例 bind、advertise、seeds 和部署预设 | [扩容](../../docs/how-to/SCALING.md)、[部署](../../deploy/README.md)及相应环境的说明 |
 | 凭据、可信代理与预共享密钥 | [安全边界](../../SECURITY.md)、[加密配置](../../docs/reference/CONFIGURATION.md#加密配置文件) |
 

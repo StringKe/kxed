@@ -1,5 +1,7 @@
 # WebSocket
 
+[参考手册](README.md)
+
 | 要做什么 | 接口 |
 | --- | --- |
 | 读写业务数据、订阅事件 | [Procedure 的 `/_rpc/ws`](#订阅中断后如何恢复) |
@@ -47,17 +49,42 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 }
 ```
 
-处理函数返回 `Err` 会关闭整条连接，错误只写服务端日志。希望个别格式错误的消息不影响后续消息时，在读取循环内处理该错误。需要自定义二进制分帧或数据报时，另见 [TCP 与 UDP](../../crates/kxed/src/protocol/README.md)。
+处理函数返回 `Err` 会关闭整条连接，错误只写服务端日志。希望个别格式错误的消息不影响后续消息时，在读取循环内处理该错误。需要自定义二进制分帧或数据报时，另见 [TCP 与 UDP](TCP-UDP.md)。
 
 ## relay 通道
 
-「正在输入」或白板光标这类无需落库的瞬态事件，用 `App::socket(path, Socket::new().relay::<Typing>("room.{id}"))` 交由服务端在同 topic 连接间直接转发：
+光标位置、「正在输入」这类不落库的消息，可以由服务端直接转发给同一主题的其他连接，发送者自己收不到。消息要写库或执行业务校验时，写成 [Procedure](PROCEDURE.md)。
 
-- **配额与格式限制**：topic 模板以 `.` 分段（不匹配返 `403 relay_not_allowed`），发送方必须已订阅该 topic，单包 `body` 上限 4 KiB（超限返 413，超频返 429，见 [SPEC 订阅帧](SPEC.md#订阅帧)）。
-- 订阅时发送 `{"type":"subscribe","topic":"room.7","ref":"1"}`。收到 `ok: true` 后再发事件。带 `ref` 的事件会收到对应回复，便于区分未订阅、主题不允许和发送过快。完整帧示例见 [Socket 透传通道](../../crates/kxed/src/protocol/ws/socket/README.md#帧与应答)。
+在 `App::socket("/ws", Socket::new().relay::<Typing>("room.{id}"))` 中，`Typing` 是可以反序列化的事件，`room.{id}` 是允许客户端发送的主题模式，用 `.` 分段。同一事件可以登记多个模式。模式写错时，`App::socket` 让应用启动失败并给出原因。直接用 `Socket::into_handler` 转换时，同样的错误会触发 panic。
+
+- 客户端先订阅主题才能往里发。主题不匹配、尚未订阅、`body` 解析失败或超过 4 KiB 时，这一帧被拒绝，错误码见 [SPEC 订阅帧](SPEC.md#订阅帧)。
+- 每条连接每秒最多发 10 帧，校验失败的帧也计数。同一个 `Socket` 下，每个主题每秒最多转发 50 帧。超出时返回 429 `rate_limited`，连接不断开。
+- 主题模式只限制往哪里发。订阅时只检查主题名和数量，不检查用户能否查看这个房间。私有业务数据改用有授权检查的订阅，或自己写 [`Ws` 处理函数](#原始-ws)。
 
 > [!WARNING]
-> `Socket::relay` 原样透传客户端发来的 `body`，不附加服务端可信发送者标识，客户端绝不可采信载荷内自称的用户身份；需要可信身份或持久化的业务动作请写成 [Procedure](PROCEDURE.md)。
+> `Socket::relay` 原样透传客户端发来的 `body`，不附加服务端可信发送者标识。接收端不要相信载荷里自称的用户身份，任何发送者都能伪造它。
+
+### 帧与应答
+
+以下假设 `Typing::NAME` 为 `"typing"`，每个代码块是一条 JSON 消息。两个客户端先订阅同一个主题，再由其中一端发事件。另一端应收到事件，发送端只收到对应的 `reply`。
+
+```json
+{"type":"subscribe","topic":"room.7","ref":"1"}
+```
+
+```json
+{"kind":"typing","topic":"room.7","body":{"active":true},"ref":"2"}
+```
+
+```json
+{"type":"unsubscribe","topic":"room.7","ref":"3"}
+```
+
+`kind` 最长 256 字节，`ref` 最长 32 字节。每条连接最多订阅 256 个主题，超出时返回 `429 topic_limit_exceeded`，先退订不再使用的主题再重试。空主题和含控制字符的主题会被拒绝。
+
+订阅和退订都会返回 `reply`。事件带合法 `ref` 时按 `ref` 应答，不带时成功不回复，失败返回 `type: "error"`。检查 `ok`、`status` 和 `error`，把失败对应到原请求。收到应答只表示服务端处理了这一帧。
+
+连接断开后订阅会被清除。重连时逐个发送 `{"type":"subscribe","topic":"room.7","ref":"4","resume":true}`，成功回复包含 `"lagged":true`。服务端不回放断线期间的透传事件，客户端应重新获取当前状态。已登录的连接空闲时也会复查凭据，凭据撤销或过期后需要重新认证，见[订阅中断后如何恢复](#订阅中断后如何恢复)。
 
 ## 推送与广播
 
@@ -68,9 +95,9 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | 目标定位 | 查全集群 Presence 表定位 `socket.bind(uid)` 的连接 | 本机扇出 + 向每个存活远程进程各发一帧（可用 `.except(ws.connection_id())` 排除本机发送者） |
 | 返回类型 | `Result<bool, PushError>`。`Ok(true)` 表示队列接纳，已知远端路由时不等对端确认。`Ok(false)` 表示当前不在线 | `Result<(), BroadcastError>`。本机或任一远端发送队列接纳即返 `Ok(())`，不等远端确认 |
 | 拒绝与未知错误 | `Rejected` 确定未送达。`InvalidGuard` 返 500 `push_invalid_guard`，自定 uid 冒号前须为合规小写 guard 名。`Unconfirmed` 可能已送达，不可盲目重发 | 目标全部拒收时返回 `Rejected`。单机空房间也可返回成功，查在线请用 `topic_members` 或 `is_online` |
-| 重试与副作用边界 | 数据库写入后调 `push` 遇到过载须接 `.after_side_effect()?`（见 [HTTP 返回错误](HTTP.md#返回错误)） | 切勿套用 `CallRetry` 重试整次广播，否则已收到的连接会重复收到消息 |
+| 重试与副作用边界 | 数据库写入后调 `push` 遇到过载须接 `.after_side_effect()?`（见 [HTTP 返回错误](HTTP.md#返回错误)） | 不要用 `CallRetry` 重试整次广播，否则已收到的连接会重复收到消息 |
 
-需要客户端必达确认时请结合回执或持久 `Task`；单元测试无需建真实连接，直接用 `TestApp` 的 `assert_pushed::<E>` 与 `assert_broadcast::<E>` 断言（见 [testing 说明](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)）。
+需要客户端必达确认时请结合回执或持久 `Task`；单元测试无需建真实连接，直接用 `TestApp` 的 `assert_pushed::<E>` 与 `assert_broadcast::<E>` 断言（见[集成测试](TESTING.md#eventbroadcast-与-push-断言)）。
 
 ## 服务端订阅 topic
 

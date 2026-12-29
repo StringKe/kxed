@@ -94,7 +94,7 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 | 时长键值为带单位文本，键名不带单位后缀；操作超时写 `*_timeout`，周期写 `*_interval`，租约写 `lease_duration`，到期写 `ttl`，凭据寿命写 `*_lifetime`，终态保留写 `*_retention`，宽限写 `*_grace`，闲置写 `*idle_timeout` | `fabric.session.retire_timeout`、`residents.placement.lease_renew_interval`、`tasks.results.ttl` | `orders.retry_secs`、`orders.sync_tick`、`orders.token_ttl` | 每种时间概念固定唯一词尾 |
 | 字节上限写 `*_bytes`，条数写 `max_<名词>` 或 `max_entries`，批大小写 `batch_size`，窗口写 `*_window`；禁止缩写 `inflight` 或 `rps` | `server.http.max_body_bytes`、`max_in_flight`、`source_requests_per_second` | `orders.max_size`、`max_inflight`、`orders.rps` | 单位清晰且与指标名一致 |
 | 子表开关统一叫 `enabled`，放宽与收紧写 `allow_*`、`require_*`，禁写否定式；轮换旧密钥以 `previous_` 开头；同层禁止并存标量 `<x>_id` 与子表 `<x>` | `server.http.h2.enabled`、`fly.accounts.previous_totp_keys`、`fabric.cluster.id` | `disable_audit`、`signing_previous_keys` | 消除双重否定并固定密钥轮换规则 |
-| 配置键只经双下划线 `KXED__<NS>__<PATH>` 覆盖；单下划线 `KXED_*` 仅限加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`、`KXED_ENV_FILE`）、引导项（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`、`KXED_CREDENTIALS_KEY`）、镜像构建参数、`KXED_TEST_*`、`KXED_BENCH_*`、xtask 变量与带 `PORT`/`IP`/`SUBNET`/`IMAGE` 的宿主项 | `KXED__APP__KEY: ${KXED__APP__KEY:-}`、`KXED_TEST_SEAORM_DATABASE_URL`、`KXED_BENCH_TASK_NODES` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}`、`KXED_ORDERS_TEST_URL` | 防少写下划线被静默忽略，支持按前缀清测试环境 |
+| 配置键只经双下划线 `KXED__<NS>__<PATH>` 覆盖；单下划线 `KXED_*` 仅限加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`、`KXED_ENV_FILE`）、引导项（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`、`KXED_CREDENTIALS_KEY`、`KXED_CREDENTIALS_KEY_FILE`）、镜像构建参数、`KXED_TEST_*`、`KXED_BENCH_*`、xtask 变量与带 `PORT`/`IP`/`SUBNET`/`IMAGE` 的宿主项 | `KXED__APP__KEY: ${KXED__APP__KEY:-}`、`KXED_TEST_SEAORM_DATABASE_URL`、`KXED_BENCH_TASK_NODES` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}`、`KXED_ORDERS_TEST_URL` | 防少写下划线被静默忽略，支持按前缀清测试环境 |
 | 用户自定义映射键（队列、具名连接、webhook、监听名）限制为 1..=64 位 `[a-z0-9_]`；CLI 后端简写用 `pg` 等，feature 与测试前缀用完整 `postgres` | `tasks.queues.reports`、`storage-postgres` | `Reports-v2` | 兼容环境变量导出与点分层级解析 |
 
 ## 6. 错误码
@@ -218,6 +218,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | `Watchdog` | 告警名以 `Kxed` 开头 | Alertmanager 死人开关心跳告警的行业标准命名 |
 | `app_error` | 错误码不以 `_error` 结尾 | HTTP 通用白名单中表示未分类应用错误的兜底码 |
 | `cache.time_to_idle` | 闲置期限写 `*_idle_timeout` | 沿用底层 Moka `time_to_live` 与 `time_to_idle` 的成对术语 |
+| `identity.policy.credentials.oauth.telegram_max_age_secs`、`identity.policy.credentials.totp.pending_ttl_secs`、`identity.policy.sessions.app_device.absolute_ttl_secs`、`identity.policy.sessions.app_device.idle_ttl_secs`、`identity.policy.sessions.guest.absolute_ttl_secs`、`identity.policy.sessions.recent_auth_ttl_secs`、`identity.policy.sessions.session_ticket_ttl_secs`、`identity.policy.sessions.web.absolute_ttl_secs`、`identity.policy.sessions.web.idle_ttl_secs`、`identity.policy.sessions.web.last_seen_throttle_secs`、`identity.session_read_cache_ttl_secs` | 时长键值为带单位文本，键名不带单位后缀 | `identity` 配置字段接受整数秒，键名与源码字段一致 |
 | `seaorm` | 不用底层库名；存储写 `Sql*Store` | `SeaOrmPlugin` 与 `SeaOrmStore` 直接暴露 SeaORM 实体与连接模型 |
 | `authz` | 单包单一域名词 | 授权相关标识可用 `authz`。Cedar 配置由 `auth` 负责，见[授权参考](../../crates/plugins/docs/AUTHZ.md) |
 | `tasks`、`residents`、`health_checks`、`webhooks`、`templates`、`static_files` | 配置段名取单数域词 | 已稳定发布的复数配置段名 |

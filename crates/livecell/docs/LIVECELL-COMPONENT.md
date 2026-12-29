@@ -1,5 +1,7 @@
 # 扩展 SDUI 组件
 
+[Livecell](../README.md)
+
 先做一个带单位的整数输入框，验证服务端校验和错误提示。已有组件时按用途查对应的接口。
 
 | 目标 | 入口 |
@@ -256,7 +258,7 @@ fn plan_card<'a>(prepared: &'a PreparedField<'_>, value: &'a str, selected: &str
 | `wrap(control, FieldChrome::Group, extra)` | 原样放入控件不套输入框内层（适用于选项组与富文本容器，需自行决定是否读取 `prefix`） |
 
 - 用 `set_suffix_if_absent` 设置默认尾缀，调用方的 `.suffix()` 优先。用 `is_inline()` 读取选项排列方向。
-- 用 `[data-kxed-readonly="true"]` 和 `--kxed-readonly` 定义[只读外观](SDUI.md#交互状态)。
+- 用 `[data-kxed-readonly="true"]` 和 `--kxed-readonly` 定义[只读外观](SDUI-DESIGN.md#交互状态)。
 - 选项要在点击时立即反馈，可配合 `$field.select`、`$field.toggle`、`$field.date` 和 [`data-livecell-optimistic`](SDUI-FORMS.md#本地先行的渲染属性)。
 - 动态增删的子节点用 `data-livecell-key` 标记。morph 依次按 `data-livecell-key`、`data-livecell-id`、`id` 匹配。同一位置的 `x-data` 换成另一个组件（如 `kxedPicker()` 换成 `{}`）时整节点替换并重新初始化；对象字面量之间与同名组件之间仍原地 morph。
 
@@ -422,7 +424,7 @@ impl SchemaComponent for Callout {
 ```
 
 - `IntoSchema` 支持直接传入 `Schema`、数组、`Vec`、最多 12 元元组或按运行期状态动态构建子树的 `Fn(&ClosureCtx) -> Schema` 闭包。
-- 必须原样传递当前上下文 `self.schema.view_in(context)`，切勿构造 `ClosureCtx::empty()` 导致子字段丢失 store、viewer 与校验错误。
+- 子树要用当前上下文渲染，即 `self.schema.view_in(context)`。另造 `ClosureCtx::empty()` 会让子字段丢失 store、viewer 与校验错误。
 - 隐藏组件时直接 `return`，不向 `sink` 写入内容。补丁器会移除节点。
 - 多列布局可添加 `GridColumns` 成员与 `layout_columns_builders!(columns)`，将 `GridColumns::declarations(ctx)` 加入 `style`。
 - 用 `sink.merge_assets(&self.assets)` 向 `AssetCollector` 写入样式，按哈希去重。
@@ -499,7 +501,7 @@ entry_builders!(RatioEntry);
 
 自定义列先明确谁拥有点击事件。普通标题列可以承接 `record_url`，动作列、编辑列和快捷筛选列要避免重复跳转。需要在宽表与窄屏卡片保留同一条详情入口时，用 `.record_title()` 指定名称列。隐藏列仅影响显示，服务端按用户权限决定哪些值可以进入记录。
 
-复用内置按钮时，行内动作区传递 `ClosureCtx::at_position(PositionDefault::TABLE_ROW)`。菜单、弹窗内的子控件用 `without_position()` 清除外层默认尺寸。优先级见[位置和变体](SDUI.md#颜色圆角阴影与焦点)。
+复用内置按钮时，行内动作区传递 `ClosureCtx::at_position(PositionDefault::TABLE_ROW)`。菜单、弹窗内的子控件用 `without_position()` 清除外层默认尺寸。优先级见[位置和变体](SDUI-DESIGN.md#颜色圆角阴影与焦点)。
 
 实现 `TableColumn`，用 `PreparedColumn::decorated` 添加图标、链接与复制按钮。
 
@@ -564,7 +566,7 @@ column_builders!(InitialsColumn);
 | `column_builders!(T)` / `column_common_builders!(T)` | 全套列配置宏，或去掉 `icon`/`color`/`size`/`weight` 的精简宏（均已含截断与复制宏 `column_text_builders!()`） |
 | `column_link_builders!(T)` / `column_edit_builders!(T)` | 链接列（`url`/`open_in_new_tab`）与行内编辑列（`disabled`/`debounce`，需 `edit` 成员）专用宏 |
 
-- 行内可编辑列：通过 `control(kind, events, debounce)`、`field_target()` 与 `field_path()` 对接表单绑定，并务必调用 `.without_record_link()` 防止点击输入框时触发整行跳转。
+- 行内可编辑列：通过 `control(kind, events, debounce)`、`field_target()` 与 `field_path()` 对接表单绑定，还要调用 `.without_record_link()`，否则点击输入框会触发整行跳转。
 - 列的 `visible` 对整张表求值，逐行条件写入 `cell`。用 `column_style()` 复用内置列样式。
 
 ## 7. 自定义 Widget
@@ -625,7 +627,7 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 | `ElementKind::new(classes)` | 仅输出传入的 class 字符串 | 布局容器、装饰元素、非输入控件、`<td>`、`<dd>` |
 | `ElementKind::input_control(classes)` | 在 `Field::new` 与 `PreparedColumn::control` 路径上自动前置 `kxed-input` 基类，复用标准边框、内边距、焦点环与暗色样式 | 用户直接键入或选择的输入控件 |
 
-- 命名隔离：`kxed-` 前缀归框架内置槽位（如 `ElementKind::BUTTON`、`ElementKind::TEXT_INPUT`）保留，第三方组件务必使用自有 crate 或产品前缀（如 `acme-`）。
+- 命名隔离：`kxed-` 前缀归框架内置槽位（如 `ElementKind::BUTTON`、`ElementKind::TEXT_INPUT`）保留。第三方组件用自己的 crate 名或产品前缀（如 `acme-`），避免与框架重名。
 - 直接调用 `default_classes()` 仅返回自身声明的 class，可通过 `has_input_base()` 判断是否带有输入框基类标记。
 
 ## 9. 样式
@@ -805,7 +807,9 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 | `livecell:offline` | WebSocket 重连退避耗尽，降级为 HTTP-only | `{attempts}` |
 | `livecell:restore-truncated` / `livecell:remounted` | 重挂抓取的表单状态超预算截断 / 重挂成功换上新 page | `{paths, store}` / `{restored, truncated, store}` |
 | `livecell:unauthorized` | 命令遭 401/403 或连接认证失效，runtime 冻结（可取消，默认整页重载） | 无 |
-| `livecell:expired` | page 已回收、重挂预算耗尽或重载后仍被拒（可取消，默认弹出重新加载模态框） | `{reason}`（`gone`/`remount`/`unauthorized`） |
+| `livecell:expired` | page 已回收、重挂预算耗尽或重载后仍被拒（可取消。默认整页重载。页面有未保存或正在填写的表单、原因是 `unauthorized` 或 15 秒内已自动重载过时，改为显示不挡操作的提示条） | `{reason}`（`gone`/`remount`/`unauthorized`） |
+| `livecell:optimistic-rollback` | 乐观更新回滚（可 `preventDefault` 接管默认提示） | `{target}`（触发元素或 `null`） |
+| `livecell:patch-desynced` | 局部补丁应用失败 | `{target, reason}`（`reason` 为 `missing-target`/`exception`/`rejected`） |
 | `kxed:effect` | 收到未注册处理器的自定义 effect | effect 对象 |
 
 ### 10.4 Alpine magics
@@ -821,7 +825,7 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 | `$kxed` | 等同 `window.$kxed` |
 
 - 引用边界：快照中未在客户端改过的集合元素存为 `$ref` 引用（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），`$get` 遇到引用返回 `undefined`。
-- 读后写边界：`$get` 仅用于显隐联动，切勿读出后再拼装整组新值写回（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。
+- 读后写边界：`$get` 只用于显隐联动。不要读出整组值、拼好新值再写回，连续操作会互相覆盖（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。
 - 服务端生成表达式，禁止拼接用户输入。标识符仅允许字母、数字、`-` 和 `_`。
 - 路径超限、含空段或含 `__proto__`、`constructor`、`prototype`、`$ref` 时，`get` 返回 `undefined`，`set` 返回 `false`。
 
@@ -911,7 +915,7 @@ impl RecordSource for UserRecords {
 | --- | --- | --- |
 | `MountReason::Initial` | 用户首次打开业务 URL | 允许执行占号、建草稿、发通知或写审计等一次性副作用 |
 | `MountReason::Navigate` | 站内导航切入本页 | 按需加载数据，不重复触发首次进入专属副作用 |
-| `MountReason::Remount` | 旧节点离线后在新节点恢复页面 | 严禁重做一次性写入，避免将单次用户操作放大为多次 |
+| `MountReason::Remount` | 旧节点离线后在新节点恢复页面 | 不要重做一次性写入，否则用户的一次操作会被执行多次 |
 
 - 将数据源直接传给 `TableState::new`。多处复用时用 `SharedRecordSource::new` 或 `record_loader(closure)`。
 - `TableQuery::page()` 从 1 开始，`offset()` 从 0 开始。游标分页返回 `RecordPage::with_cursors(previous, next)`。见[表格数据源](SDUI.md#表格)。
@@ -923,7 +927,7 @@ impl RecordSource for UserRecords {
 | 维度 | 跨节点与重挂规则 |
 | --- | --- |
 | Rust 结构体私有字段 | 重挂会执行全新 `mount`，必须跨重挂保留的数据应放入 field store（`Field`）、URL 查询串或外部数据库 |
-| Alpine `x-data` 与上传流 | 纯前端 UI 态与在途上传进度重挂后重置，切勿在 `x-data` 中存放业务状态 |
+| Alpine `x-data` 与上传流 | 纯前端 UI 态与在途上传进度重挂后重置，业务状态不要放在 `x-data` 里 |
 | 文件上传 `UploadHandler` | 必须写入全集群共享存储（如对象存储或共享卷），写单机本地目录会导致跨节点读取失败 |
 | 静态资产与 `local_dir` | `style!(file:)` / `script!(file:)` 在编译期全局注册，任一节点均可按 `<hash>/<path>` 响应（手写 `AssetSource::File` 仅渲染节点可服务）。配置 `livecell.assets.local_dir` 时各节点文件内容必须完全一致 |
 
@@ -1027,7 +1031,7 @@ async fn store_value_wins_over_the_authored_default() {
 
 ## 14. 交付前检查
 
-- 用自有前缀命名样式，保留 `kxed-` 给框架。检查[主题与交互状态](SDUI.md#设计系统)。
+- 用自有前缀命名样式，保留 `kxed-` 给框架。检查[主题与交互状态](SDUI-DESIGN.md)。
 - 外部文本用 `view!` 与 `RenderSink` 转义。使用 `PreEscaped` 时说明由谁清洗输入。
 - 自定义事件能更新字段，重挂后只恢复允许的状态。
 - 渲染测试覆盖外壳、错误、属性与构造方法。用 `LiveTest` 验证至少一次完整事件。

@@ -1,5 +1,7 @@
 # 多站点授权清单与作用域
 
+[运行模型](README.md)
+
 同一名员工可以管理甲站，但只能查看乙站。给她两个岗位，再另存一份站点列表，会丢掉「哪个岗位对应哪个站点」。授权时必须把主体、岗位和作用域一起保留。
 
 ## 先确定允许的操作
@@ -46,4 +48,4 @@ permit(principal == ?principal, action in [Site::Action::"View", Site::Action::"
 
 要使用站点作用域或大清单，先让总台支持流式注册，再核对每个子站的登记结果。混合版本下即使旧格式注册成功，也不能据此开放依赖新模板的操作。
 
-[注册与就绪测试](../../crates/plugins/src/auth/engine/tests/multi_site_manifest/mod.rs) · [混合版本测试](../../crates/plugins/src/auth/engine/tests/multi_site_manifest/rolling_compat.rs) · [授权判断与过滤](AUTHZ-CEDAR-REDESIGN.md)
+[注册与就绪测试](../../crates/plugins/src/auth/engine/tests/multi_site_manifest/mod.rs) · [混合版本测试](../../crates/plugins/src/auth/engine/tests/multi_site_manifest/rolling_compat.rs) · [授权判断与过滤](AUTHZ-CEDAR.md)

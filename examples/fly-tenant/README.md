@@ -29,7 +29,7 @@ server_pid=$!
 | `carol` | `globex` | `admin` | 无 TOTP。仅可见并管理 `globex` 租户数据，与 `acme` 完全隔离 |
 | `olivia` | `ops` | `operator` | 无业务租户订单权限。拥有 `/` 运维总台与全局用户管理权限 |
 
-多实例需共享数据库和 `app.key`。反向代理部署见 [Fly 配置](../../crates/livecell/docs/FLY-GUIDE.md#部署到反向代理之后)。
+多实例需共享数据库和 `app.key`。反向代理部署见 [Fly 配置](../../crates/livecell/docs/FLY-GUIDE-EXTEND.md#部署到反向代理之后)。
 
 ## 验证
 

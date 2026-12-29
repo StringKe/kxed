@@ -1,5 +1,7 @@
 # Event 订阅与投递
 
+[运行时](../README.md)
+
 用 `#[event]` 标记载荷，发布时写 `ctx.emit(event).await?`。发布成功时订阅者可能还没有执行。需要等待处理结果时，先看 [Task、结果派发与 Event 的区别](../../../docs/reference/SPEC.md#7-taskresult-dispatch-和-event)。向客户端推送消息用 [Presence](PRESENCE.md)。
 
 ## 1. 发布与投递
@@ -12,7 +14,7 @@
 | `#[on(E, every_process)]` | 刷新各节点缓存 | `EveryProcess` 经 `KIND_EVENT` 发给每个在线实例，各至多一次 |
 | `#[on(E, durable)]` | 发送邮件、写外部系统 | `Durable` 为每个订阅写一条[持久任务](#2-持久订阅)，至少一次，重试耗尽进入死信 |
 
-前两种模式使用内存队列，离线或队列满时不补发。持久订阅需要[持久 Task 存储](STORAGE.md#facade-配置)。主包检测到持久订阅但配置了内存模式或内存 SQLite 时，配置预检和启动都会失败。
+前两种模式使用内存队列，离线或队列满时不补发。持久订阅需要[持久 Task 存储](TASK-STORAGE.md#facade-配置)。主包检测到持久订阅但配置了内存模式或内存 SQLite 时，配置预检和启动都会失败。
 
 例如，订单付款后立即发送通知，可以用 `ctx.emit(paid).key("order-paid-71").await?`。若订阅者必须能读取刚写入的订单，把 `.within(&txn)` 放在 `.await` 前，并在同一业务事务中提交。见[事务内发布](#事务内发布约定)和[提交、回滚测试](../../kxed/tests/durable_event/durable_event/after_commit.rs)。
 
@@ -73,6 +75,40 @@
 - **拦截提交 Task 与 Cron**：调用 `TaskService::submit`、`AppCtxTasks` 或 `schedule_cron` 同步返回 500 `ForbiddenOrigin`（code `task_origin_forbidden`，`Settled`）。
 - **拦截再次 `ctx.emit`**：调用 facade `ctx.emit(..)` 同步返回 `EmitError::Submit(ForbiddenOrigin)`；底层 `emit_fanout` 触发的缺省订阅沿用同一来源标记，同样受拦。
 - **不拦截项**：缺省 `#[on(E)]` 与 `#[on(E, durable)]` 不受限制；`every_process` 内调用 `ResidentRef`（计 `kxed_resident_call_from_event_total`）、`push` / `broadcast` 或直接写库仍会执行 N 次，由业务自行保证幂等。
+
+### 级联跳数与处理超时
+
+订阅函数里再发事件，会形成一条事件链。链上每往下一层，跳数加一。跳数达到上限后再发布，`ctx.emit` 返回 `EmitError::MaxHopsExceeded`，事件不投递。这道限制用来切断两个订阅者互相触发的死循环。
+
+上限由 `event.max_hops` 设置，缺省 8，取值 1 到 32。确实需要更长的链时再调大。
+
+缺省订阅和 `every_process` 订阅的单次执行受 `event.handler_timeout` 限制，缺省 30 秒。超时的调用被取消，计入 `kxed_event_handler_timeout_total{name}`，不会重试。耗时或必须完成的处理改用 `durable` 订阅，它按 Task 的超时和重试执行。
+
+### 插件发出的事件
+
+插件不知道应用里的事件类型，只能按名字发 JSON。要接收，在应用里声明同名的 `#[event]`，字段按需挑选。例如订阅[统一身份](../../plugins/docs/IDENTITY.md)的账号合并事件。
+
+<!-- 不编译：需要 identity 插件与持久 Task 存储，move_orders 的处理逻辑由应用填写 -->
+```rust,ignore
+#[event(name = "identity.user.merged")]
+struct AccountMerged {
+    realm_id: String,
+    from_user_id: i64,
+    to_user_id: i64,
+}
+
+#[on(AccountMerged, durable)]
+async fn move_orders(event: AccountMerged) {
+    // 把 from_user_id 名下的订单改到 to_user_id
+}
+```
+
+- 名字写错或没有声明时，事件被直接丢弃，发布方仍得到成功。
+- 身份插件发事件时不等待结果，发布失败不会报错。不能漏掉的数据迁移，要另有定时核对。
+
+编写插件时用 `kxed_core::event_bus::PluginEventBus`。`EventPlugin` 把它放进应用状态，`PluginEventBus::from_state` 在没有 `EventPlugin` 时返回 `None`。`emit(name, &payload)` 立即发布。和数据库事务配合时，先把事件收进 `PendingEvents`，事务提交后调用 `pending.dispatch(&bus)`。回滚时丢掉它即可。提交后、派发前进程退出会丢事件，不能丢的事件改用事务内发布。
+
+直接依赖 `kxed-runtime` 的代码还能取 `RuntimeEventEmitter`。它提供 `emit_within(event, &tx, options)`，在事务内发布类型化事件。主包 `kxed` 没有导出这两个类型。
 
 ---
 
@@ -158,5 +194,5 @@ flowchart LR
 
 - **配置存储**。应用仅用普通订阅调用 `.within(&txn)`，且没有任何 Task 声明或 `durable` 订阅者时，须显式将 `tasks.storage.url` 指向同一业务 SQL 库。
 - **开启写事务**。调用 `db.begin_write().await?`（`kxed::task::storage::BeginWrite`）以 IMMEDIATE 模式开启，避免 SQLite 读事务升级写锁时触发 503 `task_storage_unavailable`。
-- **写入和回滚**。`.within(&txn)` 把全部 `durable` 记录和 `after commit` 一起[写入事务](STORAGE.md#事务内接纳)。失败不返回 `PartiallyAdmitted`。
+- **写入和回滚**。`.within(&txn)` 把全部 `durable` 记录和 `after commit` 一起[写入事务](TASK-STORAGE.md#事务内接纳)。失败不返回 `PartiallyAdmitted`。
   - 出错时必须回滚并丢弃事务，才能保证 `NotExecuted`。可用 `?` 把 `EmitError` 转为 `AppErr`，恢复规则见 [TASK 第 7 节](TASK.md#7-n1n1fabric-adapter-和-durability)。

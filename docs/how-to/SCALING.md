@@ -1,5 +1,7 @@
 # 从单实例扩到多实例
 
+[操作指南](README.md)
+
 先确认[进程内数据](#进程内数据的判定)能否独立保留，再按业务规模选择[四种进程拓扑组合](#四种进程拓扑组合与切换)并配置共享存储。启用 Fabric 集群时，一个集群最多 32 个活进程。
 
 [四种拓扑与切换](#四种进程拓扑组合与切换) · [核对代码](#代码要核对的两处) · [执行扩容](#扩容步骤) · [滚动发布](#多实例长任务滚动发布)
@@ -46,7 +48,7 @@
 | Fabric 组网方式与发现 | `fabric.discovery.mode = "none"`（默认），回环临时端口免配置 | 先按环境三选一：`fabric.discovery.mode = "multicast"`（本机/局域网加密组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表）或 `"seeds"` 搭配 `fabric.seeds`（K8s/固定种子）。跨机监听 `0.0.0.0` 时配 `fabric.advertise_cidr = "private"` 或 `fabric.pod_ip` |
 | 集群密钥与规模 | 回环免配 | 离开回环必填同一份 `fabric.psk`（>= 32 字节），设 `fabric.placement.expected_nodes` 为稳态实例数以计算多数派 quorum |
 | 应用主密钥与站点 URL | 只需本实例内前后一致 | 全部实例必须使用相同的 `app.key`、`app.previous_keys` 与 `app.url`（[集群一致键](../reference/CONFIGURATION.md#集群一致键)），否则一个实例签名或加密的数据，其他实例无法验签或解密 |
-| Task 存储与维护控制 | 依[选库规则](../../crates/runtime/docs/STORAGE.md#facade-配置)复用业务库、使用默认 SQLite 文件或进程内存 | 编入对应 Task 驱动，连接同一个 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 库，共用 `tasks.storage.namespace`，同步维护开关和队列启停 |
+| Task 存储与维护控制 | 依[选库规则](../../crates/runtime/docs/TASK-STORAGE.md#facade-配置)复用业务库、使用默认 SQLite 文件或进程内存 | 编入对应 Task 驱动，连接同一个 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 库，共用 `tasks.storage.namespace`，同步维护开关和队列启停 |
 | Auth、Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（展开 `redis` 与各 `*-redis` 后端），注册 `RedisPlugin` 并设 `backend = "redis"`（别名 `"valkey"`）。Auth、Session、Cache、可靠推送与状态机也可选 `backend = "database"`（别名 `"sql"`） |
 | 认证存储与复式账本 | 内存或单机文件 | `AuthPlugin::new().with_database(accounts)` 连共享 SQL；`LedgerPlugin` 开 `ledger-sql` 并设 `ledger.backend = "sql"` |
 | Notify / Features / Settings | 单实例 `database.url` | 共用同一 SQL 业务库（Notify 按租约分摊 outbox，Features 与 Settings 按 `refresh_interval` 轮询同步） |
@@ -119,20 +121,20 @@
 | `session` | `SessionPlugin::new()` 默认 Moka 存储 | 请求落到其他实例即丢失登录会话 | 开 `session-redis`（或 `cluster-backends`）配 `RedisPlugin` + `session.backend = "redis"`；或配 `SeaOrmPlugin` + `session.backend = "database"`（Fly 可直接用 `FlyAccountPlugin::seaorm`） |
 | `cache` | `CachePlugin::new()` 默认 Moka 缓存 | 缓存命中率按实例数稀释，单机失效不通知其他实例 | 开 `cache-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `cache.backend = "redis"`（别名 `"valkey"`），或开 `cache-sql` 注册 `SeaOrmPlugin` 设 `cache.backend = "database"`（别名 `"sql"`） |
 | `rate_limit` | `SecurityPlugin` 内存令牌桶。未装 `SecurityPlugin` 时，是 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`AUTH_SOURCE_QUOTA`、`AUTH_IDENTIFIER_SOURCE_QUOTA`、`AUTH_IDENTIFIER_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮流访问 N 个实例，可获得 N 倍的请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
-| `task_storage` | 内存 SQLite 或相对路径 SQLite 文件 | 内存 SQLite 随进程退出丢失。文件按各进程的工作目录解析，重启后可保留，但不同实例可能各有一份队列、结果和 Cron | 先[核对旧队列](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)，再将所有实例切到同一持久库和命名空间 |
+| `task_storage` | 内存 SQLite 或相对路径 SQLite 文件 | 内存 SQLite 随进程退出丢失。文件按各进程的工作目录解析，重启后可保留，但不同实例可能各有一份队列、结果和 Cron | 先[核对旧队列](../../crates/runtime/docs/TASK-STORAGE.md#检查实际后端和恢复任务)，再将所有实例切到同一持久库和命名空间 |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本实例可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |
 | `auth` | `MemoryAuthStore`、内存 `OAuthProviderStore` 或连内存 SQLite 的 SQL 认证存储 | 跨实例不认已签发 Token 与 OAuth 授权，吊销仅在本机生效 | 开 `auth-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `backend = "redis"` / `"valkey"`；或配 `SeaOrmPlugin` 连接共享 SQL 数据库 |
 | `identity` | `IdentityPlugin::with_memory()` 的 `MemoryIdentityStore` | 跨实例不认已注册主体与已签发会话，改密、冻结或撤权仅在本机生效 | 开 `identity-sql` 并配 `seaorm-postgres` / `seaorm-mysql`（或 `identity-postgres` / `identity-mysql`），注册 `SeaOrmPlugin` 并用 `IdentityPlugin::with_sql()` 连接共享业务库（见 [统一身份](../../crates/plugins/docs/IDENTITY.md)） |
 | `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他实例读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../../crates/plugins/docs/OBJECT-STORE.md)） |
 | `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲或连内存 SQLite 的 SQL 后端 | 客户端断线重连到另一实例时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `reliable_push.backend = "redis"`（别名 `"valkey"`），或开 `reliable-push-sql` 注册 `SeaOrmPlugin` 连共享数据库并设 `reliable_push.backend = "database"`（别名 `"sql"`）（见 [可靠推送](../../crates/plugins/docs/RELIABLE-PUSH.md)） |
-| `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨实例无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../../crates/ledger/docs/LEDGER.md)） |
+| `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨实例无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../../crates/plugins/docs/LEDGER.md)） |
 | `state_machine` | `StateMachinePlugin::new()` 的 `memory` 内存适配器 | 各实例状态转移、乐观锁版本与幂等重放记录互不相通 | 开 `state-machine-redis`（或 `cluster-backends`）注册 `RedisPlugin` 并设 `state_machine.backend = "redis"`；或配 `SeaOrmPlugin` 设 `state_machine.backend = "database"`（见 [持久化状态机](../../crates/plugins/docs/STATE-MACHINE.md)） |
 | `batch_ingest` | `BatchIngestPlugin::new()` 的 `memory` 内存攒批缓冲 | 未刷盘批次留在单进程内存，进程被 `kill -9` 时丢失且无法由其他实例接管 | 开 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `batch_ingest.backend = "redis"`（见 [攒批写入](../../crates/plugins/docs/BATCH-INGEST.md)） |
 | `domain_events` | `DomainEventsPlugin` 默认内存 `MemoryDomainEventStore` | Outbox 待发记录、Inbox 去重表与水位留在单机内存，重启即丢且 `web` 与 `worker` 无法互通 | 开 `domain-events-sql` 并注册 `SeaOrmPlugin` 连接共享业务库（见 [跨服务领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md)） |
 
 独立进程在运行中加入集群时不会自动切换存储。检查告警和 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded`。作为种子的首个节点还要固定 `fabric.cluster.bind` 端口。
 
-`backend = "memory"` 下，普通 Task 依靠 Fabric 向所属进程查询或发送控制请求。该模式能通过 `task_storage` 预检，指标也为 0，进程退出后任务仍会丢失。绝对路径 SQLite 同样不触发这项检查，各主机的同名路径可能指向不同文件。持久事件订阅和 `fabric.discovery.mode = "storage"` 各有额外的存储要求，见[集群预检](../../crates/runtime/docs/STORAGE.md#集群预检)。
+`backend = "memory"` 下，普通 Task 依靠 Fabric 向所属进程查询或发送控制请求。该模式能通过 `task_storage` 预检，指标也为 0，进程退出后任务仍会丢失。绝对路径 SQLite 同样不触发这项检查，各主机的同名路径可能指向不同文件。持久事件订阅和 `fabric.discovery.mode = "storage"` 各有额外的存储要求，见[集群预检](../../crates/runtime/docs/TASK-STORAGE.md#集群预检)。
 
 即使允许进程内限流，`kxed_security_rate_limit_process_local_clustered` 仍会显示 `1`。每个实例都有一份配额，集群总量随实例数增加。
 
@@ -181,13 +183,15 @@
 | --- | --- | --- |
 | Task / Cron | 普通任务、图任务 root、Cron 调度与过期清理 | `all`、`worker` |
 | `DomainEventsPlugin` | 领域事件 Outbox Relay | `all`、`worker` |
-| `WebhookPlugin` | 签名出站 Webhook Outbox Relay | `all`、`worker` |
+| `BatchIngestPlugin` | Redis 后端的消费与刷盘循环 | 全部角色 |
 | `NotifyPlugin` | `NotifyRelay`（站内信与外部通知 Outbox 投递） | `all`、`worker` |
 | `SearchPlugin` | `SyncRelay`（搜索索引 Outbox 同步） | `all`、`worker` |
 | `RollupsPlugin` | `rollups-scheduler`（增量预聚合刻度与按天调度） | `all`、`worker` |
 | `AuthPlugin` | `auth-session-cleanup`（过期会话与令牌清理） | `all`、`worker` |
 | `IdentityPlugin` | `identity-cleanup`（过期访客与会话清理；只读 `identity-settings-sync` 在全角色持续运行） | `all`、`worker` |
 | `OAuthProviderPlugin` | `oauth-provider-logout-relay` 与 `oauth-provider-cleanup` | `all`、`worker` |
+
+签名出站 Webhook 的投递循环由应用调用 `SignedWebhookOutbox::run(cancel)` 启动，`/drain/tasks` 不会暂停它。需要在发布前停止投递时，由应用取消传入的 `cancel`。见 [Webhook](../../crates/plugins/docs/WEBHOOK.md)。
 
 ## 扩容步骤
 

@@ -28,9 +28,10 @@ const STATIC_TARGETS: &[&str] = &[
     "docs/reference/PROCEDURE.md",
     "docs/guide/README.md",
     "crates/core/docs/PLUGIN.md",
-    "crates/runtime/docs/REDIS.md",
+    "crates/runtime/docs/TASK-REDIS.md",
     "crates/livecell/docs/LIVECELL-COMPONENT.md",
     "crates/livecell/docs/FLY-GUIDE.md",
+    "crates/livecell/docs/FLY-GUIDE-DATABASE.md",
     "deploy/observability/prometheus-service.test.yaml",
 ];
 

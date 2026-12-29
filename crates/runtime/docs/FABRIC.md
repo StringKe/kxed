@@ -1,5 +1,7 @@
 # Fabric 路由与队列
 
+[运行时](../README.md) · [分发计算示例](../../../examples/result-dispatch/README.md)
+
 Fabric 在运行时内部传递消息。排查本机拥塞看 mailbox 和 Ask 配额，排查跨节点失败先看[成员与连接](#2-成员和-mesh)，再查[握手与密钥](FABRIC-TRANSPORT.md)。
 
 ## 1. 本机路径
@@ -48,7 +50,7 @@ flowchart TB
 
 ### 通过存储发现节点
 
-各实例使用相同的 `fabric.cluster.id` 和[任务存储命名空间](STORAGE.md#facade-配置)。主包接受 PostgreSQL、MySQL、Redis 或显式共享的 SQLite 文件。内存和默认本地文件不满足条件。自定义存储需要提供共享控制表，否则启动报错。
+各实例使用相同的 `fabric.cluster.id` 和[任务存储命名空间](TASK-STORAGE.md#facade-配置)。主包接受 PostgreSQL、MySQL、Redis 或显式共享的 SQLite 文件。内存和默认本地文件不满足条件。自定义存储需要提供共享控制表，否则启动报错。
 
 [发现循环](../../kxed/src/assembly/peer_discovery.rs)把本机 `gossip_advertise` 写入有效期 30 秒的 `PeerSeed` 记录，读取同集群的对端地址并交给 `FabricHandle::discover_peers`。没有远端会话时每 500ms 同步一次，建连后每 5 秒一次。正常停机会尝试移除记录，异常退出靠记录过期。
 
@@ -58,21 +60,7 @@ flowchart TB
 
 `kxed-chitchat` 基于 chitchat 0.14 的补丁副本，协议为 `ProtocolVersion::V0`。UDP 传输使用 AES-256-GCM，按发送方 salt 维护 1024 位防重放窗口。
 
-异集群消息直接丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`。见[安全与可观测性](FABRIC-TRANSPORT.md#安全与可观测性)。节点身份包含 `node_id`、generation 和 gossip 地址，成员另行发布以下[状态键](../src/fabric/membership/gossip_values.rs)。
-
-```text
-fabric_addr
-capabilities
-accepting
-task_gates
-resident_hosting
-work_intake
-placement_view
-placement_silent
-cluster_consistent
-queue_depth
-conn_count
-```
+异集群消息直接丢弃，密钥不符计 `kxed_fabric_gossip_auth_reject_total`。见[安全与可观测性](FABRIC-TRANSPORT.md#安全与可观测性)。节点身份包含 `node_id`、generation 和 gossip 地址。每个状态键的编码格式，以及缺失时的处理，见[成员面与放置视图](FABRIC-TRANSPORT.md#成员面与放置视图)。
 
 - `placement_view` 按 `NodeId` 排序，对 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 计算 blake3 指纹。排除静默节点能力位和高频负载计数。
 - `placement_silent` 记录连续 15 秒未发探针的对端，用于[剥离静默节点](RESIDENT.md#52-视图一致性-quorum)。
@@ -80,30 +68,12 @@ conn_count
 - 仅拓扑或能力键变化时推进 epoch。`queue_depth` 独立刷新负载快照。单次 TCP EOF 不判定成员死亡。
 - **启动突发与受控 DNS**：启动前 3 秒每 100ms 突发同步，随后恢复 `500ms` 周期；孤立期按 `gossip_interval` 轮换解析域名 seed，发现对端后降为每 60 秒解析一次未知地址愈合分区。
 
-失效检测参数（合法范围见 [配置参考](../../../docs/reference/CONFIGURATION.md)）：
-
-| 参数项 | 默认值与来源 |
-|---|---|
-| gossip interval | `fabric.detector.gossip_interval`，默认 `500ms` |
-| phi threshold | `fabric.detector.phi_threshold`，默认 `8.0` |
-| sampling window | 1000（初值等于 gossip interval，上界为 10 倍即默认 `5s`） |
-| dead node grace | `fabric.detector.dead_node_grace`，默认 `1h` |
-| deletion grace / marked-for-deletion grace | `fabric.detector.deletion_grace` 默认 `15m`（`1m` 至 `dead_node_grace + 10m`）；标记删除宽限 `15m` |
+失效检测的默认值和取值范围见[失效检测与 session 生命周期的配置](FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
 
 ### 2.2 数据面 session
 
-握手分三步完成。
+握手步骤、拒绝条件和拨号退避见[传输结论](FABRIC-TRANSPORT.md#传输结论)。
 
-1. 交换 5 字节明文头（`KXEN` 和版本号），执行 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手。
-2. 在 AES-256-GCM 记录层交换 28 字节 Hello 和最多 4096 项 wire 形状表。
-3. 互发 1 字节准入结果。双方都接纳后才使用连接。
-
-| 拒绝条件 | 行为 |
-| --- | --- |
-| 版本不同 | 断开并计 `kxed_fabric_hello_version_mismatch_total`。版本与密钥告警按 30s 窗口限频 |
-| 对端非同代存活、本机正在停机或容量已满 | 回拒绝字节并计 `kxed_fabric_accept_peer_reject_total` |
-
-- **拨号退避与离开锁**：网络、密钥或版本失败按 `(NodeId, generation, capability)` 指数退避（200ms 翻倍至 5s 封顶）；因 gossip 未收敛被拒仅等一个 100ms tick；对已发 `Departing` 的同代对端停止重拨（安装连接与记录 `Departing` 共用同一把锁）。
 - 在途 ask/ack 绑定 `(NodeId, session route token)`。断连后 `is_closed` 立即生效，选路排除该连接。仅其在途请求转为 [`Interrupted`](FABRIC-TRANSPORT.md#投递结局的三分类)。
 - 读写或消费协程异常退出时，`FabricHandle::task_failure` 触发进程停机。
 - 存活节点上限 32 个，最多 31 条远端连接。超限时 `kxed_fabric_over_capacity = 1`，放置返回 `OverLimit`。普通协议与本机 Task 继续服务。

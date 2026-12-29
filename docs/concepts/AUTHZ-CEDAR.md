@@ -1,5 +1,7 @@
 # 为什么用 Cedar 统一授权
 
+[运行模型](README.md)
+
 订单列表、订单详情、发货按钮都需要回答同一个问题。当前用户在这个租户里，能否对这笔订单执行某个动作？如果列表用 SQL、详情用角色名、按钮用另一套规则，三者容易给出不同答案。
 
 kxed 用 Cedar 写访问策略。主体、动作、资源和请求上下文构成一次判断。下面记录设计取舍。实际接入见[授权参考](../../crates/plugins/docs/AUTHZ.md)。
@@ -38,4 +40,4 @@ kxed 用 Cedar 写访问策略。主体、动作、资源和请求上下文构�
 | 公开入口显式声明 | 缺少授权实现、策略求值异常或不能转换过滤条件时不能自动放行 |
 | 记录授权决策 | 区分实际操作者和代操作主体，避免把凭据写进审计数据 |
 
-[原型测试](AUTHZ-CEDAR-PROTOTYPE.md)记录了验证范围、SQL 示例与当时的耗时。当前实现见[授权接口](../../crates/core/src/auth/)和[策略引擎](../../crates/plugins/src/auth/engine/)。
+哪些策略条件能转成 SQL，见[列表过滤](../../crates/plugins/docs/AUTHZ.md#哪些策略条件能用来筛列表)。实现见[授权接口](../../crates/core/src/auth/)和[策略引擎](../../crates/plugins/src/auth/engine/)。

@@ -12,7 +12,7 @@ cargo run --locked -p kxed-example-identity-c-multi-region
 
 ## 验证
 
-另开终端依次演练游客转正、换票、OTP 与注销恢复。
+另开终端依次演练游客转正、换票和 OTP 登录。
 
 ### 游客转正与 30 秒换票
 
@@ -39,9 +39,9 @@ curl --fail -s -X POST -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/global/auth/session/exchange | jq '{id: .user.id, session: .session.id}'
 ```
 
-### 印度市场 OTP 登录与注销重注
+### 印度市场 OTP 登录
 
-在 `c_in` 市场签发并验证手机号 OTP，随后注销并按 `AllowNewAccount` 策略重新注册新号。
+在 `c_in` 市场签发并验证手机号 OTP。首次验证会自动注册账号。
 
 ```bash
 code="$(curl --fail -s -X POST -H 'Content-Type: application/json' \
@@ -55,7 +55,7 @@ curl --fail -s -c /tmp/kxed-in.cookies -X POST -H 'Content-Type: application/jso
 
 ### 测试范围
 
-集成测试覆盖双 Realm Cookie 隔离、游客转正、一次性换票防重放、OTP 自动注册、OAuth Login CSRF 校验及 `ReopenOriginalAfterCooldown` / `AllowNewAccount` 删号策略。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
+集成测试覆盖双 Realm Cookie 隔离、游客转正、一次性换票防重放、OTP 自动注册、OAuth Login CSRF 校验及 `ReopenOriginalAfterCooldown` / `AllowNewAccount` 删号策略。注销走 `POST /global/auth/account/delete` 与 `POST /in/auth/account/delete`。注销后，`c_global` 的邮箱账号经演示端点 `POST /demo/reopen` 恢复原用户 ID，`c_in` 的手机号重新注册得到新用户 ID，完整请求见[集成测试](src/tests.rs)。更多机制见[统一身份底座](../../crates/plugins/docs/IDENTITY.md)。
 
 ```bash
 cargo test --locked -p kxed-example-identity-c-multi-region

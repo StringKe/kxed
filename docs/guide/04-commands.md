@@ -4,7 +4,7 @@
 
 ## 创建服务与自定义命令
 
-常驻服务负责执行任务，命令进程只提交任务。两者要读写同一个 SQLite 文件。用一个新目录练习，两个终端都进入这个目录并使用同一套环境变量。这样既能共用相对路径，又不会把旧任务混入结果。
+常驻服务负责执行任务，命令进程只提交任务。两者要读写同一个 SQLite 文件。重试用完或遇到不可恢复错误的任务也保存在这个文件里，这类任务叫死信。用一个新目录练习，两个终端都进入这个目录并使用同一套环境变量。这样既能共用相对路径，又不会把旧任务混入结果。
 
 新建 `Cargo.toml`。
 
@@ -116,7 +116,7 @@ order  7
 
 接入真实支付时，用订单号关联支付渠道记录。重放前先对账，避免把已成功的扣款再执行一遍。
 
-## AI 辅助开发：ai describe 与 ai create
+## 给 AI 编程工具导出开发规则和应用清单
 
 `ai create --stdout` 预览开发规则，`ai describe --json` 导出应用契约。检查清单里是否有 `ChargeCard`。
 
@@ -138,9 +138,9 @@ cargo run -- ai describe --json | grep -o '"ChargeCard"' | head -n 1
 
 | 常见需求 | 怎么写 |
 | --- | --- |
-| 设置多级命令名 | 在结构体上标 `#[command(name = "orders charge create")]`，每段用小写字母和连字符（首段不能用 `serve` 或 `help`） |
+| 设置多级命令名 | 在结构体上标 `#[command(name = "orders charge create")]`，每段以小写字母开头，只用小写字母、数字和连字符。首段不能用 `serve` 或 `help` |
 | 位置参数、开关与可选参数 | 普通字段是位置参数，`bool` 字段变成开关标志，`Option<T>` 可选，`Vec<T>` 允许重复传多次 |
-| 选项名与范围限制 | 字段上标 `#[arg(long, short, default = .., range = 1..=256)]`（不要占用系统保留的 `json`、`color`、`env`、`verbose`、`help`、`version` 和 `-v`、`-h`、`-V`） |
+| 选项名与范围限制 | 字段上标 `#[arg(long, short, default = .., range = 1..=256)]`。系统保留了 `json`、`color`、`env`、`config-dir`、`env-file`、`verbose`、`help`、`version` 和 `-v`、`-h`、`-V`，不能占用 |
 | 修改或删除前弹确认提示 | 标 `#[command(destructive)]`，交互终端会询问确认，自动化脚本里传 `--force` 放行 |
 | 只读配置、跳过插件 | 标 `#[command(offline)]`，默认命令会启动插件 |
 | 支持传用户名或 `--id` 二选一 | 使用 `kxed::username_or_id_command!` 宏生成互斥参数 |
@@ -148,6 +148,31 @@ cargo run -- ai describe --json | grep -o '"ChargeCard"' | head -n 1
 | 同时支持人类阅读与 `--json` | `run` 返回 `Record`、`Table` 或 `Output::value(&v)?`，加 `--json` 时会自动序列化为 JSON |
 
 跨进程互斥可用 [Redis 与 `Cache::run_exclusive`](../../crates/plugins/docs/CACHE.md#redis-后端)。开启 `testing` 后，可用 `App::call(["orders", "charge", "create", "7"])` 测试命令。
+
+参数之间有制约时写在字段上，解析阶段就会拒绝，命令体里不用再判断。下面这条命令要么给订单号，要么给 `--all`，两者不能同时给。
+
+<!-- 不编译：摘自 ../../crates/kxed/tests/cli_exit.rs，只有参数声明 -->
+```rust,ignore
+#[derive(Command)]
+#[command(name = "exit wipe", destructive)]
+struct Wipe {
+    #[arg(required_unless = "all", help = "Orders to wipe")]
+    orders: Vec<u64>,
+    #[arg(conflicts_with = "orders", help = "Wipe every order")]
+    all: bool,
+}
+```
+
+| 标注 | 作用 |
+| --- | --- |
+| `#[arg(conflicts_with = "字段名")]` | 两个参数不能同时给 |
+| `#[arg(requires = "字段名")]` | 给了本参数就必须同时给另一个 |
+| `#[arg(required_unless = "字段名")]` | 另一个没给时本参数必填。字段要是 `Option` 或 `Vec` |
+| `#[arg(required)]` | 让 `Vec` 字段至少要有一个值 |
+| `#[arg(value_name = "ID")]` | 改帮助里的占位名，缺省是大写字段名 |
+| `#[command(long_about = "..")]` | `--help` 里的长说明，适合写执行顺序和后果 |
+
+引号里写字段名，不写命令行上的长名。名字写错或指向自己时编译失败。
 
 ## 编写数据排查与修复命令
 
@@ -209,7 +234,7 @@ cargo run -- orders backlog
 | 运行任何子命令都以退出码 `64` 报错 | `main` 入口误用了 `#[tokio::main]`，或子命令需要的插件/特性未启用 | 入口统一改用 `#[kxed::main]`，对照终端 `note:` 提示补开 `seaorm-migration` 等特性 |
 | 脚本执行 `migrate down` 或 `cancel` 以 `64` 退出 | 标了 `destructive` 的破坏性命令在无交互终端下默认拦截 | 确认风险后在自动化脚本命令末尾加上 `--force` |
 | 命令查不到常驻服务的任务或数据 | 执行子命令时的工作目录或 `KXED_ENV` 与服务进程不同，相对路径 SQLite 连到了空文件 | 切到服务所在目录并传一致的 `--env`，或把数据库 URL 改为绝对路径 |
-| 在命令里调 `ctx.push` 或 `ctx.resident` 失败 | 单次运维命令进程不持有客户端长连接也不加入集群网格 | 在命令中改为 `ctx.submit(task).await?` 入队，交由常驻服务进程执行推送 |
+| 在命令里调 `ctx.push` 或 `ctx.resident` 失败 | 单次运维命令进程不持有客户端长连接，也不加入集群 | 在命令中改为 `ctx.submit(task).await?` 入队，交由常驻服务进程执行推送 |
 
 ## 内建命令
 

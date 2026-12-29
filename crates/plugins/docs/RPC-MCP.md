@@ -1,5 +1,7 @@
 # 通过 MCP 提供工具
 
+[官方插件](README.md)
+
 `McpPlugin` 默认挂在 `POST /mcp`。用 `with_path("/tools")` 可以修改路径。选择模式时，先确定哪些工具允许客户端发现。
 
 | 场景 | 插件入口 | `tools/list` 的结果 |
@@ -10,11 +12,11 @@
 
 ## 快速接入
 
-按[独立项目接入说明](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)配置本地补丁。默认模式和治理模式只需启用 `rpc-mcp`。
+默认模式和治理模式只需启用 `rpc-mcp`。
 
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["rpc-mcp"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-mcp"] }
 ```
 
 函数注释用作工具说明，输入类型生成 `inputSchema`。下例公开 `orders.status`，要求 `order_id` 至少为 1。
@@ -189,7 +191,7 @@ async fn main() -> kxed::Result<()> {
 
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["auth", "rpc-mcp"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["auth", "rpc-mcp"] }
 ```
 
 此模式与治理模式互斥。`initialize` 和 `ping` 仅用于握手，`tools/list` 与 `tools/call` 必须携带 Bearer PAT。Cookie 不参与认证。

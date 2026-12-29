@@ -1,5 +1,7 @@
 # 生成 PHP 客户端
 
+[官方插件](README.md)
+
 `rpc php` 生成一个包含客户端与所有数据类的文件。项目需要 PHP 8.2+、PSR-18 HTTP 客户端，以及支持 PSR-17 的请求和流工厂。
 
 ## 生成并加载
@@ -8,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-php"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-php"] }
 ```
 
 ```bash

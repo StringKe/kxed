@@ -2,6 +2,8 @@
 
 在四种后台布局间切换，尝试新增商品、调整库存、查看订单。服务每次启动都重置演示数据，请使用独立的测试库。
 
+从零搭建后台见 [Fly 教程](../../crates/livecell/docs/FLY-GUIDE.md)，接口见 [Fly 参考](../../crates/livecell/docs/FLY.md)，页面写法见[页面规范](../../crates/livecell/docs/FLY-DESIGN.md)。
+
 ## 启动
 
 在仓库根目录启动。默认数据库为 `/tmp/kxed-full-admin.sqlite`。

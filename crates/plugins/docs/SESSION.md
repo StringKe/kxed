@@ -1,12 +1,14 @@
 # Cookie 会话
 
+[官方插件](README.md)
+
 浏览器需要保留登录态、表单输入或一次性提示时使用会话。多实例可选共享 Redis 或数据库。登录流程见[认证教程](../../../docs/guide/07-auth.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["session", "session-redis", "redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["session", "session-redis", "redis"] }
 ```
 
 单机默认使用内存。需要多实例共享会话时，分别配置 Redis 连接和会话后端。

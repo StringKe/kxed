@@ -85,7 +85,7 @@ openssl rand -hex 32 | tr -d '\n' | kubectl -n kxed create secret generic kxed-f
 | 配置挂载 | `kxed-resources` 独占 `/etc/kxed/environments/production`。不要覆盖 `/etc/kxed`、改 `KXED_CONFIG_DIR` 或用 `envFrom` 引入 ConfigMap |
 | 密钥 | 不写 ConfigMap。`KXED_CREDENTIALS_KEY`、JWT、应用密钥、Cookie 密钥、`KXED__FABRIC__PSK` 与 `KXED__FABRIC__PSK_ACCEPT` 用 `secretKeyRef` |
 | 存储 | 在 `database.toml` 指定连接池大小，覆盖基础配置的 SQLite 单连接默认值。`kxed-task-storage` 使用全体副本共享的 URL |
-| 登录 | 各节点使用同一 [`app.toml`](../../crates/core/src/crypto/README.md#轮换) 和 [`auth.toml`](../../examples/full-backend/README.md#安全边界)。`KXED__SESSION__COOKIE__SECURE=true` 要求入口提供 HTTPS |
+| 登录 | 各节点使用同一 [`app.toml`](../../docs/reference/CRYPTO.md#轮换) 和 [`auth.toml`](../../examples/full-backend/README.md#安全边界)。`KXED__SESSION__COOKIE__SECURE=true` 要求入口提供 HTTPS |
 | 成员发现 | downward API 注入 `KXED__FABRIC__POD_IP`。`kxed-mesh` 用 `publishNotReadyAddresses: true` 使 Pod 在就绪前发现对端。按[三阶段轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)调整 PSK |
 | 来源地址 | 直连用 `peer`，代理用 `forwarded_headers`。前置 L4 LB 保留源 IP，`KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 换成真实 Pod 网段，见[代理设置](../README.md#来源地址与限流) |
 | 入口放行 | 网关命名空间打 `kxed.io/http-ingress=true` 标签，否则 8080 超时。`hostNetwork` 控制器改用节点 `ipBlock` |
@@ -307,7 +307,7 @@ flowchart LR
     s3 --> s4["核对 EndpointSlice 仅含新 app Pod 后删除 public 与 background"]
 ```
 
-缩回 N=1 仅将负载收敛为单副本 `app` 并清空 `KXED__FABRIC__SEEDS`（版本回退见 [`deploy/README.md`](../RECOVERY.md)）。先按下表选定与当前入口一致的 rollback overlay，并将其镜像同样固定为当前生产的 `@sha256:` digest：
+缩回 N=1 仅将负载收敛为单副本 `app` 并清空 `KXED__FABRIC__SEEDS`（版本回退见[升级、备份与恢复](../RECOVERY.md)）。先按下表选定与当前入口一致的 rollback overlay，并将其镜像同样固定为当前生产的 `@sha256:` digest：
 
 | 当前入口类型 | 目标 `rollback_overlay` |
 | --- | --- |

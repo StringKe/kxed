@@ -21,7 +21,7 @@ cargo xtask release --list
 | --- | --- |
 | 只删除引用 | 直接返回 |
 | 所有更新均从已知基线快进到当前 `HEAD`，每次变更仅涉及普通、不可执行的 `*.md` 或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
-| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh)。包含 `crates/livecell/web/` 时，编译前先在该目录运行 `vp check` |
+| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh)。包含 `crates/livecell/web/` 时，编译前先在该目录运行 `vp check`。最后运行 `cargo xtask code-shape` |
 
 例如只改 `crates/core/src/lib.rs`，钩子只选择 `kxed-core`。要单独复现这次编译检查，运行以下命令。
 
@@ -144,9 +144,9 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 | `clients lock` / `clients check` | 前者从根锁派生客户端锁。后者核对共享依赖、格式、Clippy、测试与许可证，见[客户端工作区](../../clients/README.md) |
 | `clients preflight <路径>` | 离线检查发布 JSON 或原生资源目录 |
 | `clients tauri <package\|sign> [--dry-run]` / `clients webview <package\|sign> [--dry-run]` | 查看或运行[构建和签名计划](src/clients/package.rs)。已有 Web 产物时先预检，`--dry-run` 也会检查。宿主工程还需完成应用打包与设备验证 |
-| `target-gc [--dry-run] [--keep <n>] [--keep-bins <n>]` | 清理旧构建产物和增量缓存。普通产物默认保留 2 代，可执行产物 1 代。保留数可为 0 |
+| `target-gc [--dry-run] [--keep <n>] [--keep-bins <n>] [--max-gib <n>] [--max-bytes <n>]` | 清理旧构建产物和增量缓存。普通产物默认保留 2 代，可执行产物 1 代，保留数可为 0。清理后总量仍超过 40 GiB 时继续删除。`--max-gib` 或 `--max-bytes` 修改这个上限，传 0 取消上限 |
 
-先用 `cargo xtask target-gc --dry-run` 查看涉及的目录、条目数与预计释放空间。它会扫描主构建目录、loom、教程、外部消费者及 `fuzz/target`。主工作区已有调试依赖时，预览也会尝试运行 `cargo check` 识别仍在使用的产物。省略 `--dry-run` 会删除文件，避免与其他构建并行。
+先用 `cargo xtask target-gc --dry-run` 查看涉及的目录、条目数与预计释放空间。它会扫描主构建目录（含 loom、教程、外部消费者等子目录）、`fuzz/target`、`desktop/target` 和 `.claude/worktrees/` 下各检出的 `target`。主工作区已有调试依赖时，预览也会尝试运行 `cargo check` 识别仍在使用的产物。省略 `--dry-run` 会删除文件，避免与其他构建并行。
 
 ## 发布检查范围
 

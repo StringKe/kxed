@@ -160,6 +160,9 @@ impl LiveComponent for Removal {
 ### 确认弹窗
 
 - **默认标题** `requires_confirmation()` 纯确认框默认取「执行这个操作？」（文案键 `sdui-modal-heading`）。带 `schema`（`modal_schema` 或 `Modal::schema`）的表单弹窗默认取触发按钮文字。用 `modal_heading` 或 `Modal::make` 指定标题时以指定值为准。
+- **弹窗设置** 不单独构造 `Modal` 时，直接在动作上写 `modal_description`、`modal_icon`、`modal_color`、`modal_size`、`modal_submit_label` 与 `modal_cancel_label`。
+- **点遮罩关闭** 用 `close_on_backdrop_click()` 允许，`without_close_on_backdrop_click()` 禁止。也可以用 `close_on_backdrop_click_if` 按条件决定。
+- **成功提示与授权** `success_message(文字)` 设置成功通知，与 `success` 相同。`authorize_viewer(|viewer| ..)` 按当前查看者决定是否渲染这个动作。它只影响界面，提交时服务端仍要检查权限。
 - **字段隔离** 弹窗内的表单字段写入 `$modal:<action key>` 命名空间，不同弹窗的同名字段互不影响。服务端用 `modal_field(key, field)` 读取。
 - **打开**
   - 关闭的弹窗只渲染保存开合状态的隐藏输入和遮罩外壳。点击后写入 `$ui:modal:<action key> = true`，立即回传，服务端重绘整页并带回面板。
@@ -176,6 +179,7 @@ impl LiveComponent for Removal {
   - 提交通过后只关闭本次提交的弹窗，同一动作在其他记录上的弹窗保留原来的输入。操作失败或校验不通过时保持打开。
   - 提交按钮用 `data-kxed-modal-path` 标记弹窗的开合字段。浏览器收到 `message.completed` 时，`kxedDisclosure` 核对动作名、弹窗路径和校验结果，再决定是否关闭。
   - 自行监听 `kxed:message.completed` 时，可从 `detail.modalPath` 读取提交时的路径。
+- **整页提交** 退出登录这类要发普通 POST 请求的按钮用 `PostForm::make("退出", "/account/logout").csrf(token)`。`field(name, value)` 追加隐藏字段。不安全的地址会让按钮变为禁用。
 - **参数输入** `arguments(...)` 接受数组、`Vec<Value>` 或 `|ctx: &ClosureCtx| Vec<Value>` 闭包。`metadata(...)` 接受 `Value` 或闭包（仅非空 JSON 对象时输出）。
 - **参数读取** 按钮输出转义后的 `data-livecell-params` 与 `data-livecell-metadata`，服务端从 `ComponentOperation::Call { params, metadata }` 读取。事件参数来自浏览器，使用前必须校验。
 
@@ -185,7 +189,7 @@ impl LiveComponent for Removal {
 
 - **权限与可用性** `visible` 或 `authorize` 为假时不渲染。用 `disabled` 禁用操作，`keybindings` 绑定快捷键。
 - **提示与标识** `label` / `hidden_label`、`icon` / `icon_position`、`tooltip`、`badge` / `badge_color`。
-- **外观** 支持 `color`、`variant`、附加属性与静态资产。`size(Size)` 写入 `data-kxed-size`，见[尺寸体系](SDUI.md#尺寸体系)。
+- **外观** 支持 `color`、`variant`、附加属性与静态资产。`size(Size)` 写入 `data-kxed-size`，见[尺寸体系](SDUI-DESIGN.md#尺寸体系)。
 - **Alpine 约束** `.alpine(directive, expression)` 与 `extra_attribute` 中的表达式仅限使用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。
 - **快捷键与徽标**
   - `keybindings` 输出触发按钮上的 `data-livecell-shortcut`（JSON 数组，由 `ActionChrome::shortcut_bindings()` 生成），`.kxed-action` 外壳仅在含 Modal 或快捷键提示时渲染。
@@ -203,7 +207,7 @@ impl LiveComponent for Removal {
 | `DeleteAction` | 触发按钮是 `Color::Danger` 描边按钮，确认框里的提交按钮才是 danger 实心按钮 |
 | `CreateAction` | 主色实心 |
 
-四种常用按钮外观。
+下面是四种常用的按钮外观。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -354,6 +358,7 @@ impl LiveComponent for LiveField {
 | `.live_with(LiveBinding)` | 自由组合 `input`、`on_change()`、`on_focus()`、`on_blur()` 与 `on_enter()`。不含 `input` 时默认立即发送 |
 | `.debounce(Duration)` / `.throttle(Duration)` | 写入 `data-livecell-debounce` 或 `data-livecell-throttle`（整数毫秒）。两者互斥，后设置者生效 |
 | `.via(CommandTransport)` | 为这组字段更新选择命令传输方式 |
+| `.live_via(CommandTransport)` | 同时开启 `live` 并选择 `Http`（默认）或 `Websocket` |
 
 - **节流策略** `throttle(interval)` 首次触发立即发送，间隔期内保留最后一次输入并在到期时发送，持续打字不会无限推迟更新。
 - **输入法与冒泡保护** 中文等输入法组合输入期间不发送中间 `input`，按下候选确认的 Enter 也不触发提交，组合结束后再发送最终文本。事件只读取绑定控件自身，忽略子控件冒泡的输入。
@@ -479,7 +484,7 @@ if !filters::validator().report(&self.form, ctx) {
 验证条件分组时，先隐藏含必填项的分组并提交，再切到显示状态并留空提交。后一次应显示字段错误。补齐后检查实际写入对象，确认不含 `$async_options`。见[资源表单用例](../src/fly/resource/pages/tests/form.rs)和[异步选项用例](../src/sdui/fields/tests/select.rs)。
 
 - **拒绝浏览器写入** 字段的 `disabled`/`disabled_if` 或 `readonly`/`readonly_if` 为真，或 `visible` 为假时，浏览器对该路径及子路径的 `field:` 与 `$field.*` 写入会被丢弃（`FieldApply::Dropped`）。禁用或只读的组合字段同时隐藏增删改排按钮。
-- **默认不提交的字段** `disabled`、`readonly`（外观见[交互状态](SDUI.md#交互状态)）与 `visible`/`visible_when` 为假（见[本地联动](#本地联动-visible_when)）的字段默认不提交，`Field::dehydrated` 返回 `None`。用 `.saved(true)` 保留时，业务层仍须复核原记录。
+- **默认不提交的字段** `disabled`、`readonly`（外观见[交互状态](SDUI-DESIGN.md#交互状态)）与 `visible`/`visible_when` 为假（见[本地联动](#本地联动-visible_when)）的字段默认不提交，`Field::dehydrated` 返回 `None`。用 `.saved(true)` 保留时，业务层仍须复核原记录。
 - **只改界面的开关** `without_key_editing()` 把键输入框设为只读，`without_delete_button()` 隐藏删除按钮。两者都不阻止浏览器写入。
 - **直传** `FileUpload::direct()` 须配 `verify_token(uploads.verifier())` 与 `ObjectStoreUploads`（见[直传对象存储](LIVECELL.md#直传对象存储)）。
 - **表格选中** `$table.<表>.selected` 只认本页 key。重新查询后选中作废（标记 `selection_stale`），`read_query_string` 清除该标记。要跨查询保留选中，调用 `keep_selection_on_reload`。
@@ -505,7 +510,7 @@ if !filters::validator().report(&self.form, ctx) {
 
 ### 本地先行的渲染属性
 
-点击选择类控件时，浏览器先更新选中样式和值载体（保存字段值的表单元素），再发送请求。服务端响应到达后，页面以服务端结果为准（引擎协议见 [LIVECELL.md 7.3](LIVECELL.md)）。内置组件已自动输出以下属性，自定义选择控件可按表接入。
+点击选择类控件时，浏览器先更新选中样式和值载体（保存字段值的表单元素），再发送请求。服务端响应到达后，页面以服务端结果为准（引擎协议见 [LIVECELL.md 7.3](LIVECELL.md#73-乐观字段动作)）。内置组件已自动输出以下属性，自定义选择控件可按表接入。
 
 | 属性 | 写在哪里 | 取值与作用 |
 |---|---|---|
@@ -598,7 +603,7 @@ let schema = schema.component(
 | `TotpSetupForm` | 绑定两步验证表单。密钥与 otpauth URI 只读、可复制、不提交，二维码由应用经 `qr(PreEscaped<String>)` 传入。有恢复码时显示列表和带 `Rule::accepted()` 的确认框 |
 | `TotpDisableForm` | 关闭两步验证表单，校验当前密码或验证码二选一（错误统一挂在密码字段上） |
 | `SimplePage` | 登录等非侧栏页面的居中窄面板外壳（`wide()` 放宽至 44rem）。上述四个表单均提供 `schema()`、`validator()` 与 `submit(Action)` |
-| `AccountPage` | 原生账户页：`document(csrf)` 注入令牌。支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)` |
+| `AccountPage` | 原生账户页：`document(csrf)` 注入令牌。支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)`。左侧导航用 `nav` 传一组 `AccountNavItem::new(名称, 地址)`，`with_current(true)` 标当前项，`divider_before()` 在前面加分隔线 |
 | `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`（默认带可访问显隐切换）、`checkbox`、`helper`、`tooltip` 与 `error` |
 
 - **账户卡片里的字段排布** 两个及以上字段的表单与[其他表单](#表单列数)一样默认两列、放不下时一列，标题、说明与提交键占整行。字段数为奇数时首个字段占整行，其余两两成行。只有一个字段时不分列，字段限宽 30rem。API 令牌页的名称与有效期同样两列。登录等单页表单保持单列。

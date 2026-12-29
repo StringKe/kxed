@@ -2,7 +2,7 @@
 
 用 `App` 在同一进程运行 HTTP、WebSocket、TCP、UDP 和后台任务。处理函数从 `AppCtx` 读取请求身份、配置和共享对象，失败时返回 `AppErr`。
 
-[第一个接口](#快速接入) · [公开 API](#公开-api-导览) · [按需开启特性](#协议与可观测可选-feature) · [日志与指标](#日志与离线指标) · [验证应用](src/testing/README.md)
+[第一个接口](#快速接入) · [公开 API](#公开-api-导览) · [按需开启特性](#协议与可观测可选-feature) · [日志与指标](#日志与离线指标) · [验证应用](../../docs/reference/TESTING.md)
 
 ## 快速接入
 
@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = "0.0.19-alpha"
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main" }
 ```
 
 在新项目中，用以下代码替换 Cargo 生成的主程序。
@@ -66,7 +66,7 @@ curl -fsS -w '\n' http://127.0.0.1:8080/hello
 | 应用与启动 | [`App`]、[`app::Running`]、[`app::PluginSet`]、[`app::AppCtxAccess`]（任意上下文读取 `state`、`require_state`、`config`）、[`config::ConfigReport`] |
 | Procedure 契约 | `#[query]`、`#[mutation]`、`#[subscription]`，[`procedure::Procedure`]、[`procedure::AppCtxProcedures`]、[`procedure::AppCtxPublish`]、[`procedure::Streamed`]、[`procedure::Id`]、[`procedure::WithId`]、[`procedure::ListInput`] |
 | 原生 HTTP | [`AppCtx`]、[`AppErr`]、[`http::Router`]、[`http::extract::Valid`]、[`http::HttpListenerService`]。查[路由、站点和端口](../../docs/reference/HTTP.md)，SSE 见 `kxed::http::sse` |
-| WebSocket、TCP 与 UDP | [`net::Ws`]、[`net::WsFrame`]、[`net::Socket`]、[`net::TcpService`]、[`net::UdpService`]。主动连接用 [`net::TcpClient`]、[`net::TcpClientSession`]、[`net::UdpRpcClient`]，详见[收发与重连](src/protocol/README.md) |
+| WebSocket、TCP 与 UDP | [`net::Ws`]、[`net::WsFrame`]、[`net::Socket`]、[`net::TcpService`]、[`net::UdpService`]。主动连接用 [`net::TcpClient`]、[`net::TcpClientSession`]、[`net::UdpRpcClient`]，详见[收发与重连](../../docs/reference/TCP-UDP.md) |
 | Task 与 Cron | [`task::TaskService`]、[`task::Submit`]、[`task::TaskHandle`]、[`task::TaskOutputError`]、[`task::CronSchedule`]，存储位于 `kxed::task::storage` |
 | Event | [`event::AppCtxEvent`]（`ctx.emit(event).await`）、[`event::Emit`]、[`event::EmitError`] |
 | Resident | [`resident::ResidentRef`]、[`resident::ResidentCallError`] |
@@ -90,7 +90,7 @@ curl -fsS -w '\n' http://127.0.0.1:8080/hello
 | `grpc` | 隐含 `http2`，提供 `kxed::grpc::ctx(&request)` 提取 `AppCtx` 及保留重试分类的 `kxed::grpc::status` 错误转换 |
 | `compression` | 启用业务路由响应压缩（gzip、br、zstd，配置段 `server.http.compression.*`） |
 | `static-files` | 启用静态文件目录挂载（配置段 `static_files.mounts[]`） |
-| `multipart` | 导出流式上传提取器 `kxed::http::extract::Multipart`（与 `object-store` 同开时 `FilePart` 额外提供 `store`，见 [Multipart 上传](../core/src/handler/multipart/README.md) 与 [object-store README](../plugins/docs/OBJECT-STORE.md)） |
+| `multipart` | 导出流式上传提取器 `kxed::http::extract::Multipart`（与 `object-store` 同开时 `FilePart` 额外提供 `store`，见 [表单上传](../../docs/reference/UPLOADS.md) 与 [object-store README](../plugins/docs/OBJECT-STORE.md)） |
 | `procedure-client` | 在 `kxed::procedure` 下导出 Rust 远程路由类型 `Placement` 与 `RpcRouter` |
 | `otel` | 经 OTLP/HTTP 导出链路追踪、HTTP 指标与日志（`telemetry.*`）；独立程序调用 `kxed::logging::init()` 时须保留返回的 `LogGuard` 直至退出 |
 | `testing` | 导出免开公网端口的测试工具 `kxed::testing::{PluginHarness, TestApp, TestTcp, TestUdp, TestWs, CapturedLogs}` 与 `kxed::testing::reqwest` |
@@ -104,7 +104,7 @@ curl -fsS -w '\n' http://127.0.0.1:8080/hello
 
 | 要做什么 | 入口与边界 |
 | --- | --- |
-| 上报请求错误 | `App::report_errors`、`dont_report`、`report_sample`，见[上报与丢弃计数](../core/src/report/README.md) |
+| 上报请求错误 | `App::report_errors`、`dont_report`、`report_sample`，见[上报与丢弃计数](../../docs/reference/ERROR-REPORTING.md) |
 | 在后台解析 panic 堆栈 | 显式调用 [`logging::install_tracing_panic_hook`]，或用 [`logging::install_panic_hook`] 接收 `PanicReport`。默认继续调用原有钩子。进程级钩子装一次即可 |
 | 确认异常已经处理 | 保存 `PanicHookGuard`。`wait_flush(timeout)` 返回是否按期处理完此前入队的报告，`dropped_total()` 返回丢弃数。默认队列 64 条，堆栈最多 8192 字节，主线程 panic 等待最多 2 秒。丢弃句柄不会恢复原钩子 |
 | 让短命进程导出指标 | [`logging::PrometheusTextfile`] 把样本写入目录中的 `.prom` 文件，由 `node_exporter` 的 textfile collector 读取。与服务进程的 `/metrics` 分开配置 |

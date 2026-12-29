@@ -1,4 +1,4 @@
-//! 入站 webhook 验签与出站签名：按来源的 [`WebhookScheme`] 解析签名头，HMAC-SHA256 覆盖原始 body，带时间戳的格式与本机时间相差超过 [`WEBHOOK_TOLERANCE`] 按过期拒绝。格式见 `crypto/README.md`。
+//! 入站 webhook 验签与出站签名：按来源的 [`WebhookScheme`] 解析签名头，HMAC-SHA256 覆盖原始 body，带时间戳的格式与本机时间相差超过 [`WEBHOOK_TOLERANCE`] 按过期拒绝。格式见 `docs/reference/CRYPTO.md`。
 
 mod config;
 mod extract;

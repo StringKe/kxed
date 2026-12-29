@@ -1,9 +1,9 @@
 use super::super::catalog::{GUIDE_DIR, Guide, guides};
 use super::super::parse::parse;
-use super::super::{guide_dir_listing, plan, shared_packages};
+use super::super::{guide_dir_listing, guide_source, plan, shared_packages};
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(crate::support::workspace_root().join(path)).unwrap()
+    guide_source(&crate::support::workspace_root(), path).unwrap()
 }
 
 fn repository_guides() -> Vec<Guide> {
@@ -89,7 +89,7 @@ fn fly_guide_verifications_run_on_the_first_complete_project_after_them() {
         layout,
         [
             (at("3. 文章、首页与入口"), vec![4]),
-            (at("7. 登录、账户与租户"), vec![7]),
+            (at("7. 登录、账户与租户"), vec![6]),
         ]
     );
 }

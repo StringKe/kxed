@@ -1,5 +1,7 @@
 # 生成 Java 客户端
 
+[官方插件](README.md)
+
 `rpc java` 根据后端的 Procedure 生成一个 Java 类。使用 Java 21 或更高版本，并引入 Jackson 3。示例依赖为 `tools.jackson.core:jackson-databind:3.3.0` 和 `jackson-annotations:2.23`。
 
 ## 生成并校验
@@ -8,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-java"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-java"] }
 ```
 
 ```bash

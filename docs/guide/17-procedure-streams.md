@@ -32,7 +32,7 @@ kxed = { version = "0.0.19-alpha", features = ["auth", "security", "seaorm-sqlit
 url = "sqlite://orders.sqlite?mode=rwc"
 ```
 
-新建 `src/auth.rs`。仅为本机测试，`/login` 按传入的角色签发令牌，禁止对外开放。两个演示账号都能读取全部订单，只有 `admin` 能导入和发货。
+新建 `src/auth.rs`。这个文件只供本机测试。`/login` 按传入的角色直接签发令牌，对外开放后任何人都能拿到管理员身份。两个演示账号都能读取全部订单，只有 `admin` 能导入和发货。
 
 ```rust
 use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};

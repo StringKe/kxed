@@ -8,7 +8,7 @@
 
 ```toml
 [dependencies]
-kxed-duration = "0.0.19-alpha"
+kxed-duration = { git = "https://github.com/StringKe/kxed.git", branch = "main" }
 ```
 
 在结构体字段上标注 `#[serde(with = "kxed_duration")]` 即可直接解析与序列化 `Duration` 或 `Option<Duration>`：

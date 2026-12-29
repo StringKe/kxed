@@ -56,6 +56,28 @@ export async function useButton(show: (bundle: Record<string, unknown>) => Promi
 - `ObjectPool` 负责预热、借出和归还。使用 `SpinePool.play` 可等待句柄的 `promise` 或调用 `interrupt`。借出时调用 `stage.registerSpine`，归还时解除注册。
 - `createSceneRoot` 把 Solid 订阅绑定到容器的销毁事件。`RollingNumber` 用位图文字显示滚动数字，支持 `rollTo`、`skip` 和 `setImmediate`。
 
+对象池、滚动数字和时间轴控制器的写法如下。频繁创建又销毁的节点用对象池复用，避免掉帧。
+
+```ts
+import { createObjectPool, createRollingNumber, createTimelineController } from '@kxed/game-pixi'
+import { Container } from 'pixi.js'
+
+export function createEffects() {
+  const timelines = createTimelineController()
+  const sparks = createObjectPool({
+    create: () => new Container(),
+    reset: (node) => node.removeFromParent(),
+    destroy: (node) => node.destroy(),
+    initialSize: 8,
+    maxSize: 64,
+  })
+  const score = createRollingNumber({ initialValue: 0, timelineController: timelines })
+  return { timelines, sparks, score }
+}
+```
+
+用 `sparks.acquire()` 借出节点，用完 `sparks.release(node)` 归还。`score.rollTo(1200)` 滚动到新分数，`score.setImmediate(0)` 直接归零。Spine 动画用 `createSpinePool`，多一个 `play` 方法。只要换算布局、不需要绑定容器时，用纯函数 `computeViewportLayout`。
+
 ## 显示多语言文字
 
 `bindFluentText` 把一条文案绑到 `Text` 或 `BitmapText`。语言、参数或服务端发布的文案变化时原地更新，节点销毁时自动解除。
@@ -91,6 +113,6 @@ export function createScoreLabel(i18n: GameI18n, score: () => number): Text {
 - 同一个资源地址只能出现在一个资源包里，第二次注册会抛错。多个场景共用的公共图集放进独立的资源包，由场景分别持有。
 - 资源包内容变化（哈希变了）要先卸载再重新注册，已加载的记录不会自动更新。
 - 同一场景并发调用 `loadBundles` 且包有重叠时，一次失败不会取消另一次共用的包。
-- 后台回收时卸载失败通过全局 `reportError` 上报，不再静默丢弃。
+- 后台回收时卸载失败通过全局 `reportError` 上报。
 
 跨舞台复用见[销毁测试](tests/stage_lifecycle.test.ts)，加载取消和语言图集见[资源测试](tests/assets_lifecycle.test.ts)。

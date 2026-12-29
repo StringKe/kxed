@@ -70,8 +70,8 @@ sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/confi
 
 | 文件 | 核对内容 |
 | --- | --- |
-| `auth.toml`、`app.toml` | 同组实例使用同一份密钥，见[应用密钥轮换](../../crates/core/src/crypto/README.md#轮换) |
-| `tasks.toml` | 将单机模板换为共享库 URL 和统一 `namespace`。核对[任务驱动和表](../../crates/runtime/docs/STORAGE.md) |
+| `auth.toml`、`app.toml` | 同组实例使用同一份密钥，见[应用密钥轮换](../../docs/reference/CRYPTO.md#轮换) |
+| `tasks.toml` | 将单机模板换为共享库 URL 和统一 `namespace`。核对[任务驱动和表](../../crates/runtime/docs/TASK-STORAGE.md) |
 | `fabric.toml` | 生成一次 `openssl rand -hex 32`，将同一值写入各节点的 `psk`。非回环地址缺 PSK 时启动失败。见[密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) |
 | `redis.toml` | 多实例 HTTP 节点使用[共享 Redis](../../examples/full-backend/config/environments/external/redis.toml)，设 `maxmemory-policy noeviction` |
 | `database.toml` | 按[示例应用](../../examples/full-backend/README.md#安全边界)提供业务库连接参数，启动前检查连接池上限 |
@@ -140,7 +140,7 @@ sudo systemctl reload-or-restart nginx
 
 标准 Caddy 原生代理 HTTP 与 WebSocket（见 [Caddy reverse_proxy 文档](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)），不含四层模块：业务 TCP `9443/tcp` 与 UDP `9444/udp` 由应用直接监听实例网卡并挂载至 AWS NLB target group（UDP target group 健康检查须配 Caddy 端口 `/readyz` 或 TCP `9443`，见 [AWS NLB Target Groups 文档](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html)）。
 
-生产环境将 `/etc/caddy/kxed.env` 中的 `CADDY_SITE_ADDRESS` 从默认 `http://localhost` 改为真实域名即可自动签发续期 HTTPS 证书；drop-in 同样固定 `LimitNOFILE=65536` 与 `TimeoutStopSec=30s`（对齐 `grace_period 15s`，见 [Security 和退出](../compose/README.md#容器权限与停机)），且与 NGINX 一样不对本机唯一 upstream 做主动或被动摘除。安装命令如下：
+生产环境将 `/etc/caddy/kxed.env` 中的 `CADDY_SITE_ADDRESS` 从默认 `http://localhost` 改为真实域名即可自动签发续期 HTTPS 证书；drop-in 同样固定 `LimitNOFILE=65536` 与 `TimeoutStopSec=30s`（对齐 `grace_period 15s`，见[容器权限与停机](../compose/README.md#容器权限与停机)），且与 NGINX 一样不对本机唯一 upstream 做主动或被动摘除。安装命令如下：
 
 ```bash
 sudo install -o root -g caddy -m 0640 deploy/ec2/caddy/caddy.env /etc/caddy/kxed.env

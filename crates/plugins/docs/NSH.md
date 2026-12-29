@@ -1,11 +1,13 @@
 # Native Shell 更新与渲染
 
+[官方插件](README.md)
+
 用 `nsh` 和 `NshPlugin` 为 [Native Shell](https://nsh.dev/zh-CN/) 应用提供 `.nshpkg` 更新、静态托管和开发代理。需在进程内渲染 TSX 时再启用 `nsh-ssr`。分发与吊销复用[通用交付](DELIVERY.md)，默认保留 `/_nsh` 路径。
 
 | 目标 | 做法 |
 | --- | --- |
 | 发布 `.nshpkg` | 指定 `min_runtime`，每次递增 `build`。清单含包的 SHA-256 摘要，另附 Ed25519 签名 |
-| 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和密钥签发的包，`package.releaseKeyId` 标明签发密钥。`revocations.json.sig` 对响应体字节签名，客户端校验见[交付手册](DELIVERY.md#客户端如何校验吊销表) |
+| 吊销包或签名密钥 | 递增吊销清单的 `sequence`。更新清单会排除已吊销的包和已吊销密钥签发的包，`package.releaseKeyId` 标明签发密钥。`revocations.json.sig` 对响应体字节签名，客户端校验见[交付手册](DELIVERY.md#客户端如何校验吊销表) |
 | 更新原生应用 | 按 `macos-aarch64`、`windows-x86_64`、`linux-x86_64`、`ios` 或 `android` 配置归档、商店链接或 zstd 差分补丁 |
 | 复用共享控制面 | 应用同时注册 `DeliveryPlugin` 时调用 `NshPlugin::new().with_shared_delivery()` 共享同一个 `DeliveryHandle` 与发版吊销表 |
 | 生成 TSX 客户端 | 用 [TypeScript 生成器](RPC-TS.md#多端目标与本地描述合并) 的 `--target nsh` 选项。需要响应式查询时加 `--nsh-signals` |
@@ -31,7 +33,7 @@ web_dist_dir = "dist/web"
 | 文件不存在 | 无扩展名或以 `.html` 结尾时回退到 `index.html`，其他扩展名返回 404 |
 | 路径穿越 | 拒绝请求，返回 400 |
 
-缓存只看托管目录内的相对路径。文件名或目录名按点分隔，首段之后有一段为至少 10 位十六进制数时，插件视为内容哈希。更新这类文件时要更换路径。使用 CDN 时，跨源 `fetch` 读取 WASM 的目录应保留 [CORS](SECURITY.md#静态资源与-cors)。
+缓存只看托管目录内的相对路径。文件名或目录名按点分隔，首段之后有一段为至少 10 位十六进制数时，插件视为内容哈希。更新这类文件时要更换路径。使用 CDN 时，跨源 `fetch` 读取 WASM 的目录应保留 [CORS](HTTP-SECURITY.md#静态资源与-cors)。
 
 ## 在 kxed 进程内渲染 TSX
 

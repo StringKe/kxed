@@ -75,6 +75,6 @@ curl -fsS -w '\n' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8
 
 ## 选择文档版本
 
-当前处于 Alpha 阶段。仓库文档描述当前源码，[未发布记录](CHANGELOG.md#unreleased)中的接口可能还没有进入同版本号的发布包。使用 crates.io 时，按 `Cargo.lock` 中的版本选择对应 Git 标签。试用源码时按[升级指南](docs/how-to/UPGRADING.md)设置本地依赖，也可以直接[运行教程](docs/guide/README.md#怎么读)。
+当前处于 Alpha 阶段。仓库文档描述主分支源码，[未发布记录](CHANGELOG.md#unreleased)中的接口可能还没有进入同版本号的发布包。要用这些接口，按[依赖怎么写](docs/guide/01-start.md#依赖怎么写)改成 git 依赖。继续用 crates.io 时，按 `Cargo.lock` 中的版本阅读对应 Git 标签的文档。
 
 [参与开发](CONTRIBUTING.md) · [报告漏洞](SECURITY.md#报告漏洞) · [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE)

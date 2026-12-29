@@ -1,12 +1,14 @@
 # 通过 gRPC 调用 Procedure
 
+[官方插件](README.md)
+
 已有 Procedure 需要供 gRPC 客户端调用时，注册 `GrpcProceduresPlugin`。它按契约生成 `kxed.rpc.Kxed` 服务，支持单次请求和服务端流。已有手写的 `.proto` 服务可另开 `grpc`，通过 `kxed::grpc::GrpcRoutes` 挂载。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["rpc-grpc", "http2"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["rpc-grpc", "http2"] }
 ```
 
 编译 `http2` 后还要打开运行时配置。默认 `server.http.h2.enabled` 和 `server.http.h2.h2c` 都为 `false`。下表按客户端与应用进程之间的连接方式选择。

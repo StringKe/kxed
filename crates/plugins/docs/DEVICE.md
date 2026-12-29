@@ -1,14 +1,14 @@
 # 识别客户端设备
 
+[官方插件](README.md)
+
 `ClientMetaPlugin` 在本机解析 User-Agent 和 Client Hints，识别系统、浏览器和设备型号。还要查询 [IP](IP.md) 时可启用 `client-meta`。
 
 ## 快速接入
 
-`client-meta-device` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = ["client-meta-device"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["client-meta-device"] }
 ```
 
 注册 `ClientMetaPlugin::new()` 后，可直接在原生路由 handler 中提取 `DeviceInfo` / `ClientHints`，或在 Procedure 中调用 `ctx.detect_headers(&headers)` / `ctx.detect_user_agent(ua)`：

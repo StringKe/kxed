@@ -340,7 +340,7 @@ curl --fail --silent http://127.0.0.1:8080/notes/3; echo
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| `.insert(&db)` 或 `.exec(&db)` 编译类型不匹配 | `ctx.db()?` 返回智能包装句柄，SeaORM 原生方法要求传底层连接引用 | kxed 封装方法（如 `paginate_json`、`audit::soft_delete`）传 `&db`，SeaORM 原生方法解引用传 `&*db` |
+| `.insert(&db)` 或 `.exec(&db)` 编译类型不匹配 | `ctx.db()?` 返回 `Arc<DatabaseConnection>`，SeaORM 原生方法要求传连接本身的引用 | kxed 封装方法（如 `paginate_json`、`audit::soft_delete`）传 `&db`，SeaORM 原生方法解引用传 `&*db` |
 | `DeriveEntityModel` 展开提示找不到 `sea_orm` | 模块只导入了子项，未把 `sea_orm` 模块名本身引入当前作用域 | 导入时保留 `use kxed::plugins::seaorm::sea_orm::{self, ..};` |
 | SQLite 并发写入偶发 `503` `database_busy` | 手工调 `db.begin()` 开了延迟读事务，升级写锁时撞锁 | 改用 `ctx.transaction(3, ..)`。开启 `task-sqlite` 后也可用 `db.begin_write().await?` |
 | 租户实体 `Entity::find()` 编译缺参数 | `#[kxed::tenant]` 实体要求显式绑定租户上下文 | 改为 `Entity::find(&ctx)?`，写操作首参同样传 `&ctx` |

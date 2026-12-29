@@ -127,7 +127,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 - **静态节点数与 PSK**：两个服务均设 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`（自动推导放置 quorum 为 `2`，禁止另写 `KXED__FABRIC__PLACEMENT__QUORUM`）；`prepare-secrets.sh` 生成 32 字节 PSK 挂载至 `fabric.toml`，轮换见 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) 与 [`SECURITY.md`](../../SECURITY.md)。
 - **Resident 放置与就绪耗时**：`public` 设 `KXED__RESIDENTS__HOSTING__ENABLED=false` 使 Resident 落在 `background`（见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)）；`background` 首次就绪需等待 gossip 汇合加一个接管跨度（默认 7.5s），期间 `/readyz` 返回 503（`reason: resident takeover pending`）。
-- **进程内数据面承认**：`split` 未部署 Redis 且仅单 `public` 实例接 HTTP，两服务均显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit`（见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）。
+- **声明进程内数据**：`split` 未部署 Redis 且仅单 `public` 实例接 HTTP，两服务均显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit`（见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）。
 
 ## Full stack
 

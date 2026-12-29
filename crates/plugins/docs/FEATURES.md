@@ -1,12 +1,14 @@
 # 功能开关与灰度发布
 
+[官方插件](README.md)
+
 先用 `SettingsPlugin` 声明开关和默认比例。运行时可为指定用户、租户或全站覆盖默认值，覆盖记录保存在 `kxed_features`。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "settings",
     "seaorm-sqlite",
     "seaorm-migration",
@@ -56,7 +58,7 @@ async fn main() -> kxed::Result<()> {
 
 1. **特定主体覆盖**：数据库中针对该 `(feature, scope)` 写入的强制开启/关闭记录。
 2. **全局覆盖**：数据库中不带 `--scope` 写入的整站强制开启/关闭记录。
-3. **代码默认放量**：`FeatureRollout::all()` 全开、`none()` 全关、`percent(p)` 按 `blake3(name, 0x00, scope)` 前 8 字节对 100 取余，当桶号 `< p` 时开启。把比例从 `10` 调大到 `30` 时已命中的用户保持开启不抖动，且不同开关名之间分桶互不关联。
+3. **代码默认放量**：`FeatureRollout::all()` 全开、`none()` 全关、`percent(p)` 把 `blake3(name, 0x00, scope)` 前 8 字节按小端整数对 100 取余，当桶号 `< p` 时开启。把比例从 `10` 调大到 `30` 时已命中的用户保持开启不抖动，且不同开关名之间分桶互不关联。
 
 ### 路由门禁中间件
 
@@ -79,10 +81,10 @@ fn routes() -> Router {
 | CLI 命令 | 作用 |
 | --- | --- |
 | `./app feature enable <FEATURE> [--scope <SCOPE>]` | 强制打开某开关（指定 `--scope user:42` 仅对该主体生效，不带则全局打开） |
-| `./app feature disable <FEATURE> [--scope <SCOPE>]` | 强制关闭某开关（优先级高于代码灰度比例，用于线上紧急止损） |
+| `./app feature disable <FEATURE> [--scope <SCOPE>]` | 强制关闭某开关（优先级高于代码灰度比例，用于线上紧急关闭功能） |
 | `./app feature reset <FEATURE> [--scope <SCOPE>]` | 删除对应层级的覆盖。重置某主体后先看全局覆盖，再按代码放量。非交互执行确认操作时带 `--force` |
 
-容量上限与操作审计：覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多实例通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `SettingsPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/reference/AUDIT.md#变更历史)）。
+覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多实例通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `SettingsPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/reference/AUDIT.md#变更历史)）。
 
 ### Fly 功能开关管理页
 
@@ -123,7 +125,7 @@ fn feature_panel(panel: Panel, app: AppCtx) -> Panel {
 - 每个开关行名称与说明在左、开关靠右，窄屏下文字换行、开关仍在右。分组标题下有一条 1px 分隔线。
 - 有业务名称时，`with_hidden_key` 将原始键移入名称的悬停提示。隐藏键只改变显示，命令、分桶和已保存的覆盖仍使用原键。
 - 需要「范围覆写」入口时，用 `with_scope_options` 提供固定候选项，`with_scope_loader` 异步加载候选项，或 `with_custom_scope_input` 允许输入范围键。未声明时页面只提供全局管理。
-- 导航和保存都通过 `Authorizer` 检查 `Features::Action::"ManageFeatures"`。可在克隆页面前用 `with_action` 指定已有动作。确认切换后，本节点刷新结果。开启 `with_audit_log()` 时，当前运维账号作为审计主体写入同一事务。参见[挂载示例](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
+- 导航和保存都通过 `Authorizer` 检查 `Features::Action::"ManageFeatures"`。可在克隆页面前用 `with_action` 指定已有动作。确认切换后，本节点刷新结果。开启 `with_audit_log()` 时，当前运维账号作为审计主体写入同一事务。参见[挂载示例](../../../docs/how-to/FLY-SSO.md#侧栏多应用切换器与运维管理页)。
 
 ## 配置
 

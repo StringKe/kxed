@@ -11,9 +11,9 @@ cd kxed
 
 | 想验证什么 | 建议顺序 |
 | --- | --- |
-| 第一个 API 与调用方 | [HTTP](hello/README.md) → [请求与上传](http-features/README.md) → [生成客户端](rpc-clients/README.md) |
-| 同一份数据怎样被多人处理 | [任务队列](task-queues/README.md) → [跨节点投递](procedure-cluster/README.md) → [完整后端](full-backend/README.md) |
-| 管理后台怎样与服务端交互 | [字段与列表](livecell-foundation/README.md) → [店铺后台](full-admin/README.md) → [多租户授权](fly-tenant/README.md) |
+| 第一个 API 与调用方 | [HTTP](hello/README.md) -> [请求与上传](http-features/README.md) -> [生成客户端](rpc-clients/README.md) |
+| 同一份数据怎样被多人处理 | [任务队列](task-queues/README.md) -> [跨节点投递](procedure-cluster/README.md) -> [完整后端](full-backend/README.md) |
+| 管理后台怎样与服务端交互 | [字段与列表](livecell-foundation/README.md) -> [店铺后台](full-admin/README.md) -> [多租户授权](fly-tenant/README.md) |
 | 前端如何接入 | [Vite 单页](web-spa/README.md) · [Solid SSR 与 PWA](../crates/kxed/examples/web-ssr-solid/README.md) · [小游戏沙箱](minigame-sandbox/README.md) · [客户端选型](../clients/README.md) |
 | 其他能力 | [协议](#api-与协议) · [多实例](#后台任务与多实例) · [搜索与账本](#搜索与领域数据) · [外部集成](#外部集成与插件开发) · [Web 与后台](#web-与管理后台) |
 
@@ -33,7 +33,7 @@ cd kxed
 | [rpc-clients](rpc-clients/README.md) | 生成客户端并对照 REST 与 RPC 响应 | 8080 |
 | [mcp](mcp/README.md) | 通过 MCP 查询自己的订单 | 8080 |
 | [oauth-provider](oauth-provider/README.md) | 运行 OAuth 2.1、OIDC 与 Device Code 授权服务端 | 8080 |
-| [identity-staff-oidc](identity-staff-oidc/README.md) | 单应用打通员工统一身份、Fly 后台、Passkey、OIDC 与受限 MCP | 8080 |
+| [identity-staff-oidc](identity-staff-oidc/README.md) | 单应用接入员工统一身份、Fly 后台、Passkey、OIDC 与受限 MCP | 8080 |
 | [identity-c-multi-region](identity-c-multi-region/README.md) | 多市场 C 端双 Realm 独立 Cookie、OTP、OAuth、游客转正与注销恢复 | 8080 |
 | [grpc](grpc/README.md) | 在同一端口调用 HTTP 和 gRPC | 8080 |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 用换行符分隔 TCP 消息 | 8080、TCP 9443 |

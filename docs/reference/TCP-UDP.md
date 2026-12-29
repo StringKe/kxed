@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | 每条连接处理连续多帧 | `App::tcp(name, TcpService::new(handler))` | 接收 `Tcp` 的处理函数，按协议选择分帧方式 |
 | 每个数据报处理一次 | `App::udp(name, UdpService::new(handler))` | 接收 `Udp` 的处理函数，校验来包并限制回复 |
-| 让外部调用方访问 Procedure | `TcpService::procedures()`、`UdpService::procedures()` | 遵循[传输契约](../../../../docs/reference/SPEC.md#6-业务-tcp-和业务-udp)的客户端 |
+| 让外部调用方访问 Procedure | `TcpService::procedures()`、`UdpService::procedures()` | 遵循[传输契约](SPEC.md#6-业务-tcp-和业务-udp)的客户端 |
 | 复用一条连接并行请求，另收服务端推送 | [`TcpClientSession` 或 `TcpClient`](#出站-tcp-长连接) | 编解码器工厂、关联 ID 的提取规则、推送接收端 |
 | 调用采用数据报协议的服务 | [`UdpRpcClient`](#出站-udp-请求) | 编解码器、关联 ID、允许的发送次数与每次等待时间 |
 
-HTTP 入口另见[独立监听](../../../../docs/reference/HTTP.md#独立-http-监听)。浏览器长连接见 [WebSocket](../../../../docs/reference/WEBSOCKET.md)。业务协议的端口独立于集群内部通信。
+HTTP 入口另见[独立监听](HTTP.md#独立-http-监听)。浏览器长连接见 [WebSocket](WEBSOCKET.md)。业务协议的端口独立于集群内部通信。
 
 ## 注册具名监听
 
@@ -18,9 +18,9 @@ HTTP 入口另见[独立监听](../../../../docs/reference/HTTP.md#独立-http-�
 2. 在允许公网连接的进程启动服务。`worker` 和 `server.public.enabled = false` 会跳过业务 TCP 与 UDP。端口填 0 时，用 `Running::tcp_addr(name)` 或 `udp_addr(name)` 查看实际地址。
 3. 对端按相同协议发包。TCP 的 `recv().await?` 返回 `None` 时退出读取循环。UDP 用 `bytes()` 读取本次数据报，`reply_bytes` 回给来源地址。成功入队只表示本端接收了发送请求。
 
-TCP 默认先写 4 字节小端无符号长度，再写载荷。`with_codec` 可替换编解码器。`with_max_frame_len` 针对包含长度等开销的整帧，解码后载荷仍受 `MAX_TCP_PAYLOAD` 限制。见[自定义分帧工程](../../../../examples/custom-tcp-framer/README.md)。
+TCP 默认先写 4 字节小端无符号长度，再写载荷。`with_codec` 可替换编解码器。`with_max_frame_len` 针对包含长度等开销的整帧，解码后载荷仍受 `MAX_TCP_PAYLOAD` 限制。见[自定义分帧工程](../../examples/custom-tcp-framer/README.md)。
 
-UDP 处理函数并发满时会丢弃新包。未绑定来源的普通回复总量不超过入站数据报的 3 倍。业务先确认对端身份，再调用 `bind(uid)` 接收[用户推送](../../../runtime/docs/PRESENCE.md)。来源地址本身不能证明用户身份。
+UDP 处理函数并发满时会丢弃新包。未绑定来源的普通回复总量不超过入站数据报的 3 倍。业务先确认对端身份，再调用 `bind(uid)` 接收[用户推送](../../crates/runtime/docs/PRESENCE.md)。来源地址本身不能证明用户身份。
 
 ### 用 Procedure 处理请求
 
@@ -37,7 +37,7 @@ UDP 按来源 IP、`corr` 和过程名缓存已生成的回复。相同键的重
 
 ### 配对乱序回复
 
-以[行协议测试](tcp/client/tests/mod.rs)为例，发送 `REQ:1:alpha`、`REQ:2:beta`。即使先收到 `RESP:2:ok-beta`，第二个调用也能拿到自己的响应。没有匹配请求的 `PUSH:hello` 单独进入推送队列。
+以[行协议测试](../../crates/kxed/src/protocol/tcp/client/tests/mod.rs)为例，发送 `REQ:1:alpha`、`REQ:2:beta`。即使先收到 `RESP:2:ok-beta`，第二个调用也能拿到自己的响应。没有匹配请求的 `PUSH:hello` 单独进入推送队列。
 
 1. 提供能创建 `kxed::net::codec::Decoder` 和 `Encoder` 实现的工厂。读写两侧分别创建实例。行协议可传 `LinesCodec::new`，生产环境应按协议设置帧长上限。
 2. 实现 `TcpFrameCorrelator<Req, Resp>`。`request_id` 与 `response_id` 提取相同类型的关联 ID。`submit` 缺 ID 会返回 `MissingCorrelationId`，同一会话有相同 ID 在等待时返回 `DuplicateCorrelationId`。
@@ -84,7 +84,7 @@ UDP 按来源 IP、`corr` 和过程名缓存已生成的回复。相同键的重
 
 `UdpRpcOptions` 默认允许 1024 个在途调用，报文上限为 65,507 字节。编码失败返回 `Codec`，超限在发送前返回 `DatagramTooLarge`。并发已满时先等名额。`Timeout { attempts, waited }` 的 `waited` 仅含各次等待预算之和，排队和发送时间另算。
 
-取消或超时后会释放等待槽，可用 `in_flight()` 核对。[数据报测试](udp/client/tests.rs)覆盖首次丢包后重发、取消释放和仅发送一次。需要验证自己的协议时，在服务端按关联 ID 记录收包与处理次数，区分重发和重复执行业务。
+取消或超时后会释放等待槽，可用 `in_flight()` 核对。[数据报测试](../../crates/kxed/src/protocol/udp/client/tests.rs)覆盖首次丢包后重发、取消释放和仅发送一次。需要验证自己的协议时，在服务端按关联 ID 记录收包与处理次数，区分重发和重复执行业务。
 
 ## 在仓库中验证
 
@@ -95,4 +95,4 @@ cargo test --locked -p kxed --lib protocol::tcp::client::tests
 cargo test --locked -p kxed --lib protocol::udp::client::tests
 ```
 
-[主包入口](../../README.md) · [配置参考](../../../../docs/reference/CONFIGURATION.md) · [容量限制](../../../../docs/reference/LIMITS.md#12-http长连接与网络传输)
+[参考手册](README.md) · [主包入口](../../crates/kxed/README.md) · [配置参考](CONFIGURATION.md) · [容量限制](LIMITS.md#12-http长连接与网络传输)

@@ -1,12 +1,14 @@
 # 邮件收发
 
+[官方插件](README.md) · [订单邮件示例](../../../examples/mailer/README.md)
+
 发信用 `mail`，接收邮件另开 `mail-imap` 或 `mail-pop3`。模板和附件分别需要 `templates` 和 `object-store`。事务提交后异步发信见[通知](NOTIFY.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["mail"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["mail"] }
 ```
 
 在项目的 `config` 目录下新建 `mail.toml`。文件名已经提供 `mail` 前缀，表名只写 `[smtp]`。启动前用 `KXED__MAIL__SMTP__PASSWORD` 或加密配置提供与用户名配套的密码。默认关闭连接探测，`config check` 只检查本地配置。
@@ -59,7 +61,7 @@ async fn main() -> kxed::Result<()> {
 
 ### 构造邮件与安全校验
 
-`MailMessage` 采用声明式链式构造，发送前及调用 `message.validate()` 时均会强制执行邮箱格式、CRLF/控制字符注入拦截、收件人总数与附件体积上限检查：
+`MailMessage` 采用声明式链式构造，发送前和调用 `message.validate()` 时都会检查邮箱格式、CRLF 与控制字符注入、收件人总数和附件体积上限。
 
 - **地址与展示名**：支持 `.from(...)` / `.named_from(name, addr)`、`.to(...)` / `.extend_to(...)`、`.cc(...)`、`.bcc(...)`、`.reply_to(...)`；也可用 `MailAddress::parse("Name <user@example.com>")` 预先校验。未显式设置发件人时自动回落到 `mail.smtp.from_address` 或 `MailPlugin::with_default_from(...)`。
 - **正文与模板**：可设置 `.text(...)`、`.html(...)` 或（开启 `templates` 且注册 `TemplatesPlugin` 时）`.html_template(name, context)`；同时提供纯文本与 HTML 时自动编码为 `multipart/alternative`。
@@ -75,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 
 ### 传输安全与截止时刻控制
 
-默认 `mail.smtp.tls_mode = "starttls"` 要求服务器支持 STARTTLS。端口 465 的 SMTPS 通常选 `implicit`。选 `none` 时仅接受回环地址 `127.0.0.1`、`::1` 和 `localhost`。其他地址还需显式允许 `mail.smtp.allow_insecure_plaintext = true`，否则启动检查拒绝配置。
+默认 `mail.smtp.tls_mode = "starttls"` 要求服务器支持 STARTTLS。端口 465 的 SMTPS 通常选 `implicit`。`none` 默认只允许 `127.0.0.1`、`::1` 和 `localhost` 这些回环地址。要用明文连接其他地址，须同时设 `mail.smtp.allow_insecure_plaintext = true`，否则启动检查拒绝配置。
 
 `ctx.mailer()?` 继承请求截止时刻，发送预算取当前剩余时间和 `mail.smtp.send_timeout` 的较小值。`send_for(msg, timeout)` 可指定单次预算。开启 `mail.smtp.verify_on_startup` 或调用 `MailPlugin::with_verify_on_startup(true)` 后，插件在 ready 阶段用 SMTP `NOOP` 检查连通性，在退出时关闭连接池。
 
@@ -105,11 +107,11 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
 
 ### IMAP 与 POP3 收信（`mail-imap` / `mail-pop3`）
 
-在 `Cargo.toml` 按需开启 `mail-imap` 与/或 `mail-pop3`（均默认关闭，零额外依赖进入未启用项目）：
+收信需要在 `Cargo.toml` 开启 `mail-imap` 或 `mail-pop3`，两个特性默认都关闭，不开启就不引入收信依赖。
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["mail", "mail-imap", "mail-pop3"] }
 ```
 
 注册 `MailPlugin::new()` 后，从 `ctx.imap()?` 或 `ctx.pop3()?` 取得默认账号的句柄。按租户单独建连时，使用 `kxed::plugins::mail` 下的 `imap` 和 `pop3` 模块。
@@ -183,7 +185,7 @@ IMAP 和 POP3 默认以隐式 TLS 建连。单次命令默认限时 30 秒，连
 
 ## 错误分类与 Prometheus 指标
 
-`MailError` 完整实现 `CallFailure`，对外转 `AppErr` 时仅返回固定安全文案，绝不泄露上游地址或认证凭据；完整排障明细记录于服务端日志与死信表：
+`MailError` 完整实现 `CallFailure`，转成 `AppErr` 时只返回固定文案，响应里不带上游地址和认证凭据。排查用的明细记在服务端日志和死信表里。
 
 | `MailError` 变体 | 重试分类（`FailureClass`） | HTTP 状态码 | 错误码 | 典型原因 |
 | --- | --- | ---: | --- | --- |

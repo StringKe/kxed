@@ -20,6 +20,12 @@ pub(crate) const SINGLE: &[(&str, &str)] = &[
     ),
 ];
 
+/// 单文件教程的续篇：接着首篇往下做同一个工程，guide-check 按顺序拼在首篇后面解析。
+pub(crate) const SEQUELS: &[(&str, &str)] = &[(
+    "crates/livecell/docs/FLY-GUIDE.md",
+    "crates/livecell/docs/FLY-GUIDE-DATABASE.md",
+)];
+
 /// 分篇文件名的编号，例如 `04-tasks.md` 得 4；`README.md`、`troubleshooting.md` 等不带 `NN-` 前缀的文件不是教程篇。
 pub(crate) fn number(file: &str) -> Option<usize> {
     let (prefix, _) = file.strip_suffix(".md")?.split_once('-')?;

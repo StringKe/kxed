@@ -2,6 +2,8 @@
 
 准备 Docker 和 OpenSSL。分别触发付款事件、收据任务和发货通知，在 Mailpit 检查三封邮件。
 
+做法见[任务队列教程](../../docs/guide/10-tasks.md)、[发布事件教程](../../docs/guide/12-events.md)和[站内信教程](../../docs/guide/13-notifications.md)，发信配置见[邮件手册](../../crates/plugins/docs/MAIL.md)。
+
 ## 启动
 
 先启动本机 [Mailpit](https://mailpit.axllent.org/)，SMTP 使用 2525，收件箱使用 8025。

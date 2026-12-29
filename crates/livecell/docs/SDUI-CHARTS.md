@@ -116,7 +116,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉。`CodeEntry` 可用 Tab 聚焦后左右滚动，鼠标点按或拖选文字时不显示焦点环 |
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（62rem 起分列，`no_wrap` 强制单行） |
 
-- **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`（`ToggleColumn` 用 `sdui-toggle-on`/`off`）。
+- **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`。
 - **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法。
 - **描述外观**
   - `surface(Surface)` 见[容器外观](SDUI-LAYOUT.md#容器外观)。
@@ -125,9 +125,11 @@ fn order(record: &serde_json::Value) -> Infolist {
 
 ### 统计卡片和图表
 
-用 `Widgets` 组织卡片，默认随容器宽度排列。`column_span` 调整单卡跨度。用 `bare()` 去掉外壳时，内嵌表格保留自身边框与圆角。并排的统计卡会均分可用空间。
+用 `Widgets` 组织卡片，默认随容器宽度排列。`column_span` 调整单卡跨度。`StatWidget` 装一组统计卡，默认占满整行；只放一张、要与别的卡并排时写 `column_span(1u8)`。用 `bare()` 去掉外壳时，内嵌表格保留自身边框与圆角。并排的统计卡会均分可用空间。
 
 Fly 中覆写 `DashboardContract::columns()` 返回 `Some(3)`，即可在 75rem 起排成三列。平板收为两列，手机一列。卡片跨度不超过当前列数，跨三列的表格卡在手机上也只占一列。断点规则见 [widget.css](../web/src/components/widget/widget.css)。
+
+内置图表画不出所需图形、要自己拼 SVG 时，用 `Plot::new(宽, 高, bounds)` 把数值换算成画布坐标，`with_insets` 给刻度文字留边距。
 
 核对指标时给出时间范围、单位和筛选条件。空数据、过期与加载失败分开呈现，避免把加载失败画成零值。异步卡片的超时与重试见 [Fly 仪表盘](FLY.md#卡片状态映射与并发预算)。
 
@@ -165,7 +167,7 @@ fn summary(trend: &[f64]) -> Widgets {
 
 除柱线图外，SDUI 还提供实心饼图 `ChartKind::Pie`、阈值仪表盘 `GaugeChart`（同由 ECharts 6.1.0 渲染并附带无障碍 `role="meter"` / `aria-*` 属性）与轻量服务端 SVG 半圆进度 `SemiCircleProgress`。
 
-按阈值区间变色的 `GaugeChart`。
+下面的 `GaugeChart` 按阈值区间变色。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -181,7 +183,7 @@ fn gauge(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 }
 ```
 
-线形、环形、多段环、半圆进度与旋转加载指示。
+下面的示例渲染线形、环形、多段环、半圆进度和旋转加载指示。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore

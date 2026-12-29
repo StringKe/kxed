@@ -1,5 +1,7 @@
 # 生成 Vite 插件
 
+[官方插件](README.md) · [Vite 单页示例](../../../examples/web-spa/README.md)
+
 主包的 `vite` 特性包含 `rpc-ts`。先用离线命令生成前端插件，再把它加入 Vite 配置。开发时可代理后端、同步 [TypeScript 客户端](RPC-TS.md)。构建时可选择 SSR 校验、PWA 预缓存和热更新打包。Rust 应用无需为生成命令注册插件。
 
 ## 生成插件
@@ -8,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["vite"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["vite"] }
 ```
 
 ```bash
@@ -52,7 +54,7 @@ export default defineConfig({
 | 文件监听 | 项目位于名为 `target` 的目录下时仍监听改动，只忽略项目内的 Rust 构建输出 |
 | 获取过程描述 | `types.source` 默认 `cli`，也可选 `http`。CI 可打开 `types.check` 检查已生成文件 |
 | 调试服务端渲染 | 开启 `ssr.enabled`，增量重建 `dist/server/ssr.js`，刷新 `build-id`，由 [Web SSR](WEB-SSR.md) 加载 |
-| 核对 SSR 产物 | 构建时检查禁止导入的模块。需要完整校验时可配置 `ssr.checkCommand` 调用应用的 `web-ssr check` |
+| 核对 SSR 产物 | 构建时检查禁止导入的模块。`ssr.check` 默认 `true`，配置了 `ssr.checkCommand` 或 `backend.bin` 时再做完整校验。前者优先，后者执行 `web-ssr check`。设为 `'static'` 或 `false` 时只检查导入 |
 
 #### 构建热更新包与分包
 
@@ -84,7 +86,7 @@ export default defineConfig({
 
 Web 构建开启 `pwa.enabled` 后，预缓存默认跟随开启。可用 `pwa.precache` 配置排除文件、输出文件名与注入点。默认生成 `precache-manifest.json`，向自定义 `sw.js` 注入 `self.__KXED_PRECACHE_MANIFEST`。
 
-检查发布配置时，清除宿主中的开发地址与不安全的开发选项，例如 `devUrl`、`server.url`、`cleartext: true`、`dev_origin` 和 `csp: null`。原生壳产物还会检查 `sw.js` 和直接注册 Service Worker 的代码。参见[构建与模式测试](../assets/vite-plugin/e2e/safety-and-modes.test.ts)。
+`tauri`、`desktop` 和 `capacitor` 目标在构建时自动检查默认位置的宿主配置文件。`webview` 和 Web 目标没有默认文件，要检查时在 `safety.configPaths` 列出路径。列出路径后，构建只检查这些文件。配置里出现 `devUrl`、`server.url`、`cleartext: true`、`dev_origin` 或 `csp: null` 时，构建失败。原生壳目标还会检查产物里的 `sw.js` 和直接注册 Service Worker 的代码。参见[构建与模式测试](../assets/vite-plugin/e2e/safety-and-modes.test.ts)。
 
 ### 子路径多 SPA 开发
 

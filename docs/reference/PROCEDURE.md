@@ -1,6 +1,8 @@
 # Procedure 宏与调用规则
 
-用 `#[query]` 读数据，`#[mutation]` 写数据，`#[subscription]` 持续接收事件。声明路径后，同一函数可通过 REST 和 RPC 调用。业务 TCP、UDP 用[具名监听](../../crates/kxed/src/protocol/README.md#用-procedure-处理请求)接入。gRPC、JSON-RPC 和 MCP 通过插件启用。
+[参考手册](README.md) · [跨节点任务示例](../../examples/procedure-cluster/README.md)
+
+用 `#[query]` 读数据，`#[mutation]` 写数据，`#[subscription]` 持续接收事件。声明路径后，同一函数可通过 REST 和 RPC 调用。业务 TCP、UDP 用[具名监听](TCP-UDP.md#用-procedure-处理请求)接入。gRPC、JSON-RPC 和 MCP 通过插件启用。
 
 [完整工程](../guide/02-procedures.md) · [流式请求](../guide/17-procedure-streams.md) · [RPC 协议](SPEC.md#42-对外传输-_rpc)
 
@@ -53,7 +55,7 @@ curl -fsS -w '\n' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8
 
 REST 路由输入合成与操作审计遵循三条自动化规则：
 
-- **URL 路径占位符优先注入**：`{id}` 等路径段先经**一次**严格 UTF-8 百分号解码（合法 `%XX` 仅解码一次，如 `%2541` 解为 `%41`；非十六进制 `%` 如 `%zz` 字面保留；解码后非合法 UTF-8 字节序列如 `%ff` 返 400 `invalid_path`，取代原 `invalid_request_path`），再按字段类型转换并注入同名顶层字段（或 `Found<E>` 的主键），覆盖同名 Query 或 Body 字段；可通过 `ctx.route_url("orders.get", &[("id", "7")])` 反查路径。
+- **URL 路径占位符优先注入**：`{id}` 等路径段先经**一次**严格 UTF-8 百分号解码（合法 `%XX` 仅解码一次，如 `%2541` 解为 `%41`；非十六进制 `%` 如 `%zz` 字面保留；解码后非合法 UTF-8 字节序列如 `%ff` 返 400 `invalid_path`），再按字段类型转换并注入同名顶层字段（或 `Found<E>` 的主键），覆盖同名 Query 或 Body 字段；可通过 `ctx.route_url("orders.get", &[("id", "7")])` 反查路径。
 - **无请求体自动按 `{}` 解码**：`GET` / `DELETE`（及空体写请求）遇到字段全为 `Option<T>` 或 `#[serde(default)]` 的输入结构体时自动按 `{}` 解码；`GET` 非路径参数仅限标量或标量数组（复杂过滤对象或 `ListInput` 请走 `POST /_rpc/{name}`）。
 - **审计自动继承调用者身份**：宏上无需写额外审计参数；函数体内读写标有 `#[kxed::audit]` 的 SeaORM 实体或调用 `audit::record` 时，框架自动将当前登录者 `Actor` 写入审计列与 `kxed_audit_log`（见 [审计字段](AUDIT.md)）。
 
@@ -100,7 +102,7 @@ REST 路由输入合成与操作审计遵循三条自动化规则：
 
 远程下拉选项用 `OptionsInput`，例如 `{"search":"华东","page":1,"values":["17","23"]}`。`values` 带上已选 ID，便于查询同时返回它们的标签，最多 100 项。输入结构拒绝未知字段。校验通过只说明输入符合通用格式，服务端仍要限制可查询列、操作符和数据范围。
 
-按页码和游标返回结果见 [`Collection<T>`](../../crates/core/src/handler/pagination/README.md)。完整输入定义见 [list.rs](../../crates/runtime/src/procedure/list.rs)。
+按页码和游标返回结果见 [`Collection<T>`](PAGINATION.md)。完整输入定义见 [list.rs](../../crates/runtime/src/procedure/list.rs)。
 
 ### 返回当前主体可见的资源
 
@@ -153,7 +155,7 @@ pub async fn refund_order(ctx: &AppCtx, input: Id<i64>) -> Result<String, AppErr
 
 ## 5. OpenAPI、多端客户端、gRPC、JSON-RPC、MCP 与桌面端 IPC
 
-运行 `./app rpc describe > server.json` 导出接口描述。按调用方选择生成器或传输插件。使用 Tauri 时，桌面宿主要实现 `kxed_rpc` 与 `kxed_rpc_cancel` 两个 IPC 命令。
+运行 `./app rpc describe > server.json` 导出接口描述。按调用方选择生成器或传输插件。使用 Tauri 时，桌面宿主要提供 `kxed_rpc`、`kxed_rpc_cancel` 和 `kxed_rpc_ack` 三个 IPC 命令。流式结果靠 `kxed_rpc_ack` 控制背压。
 
 | 集成目标 | 开启 Feature 与插件 | 用法说明与文档入口 |
 | --- | --- | --- |

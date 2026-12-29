@@ -2,6 +2,8 @@
 
 这个任务板在浏览器里渲染。开发时 Vite 启动 Rust 服务并代理接口，构建后由后端同源托管静态文件。要对照服务器生成首屏、浏览器接管和 PWA，请运行主包里的 [web-ssr-solid](../../crates/kxed/examples/web-ssr-solid/README.md)。
 
+写法见 [Vite 与 SPA 托管教程](../../docs/guide/31-frontend-vite.md)和 [Vite 手册](../../crates/plugins/docs/VITE.md)。
+
 ## 开发启动
 
 以下命令都在仓库根目录执行。先用 npm 按锁文件安装前端依赖。

@@ -122,6 +122,8 @@ page.size  50
 
 多层键用双下划线分隔。`KXED_ENV` 选择环境，`KXED_CONFIG_DIR` 指定配置目录。`.env` 只读取框架支持的变量。详见[来源与优先级](../reference/CONFIGURATION.md#来源与优先级)和[加密配置文件](../reference/CONFIGURATION.md#加密配置文件)。
 
+改了启动配置要重启服务才生效。需要在线更新业务选项时，见[动态设置](../../crates/plugins/docs/SETTINGS.md)。
+
 ## 改端口
 
 默认地址是 `127.0.0.1:8080`。以下两种方式任选其一。
@@ -154,7 +156,6 @@ App::new()
 ```
 
 连续失败达到 `health_checks.failure_threshold` 后，`/readyz` 返回 `503`，探测成功后恢复 `200`。用 `./app doctor` 查看失败项。
-启动配置改动后需重启。需要在线更新业务选项时，见[动态设置](../../crates/plugins/docs/SETTINGS.md)。
 
 ## 常见排错
 

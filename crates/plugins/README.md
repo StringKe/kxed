@@ -4,10 +4,10 @@
 
 | 工作 | 手册 |
 | --- | --- |
-| 登录与权限 | [认证入口](docs/AUTH-README.md) · [第三方登录](docs/OAUTH.md) · [OAuth 服务端](docs/OAUTH-PROVIDER.md) · [授权同步](docs/AUTH-SYNC.md) |
+| 登录与权限 | [认证入口](docs/AUTH-SETUP.md) · [第三方登录](docs/OAUTH.md) · [OAuth 服务端](docs/OAUTH-PROVIDER.md) · [授权同步](docs/AUTH-SYNC.md) |
 | 持久化与任务 | [数据库](docs/SEAORM.md) · [缓存](docs/CACHE.md) · [待发消息](docs/OUTBOX.md) · [Webhook](docs/WEBHOOK.md) |
 | 客户端与服务调用 | [协议选择](docs/RPC.md) · [独立 JSON-RPC 监听](docs/RPC-JSONRPC.md#独立监听的严格-json-rpc-router) · [HTTP 客户端](docs/HTTP-CLIENT.md) |
-| 页面与排障 | [Livecell](docs/LIVECELL.md) · [页面调试条](docs/DEBUG-BAR.md) · [请求记录](docs/INSPECT.md) |
+| 页面与排障 | [Livecell](docs/LIVECELL-HOST.md) · [页面调试条](docs/DEBUG-BAR.md) · [请求记录](docs/INSPECT.md) |
 
 ## 独立宿主
 
@@ -15,7 +15,7 @@
 
 ```toml
 [dependencies]
-kxed-plugins = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "cache"] }
+kxed-plugins = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["seaorm-sqlite", "cache"] }
 ```
 
 从 `kxed_plugins::seaorm` 和 `kxed_plugins::cache` 导入插件。通过 [PluginManager](../core/docs/PLUGIN.md) 声明依赖并提供配置。这里选择的 `cache` 默认使用进程内存。若要用已注册的数据库保存缓存，还需开启 `cache-sql` 并按[缓存手册](docs/CACHE.md)配置后端。

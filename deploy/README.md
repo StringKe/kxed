@@ -83,7 +83,7 @@ flowchart LR
 | 配置键 | 格式与长度要求 | 生成命令 | 轮换方式 |
 | --- | --- | --- | --- |
 | `auth.jwt.secret` | 标准 base64，解码后 ≥ 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` | 改用 `auth.jwt.keys` 多密钥平滑轮换，见 [认证配置](../crates/plugins/docs/AUTH.md#配置) |
-| `app.key` | 标准 base64，解码后 ≥ 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 经 `app.previous_keys` 三步轮换，见 [crypto 轮换](../crates/core/src/crypto/README.md#轮换) |
+| `app.key` | 标准 base64，解码后 ≥ 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 经 `app.previous_keys` 三步轮换，见 [密钥轮换](../docs/reference/CRYPTO.md#轮换) |
 | `session.cookie.protection.key` | 可选（默认从 `app.key` 派生）；显式配置时标准 base64，解码后 ≥ 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 派生值随 `app.key` 轮换；显式旧值放入 `previous_keys`，响应时自动用新 key 重签 |
 | `fly.accounts.totp_key` | 可选（默认从 `app.key` 派生）；显式配置时 64 位十六进制字符 | `openssl rand -hex 32` | 旧值放入 `fly.accounts.previous_totp_keys`，删旧 key 前执行 `fly totp rekey` 直至 `unreadable 0` |
 | `livecell.uploads.token_key` | 可选（默认从 `app.key` 派生）；显式配置时标准 base64，解码后 ≥ 32 字节 | `openssl rand 32 \| base64 \| tr -d '\n'` | 旧值放入 `livecell.uploads.previous_token_keys`，存量上传记录仍在引用期间保留旧 key |
@@ -213,7 +213,7 @@ Caddy 示例只压缩 CSS、JavaScript、纯文本、JSON、XML、WASM 和 SVG�
 
 SQL 连接静默断网时，未确认的 TCP 请求可能等待 `net.ipv4.tcp_retries2` 重传耗尽。调整主机参数前先复现断网时的等待时间并评估其他进程的影响。
 
-请求已确认、响应丢失时，框架自建池的归还检查最多等 `tasks.storage.connect_timeout`（默认 5s），超时关闭连接。外部连接池自行处理。另见 [Redis 任务存储](../crates/runtime/docs/REDIS.md)和 [Redis 插件](../crates/plugins/docs/REDIS.md)。
+请求已确认、响应丢失时，框架自建池的归还检查最多等 `tasks.storage.connect_timeout`（默认 5s），超时关闭连接。外部连接池自行处理。另见 [Redis 任务存储](../crates/runtime/docs/TASK-REDIS.md)和 [Redis 插件](../crates/plugins/docs/REDIS.md)。
 
 ## 验证
 

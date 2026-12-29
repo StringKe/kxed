@@ -17,7 +17,7 @@ rust-version = "1.101.0"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite", "search"] }
 ```
 
-指定本地 SQLite 数据库文件（请把运行生成的 `chat.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。
+指定本地 SQLite 数据库文件。把运行生成的 `chat.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`。
 
 新建 `config/database.toml`。
 
@@ -237,7 +237,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-本例所有房间共用 `Scope::global()`。多租户应用必须从认证上下文读取租户并传给 `Scope::tenant`，禁止信任客户端提供的租户 ID。
+本例所有房间共用 `Scope::global()`。多租户应用要从认证上下文读取租户并传给 `Scope::tenant`。如果直接用客户端提交的租户 ID，用户改一下 ID 就能搜到别的租户的数据。
 
 ## 验证
 
@@ -299,5 +299,5 @@ curl --fail --silent 'http://127.0.0.1:8080/archive/search?q=rust&room=support';
 | --- | --- | --- |
 | 新写入的记录一直搜不到 | 忘了开 `search.sync.enabled = true`，或写库后漏调了 `search.record::<M>(&txn, &model)` | 核对 `config/search.toml` 同步开关，运行 `cargo run -- search status` 查看待同步积压与死信 |
 | 加 `Filter::eq` 筛选时报字段不支持过滤 | 该字段未在 `Searchable::schema()` 的 `.filterable([..])` 列表中声明 | 把需要精确过滤的列名加入 `.filterable(["room"])` 并重建索引 |
-| SQLite 并发归档偶发锁冲突 | 用 `db.begin()` 开启了延迟事务，同时写业务表与 Outbox 时锁升级冲突 | 统一使用 `db.begin_write().await?` 开启立即写事务 |
+| SQLite 并发归档偶发锁冲突 | 用 `db.begin()` 开启了延迟事务，同时写业务表与待同步记录表时锁升级冲突 | 统一使用 `db.begin_write().await?` 开启立即写事务 |
 | 多实例启动拒绝内存搜索后端 | 集群模式下单机内存索引无法跨实例共享 | 保持默认的 `database` 后端，或切换为共享的 Elasticsearch / OpenSearch |

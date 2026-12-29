@@ -1,12 +1,14 @@
 # 渲染服务端模板
 
+[官方插件](README.md)
+
 用 MiniJinja 渲染 HTML、XML 或纯文本。`.html`、`.htm` 和 `.xml` 默认自动转义。表单与多语言见[模板教程](../../../docs/guide/21-i18n-templates.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["templates", "i18n"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["templates", "i18n"] }
 ```
 
 默认从应用工作目录下的 `templates` 读取模板。第一个示例只用 `templates` 特性，后续翻译示例需要配合 [I18nPlugin](I18N.md)。要更改模板根目录，在应用配置中设置 `dir`。

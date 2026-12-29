@@ -1,5 +1,7 @@
 # Task 存储协议
 
+[运行时](../README.md)
+
 任务、Cron、MapReduce 子图和死信共用一个存储后端。多个进程要共享持久队列、互相接管任务，须连接同一个库并使用相同的 `namespace`。[选择存储](#facade-配置) · [检查实际后端和恢复任务](#检查实际后端和恢复任务) · [提交与查询](TASK.md)
 
 ## facade 配置
@@ -10,7 +12,7 @@
 | --- | --- | --- |
 | `"memory"` | 始终用进程内存，忽略存储 URL | 无需驱动，进程退出即丢失 |
 | `"sql"`，别名 `"database"` | 显式 SQL 地址，省略 `url` 才尝试复用业务库 | 编入 `task-sqlite` 时可用默认文件，否则报错 |
-| `"redis"`，别名 `"valkey"` | 非空的 `tasks.storage.url` 优先，省略或留空时读 `redis.url` | 两者都没有则报错。见 [Redis 和 Valkey](REDIS.md#接入) |
+| `"redis"`，别名 `"valkey"` | 非空的 `tasks.storage.url` 优先，省略或留空时读 `redis.url` | 两者都没有则报错。见 [Redis 和 Valkey](TASK-REDIS.md#接入) |
 | 省略 | 有 `tasks.storage.url` 时按协议选驱动。没有时尝试复用业务库，不会单凭 `redis.url` 选择 Redis | 编入 `task-sqlite` 时用默认文件，否则用进程内存 |
 
 SQLite 使用 `task-sqlite`，PostgreSQL 使用 `task-postgres`，MySQL 与 TiDB 使用 `task-mysql`。这三个特性都包含 `task-sql`。默认文件为工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`。已选定的后端缺驱动、地址协议不匹配或启动时连接失败会报错，不会改连其他库。
@@ -107,14 +109,13 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 - **优雅停机释放租约**：停机先在 `control_timeout` 内等在途 handler 返回补提终态，被打断的未完 attempt 写回未开始回 `Queued`，其余已领租约、重试等待与等待子任务的 root 全部主动 `release` 免等自然过期（预留 `control_timeout + poll_interval` 及后续插件四分之一窗口）。
 - **亲和租约**。接收 `TaskAffinity` 转发的节点每 `min(lease_duration, 剩余租期) / 3` 调用 `observe_lease`。失租或确认记录损坏时立即停止执行。
 - **交还**。目标停机或首次核对不可用时交还记录，最多连续 8 次。
-- **格式兼容**。持久帧版本 `0, 4` 向下兼容读取版本 `3`、`2`、`1`。见[升级策略](../../../docs/concepts/DESIGN.md)。
 - **领取**。lane 0 领取 Normal 和 child，lane 1 领取图 root。立即任务写入 `min(本机 due, 存储时钟)`，避免跨机时钟偏差导致漏领。
 - **退避**。长退避立即 `release` 让出槽位。本机准入已满时 `release` 并退避，计 `kxed_task_reject_total{scope="admission"}`。
 - **等待结果**。同进程等待者共享一次 `settled_among` 轮询，每批 64 个 ID。PostgreSQL 和 MySQL 的在途写事务超过 `control_timeout` 后，在后台继续尝试提交，限时 `connect_timeout`。
 - **SQL 领取**。先用无锁 `LIMIT 1` 探测。有候选时将 8 个分支按优先级与到期时刻归并。PostgreSQL 和 MySQL 用 `SKIP LOCKED`，TiDB 用 `NOWAIT`，SQLite 用组提交。
 - **图并发**。核对并发与 `reorder_window` 时只锁 `kxed_task_graphs` 的图行，root 任务行保持可用。翻页预算为 250ms。
 - **图锁顺序**。写图按 `root -> 图行 -> child` 加锁防止死锁。只读进度在 `REPEATABLE READ` 快照下无锁读取。MySQL 和 TiDB 在领取阶段取得图行锁后，用 `FOR UPDATE` 重新核对窗口内的关联和子任务租约，防止把锁前的快照与新的子任务数混用。
-- **执行信封**。读写格式 7/6，兼容读取格式 5。进程存活期间，关联取消令牌（linked token）的取消会同步至存储。
+- **执行信封**。读写格式 7/6，兼容读取格式 5，升级方式见[框架设计](../../../docs/concepts/DESIGN.md)。进程存活期间，关联取消令牌（linked token）的取消会同步至存储。
 - **存储时钟**。每 `lease_duration / 3` 采样一次，导出 `kxed_task_storage_clock_offset_seconds` 和跳变计数 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。
 
 | 异常记录或扫描条件 | 隔离处置行为 | 指标或日志 |
@@ -170,7 +171,7 @@ due、死信、租约、幂等、保留和部分格式索引均以 `namespace` �
 
 多实例同时补建时，TiDB 可能在索引可见之前返回 1061。任务存储等到当前库的目标表出现该索引再校验。遇到 8028 时，只有目录里仍缺少该索引才重试。连接启动仍受 `startup_timeout` 限制，等待超时返回 `Unavailable`。
 
-- **SQLite WAL 与组提交**：默认启用 WAL 与 `synchronous=FULL`（严禁放网络文件系统），进程内 FIFO 写闸将接纳、检查点、结算与领取合并为单批至多 64 项的 IMMEDIATE 事务（队列上限 1024 项 / 16MiB，导出 `kxed_task_group_commit_*`）。
+- **SQLite WAL 与组提交**：默认启用 WAL 与 `synchronous=FULL`。WAL 靠同一台主机的共享内存协调读写，数据库文件不能放在网络文件系统上。进程内 FIFO 写闸将接纳、检查点、结算与领取合并为单批至多 64 项的 IMMEDIATE 事务（队列上限 1024 项 / 16MiB，导出 `kxed_task_group_commit_*`）。
 - **超时保护**。5 秒超时只作用于连接或事务，保留数据库全局参数。
 
 配置前核对 [PostgreSQL 超时](https://www.postgresql.org/docs/18/runtime-config-client.html)或 [MySQL 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)。
@@ -294,7 +295,7 @@ SQL 存储按任务 ID、实例号、持有者和领取序号核对互斥键与�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_within` 在调用方事务内先查一次库身份。新记录执行 1 条插入，带 `.key` 的记录多 1 条预读。MySQL 和 TiDB 预读命中时会锁定并复核当前记录，避免把事务快照中已过期的任务 ID 交给调用方。另一事务先提交同一个键时，插入冲突后同样按当前记录核对声明和指纹。
+`SqlTaskStore::admit_within` 在调用方事务内先查一次库身份，防止误写其他库里的同名任务表。新记录执行 1 条插入，带 `.key` 的记录多 1 条预读。MySQL 和 TiDB 预读命中时会锁定并复核当前记录，避免把事务快照中已过期的任务 ID 交给调用方。另一事务先提交同一个键时，插入冲突后同样按当前记录核对声明和指纹。
 
 | 数据库 | 身份核对项 | 事务要求 |
 | --- | --- | --- |
@@ -311,7 +312,7 @@ SQL 存储按任务 ID、实例号、持有者和领取序号核对互斥键与�
 
 | 后端 | 最低支持版本 | 已测下限与当前版本 | 版本下限依据 |
 | --- | --- | --- | --- |
-| SQLite | 内置 3.51.3 | 3.51.3 | `libsqlite3-sys` 0.37 静态内置编译，不依赖宿主机系统库 |
+| SQLite | 内置 3.54.1 | 3.54.1 | `libsqlite3-sys` 0.39 静态内置编译，不依赖宿主机系统库 |
 | PostgreSQL | 14 | 14-alpine、18.6 | 并发建索引依赖 14 引入的 `client_connection_check_interval` |
 | MySQL | 8.0 | 8.0、8.4.11 | 领取依赖 `FOR UPDATE SKIP LOCKED` 与 `NOWAIT` |
 | TiDB | v8.1 | v8.1.2、v8.5.8 | 依赖 `tidb_idle_transaction_timeout` 与悲观事务 |
@@ -334,7 +335,7 @@ SQLite 与 PostgreSQL 使用部分索引，扫描 0 行。MySQL 和 TiDB 扫描�
 
 ## 备份与恢复
 
-SQL 备份须对全部六张 `kxed_*` 表取同一时刻的一致快照（Redis 见 [REDIS.md](REDIS.md)）；恢复后过期租约按接管重跑、Cron 按 misfire 策略恢复推进，快照后已执行过的任务会重跑一次，业务副作用须保持幂等。
+SQL 备份须对全部六张 `kxed_*` 表取同一时刻的一致快照（Redis 见[用 Redis 存储任务](TASK-REDIS.md)）；恢复后过期租约按接管重跑、Cron 按 misfire 策略恢复推进，快照后已执行过的任务会重跑一次，业务副作用须保持幂等。
 
 ## 扩容预期
 
@@ -345,7 +346,7 @@ SQL 备份须对全部六张 `kxed_*` 表取同一时刻的一致快照（Redis 
 - **SQLite 默认套件**：运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql`。
 - **SQL**。按[本地测试服务](../../../CONTRIBUTING.md#本地测试服务)启动数据库，运行 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，覆盖存储接口和事务。
 - **容器暂停独立用例**：单独运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql paused:: -- --include-ignored`。
-- **Redis 和 Valkey**。运行 [KV 容器测试](REDIS.md#验证与依据)。
+- **Redis 和 Valkey**。运行 [KV 容器测试](TASK-REDIS.md#验证与依据)。
 - **跨节点接管**。`cargo xtask reliability` 的 `task-partition` 步骤验证数据源断网后的接管，见[判据](../../../docs/maintainers/RELIABILITY.md#t-ds-task-数据源分区)。
 
 | 实现依据 | 文档 |

@@ -1,5 +1,7 @@
 # 批量写入
 
+[官方插件](README.md)
+
 高频日志或埋点先提交给命名管道，再由后台调用 `BatchSink` 写入下游。`enqueue` 成功只说明缓冲区接收了记录。下游在确认前可能收到同一条记录多次，写库时用业务标识去重。
 
 | 需要 | 后端 | 前提与故障范围 |
@@ -21,11 +23,11 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["batch-ingest", "batch-ingest-redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["batch-ingest", "batch-ingest-redis"] }
 async-trait = "0.1"
 ```
 
-使用[本地源码](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)时，`batch-ingest` 会为 JSONL 存储启用 `tokio/fs`。使用已发布的旧版时，如果编译器找不到 `tokio::fs`，在应用的 Tokio 依赖中启用 `fs`。
+`batch-ingest` 会为 JSONL 存储启用 `tokio/fs`，应用不用自己打开。
 
 下面注册 `audit` 管道。示例省略业务表定义，`AuditSink::flush` 只展示签名，接入时要在批量写入成功后再返回 `Ok(())`。只用内存或本地 JSONL 可以去掉 `batch-ingest-redis`。
 
@@ -113,7 +115,7 @@ let spec = BatchPipelineSpec::new("audit", AuditSink)
     );
 ```
 
-- JSONL 默认合并 5 ms 内的写入，最多 1000 条，文件轮换间隔 60 秒。重启时从同一目录恢复积压，跳过损坏行。段内记录全部结清后自动安全清理（包含最后一段）；正常停机时，已全部确认的最后一段不再重投，段内仍有未结清记录时仅重投未结清项。进程强杀等异常中断仍按至少一次语义恢复未结清记录。不同进程和管道不要共用一个 JSONL 目录。
+- JSONL 默认合并 5 ms 内的写入，最多 1000 条，文件轮换间隔 60 秒。重启时从同一目录恢复积压，跳过损坏行。段内记录全部结清后，框架自动清理该段，最后一段也一样。正常停机后，框架不再重投已全部确认的最后一段。段内还有未结清记录时，只重投未结清项。进程强杀等异常中断仍按至少一次语义恢复未结清记录。不同进程和管道不要共用一个 JSONL 目录。
 - 改用 SQLite WAL 时另开 `seaorm-sqlite` 特性，并对 `DiskSpoolOptions` 调用 `with_mode(DiskSpoolMode::Sqlite)`。文件名为 `<管道名>.sqlite`。
 - 积压不超过 10,000 条时用 `Live`，默认每批最多 500 条、1 MiB，间隔 200 ms。超过时切换到 `Backfill`，默认每批最多 2000 条、4 MiB，间隔 20 ms。分别用 `with_live_pace`、`with_backfill_pace` 和 `with_backfill_threshold_items` 调整。
 - 现有[磁盘入队实现](../src/batch_ingest/disk_spool/pipeline.rs)会等待写入本地缓冲，未用请求截止时刻、取消信号或内存水位限制这次追加。监控磁盘余量并给目录设置容量预算。解码失败的记录会记日志、跳过并结清，变更编解码器前先处理旧积压。
@@ -212,6 +214,7 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 | `DeadlineExceeded` | 503 | `batch_ingest_timeout` | `wait` 模式下等待缓冲释放超时或取消（`NotExecuted`） |
 | `UndeliveredDeadlineExceeded` | 503 | `batch_ingest_timeout` | 刷批或停机排空超时且仍有未交付记录，携带 `undelivered_items` 数量（`Indeterminate`） |
 | `BackendUnavailable` | 503 | `batch_ingest_unavailable` | Redis Stream 后端不可达或不支持同步非阻塞入队（`NotExecuted`） |
+| `BackendIndeterminate` | 500 | `batch_ingest_indeterminate` | 持久缓冲的提交或回滚结果不明，记录可能已经落盘，不要对非幂等数据自动重发（`Indeterminate`） |
 | `Closed` | 503 | `batch_ingest_closed` | 后台刷批协程已退出（`NotExecuted`） |
 | `PayloadTooLarge` | 413 | `batch_ingest_too_large` | 单次提交体超过缓冲区最大容量上限（`Settled`） |
 | `NotRegistered` / `PipelineNotFound` / `PipelineTypeMismatch` / `Serialization` | 500 | `state_not_registered` / `batch_ingest_not_found` / `batch_ingest_mismatch` / `encode_failed` | 装配缺失、管道名或泛型类型不匹配、编解码失败 |

@@ -1,13 +1,15 @@
-# 按现象和错误码排查
+# 按现象排查
 
-搜索日志里的英文报错或 HTTP 响应的 `error` 字段。定位不到时，用 `RUST_LOG=debug cargo run` 重现，对照请求 ID 查看同一次调用的日志。
+只拿到错误码、想知道含义和能否重试时，查[按错误码排查](../reference/ERRORS.md)。
+
+在本页搜索日志里的英文报错或 HTTP 响应的 `error` 字段。定位不到时，用 `RUST_LOG=debug cargo run` 重现，对照请求 ID 查看同一次调用的日志。
 
 | 现象 | 先看哪里 |
 | --- | --- |
-| 命令和运行中的服务读到不同的值 | [配置来源](#启动失败与配置) · [运维命令](../how-to/OPERATIONS.md) |
-| 主站正常，内部方法、后台任务或计划没有执行 | [监听地址](#监听插件与集群校验) · [角色与排空](#task事件与队列) |
+| 命令和运行中的服务读到不同的值 | [配置来源](#启动失败与配置)、[运维命令](../how-to/OPERATIONS.md) |
+| 主站正常，内部方法、后台任务或计划没有执行 | [监听地址](#监听插件与集群校验)、[角色与排空](#task事件与队列) |
 | 客户端超时，数据库里可能还在执行 | [事务和回滚确认](#数据库与事务) |
-| 接口可用，页面打不开或数据没有更新 | [页面、授权与宿主](#页面授权与宿主) · [调试记录](../design/KXED-DEBUG.md) |
+| 接口可用，页面打不开或数据没有更新 | [页面、授权与宿主](#页面授权与宿主)、[调试记录](../design/KXED-DEBUG.md) |
 | 回调验签通过，业务重复或一直没有发送 | [Webhook](#签名与-webhook) |
 
 ## 启动失败与配置
@@ -29,7 +31,7 @@
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| 看不到调试日志 | 默认级别为 `info`，日志初始化早于 `.env` | 在终端执行 `RUST_LOG=info,kxed=debug cargo run` |
+| 看不到调试日志 | 默认级别为 `info`，写在 `.env` 里的 `RUST_LOG` 不会注入进程环境 | 在终端执行 `RUST_LOG=info,kxed=debug cargo run` |
 | `/readyz` 返回 503 | 进程刚启动、正在停机、插件依赖未连通或集群未达多数派 | 查看响应正文里的 `reason:` 行对症处理 |
 | 接口返回与预期不符 | 改完代码没重启服务，或请求触发了下游错误 | 重启 `cargo run`，对照日志和 `/metrics` 排查 |
 
@@ -90,7 +92,7 @@
 | SQLite 上 503 `task_storage_unavailable` | 用 `db.begin()` 开了延迟锁事务，并发写锁升级失败 | 启用 `task-sqlite`，用 `db.begin_write().await?` 开启立即写事务 |
 | 500 `task_transaction_database_mismatch` | `.within(&txn)` 的业务事务与任务存储不在同一个库 | 删掉指向别处的 `tasks.storage.url`（测试里内存库换成临时文件） |
 | 500 `event_durable_storage_required` | 事件有 `durable` 订阅者，但自定义组装的 `TaskPlugin` 没接存储 | 改用 `kxed::App` 启动，或给 `TaskPlugin` 接上 `with_sql_storage` |
-| 400 `task_invalid_exclusive_key` / `task_invalid_unique_key` | 互斥键（1–128 字节可见 ASCII）或唯一键（1–256 字节）超长或含空格中文 | 键里只放数字或英文 ID，长文本先算哈希值 |
+| 400 `task_invalid_exclusive_key` / `task_invalid_unique_key` | 互斥键不是 1 到 128 字节的可见 ASCII（空格和中文都不行），或唯一键为空、超过 256 字节 | 互斥键只放英文、数字和 ASCII 标点，长文本先算哈希值 |
 | 400 `task_invalid_unique_period` | `.unique_period(..)` 超出 1ms 到 365 天范围 | 调整时间窗为合法整毫秒时长 |
 | 500 `task_internal` | 内存模式下用了唯一键、互斥键、任务链或失败钩子 | 开启 `task-sqlite` 等持久化存储（同时写 `.unique` 与 `.cancellation` 也会报错，二选一） |
 | 队列命令退出码 64 或 400 `task_invalid_queue_control` | 传入了未声明的队列名，或队列并发大于总 `tasks.concurrency` | 跑 `./app task queue list` 核对已声明队列名 |
@@ -118,7 +120,7 @@
 | 500 `invalid_path` | 多参数路由未指明 `Found<E>` 读哪个参数，或参数名写错 | 设置 `#[kxed::tenant(param = "note")]` 与路由 `{note}` 一致 |
 | 403 `tenant_mismatch` | URL 路径里的租户与当前登录身份所属租户不同 | `tenant_route` 正常拦截越权访问，前端改用当前租户拼 URL |
 | 500 `tenant_invalid_route` | `tenant_route("..")` 指定的参数名在路由模板里不存在 | 改成与路由模板 `{tenant}` 完全一致的名字 |
-| 400 `invalid_page` | 分页参数越界（`page` 从 1 起，`per_page`/`limit` 为 1–100）或游标被篡改 | 看响应 `parameter` 字段修正参数，`after` 原样传回 `next_cursor`（见 [列表分页](22-openapi-http-client.md#列表分页)） |
+| 400 `invalid_page` | 分页参数越界（`page` 从 1 起，`per_page`/`limit` 为 1 到 100）或游标被篡改 | 看响应 `parameter` 字段修正参数，`after` 原样传回 `next_cursor`（见 [列表分页](22-openapi-http-client.md#列表分页)） |
 | 413 `file_too_large` / `too_many_fields` / `invalid_body` | 上传单文件、表单项数超 `FileRule`，或总请求体超 `server.http.max_body_bytes` | 按需调大 `FileRule::max_bytes`、`max_fields` 与 `server.http.max_body_bytes`（见 [文件上传与对象存储生产要点](20-files-storage.md#文件上传与对象存储生产要点)） |
 | 429 限流 | 触发登录保护、`ctx.rate_limiter()` 或 `security.rate_limit` | 按响应头 `Retry-After` 秒数退避，或放宽对应配额 |
 
@@ -128,7 +130,7 @@
 |---|---|---|
 | 500 `app_key_missing` | 调用了加解密、签名链接、私有 Cookie 或两步验证，但未配 `app.key` | 生成 64 字节随机密钥填入 `KXED__APP__KEY` |
 | 签名链接 403 `signature_invalid` | 链接已过期、反向代理改写了路径，或多节点 `app.key` 不同 | 统一 `app.key`（轮换旧密钥放 `app.previous_keys`），按代理改写后的路径签发 |
-| Webhook 403 `signature_invalid` | `SCHEME` 选错、密钥填错、机器时钟差超 5 分钟或提前消费了 body | 核对平台 `WebhookScheme` 与密钥，把 `VerifiedWebhook` 放在提取参数最前 |
+| Webhook 403 `signature_invalid` | `SCHEME` 选错、密钥填错、机器时钟差超 5 分钟或提前消费了 body | 核对平台 `WebhookScheme` 与密钥，把 `VerifiedWebhook` 放在处理函数参数列表的最后 |
 | Webhook 500 `webhook_invalid_secret` | 第三方 `SCHEME` 漏配 `webhooks.<name>.secret` 或格式非法 | 配置 `KXED__WEBHOOKS__<NAME>__SECRET`，并在 `App` 挂 `.webhook::<S>()` 提前预检 |
 | 启动报 `App::webhook at <location> failed` | 注册的 Webhook 来源缺少密钥或 base64 解码失败 | 按报错指出的 `<name>` 补齐合法的 `webhooks.<name>.secret` |
 
@@ -143,8 +145,7 @@
 | 503 `database_busy` | 高并发下触发数据库死锁、锁超时或 SQLite `BUSY` | 改用 `ctx.transaction(3, ..)` 自动重放冲突事务（SQLite 写事务用 `begin_write`） |
 | 504 `database_connection_lost`，提交日志是 `kind="protocol"`、`error="invalid utf-8 sequence ..."` | 数据库回了错误报文，但文本不是 UTF-8，驱动读不出错误号；常见于 TiDB 写冲突带出索引键值 | 按业务键回查后再决定是否重发。根因与受影响的列类型见 [数据库错误](../../crates/plugins/docs/SEAORM.md#数据库错误) |
 | 500 `database_backend_unsupported` | 在 MySQL / TiDB 上调用了不支持的 `exec_with_returning` | 改为先执行 `exec` 再查询，或在事务内先查后改 |
-| `from_connection` 启动失败 | 外部传入的连接池与 `database.url` 指向不同实例，或缺少系统函数权限 | 确保两边直连同一台主库，PostgreSQL 补授 `pg_control_system()` 权限 |
-| PostgreSQL 缺 `pg_control_system` 权限 | 数据库收回了函数执行权限 | 请数据库管理员核对应用账号权限 |
+| `from_connection` 启动失败，或 PostgreSQL 缺 `pg_control_system` 权限 | 外部传入的连接池与 `database.url` 指向不同实例，或数据库收回了应用账号的函数执行权限 | 确保两边直连同一台主库，请数据库管理员给应用账号补授 `pg_control_system()` 权限 |
 | 迁移报 `missing or invalid indexes after creation` 或 `unexpected index` | 名称已被其他表占用，或索引的列和唯一性与迁移要求不符 | 核对 schema、表、键列和唯一性，保留仍被其他业务使用的索引。解决名称或定义冲突后[重新检查存储](../../crates/plugins/docs/SEAORM.md#业务表迁移) |
 
 ### 超时后是否可以重试
@@ -168,21 +169,21 @@
 
 连接已经建立但一直没收到第一条业务数据时，分别记录握手、订阅和首条消息的时间。检查[生成客户端](../../crates/plugins/docs/RPC-TS.md)的首条数据预算与重连策略。无序号流不能靠最后一个序号补齐历史。
 
-
-| 领域 | 现象 / 错误码 | 原因与一步解决 |
+| 领域 | 现象 / 错误码 | 原因与处理 |
 |---|---|---|
 | WebSocket | 500 `push_invalid_guard` | `Uid::of` 的 guard 名含大写字母、用了保留词 `"system"` 或自定 ID 带大写前缀（如 `"Shop:42"`）。统一改用小写 guard 名或直接传 `identity.uid()`（见 [推送与广播](../reference/WEBSOCKET.md#推送与广播)） |
+| TCP 与 UDP | 长连接断开，调用结果未返回 | 先确认这次调用是否已经执行，各类结果的含义见 [TCP 与 UDP](../reference/TCP-UDP.md) |
 | 第三方 HTTP | 502 / 503 / 504 `http_client_*` | 上游服务出错或超时，查看同刻 `warn` 日志里的目标域名与路径（映射见 [失败分类与状态码](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码)。测试返回 500 `http_client_fake_route_not_found` 说明 `HttpFake` 漏配了桩路由） |
 | 第三方 HTTP | 422 `http_client_private_target_denied` | 调了 `.only_public_targets()` 防 SSRF，而用户传入的 URL 解析到了内网或回环 IP，按非法输入提示用户（见 [重定向与 SSRF](../../crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)） |
 | 第三方 HTTP | 500 `http_client_private_upstream_denied` | 全局 `http_client.only_public_targets` 拒绝内网地址。核对上游域名和出口策略，保留对用户输入 URL 的检查 |
 | 维护模式 | 业务接口全回 503 `maintenance`（`/readyz` 仍为 200） | 之前执行过 `./app down` 进入了维护状态（重启不会自动解除）。运行 `./app up` 即可立即恢复 |
 | 维护模式 | `down`/`up` 退出码 69 `task_shared_storage_required` | 配了多实例集群但没有共享数据库或 Task 存储，无法同步维护开关。配好共享 `database.url` 或 `tasks.storage.url` |
 | 维护模式 | `down` 或 `up` 退出码 69、503 `maintenance_unavailable` | 检查工作目录读写权限和 `kxed-maintenance` 文件完整性 |
-| 维护模式 | 400 `maintenance_invalid` / 放行路径 429 | 自定义口令不符合 32–128 位字母数字横线下划线规则（建议直接用 `down --secret` 自动生成）。输错口令超限则等 `Retry-After` 后访问 `/_kxed/maintenance/<口令>` |
+| 维护模式 | 400 `maintenance_invalid` / 放行路径 429 | 自定义口令不符合 32 到 128 位字母数字横线下划线规则（建议直接用 `down --secret` 自动生成）。输错口令超限则等 `Retry-After` 后访问 `/_kxed/maintenance/<口令>` |
 | 运维命令 | 命令查不到线上任务或退出码 69 `does not exist` | 执行命令时的工作目录或 `KXED_ENV` 与服务进程不一致，导致相对路径 SQLite 指到了空位置。切回服务目录或改用绝对路径（见 [执行运维命令](../../deploy/README.md#执行运维命令)） |
 | 运维命令 | 退出码 64 提示命令不存在 | 命令名拼错、漏注册对应插件或漏开 `seaorm-migration` 特性。跑 `cargo run -- --help` 对照 `note:` 提示补齐 |
 | 运维命令 | 自定义启动参数被当成子命令报 64 退出 | `#[kxed::main]` 把首个非全局选项参数当作运维子命令。应用配置请改走配置文件或环境变量，工具入口写成 `#[derive(Command)]` |
-| 运维命令 | 脚本跑破坏性命令报 64 退出 / `--json` 解析失败 | 非交互终端跑删库等危险命令需加 `--force`（见 [SPEC 第 2 节](../reference/SPEC.md#2-应用依赖和入口)）。命令内禁止 `println!`，管道只读 `stdout` |
+| 运维命令 | 脚本跑破坏性命令报 64 退出 / `--json` 解析失败 | 非交互终端跑删库等危险命令需加 `--force`（见 [SPEC 第 2 节](../reference/SPEC.md#2-应用依赖和入口)）。命令里不要用 `println!`，它会混进脚本读取的 `stdout` |
 
 ## 日志与错误上报
 

@@ -12,7 +12,7 @@
 
 | 要保护的对象 | 接入点 | 应用要做的事 |
 | --- | --- | --- |
-| HTTP 与 WebSocket | [SecurityPlugin](crates/plugins/docs/SECURITY.md) | 设置可信代理、域名、来源和配额 |
+| HTTP 与 WebSocket | [SecurityPlugin](crates/plugins/docs/HTTP-SECURITY.md) | 设置可信代理、域名、来源和配额 |
 | 浏览器会话 | [SessionPlugin](crates/plugins/docs/SESSION.md) | 选择存储，配置 Cookie 保护，验证表单令牌 |
 | 身份 | [AuthPlugin](crates/plugins/docs/AUTH.md) | 配置认证方式，处理吊销与重新认证 |
 | 第三方登录与令牌签发 | [外部登录](crates/plugins/docs/OAUTH.md) · [授权服务器](crates/plugins/docs/OAUTH-PROVIDER.md) | 区分客户端与签发方。核对回调地址、会话、客户端类型、授权范围和撤销路径 |
@@ -37,7 +37,7 @@
 
 ### 可信代理与客户端 IP 还原
 
-直连选 `peer`。网关后选 `forwarded_headers`，只信任代理所在网段。让网关覆盖客户端传入的转发头，并透传正确的 Host 和协议。用[来源与限流规则](crates/plugins/docs/SECURITY.md#来源-key-与限流)核对实际采用的客户端地址。
+直连选 `peer`。网关后选 `forwarded_headers`，只信任代理所在网段。让网关覆盖客户端传入的转发头，并透传正确的 Host 和协议。用[来源与限流规则](crates/plugins/docs/HTTP-SECURITY.md#来源-key-与限流)核对实际采用的客户端地址。
 
 ### 公网暴露检查与运维端口隔离
 
@@ -58,7 +58,7 @@
 
 ### 应用密钥
 
-- 每个环境独立设置 `app.key`。计划轮换时用 `app.previous_keys` 过渡。旧密钥泄露时换新、移除泄露的密钥并重启。参见[密钥派生](crates/core/src/crypto/README.md#密钥派生)。
+- 每个环境独立设置 `app.key`。计划轮换时用 `app.previous_keys` 过渡。旧密钥泄露时换新、移除泄露的密钥并重启。参见[密钥派生](docs/reference/CRYPTO.md#密钥派生)。
 - 签名令牌的内容可读，敏感载荷用 `encrypt_json`。签名 URL 不绑定域名，邀请链接应设有效期。
 - [加密配置](docs/reference/CONFIGURATION.md#加密配置文件)单独使用 `KXED_CREDENTIALS_KEY`。限制能读取配置或[执行运维命令](deploy/README.md#执行运维命令)的账户，`credentials show` 会输出明文。
 
@@ -78,7 +78,7 @@
 
 子站接收角色与策略后，用允许和拒绝两种身份访问同一资源，再撤销其中一方的授权并重新发起请求。查看同步状态和服务端拒绝结果。菜单是否隐藏不能证明接口已限制访问。见[清单同步](crates/plugins/docs/AUTH-SYNC.md)。
 
-本地验签只能按密钥和令牌声明判断有效性。需要即刻知道令牌是否已撤销时，按[授权服务设计](docs/concepts/OAUTH-PROVIDER.md)选择能检查服务端状态的路径，并明确缓存期限。
+本地验签只能按密钥和令牌声明判断有效性。需要即刻知道令牌是否已撤销时，按[授权服务设计](docs/concepts/OAUTH-ROLES.md)选择能检查服务端状态的路径，并明确缓存期限。
 
 ## Fabric 与部署边界
 

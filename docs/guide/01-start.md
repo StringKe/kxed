@@ -77,7 +77,29 @@ curl --fail --silent http://127.0.0.1:8080/
 chat backend
 ```
 
-看到三行结果后按 `Ctrl-C` 停止服务。接着用 [Procedure](02-procedures.md) 声明读写接口，或运行仓库里的 [hello](../../examples/hello/README.md)。
+看到上面的输出后按 `Ctrl-C` 停止服务。接着用 [Procedure](02-procedures.md) 声明读写接口，或运行仓库里的 [hello](../../examples/hello/README.md)。
+
+## 依赖怎么写
+
+教程里的 `kxed = "0.0.19-alpha"` 取自 crates.io。主分支沿用同一个版本号，发布之后又加了很多接口，照版本号装到的包里没有它们。参考手册按主分支编写，依赖示例一律写 git 依赖。照手册接入时，用下面的写法替换版本号那一行，`features` 按要用的能力填写。
+
+```toml
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["auth"] }
+```
+
+同时依赖 `kxed-core` 或 `kxed-plugins` 时，它们也写同一个仓库和分支。一处写版本号、一处写 git，Cargo 会编译出两份互不相通的类型。
+
+首次构建时，Cargo 把当时的提交号记进 `Cargo.lock`。把这个文件提交到版本库，团队和 CI 用的就是同一份源码。想在清单里写明提交，把 `branch = "main"` 换成 `rev = "<提交号>"`。
+
+升级前先读[变更记录](../../CHANGELOG.md#unreleased)，再运行下面的命令并检查锁文件差异。写了 `rev` 时改清单里的提交号。
+
+```bash
+cargo update -p kxed
+cargo check
+```
+
+仓库给几个上游依赖打了补丁，git 依赖不会把补丁带进应用。需要和仓库测试一致时，按[升级指南](../how-to/UPGRADING.md#在独立项目试用当前源码)合并补丁表。
 
 ## 常见排错
 

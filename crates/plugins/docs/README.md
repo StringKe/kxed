@@ -1,25 +1,18 @@
 # 官方插件
 
-按要完成的任务选入口。下方[插件目录](#integration-plugin)列出主包特性与实现模块，跨包类型可从[主包导出](../../kxed/src/plugins/mod.rs)核对。
+下方[插件目录](#integration-plugin)按插件名列出主包特性与手册，跨包类型可从[主包导出](../../kxed/src/plugins/mod.rs)核对。还没选定功能时，先看[文档首页的任务表](../../../docs/README.md#从业务问题开始)。
 
-| 我要做什么 | 从哪里开始 |
-| --- | --- |
-| 接入登录、授权与单点登录 | [身份与安全](#身份与安全) · [OAuth 登录](OAUTH.md) · [开放平台](OAUTH-PROVIDER.md) · [跨应用授权](AUTH-SYNC.md) |
-| 接数据库、缓存、文件或检索 | [数据与文件](#数据与文件) · [事务超时](SEAORM.md#带超时的事务取消与回滚确认) · [同步索引](SEARCH-SYNC.md) |
-| 后台汇总、批量写入或重试投递 | [业务规则与数据处理](#业务规则与数据处理) · [通知与外部服务](#通知与外部服务) |
-| 对外提供协议或生成客户端 | [API 与客户端](#api-与客户端) · [TypeScript](RPC-TS.md) · [Java](RPC-JAVA.md) · [PHP](RPC-PHP.md) |
-| 渲染页面、挂载后台或发布更新 | [Web 与界面](#web-与界面) · [Livecell 分层](#livecell-分层) |
-| 查一次请求或调整运行参数 | [配置与调试](#配置与调试) · [功能开关](FEATURES.md) |
+目录分组：[身份与安全](#身份与安全) · [数据与文件](#数据与文件) · [业务规则与数据处理](#业务规则与数据处理) · [通知与外部服务](#通知与外部服务) · [API 与客户端](#api-与客户端) · [Web 与界面](#web-与界面) · [配置与调试](#配置与调试)
 
 ## 快速接入
 
-仓库手册跟随源码。当前源码和 `v0.0.19-alpha` 标签使用相同版本号，两者的主包特性和部分注册入口不同。已发布项目按对应标签查阅。需要本地源码、迁移旧特性或核对补丁时，先看[升级指南](../../../docs/how-to/UPGRADING.md)。
+仓库手册跟随主分支源码，依赖用[git 写法](../../../docs/guide/01-start.md#依赖怎么写)。从旧版迁移特性或核对补丁时，先看[升级指南](../../../docs/how-to/UPGRADING.md)。
 
 在 `Cargo.toml` 选择功能，再在应用入口注册插件。以进程内缓存为例。
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["cache"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["cache"] }
 ```
 
 <!-- 不编译：应用入口片段，需在 kxed 应用中构建 -->
@@ -54,14 +47,14 @@ async fn main() -> kxed::Result<()> {
 
 | 插件 | feature | 用途 |
 | --- | --- | --- |
-| [统一身份底座（`identity`）](IDENTITY.md) | `identity`、`identity-sql`、`identity-sqlite`、`identity-postgres`、`identity-mysql` | 四表主体/标识/凭据/会话内核、多 Realm、三档删除再注册策略、标准路由与存量无损升级 |
-| [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-passkey`、`auth-otp` | [登录与令牌](AUTH.md)、[Cedar 授权](AUTHZ.md)、[一次性验证码](OTP.md) |
-| [认证存储](AUTH-README.md) | `auth-redis`、`auth-sql`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | 选择共享会话与账号存储。SQL 需配合驱动 |
+| [统一身份（`identity`）](IDENTITY.md) | `identity`、`identity-sql`、`identity-sqlite`、`identity-postgres`、`identity-mysql` | 管理用户、登录标识、凭据和会话，支持多 Realm、三种删号后再注册策略、标准路由和存量数据升级 |
+| [认证（`auth`）](AUTH-SETUP.md) | `auth`、`auth-session`、`auth-passkey`、`auth-otp` | [登录与令牌](AUTH.md)、[Cedar 授权](AUTHZ.md)、[一次性验证码](OTP.md) |
+| [认证存储](AUTH.md#身份方式) | `auth-redis`、`auth-sql`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | 选择共享会话与账号存储。SQL 需配合驱动 |
 | [用第三方账号登录](OAUTH.md) | `auth-oauth` | 发起授权、校验回调、关联本地账号 |
 | [提供 OAuth 与 OIDC 服务](OAUTH-PROVIDER.md) | `auth-oauth-provider` | 管理客户端、签发令牌、发布公钥和撤销状态 |
 | [跨应用授权同步](AUTH-SYNC.md) | `auth-sync` | 注册应用清单、同步授权快照、向总台核验个人令牌 |
 | [会话（`session`）](SESSION.md) | `session`、`session-redis`、`session-sql`、`session-lease` | Cookie、表单回显、CSRF 和[设备租约](DEVICE-LEASE.md) |
-| [安全（`security`）](SECURITY.md) | `security`、`security-redis` | 请求限流、来源检查和安全响应头 |
+| [安全（`security`）](HTTP-SECURITY.md) | `security`、`security-redis` | 请求限流、来源检查和安全响应头 |
 | [客户端识别（`client_meta`）](DEVICE.md) | `client-meta`、`client-meta-device`、`client-meta-ip`、`client-meta-update` | 识别设备与 [IP 归属地](IP.md)，按需更新数据文件 |
 
 ### 数据与文件
@@ -107,7 +100,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | [接口文档（`openapi`）](OPENAPI.md) | `openapi` | 生成 OpenAPI、AsyncAPI 和调试页 |
 | [协议与客户端（`rpc`）](RPC.md) | `rpc-grpc`、`rpc-jsonrpc`、`rpc-mcp` | 通过 [gRPC](RPC-GRPC.md)、[JSON-RPC](RPC-JSONRPC.md) 或 [MCP](RPC-MCP.md) 调用 Procedure |
-| [离线生成客户端](RPC.md#离线客户端代码生成与-vite-集成) | `rpc-ts`、`rpc-java`、`rpc-php`、`vite` | 用同一份过程描述生成客户端，开发时接入 [Vite](VITE.md) |
+| [离线生成客户端](RPC.md#离线客户端代码生成与-vite-集成) | `rpc-ts`、`rpc-java`、`rpc-php`、`vite` | 用同一份过程描述生成 [TypeScript](RPC-TS.md)、[Java](RPC-JAVA.md)、[PHP](RPC-PHP.md) 客户端，开发时接入 [Vite](VITE.md) |
 
 ### Web 与界面
 
@@ -116,7 +109,7 @@ async fn main() -> kxed::Result<()> {
 | [通用交付（`delivery`）](DELIVERY.md) | `delivery`、`delivery-sql` | OTA 热更新、底座发布、按需分包与吊销控制面 |
 | [嵌入式 Web SSR（`web_ssr`）](WEB-SSR.md) | `web-ssr` | 基于 QuickJS-NG 与白名单 Web 标准库的进程内 SSR |
 | [按主机名挂载站点（`site_mount`）](SITE-MOUNT.md) | `site-mount` | 按 Host 从对象存储提供站点产物，运行期切换版本并替换 HTML 占位 |
-| [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 挂载实时页面与管理后台，接入文件存储 |
+| [Livecell 宿主（`livecell`）](LIVECELL-HOST.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 挂载实时页面与管理后台，接入文件存储 |
 | [Native Shell（`nsh`）](NSH.md) | `nsh`、`nsh-sql`、`nsh-ssr` | 客户端更新、静态托管和服务端渲染 |
 | [模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | 用 MiniJinja 渲染 HTML |
 | [多语言（`i18n`）](I18N.md) | `i18n`、`i18n-db`、`i18n-delivery` | 选择语言、翻译文案和校验错误，向客户端发布文案 |
@@ -129,7 +122,7 @@ async fn main() -> kxed::Result<()> {
 | [请求调试（`inspect`）](INSPECT.md) | `inspect` | 查慢请求、SQL 耗时和告警日志 |
 | [页面调试条（`debug_bar`）](DEBUG-BAR.md) | `debug-bar` | 按查看者权限在页面检查请求、SQL、渲染与日志 |
 
-主包还提供[复式账本](../../ledger/docs/LEDGER.md)（`ledger`、`ledger-sql`）、[电子表格](SPREADSHEET.md)（`spreadsheet`、`spreadsheet-xlsx`）和[抽签](DRAW.md)（`utils-draw`）。
+主包还提供[复式账本](LEDGER.md)（`ledger`、`ledger-sql`）、[电子表格](SPREADSHEET.md)（`spreadsheet`、`spreadsheet-xlsx`）和[随机抽取](../../../docs/reference/DRAW.md)（`utils-draw`）。
 
 ## Livecell 分层
 

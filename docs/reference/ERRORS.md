@@ -1,17 +1,19 @@
 # 按错误码排查
 
+[参考手册](README.md)
+
+手上只有现象、没有错误码时，查[常见问题](../guide/troubleshooting.md)。
+
 先记录 HTTP 状态码和响应体里的 `error`。用 `request_id` 或响应头 `x-request-id` 查服务日志。对外 `message` 可能已脱敏。写操作超时后先按业务号查结果，再决定是否重试。
 
 | 问题 | 参考 |
 | --- | --- |
 | 请求为什么被拒绝 | [响应格式、认证和权限](SPEC.md#apperr-与错误响应) · [身份校验](#身份校验) · [外部登录](#oauth-与-oidc) |
 | 相同错误在不同协议里长得不一样 | [错误格式与操作编号](#错误格式与操作编号) |
-| 主端口能访问，内部端口不通 | [独立监听与进程角色](HTTP.md#独立-http-监听) · [请求体限制](LIMITS.md#12-http长连接与网络传输) |
-| 长连接断开，调用结果未返回 | [TCP 与 UDP 调用结果](../../crates/kxed/src/protocol/README.md) |
 | 能否重试 | [写请求收到 503 或 504](#写请求收到-503-或-504) · [失败分类](SPEC.md#12-有界接纳和错误语义) · [各类调用的结果](SPEC.md#121-跨能力调用一览) |
 | 上游调用超时、断连 | [出站 HTTP](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码) |
 | 读写失败 | [数据库](../../crates/plugins/docs/SEAORM.md#数据库错误) · [对象存储](../../crates/plugins/docs/OBJECT-STORE.md#多实例与错误码速查) · [缓存等插件](SPEC.md#插件错误) |
-| 验证码无效 | [独立 OTP](../../crates/plugins/docs/OTP.md#错误码与指标) · [两步登录](../../crates/plugins/docs/AUTH-README.md#json-两步登录) |
+| 验证码无效 | [独立 OTP](../../crates/plugins/docs/OTP.md#错误码与指标) · [两步登录](../../crates/plugins/docs/AUTH-SETUP.md#json-两步登录) |
 | 聊天室查询失败 | [在线成员](#在线成员) · [WebSocket](WEBSOCKET.md#presence-成员表) |
 | 后台作业失败 | [任务](../../crates/runtime/docs/TASK.md) · [事件](../../crates/runtime/docs/EVENT.md) · [常驻对象](../../crates/runtime/docs/RESIDENT.md) |
 
@@ -35,7 +37,7 @@
 
 | 错误或阶段 | 如何确认 | 下一步 |
 | --- | --- | --- |
-| `503 ledger_commit_indeterminate` | 提交方没有收到确定答复。按原单号和 `group_id` 查[账本记录](../../crates/ledger/docs/LEDGER.md#存储和执行节点) | 若已经入账，返回原结果。确需重提时沿用相同 ID 和内容，不另建一笔 |
+| `503 ledger_commit_indeterminate` | 提交方没有收到确定答复。按原单号和 `group_id` 查[账本记录](../../crates/plugins/docs/LEDGER.md#存储和执行节点) | 若已经入账，返回原结果。确需重提时沿用相同 ID 和内容，不另建一笔 |
 | `503 database_transaction_timeout` | `transaction_for` 未发起提交。如果超时发生在 `Body`，闭包可能已经执行，检查清理句柄和闭包发出的外部请求 | [确认回滚](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)并核对外部结果后，按业务幂等条件决定能否重试 |
 | `504 database_transaction_timeout` | `Commit` 阶段超时，提交结果未知 | 先查业务记录或操作日志。发现已生效的结果就停止重放 |
 | `503 mesh_peer_forbidden` 等 Mesh 拒绝 | 查[机器码](../../crates/plugins/docs/MESH.md#机器错误码与失败分类)，确定是接入配置、对端身份还是容量问题 | 配置、白名单或参数问题先修正，短时不可用再按退避策略重试 |
@@ -52,7 +54,7 @@
 | 422 | `invalid_password`、`invalid_reauth_proof` | 核对密码或自定义认证凭据 |
 | 422 | `totp_invalid_setup`、`totp_invalid_code` | 检查设置令牌的账户和有效期，或重新输入确认码 |
 | 429 | `rate_limited` | 等待限流窗口结束 |
-| 500 | `auth_password_confirmation_unsupported` | 检查身份是否包含可用于[近期认证](../../crates/plugins/docs/AUTH-README.md#确认密码)的会话记录或凭据信息 |
+| 500 | `auth_password_confirmation_unsupported` | 检查身份是否包含可用于[近期认证](../../crates/plugins/docs/AUTH-SETUP.md#确认密码)的会话记录或凭据信息 |
 
 ## OAuth 与 OIDC
 

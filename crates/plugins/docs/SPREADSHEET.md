@@ -1,5 +1,7 @@
 # 导入与导出表格
 
+[官方插件](README.md)
+
 模板、导入和错误回执共用 `TabularSchema`。只处理 CSV 时启用 `spreadsheet`，读写 XLSX 时启用 `spreadsheet-xlsx`。
 
 | 任务 | 从这里开始 |
@@ -12,7 +14,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "spreadsheet-xlsx",
 ] }
 ```
@@ -91,7 +93,7 @@ async fn main() -> kxed::Result<()> {
 
 1. 用 `ColumnSpec` 定义 `key`、`title`、`aliases`、`required` 和 `sensitive`。用 `ColumnFormat`、`width`、`example` 控制格式、列宽与示例值。
 2. 用 `schema.render_template(TabularFormat::Xlsx)` 生成模板。必填列高亮，`description` 生成批注，`allowed_values` 生成下拉选项。用 `TemplateOptions` 调整「填写说明」工作表。只需表头可选 `TabularFormat::Csv`。
-3. 调用 `schema.resolve_headers(&raw_headers)`。它去除 UTF-8 BOM、按 NFKC 规范化，忽略大小写及 `*`、`(必填)`、`（必填）`、`(required)` 后缀，按「精确字段名 → 唯一归一化字段名 → 唯一标题或别名」依次匹配；单表头对应多个不同字段时在写入前整份拒绝并指明表头，与字段声明顺序无关。带内部保留前缀 `__kxed_receipt_` 的错误回执附列在导入时一律忽略，不映射到业务字段。
+3. 调用 `schema.resolve_headers(&raw_headers)`。它去除 UTF-8 BOM、按 NFKC 规范化，忽略大小写及 `*`、`(必填)`、`（必填）`、`(required)` 后缀，按「精确字段名 -> 唯一归一化字段名 -> 唯一标题或别名」依次匹配；单表头对应多个不同字段时在写入前整份拒绝并指明表头，与字段声明顺序无关。带内部保留前缀 `__kxed_receipt_` 的错误回执附列在导入时一律忽略，不映射到业务字段。
 
 示例里「商品编码」「SKU」「编码」对应同一列。空表头、重复列或缺必填列时拒绝导入。额外列见 `HeaderResolution::ignored`。
 

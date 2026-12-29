@@ -124,7 +124,7 @@ flowchart LR
 | `SecurityPlugin` | 原生中间件、governor | HTTP 与 WS 升级走同一组检查，顺序见表后说明。`trusted_proxy.policy` 默认 `unset`，公网监听必须显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../../SECURITY.md#http-与-websocket-默认防线)） |
 | `SessionPlugin` | Tower Sessions、SeaORM、SHA-256、AES-256-GCM | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`、`cookie`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore`、`SqlSessionStore` 或 AEAD 加密 Cookie 会话。服务端存储只存会话 ID 的 SHA-256 摘要 |
 | `AuthPlugin` | SHA-256、SeaORM、jsonwebtoken、Argon2 | 认证记录存在服务端，可以撤销，与会话数据分开。并发请求写回旧会话时，不会恢复已登出的身份。可选 JWT，Argon2 校验有并发上限 |
-| `CedarAuthorizer` | Cedar | 判断主体、动作和资源是否匹配策略，列表过滤和单条操作共用规则，见[授权设计](AUTHZ-CEDAR-REDESIGN.md) |
+| `CedarAuthorizer` | Cedar | 判断主体、动作和资源是否匹配策略，列表过滤和单条操作共用规则，见[授权设计](AUTHZ-CEDAR.md) |
 | `CachePlugin` | Moka、Fred | 内存后端用 Moka，同时限制字节数与条数，每 300ms 维护一次。Redis 后端的键带代次，格式为 `kxed:cache:<prefix>:<gen>:<key>`。`invalidate_all` 只递增代次，不扫描全库 |
 | `RedisPlugin` | Fred | URL 上限 8192B，空 URL 不建池。命令缓冲有上限，并定期探测连接是否健康 |
 | `TemplatesPlugin` | MiniJinja | 按扩展名决定 HTML/XML 是否自动转义，以及响应的 `Content-Type`。开发时按文件指纹重新加载模板 |
@@ -438,7 +438,7 @@ SIGTERM 先撤回就绪状态，等待负载均衡器摘流。`Running::shutdown
 | Resident | 在册活跃实体 `deactivate` 回调与放置视图摘除确认 | `min(call + deactivate + 10%≥250ms, 剩余 - 10%≥250ms)` | abort 实体协程后在预留窗内 join 并报告清理错误 |
 | Event / Presence | 在途 `#[on]` 订阅与 Presence 退场 `Empty` 快照确认 | Event 取 10%（≥100ms），至多用剩余时间的一半。Presence 取 `min(剩余, 1s)` | 丢弃未完成的订阅。对没有响应的节点放弃重试并记 warn |
 
-### 19.2 Shutdown 与底座等待点
+### 19.2 shutdown 阶段与 Fabric 的等待点
 
 `shutdown` 开始时会检查剩余时间。前序排空耗时过长时，框架仍给关闭阶段和每个插件保留清理机会。核心屏障还要等被取消的任务真正退出。部署时应测量完整停机时间，见[预算计算](../reference/SPEC.md#13-生命周期)与[清理实现](../../crates/core/src/plugin/lifecycle/cleanup/mod.rs)。
 

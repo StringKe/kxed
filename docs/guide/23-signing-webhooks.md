@@ -144,7 +144,26 @@ received evt_1
 | `ctx.crypto()?.encrypt_json(purpose, &data)` | 是（AEAD 密文） | 数据库存储第三方 API 密钥、敏感卡号或隐私字段 |
 | `cookies.add_private(cookie)` / `add_signed(cookie)` | `private` 加密，`signed` 仅防篡改 | 客户端保存敏感购物车状态或防篡改偏好设置 |
 
-不同业务使用不同的 `purpose`。密钥轮换期间将旧密钥保留在 `app.previous_keys`，见[轮换](../../crates/core/src/crypto/README.md#轮换)。
+不同业务使用不同的 `purpose`。密钥轮换期间将旧密钥保留在 `app.previous_keys`，见[轮换](../reference/CRYPTO.md#轮换)。
+
+### 按对方协议算 HMAC
+
+第三方接口规定了签名串和共享密钥时，用 `kxed::utils::crypto` 里的函数。不要自己引入 HMAC 依赖，也不要用 `==` 比对签名。自己应用内的链接和令牌仍用上表的 `ctx.signer()`。
+
+| 要做什么 | 函数 |
+| --- | --- |
+| 取 32 字节标签 | `crypto::hmac_sha256` |
+| 取小写十六进制串 | `crypto::hmac_sha256_hex` |
+| 常量时间校验对方给的标签 | `crypto::verify_hmac_sha256` 返回 `Result`，`crypto::matches_hmac_sha256` 返回 `bool` |
+
+两个校验函数接收原始字节。对方传十六进制串时，先用 `kxed::utils::codec::decode_hex` 解码。下面这段测试按「时间戳、点号、原始正文」拼签名串。
+
+<!-- 不编译：摘自 crates/core/src/crypto/webhook/tests/mod.rs，测试片段，应用里把 kxed_utils 换成 kxed::utils -->
+```rust,ignore
+let mut signed = format!("{AT}.").into_bytes();
+signed.extend_from_slice(BODY);
+let expected = kxed_utils::crypto::hmac_sha256_hex(b"shared secret", &signed);
+```
 
 ## 接收 webhook
 
@@ -170,4 +189,4 @@ received evt_1
 | 回调返回 403 `signature_invalid` | 签名头、密钥、协议或原始正文不匹配，或带时间戳的协议超出 5 分钟容差 | 核对 `WebhookSource::SCHEME` 和签名专用密钥。带时间戳的协议还要校准时钟。GitHub 格式没有时间戳检查 |
 | 已验签的回调返回 400 `invalid_json` | `hook.json()` 无法把原始正文解析为 `BillingEvent` | 对照实际事件结构调整解码类型。[`VerifiedWebhook`](../../crates/core/src/crypto/webhook/extract.rs) 读取请求体，放在参数列表最后，不再叠加 `Json` 提取器 |
 
-继续阅读 [crypto README](../../crates/core/src/crypto/README.md)、[SPEC 的加密与签名](../reference/SPEC.md#加密与签名)、[webhook 示例](../../examples/webhook/README.md)、[认证](07-auth.md)。
+继续阅读 [加密与签名](../reference/CRYPTO.md)、[SPEC 的加密与签名](../reference/SPEC.md#加密与签名)、[webhook 示例](../../examples/webhook/README.md)、[认证](07-auth.md)。

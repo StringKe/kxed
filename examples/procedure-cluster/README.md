@@ -2,6 +2,8 @@
 
 用两个进程共享 SQLite，检查作业状态和用户隔离。准备 OpenSSL 和 jq，在同一终端启动两个后台进程。
 
+组集群见[多实例集群教程](../../docs/guide/16-cluster.md)，调用规则见 [Procedure 手册](../../docs/reference/PROCEDURE.md)。
+
 ## 启动
 
 在仓库根目录编译。只生成一次密钥，所有进程都要继承这组环境变量。

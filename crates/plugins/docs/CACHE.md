@@ -1,12 +1,14 @@
 # 缓存与互斥锁
 
+[官方插件](README.md)
+
 通过 `cache.backend` 选择存储。单进程用内存，多进程共享数据用 `cache-redis` 或 `cache-sql`。SQL 还需启用数据库驱动。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["cache", "cache-redis"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["cache", "cache-redis"] }
 ```
 
 单机默认使用内存。多个进程共享 Redis 时，在 `config` 目录下分别配置连接和缓存后端。
@@ -66,9 +68,9 @@ async fn main() -> kxed::Result<()> {
 
 | 场景分类 | 方法 | 行为说明 |
 | --- | --- | --- |
-| 基础读写与失效 | `get(key)`、`insert(key, val)`、`insert_with_ttl(key, val, ttl)`、`touch(key, ttl)`、`invalidate(key)`、`invalidate_all()` | 读写字节切片或调整存活期；`invalidate_all()` 在 Redis 上通过递增代次键瞬间使旧键全集群失效 |
+| 基础读写与失效 | `get(key)`、`insert(key, val)`、`insert_with_ttl(key, val, ttl)`、`touch(key, ttl)`、`invalidate(key)`、`invalidate_all()` | 读写字节切片或调整存活期；`invalidate_all()` 在 Redis 上递增代次键让旧键失效，其他节点最多经过 `cache.redis.generation_refresh_interval`（默认 1 秒）读到新代次 |
 | 读穿与旧值后台刷新 | `get_or_compute(key, ttl, f)`、`get_or_compute_json(key, ttl, f)`、`get_or_compute_stale(key, fresh, stale, f)` | 未命中时执行闭包回填（缓存后端故障时自动降级直算返回，不阻断读请求）；`get_or_compute_json` 遇到无法解码的旧结构时仅条件替换读到的那一份，计算期间已被并发覆盖的新值会保留并返回，被删除时不会回写旧结果；`stale` 在 `fresh..stale` 窗口内立即返回旧值并单飞后台异步重算 |
-| 按标签批量失效 | `tags(&["user:7", ..])` | 返回 `TaggedCache`（含 `get`、`insert`、`get_or_compute_json` 与 `invalidate()`），调用 `invalidate()` 一键使该标签下全部缓存失效 |
+| 按标签批量失效 | `tags(&["user:7", ..])` | 返回 `TaggedCache`（含 `get`、`insert`、`get_or_compute_json` 与 `invalidate()`），调用 `invalidate()` 使该标签下全部缓存失效 |
 | 原子计数与条件占位 | `increment(key, delta, ttl)`、`insert_if_absent(key, val, ttl)`、`once(&hook, future)` | 固定窗口限额计数、表单时间窗防重提交，以及按 `VerifiedWebhook` 自动去重执行一次（失败自动回滚占位） |
 | 互斥锁 | `run_exclusive(key, ttl, work)`、`try_lock(key, ttl)`、`block(key, ttl, wait)` | 同一 key 同一时刻仅运行一份任务（如 CLI 命令单实例执行）；`CacheLock` 支持 `release()` 或跨内部通道 `into_owner` / `restore_lock` |
 
@@ -125,7 +127,24 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 `cache.sorted(name)`（或指定集群同槽分组的 `cache.sorted_in(group, name)`）返回排行榜句柄 `SortedSet`，在内存与 Redis 后端上提供完全一致的 `i64` 分数排序语义（高分在前，同分按成员名字典序升序）：
 
-- **支持方法**：`add`、`incr`、`top`、`rank`、`score`、`remove`、`expire` 与 `clear`（排行榜键不带代次号，不受 `Cache::invalidate_all` 清理影响，清空榜单请显式调用 `SortedSet::clear`）。
+- **支持方法**：`add`、`add_many`、`replace_all`、`incr`、`top`、`range`、`rank`、`around`、`score`、`len`、`remove`、`expire` 与 `clear`。排行榜键不带代次号，`Cache::invalidate_all` 清不掉它，清空榜单用 `SortedSet::clear`。
+
+下面每分钟最多为一个成员记一次分，再取他前后各两名。
+
+<!-- 不编译：放在处理函数里，member 是成员编号字符串 -->
+```rust,ignore
+let cache = ctx.cache()?;
+let board = cache.sorted("weekly-points");
+if cache.try_cooldown(&format!("points:{member}"), Duration::from_secs(60)).await? {
+    board.incr(&member, 10).await?;
+}
+let neighbors = board.around(&member, 2).await?;
+```
+
+- `rank` 从 0 计数，`around` 返回的名次从 1 计数。
+- `around` 在成员不在榜上时返回 `None`。
+- 从数据库重算整张榜时用 `replace_all(&entries, ttl)`，读者不会看到写到一半的榜。`ttl` 传 `None` 会清掉原有期限。
+- 冷却一旦取得就开始计时。后面的写入失败时，用 `clear_cooldown` 放行下一次。
 
 内存榜第一次写入会把榜名计入容量，后续只为新增成员计费。查询名次时，写入后先按排序结果查找。累计扫描达到全榜长度后，下次查询会重建名次，后续查询直接复用到分数或成员变化为止。每个成员额外保存一个 `usize`，属于索引开销。
 
@@ -206,20 +225,21 @@ fn routes(cache: Cache) -> Router {
 
 | 变体 | 触发条件 | HTTP 状态码与重试语义 |
 | --- | --- | --- |
-| `Unavailable` | 请求发出前连接中断/队列满，或进程内锁表（上限 65,536 把）已满 | 503，`NotExecuted`（未执行，可安全重发） |
+| `Unavailable` | 请求发出前连接中断/队列满，或进程内锁表（上限 65,536 把）已满 | 503 `cache_unavailable`，`NotExecuted`（未执行，可安全重发） |
 | `LockTimeout` | `block(key, ttl, wait)` 等待期满仍未拿到互斥锁 | 503 `cache_lock_timeout`，`NotExecuted` |
-| `Indeterminate` | `increment` 或 `insert_if_absent` 发出后超时断连，服务端可能已落盘 | 504，`Indeterminate`（非幂等累加勿盲目重发） |
-| `KeyTooLarge` / `ValueTooLarge` | 键超过 `MAX_KEY_BYTES`（1024 字节）或值超过后端容量上限 | 400 / 413，`Settled` |
-| `NotACounter` | 对普通缓存值键调用 `increment` 或 `i64` 溢出 | 409，`Settled` |
+| `Indeterminate` | `increment` 或 `insert_if_absent` 发出后超时断连，服务端可能已落盘 | 504 `cache_indeterminate`，`Indeterminate`（非幂等累加不要直接重发） |
+| `KeyTooLarge` / `ValueTooLarge` | 键超过 `MAX_KEY_BYTES`（1024 字节）或值超过后端容量上限 | 400 `cache_key_too_large` / 413 `cache_value_too_large`，`Settled` |
+| `NotACounter` | 对普通缓存值键调用 `increment` 或 `i64` 溢出 | 409 `cache_type_mismatch`，`Settled` |
+| `InvalidArgument` | 操作收到无效参数，例如 SQL 后端的表名前缀不合法 | 400 `cache_invalid_argument`，`Settled` |
 
 ### 进程内后端与多实例检查
 
-- **进程内维护与锁隔离**：`memory` 后端读取零拷贝返回 `Arc<[u8]>`，后台受管任务每 300ms 推进 Moka 维护队列；互斥锁独立存放在有序到期表中，不与普通缓存争抢容量。直接基于 `kxed-core` 自建宿主（不经 `kxed` 主包）时需在启动前注入 `ProcessTopology`。
-- **集群防误配检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动多实例集群时，若仍为 `cache.backend = "memory"` 且未在 `fabric.allow_process_local` 显式列出 `cache`，启动直接报错（运行期动态组网则将 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写 warn，对比见 [扩容指南](../../../docs/how-to/SCALING.md#cache-后端对照)）。
+- `memory` 后端读取时返回 `Arc<[u8]>`，不复制数据。后台受管任务每 300ms 处理一次 Moka 维护队列。互斥锁单独存放在按到期时间排序的表里，不占普通缓存容量。不经 `kxed` 主包、直接用 `kxed-core` 搭建宿主时，要在启动前注入 `ProcessTopology`。
+- 配置了 `fabric.discovery.mode` 或 `fabric.seeds` 启动多实例集群时，如果仍是 `cache.backend = "memory"`，且 `fabric.allow_process_local` 没有列出 `cache`，启动直接报错。运行期动态组网时不报错，框架把 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写一条警告日志。后端对比见[扩容指南](../../../docs/how-to/SCALING.md#cache-后端对照)。
 
 ### Redis 后端
 
-- **Redis 和 Valkey**。`cache.backend = "redis"` 接受别名 `"valkey"`，支持单机、主备、Sentinel 和 Cluster 四类拓扑。若存互斥锁、Webhook 去重标记或排行榜有序集合，必须设置 `maxmemory-policy noeviction`。
+- `cache.backend = "redis"` 接受别名 `"valkey"`，支持单机、主备、Sentinel 和 Cluster 四类拓扑。若存互斥锁、Webhook 去重标记或排行榜有序集合，必须设置 `maxmemory-policy noeviction`。
   - `cache.redis.prefix` 经 `escape_hash_tag` 转义，避免前缀中的 `{}` 抢占 hash tag。
   - 读写、计数、锁、标签代次和 `invalidate_all` 均为单键操作；`increment` 使用单键原子 Lua 脚本（`SET NX PX` + `INCRBY` + 字符串读回保留 64 位整数精度），在 Cluster 下单次往返完成。`invalidate_all` 递增 `kxed:cache:<prefix>:gen`。仅 `sorted_in(group, name)` 用 `{group}` hash tag。
   - `GETRANGE` 限制读取字节数。版本不匹配的旧值视为未命中，计入 `kxed_cache_value_format_unknown_total`。

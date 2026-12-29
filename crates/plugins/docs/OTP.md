@@ -1,20 +1,20 @@
 # 一次性验证码与链接令牌
 
+[官方插件](README.md)
+
 手机号验证、邮箱绑定和密码重置可使用 `OtpPlugin`。默认由 `CachePlugin` 保存验证码，也可以实现 `OtpStore`。多实例需要共享存储。
 
 ## 快速接入
 
-`auth-otp` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "auth-otp",
     "cache-redis",
 ] }
 ```
 
-下列字段均为默认值，按需在 `otp.toml` 中覆盖。多实例部署时按[缓存手册](CACHE.md#快速接入)配置共享 Redis。
+下列字段均为默认值，按需在 `otp.toml` 中覆盖。`key_prefix` 一旦写进文件，框架就不再按应用名派生前缀，多个应用共用一套缓存时删掉这一行或各写各的值。多实例部署时按[缓存手册](CACHE.md#快速接入)配置共享 Redis。
 
 ```toml
 # config/otp.toml
@@ -108,7 +108,7 @@ fn invite_options() -> OtpIssueOptions {
 
 ## 编码格式 `OtpFormat`
 
-所有格式均采用操作系统 CSPRNG（`getrandom`）生成，并对字符集抽样采用拒绝采样（rejection sampling）彻底消除模偏差（modulo bias）：
+验证码由操作系统的密码学随机源（`getrandom`）生成。抽取字符时，超出整除范围的随机值会丢弃重取（拒绝采样），字符集中每个字符出现的概率相同。
 
 | 格式变体 | 说明与校验范围 | 大小写不敏感选项 |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ fn invite_options() -> OtpIssueOptions {
 | `issue(purpose, target, options)` | 在指定 `purpose` 与 `target` 域下签发验证码；冷却期内返回 `OtpError::Cooldown { retry_after }`；冷却后重发覆盖旧记录并重置失败次数（旧码立即作废） |
 | `verify(purpose, target, code)` | 成功返回 `OtpVerification` 并消费验证码。失败会累计次数，达到 `max_attempts` 后本次返回 `OtpError::Locked`，旧码随即失效 |
 | `revoke(purpose, target)` | 幂等吊销当前有效验证码 |
-| `inspect(purpose, target)` | 查询剩余有效期、已试次数、剩余尝试与剩余冷却（`OtpStatus`），绝不返回明文与哈希 |
+| `inspect(purpose, target)` | 查询剩余有效期、已试次数、剩余尝试与剩余冷却（`OtpStatus`），不返回明文和哈希 |
 
 ### 验证失败和重新发送
 
@@ -146,17 +146,17 @@ fn invite_options() -> OtpIssueOptions {
 ## 安全保证
 
 - 验证码只保存带独立 16 字节随机盐的摘要。摘要绑定用途与接收方，核验采用常量时间比较。存储记录仍包含接收方和业务元数据，限制读取权限并避免直接记录。
-- **域严格隔离**：同一 `target` 下不同 `purpose`（如 `"login"` 与 `"withdraw"`）键空间与摘要域完全独立，严禁跨场景串用。
+- **用途之间隔离**：同一 `target` 下，不同 `purpose`（如 `"login"` 与 `"withdraw"`）使用独立的键和摘要，为登录签发的验证码不能用来确认提现。
 - 缓存键使用用途和接收方的 SHA-256 摘要，键名不会直接包含手机号或邮箱。`IssuedOtp` 与 `OtpRecord` 的调试输出隐藏验证码和摘要。
-- **并发防双花**：默认 `CacheOtpStore` 通过进程内分片互斥、`CacheLock` 分布式锁与乐观原子提交（`Cache::compare_and_swap` / `Cache::remove_if_equal`）三重保护 `transact` 临界区；即便读写之间越过锁租约期限，旧持有者提交时也会因原值不匹配被拒绝（返回 `OtpError::Busy`），彻底杜绝并发验证双花与旧记录覆写。
-- **自定义存储原子性要求**：`OtpStore::transact` 为必需实现的 trait 方法（不提供非原子默认实现），业务注入自定义 `OtpStore` 时必须通过数据库行锁、CAS、Lua 脚本或进程内互斥锁等原语显式提供原子读-改-写保证，并发冲突时返回 `OtpError::Busy`。
+- **同一个码只能用一次**：默认 `CacheOtpStore` 在 `transact` 里依次使用进程内分片互斥锁和 `CacheLock` 分布式锁，写回时再比对原值（`Cache::compare_and_swap` / `Cache::remove_if_equal`）。即使锁租约在读写之间过期，旧持有者也会因为原值已变而写不进去，得到 `OtpError::Busy`。
+- **自定义存储要保证原子性**：`OtpStore::transact` 没有默认实现。自定义存储要用数据库行锁、CAS、Lua 脚本或进程内互斥锁，让读、改、写成为一个原子操作，否则并发请求可能把同一个码验证两次。并发冲突时返回 `OtpError::Busy`。
 - **防延长生命周期**：校验失败写回 `attempts` 时严格按剩余时长写入，不会延长原验证码有效期。
 
 ## 配置项
 
 | 配置键 | 默认值 | 约束说明 |
 | --- | --- | --- |
-| `otp.key_prefix` | `"kxed:otp"` | 缓存键名前缀，`1..=128` 字节可见 ASCII（集群节点间要求一致） |
+| `otp.key_prefix` | `"kxed:otp"` | 缓存键名前缀，`1..=128` 字节可见 ASCII（集群节点间要求一致）。没有显式写这一项且应用配置了名称或 slug 时，实际使用 `<slug>:otp` |
 | `otp.default_lifetime` | `"5m"` | 默认验证码有效期，范围 `1s..=24h` |
 | `otp.default_cooldown` | `"60s"` | 默认同目标重发冷却时长，`0s` 表示关闭冷却，范围 `0s..=24h` |
 | `otp.default_max_attempts` | `5` | 默认最大失败尝试次数，范围 `1..=100` |

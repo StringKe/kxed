@@ -1,12 +1,14 @@
 # 业务状态机
 
-用订单支付验证状态流转。第一次付款应把 `draft` 改成 `paid`，同一请求重试应复用结果。可运行示例见[状态机教程](../../../docs/guide/26-state-machine.md)。
+[官方插件](README.md)
+
+本页用订单支付演示状态流转。第一次付款应把 `draft` 改成 `paid`，同一请求重试应复用结果。可运行示例见[状态机教程](../../../docs/guide/26-state-machine.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["state-machine", "seaorm-sqlite"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["state-machine", "seaorm-sqlite"] }
 ```
 
 示例使用 SQLite。设置 `database.url` 后，先注册 `SeaOrmPlugin::new()`，再注册 `StateMachinePlugin::new()`。只做单机测试时可省略数据库，使用默认内存存储。
@@ -211,7 +213,7 @@ async fn approve(ctx: &AppCtx) -> Result<(), AppErr> {
 
 存储后端沿用状态机：`memory` 进程重启丢失记录，`database`（`state-machine-sql`，SQLite/PostgreSQL/MySQL/TiDB）与 `redis`（`state-machine-redis`，`valkey` 为别名）可跨重启、跨实例查询与续跑。`Flow` 没有单独的配置段或独立后端。
 
-`FlowError` 映射到 `AppErr`：`flow_not_found` 404，`flow_busy`、`flow_needs_resume`、`flow_invalid_state`、`flow_lease_lost` 409，`flow_actor_required` 422。`create` 对同一 `run_id` 幂等，返回已有记录。
+`FlowError` 映射到 `AppErr`：`flow_not_found` 404，`flow_busy`、`flow_needs_resume`、`flow_invalid_state`、`flow_lease_lost` 409，`flow_actor_required` 422。流程定义无效和步骤不存在返回 500 `flow_error`。底层状态机返回的错误沿用状态机自己的状态码和错误码，例如版本冲突返回 409 `state_machine_version_conflict`。`create` 对同一 `run_id` 幂等，返回已有记录。
 
 ### 在 Fly 后台展示与触发续跑
 

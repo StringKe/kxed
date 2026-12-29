@@ -8,7 +8,7 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
-| 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级) |
+| 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING-PAGES.md#livecell--sdui--fly-统一组合与契约升级) |
 | 插件表前缀、Identity 存储、Notify 批量、DomainEvents 订阅、事务或前端 SSR 脱水 | 统一走 `AppStorageDefaults` 与 `_` 表前缀；`IdentityPlugin::default()` 跟随 `identity.backend`；`Notify` 自定义后端须显式实现原子批量；`DomainEvents` 默认逐条投递（按实体水位须显式 `.latest_per_entity()`）；非 SQL 句柄写前拒绝 SQL 事务 | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 表单、动作弹窗与抽屉没有写列数 | 默认变成宽屏两列、窄屏一列。要单列时写 `Schema::columns(1)`，长说明的 `Placeholder` 加 `.column_span_full()`。按单列位置做的截图和走查要重做 | [表单列数](crates/livecell/docs/SDUI-FORMS.md#表单列数) |
 | 列表没有显式指定筛选排布 | 默认由折叠面板改为顶部筛选栏，主行改动即生效、没有「查询」按钮。查大表想先攒条件时改用 `FiltersLayout::Query` | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
@@ -17,21 +17,21 @@
 | 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
 | `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
-| 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
-| 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING.md#内置样式进入层叠层) |
-| 按文件名引用或覆盖了内置样式，或用过 `kxed-density-compact` 这类旧类 | `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，部分规则换了文件，一批没有组件输出的旧类已删除 | [内置样式文件与旧类的变更](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更) |
-| 应用样式给 `--kxed-button-height`、`--kxed-surface-pad`、`--kxed-card-pad` 这类组件变量赋值，或用 `var()` 读取它们 | 写在外层容器上的值现在会生效并继承到内层；读取时要带默认值 | [组件变量改由外层赋值](docs/how-to/UPGRADING.md#组件变量改由外层赋值) |
-| 后台设置了默认深色或浅色，或登录页、结果页的样式读 `data-kxed-theme` | 没有选过配色的用户一直看到默认配色。跟随系统时属性值是 `system`，只认 `dark` 的样式要补一条 | [默认配色与首屏主题脚本](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本) |
-| 应用样式给 `body` 写了 `overflow` 或背景，或覆盖了栅格、详情、查询筛选的列 | `body` 成为尺寸容器，`overflow-x: hidden` 会让吸顶的表头和侧栏失效，要改写到 `:root`。抽屉和弹窗里的栅格按正文区宽度分列 | [栅格按容器宽度分列](docs/how-to/UPGRADING.md#栅格按容器宽度分列) |
-| 应用样式、脚本或测试用了 `kxed-field-invalid`，或页面里有不带 kxed 类名的勾选框、单选框、滑块与进度条 | 这个类不再输出。原生控件从浏览器默认色变成主题主色 | [字段错误态与原生控件颜色](docs/how-to/UPGRADING.md#字段错误态与原生控件颜色) |
-| 样式、脚本或测试读 `data-kxed-scroll-lock`，自己拼弹窗或抽屉结构，或按 `role="alertdialog"` 查找离开确认框 | 弹窗打开时背景不能操作也不能滚动，锁定改看弹窗上的 `data-kxed-open`。离开确认框换成原生 `<dialog>` | [弹窗打开时锁定背景](docs/how-to/UPGRADING.md#弹窗打开时锁定背景) |
-| 应用改过 `Rating`、`CodeEditor` 或 `max_height` 表格表头的样式，或手写了同样的结构 | `Rating` 选项改为从低到高输出，`CodeEditor` 改由外壳滚动，表头整体吸顶 | [Rating、CodeEditor 与吸顶表头的结构](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构) |
-| 用了 `visible_when`、`hidden_when` 或 `body_visible_when` | 浏览器的判断改为与服务端相同，数组、`null`、空对象与大小写不同的 `true` 等取值的显隐会变。期望值写成数字时按数值比较，服务端的校验与提交面同样改变 | [本地显隐条件的取值规则](docs/how-to/UPGRADING.md#本地显隐条件的取值规则) |
-| 应用用 `z-index` 盖住浮层或通知，或直接套用 `kxed-menu-panel` 这类面板类名，或自己用了 `popover` 属性 | 浮层与通知显示期间在浏览器顶层，`z-index` 盖不住它们 | [浮层与通知进入浏览器顶层](docs/how-to/UPGRADING.md#浮层与通知进入浏览器顶层) |
-| 应用样式给带 `hidden` 的元素写了 `display`，用 `transform` 改过勾选框、开关或滑块，或只用 CSS `direction` 切换书写方向 | 带 `hidden` 的元素一律不显示。控件改用 `translate`、`rotate`、`scale` 定位。镜像取自 `dir` 属性 | [hidden 属性、书写方向与控件位移](docs/how-to/UPGRADING.md#hidden-属性书写方向与控件位移) |
-| 样式或测试按 `style="..."` 匹配启动页、多选分组、详情行内条目或金额，或自己拼启动页文档 | 固定外观改成类和样式文件，启动页要多登记 `APP_LAUNCHER_STYLE` | [固定内联样式改成类](docs/how-to/UPGRADING.md#固定内联样式改成类) |
-| 发版时有用户开着页面，或自己写的按钮调用 `kxedMarkdown` 的 `insert` | 已打开的页面上，选择器、页签、折叠、密码显示键、保存前确认框与条件显隐可能没有反应，刷新后恢复。`insert` 改收事件对象 | [组件交互与页面脚本配套](docs/how-to/UPGRADING.md#组件交互与页面脚本配套) |
-| 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
+| 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING-PAGES.md#组件缺省值与尺寸档变更) |
+| 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING-STYLES.md#内置样式进入层叠层) |
+| 按文件名引用或覆盖了内置样式，或用过 `kxed-density-compact` 这类旧类 | `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，部分规则换了文件，一批没有组件输出的旧类已删除 | [内置样式文件与旧类的变更](docs/how-to/UPGRADING-STYLES.md#内置样式文件与旧类的变更) |
+| 应用样式给 `--kxed-button-height`、`--kxed-surface-pad`、`--kxed-card-pad` 这类组件变量赋值，或用 `var()` 读取它们 | 写在外层容器上的值现在会生效并继承到内层；读取时要带默认值 | [组件变量改由外层赋值](docs/how-to/UPGRADING-STYLES.md#组件变量改由外层赋值) |
+| 后台设置了默认深色或浅色，或登录页、结果页的样式读 `data-kxed-theme` | 没有选过配色的用户一直看到默认配色。跟随系统时属性值是 `system`，只认 `dark` 的样式要补一条 | [默认配色与首屏主题脚本](docs/how-to/UPGRADING-STYLES.md#默认配色与首屏主题脚本) |
+| 应用样式给 `body` 写了 `overflow` 或背景，或覆盖了栅格、详情、查询筛选的列 | `body` 成为尺寸容器，`overflow-x: hidden` 会让吸顶的表头和侧栏失效，要改写到 `:root`。抽屉和弹窗里的栅格按正文区宽度分列 | [栅格按容器宽度分列](docs/how-to/UPGRADING-STYLES.md#栅格按容器宽度分列) |
+| 应用样式、脚本或测试用了 `kxed-field-invalid`，或页面里有不带 kxed 类名的勾选框、单选框、滑块与进度条 | 这个类不再输出。原生控件从浏览器默认色变成主题主色 | [字段错误态与原生控件颜色](docs/how-to/UPGRADING-STYLES.md#字段错误态与原生控件颜色) |
+| 样式、脚本或测试读 `data-kxed-scroll-lock`，自己拼弹窗或抽屉结构，或按 `role="alertdialog"` 查找离开确认框 | 弹窗打开时背景不能操作也不能滚动，锁定改看弹窗上的 `data-kxed-open`。离开确认框换成原生 `<dialog>` | [弹窗打开时锁定背景](docs/how-to/UPGRADING-STYLES.md#弹窗打开时锁定背景) |
+| 应用改过 `Rating`、`CodeEditor` 或 `max_height` 表格表头的样式，或手写了同样的结构 | `Rating` 选项改为从低到高输出，`CodeEditor` 改由外壳滚动，表头整体吸顶 | [Rating、CodeEditor 与吸顶表头的结构](docs/how-to/UPGRADING-STYLES.md#ratingcodeeditor-与吸顶表头的结构) |
+| 用了 `visible_when`、`hidden_when` 或 `body_visible_when` | 浏览器的判断改为与服务端相同，数组、`null`、空对象与大小写不同的 `true` 等取值的显隐会变。期望值写成数字时按数值比较，服务端的校验与提交面同样改变 | [本地显隐条件的取值规则](docs/how-to/UPGRADING-STYLES.md#本地显隐条件的取值规则) |
+| 应用用 `z-index` 盖住浮层或通知，或直接套用 `kxed-menu-panel` 这类面板类名，或自己用了 `popover` 属性 | 浮层与通知显示期间在浏览器顶层，`z-index` 盖不住它们 | [浮层与通知进入浏览器顶层](docs/how-to/UPGRADING-STYLES.md#浮层与通知进入浏览器顶层) |
+| 应用样式给带 `hidden` 的元素写了 `display`，用 `transform` 改过勾选框、开关或滑块，或只用 CSS `direction` 切换书写方向 | 带 `hidden` 的元素一律不显示。控件改用 `translate`、`rotate`、`scale` 定位。镜像取自 `dir` 属性 | [hidden 属性、书写方向与控件位移](docs/how-to/UPGRADING-STYLES.md#hidden-属性书写方向与控件位移) |
+| 样式或测试按 `style="..."` 匹配启动页、多选分组、详情行内条目或金额，或自己拼启动页文档 | 固定外观改成类和样式文件，启动页要多登记 `APP_LAUNCHER_STYLE` | [固定内联样式改成类](docs/how-to/UPGRADING-STYLES.md#固定内联样式改成类) |
+| 发版时有用户开着页面，或自己写的按钮调用 `kxedMarkdown` 的 `insert` | 已打开的页面上，选择器、页签、折叠、密码显示键、保存前确认框与条件显隐可能没有反应，刷新后恢复。`insert` 改收事件对象 | [组件交互与页面脚本配套](docs/how-to/UPGRADING-STYLES.md#组件交互与页面脚本配套) |
+| 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING-STYLES.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -40,7 +40,7 @@
 | 收发邮件 | 统一注册 `MailPlugin`，拆分发信和收信配置段，更新凭据变量名 | [邮件迁移说明](crates/plugins/docs/MAIL.md#配置) |
 | 后台自定义表单、分页和动作 | 弹窗里按 `ctx.record()` 显示的字段，提交时开始校验必填与格式，逐个提交一遍。重测可写字段、拒权后页面、默认排序、游标和简单分页。自定义表单要排除服务端字段 | [表单教程](docs/guide/34-fly-records.md)和[表格手册](crates/livecell/docs/SDUI-TABLES.md) |
 | WebSocket 流重连 | 分开设置握手、首帧与首条数据的等待时间。无序号的流要选定重连策略 | [订阅与重连](crates/plugins/docs/RPC-TS.md#websocket-订阅超时与重连) |
-| 表单里用了 `RichText` | 取值是 HTML 字符串，框架不再过滤内容。跟随主干用过文档 JSON 的应用先转换存量数据，另接站内链接目标与旧版式样式。再改 `value`、`RichTextTool::Heading`、链接面板文案方法和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html) |
+| 表单里用了 `RichText` | 取值是 HTML 字符串，框架不再过滤内容。跟随主干用过文档 JSON 的应用先转换存量数据，另接站内链接目标与旧版式样式。再改 `value`、`RichTextTool::Heading`、链接面板文案方法和展示处 | [RichText 字段迁移](docs/how-to/UPGRADING-PAGES.md#richtext-字段迁移从文档-json-到-html) |
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 小游戏使用 `createGameI18n` 或 `GameShell` 文案 | 文案改用 Fluent，字典、占位符和键名都要改写 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
@@ -83,7 +83,7 @@
 
 - **`xtask target-gc` 增量目录与全量构建目录盘点及预算回收（`xtask`）**。补齐 `target-gc` 对增量编译目录与全量构建目录的盘点统计与按预算回收能力。
 
-- **共享 SQL 复式账本单写者指引与多进程归属用例（`kxed-ledger`）**。补充共享 SQL 的归属前提、只读路径区分（`events_since` 不抢占 `fence`，`account`/`trial_balance` 会触发分片认领）与安全交接步骤，并新增三进程共享 SQL 归属与交接集成测试 `ledger_multiprocess_sql_ownership`。见[共享 SQL 的单写者与安全交接](crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)与[账本教程](docs/guide/27-ledger.md)。
+- **共享 SQL 复式账本单写者指引与多进程归属用例（`kxed-ledger`）**。补充共享 SQL 的归属前提、只读路径区分（`events_since` 不抢占 `fence`，`account`/`trial_balance` 会触发分片认领）与安全交接步骤，并新增三进程共享 SQL 归属与交接集成测试 `ledger_multiprocess_sql_ownership`。见[共享 SQL 的单写者与安全交接](crates/plugins/docs/LEDGER.md#共享-sql-的单写者与安全交接)与[账本教程](docs/guide/27-ledger.md)。
 
 - **页头可以放带当前查询的链接（`kxed-livecell`：`fly`、`sdui::table`）**。`ResourceAction::page("export").query_link(url)` 渲染成链接，地址带上表格此刻的筛选、搜索与排序，不带分页，用于下载走应用自己路由的列表。自定义页面用 `PageContract::query_link_table` 指定表格，仪表盘用 `DashboardContract::header_links` 按当前筛选给出链接。`TableState::url_with_query(base)` 是同一个地址的取法。用法见[下载走自己的地址](crates/livecell/docs/FLY.md#下载走自己的地址)。
 
@@ -149,7 +149,7 @@
 
 - **详情页可以统一显示创建与更新的人和时间（`kxed-livecell`：`fly::panel`）**。
   - 新增 `PanelDefaults::record_trail(RecordTrail)`。有 `updated_at` 的记录在详情页末尾显示创建、更新的时间与操作人，姓名由应用给的解析器批量查。不设置时行为不变。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
-- **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](crates/kxed/src/testing/README.md) 支持保留 Mesh 通信或一并关闭 Mesh。
+- **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](docs/reference/TESTING.md) 支持保留 Mesh 通信或一并关闭 Mesh。
 - **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。
 - **详情页直接取表单字段（`kxed-livecell`：`sdui::infolist`）**。
@@ -193,7 +193,7 @@
 
 - **Redis / Valkey 四类拓扑全栈统一适配（2026-12-21，`kxed-runtime`、`kxed-plugins`、`kxed`：`redis`、`task-redis`、`cluster-backends`）**：
   - **Cluster 公共基础设施与健康探测（`kxed::plugins::redis`）**：新增 `cluster` 模块并导出 `HASH_SLOT_COUNT`、`escape_hash_tag`、`strip_or_escape_prefix`、`hash_tag`、`tagged_key`、`key_slot`、`key_slot_bytes`、`is_same_slot`、`group_keys_by_slot` 与拓扑感知批量辅助 `mget_values`、`del_keys`（非 Cluster 或单槽单次批量，Cluster 跨槽按槽位分组并发并按输入顺序还原）。`RedisSlotLeaseStore` 统一改用 `tagged_key` 同槽位与原子 Lua 脚本。`RedisPlugin` 健康探测在 Cluster 下追加 `CLUSTER INFO` 核验 `cluster_state:ok`，非 Cluster 下校验 `INFO replication` 拦截降级副本并触发重连；`RedisError` 细化 `CROSSSLOT`（500 `Rejected`）及 `TRYAGAIN`/`READONLY`/`CLUSTERDOWN`/`LOADING`/`MASTERDOWN`/`NOREPLICAS`/`NOPERM`/`Replica`（503 `Unavailable`）；`-cluster` URL 拒绝非零 DB 路径。`LuaScript` 新增 `is_same_slot_keys`，Cluster 下发包前拦截跨槽脚本。
-  - **Redis Task 存储全拓扑支持（`task-redis` / `task-redis-tls`）**：移除 `RedisTaskStore` 仅单实例限制，支持全部 14 种 Redis/Valkey URL 协议（单机、主备、Sentinel、Cluster 与 Unix Socket，含明文/TLS 及 Sentinel 独立认证）。健康检查、持久化告警与 `:format` 初始化 `SCAN` 在 Cluster 下定向 `{namespace}` 所属主节点执行；非 Cluster 下校验 `INFO replication` 拦截只读副本；运行期 `READONLY` 触发重连或刷新集群拓扑。详见 [Redis Task 存储](crates/runtime/docs/REDIS.md)。
+  - **Redis Task 存储全拓扑支持（`task-redis` / `task-redis-tls`）**：移除 `RedisTaskStore` 仅单实例限制，支持全部 14 种 Redis/Valkey URL 协议（单机、主备、Sentinel、Cluster 与 Unix Socket，含明文/TLS 及 Sentinel 独立认证）。健康检查、持久化告警与 `:format` 初始化 `SCAN` 在 Cluster 下定向 `{namespace}` 所属主节点执行；非 Cluster 下校验 `INFO replication` 拦截只读副本；运行期 `READONLY` 触发重连或刷新集群拓扑。详见 [Redis Task 存储](crates/runtime/docs/TASK-REDIS.md)。
   - **认证与 OAuth 服务端 Cluster 分片与防 `CROSSSLOT`（`auth-redis`、`auth-oauth-provider`）**：`RedisAuthStore` 对前缀、命名空间与记录 ID 统一转义，主体索引与锁共用 `{sub:<sha256>}` 槽位，记录键按 ID 自由分片，批量读写/删除走拓扑感知槽位分组并发并改用 `LuaScript`；`RedisOAuthProviderStore` 移除全局 `{oauth_provider}` 单槽热点，改为客户端/主体/令牌等实体级细粒度分片与并发批量读取；`RedisEntityStore` 区分 `{store:<prefix>}` 元数据与 `{ent:<uid>}` 实体边分片。
   - **全量插件后端统一适配**：`Cache`（`increment` 改为单键原子 Lua 脚本并转义前缀）、`Session`（记录与租约按 `{<session>}` 同槽位并转义命名空间）、`Security` 共享限流（转义前缀与客户端键）、`Reliable Push`（转义前缀与主题）、`State Machine`（转义前缀、状态机名与实体 ID）、`Batch Ingest`（规范 `{pipeline:<escaped>}` 键并以单键原子 Lua 脚本替代 `XACK`+`XDEL` 管线）及 `Outbox` 唤醒（Cluster 下优先 `SPUBLISH`/`SSUBSCRIBE` Sharded Pub/Sub，不支持时自动降级全局 Pub/Sub，连接任务退出立即降级由轮询兜底）全部支持单机、主备、Sentinel 和 Cluster 四类拓扑。
 
@@ -602,7 +602,7 @@
 - **Fly 一等公民自定义页面契约 `PageContract` 与四大可组合积木（`kxed-livecell`、`kxed`：`livecell-fly`）**。
   - 新增 `PageContract`、`FlyPage<P>`、`PageBody`、`PageGrid`（12 列响应式栅格，`--kxed-span` 窄屏自动单列降级）与 `PageState`，以及 `Panel::fly_page` / `Panel::fly_page_at`、`Cluster::fly_page` / `Cluster::fly_page_at`，统一托管侧栏可见性、mount/event/query 实时鉴权、403/503 结果页与 `ResourcePage` 页头。
   - 新增四大正交积木并在 `kxed::plugins::livecell::fly::*` 扁平导出：`FlyForm`（含 `FlyFormRender`、`FlyFormOutcome`、`FlyFormSubmitRejection`、`DraftVersion`、乐观锁与重挂恢复、异步选项、服务端 `on_change` 与离开确认）、`PageTabs`（`PageTabItem`、URL query 同步、单维度隐藏与 `reset_query_keys`）、`PageActions`（复用 `ResourceAction::page(name)`、fail-closed 授权、Popconfirm 与 Modal 校验）与 `FlyTable`（封装 `TableState`、`PanelDefaults`、URL 同步与联动重载），辅以 `merge_schema_states`。
-  - 移除旧半成品 `PageSchema` 及 `Panel::page_schema` / `Cluster::page_schema`，迁移步骤见[升级指南](docs/how-to/UPGRADING.md#fly-自定义页面迁移从-pageschema-到-pagecontract)；完整示例见 `examples/full-admin` 的[市场规则页](examples/full-admin/src/admin/market_rules.rs)。
+  - 移除旧半成品 `PageSchema` 及 `Panel::page_schema` / `Cluster::page_schema`，迁移步骤见[升级指南](docs/how-to/UPGRADING-PAGES.md#fly-自定义页面迁移从-pageschema-到-pagecontract)；完整示例见 `examples/full-admin` 的[市场规则页](examples/full-admin/src/admin/market_rules.rs)。
 
 - **Fly 登录成功跨域跳转过渡页复用登录页卡片视觉、多语言目录与按语言系统字体栈（`kxed-utils`、`kxed-livecell`、`kxed-plugins`）**。
   - `HeadTag` 新增 `HeadTag::meta_http_equiv`，输出 `<meta http-equiv="..." content="...">` 并支持属性转义与 `upsert` 去重。
@@ -925,13 +925,13 @@
 
 - **远端 CI 检查客户端 npm 包和 Vite 插件产物（仓库 CI）**。`@kxed/fluent`、`@kxed/solid` 与 `@kxed/game-*` 在 CI 里构建、类型检查并跑测试。Vite 插件另检查格式、lint 和测试，并核对重新打包的结果与仓库一致。使用框架的应用无需改动。
 
-- **内置样式写进 `@layer`，应用样式总是优先（`kxed-livecell`：`web`、`assets`；`kxed-plugins`：`settings`；`xtask`）**。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式进入层叠层)。
+- **内置样式写进 `@layer`，应用样式总是优先（`kxed-livecell`：`web`、`assets`；`kxed-plugins`：`settings`；`xtask`）**。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#内置样式进入层叠层)。
   - 层顺序为 `foundation, components, patterns, shell`。页面外观不变。
   - 应用样式不进层，普通声明不论选择器权重和加载先后都优先于内置样式。`a {}`、`button {}` 这类宽选择器会改到内置组件，要限定范围。带 `!important` 时相反，内置样式里的会赢。
   - 筛选条件生效时，「高级筛选」按钮若被禁用或忙碌，会显示对应外观，此前仍是启用外观。
   - `cargo xtask code-shape` 检查每个样式文件首行的层顺序声明，并拒绝未登记的层外规则。token 与逻辑方向检查改为按整条声明判断，值换行时也能查到。
 
-- **内置样式按组件重新分文件，删除没有组件输出的旧类（`kxed-livecell`：`web`、`assets`、`page`、`sdui`），破坏性变更**。页面外观不变。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更)。
+- **内置样式按组件重新分文件，删除没有组件输出的旧类（`kxed-livecell`：`web`、`assets`、`page`、`sdui`），破坏性变更**。页面外观不变。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#内置样式文件与旧类的变更)。
   - `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，新增 `input.css`、`tag.css`、`button-variants.css`。在 `livecell.assets.local_dir` 里放了同名覆盖文件，或自己按文件名引用它们的应用要改。
   - `layouts.css` 改为每页都加载，不再由分节、分组和折叠面板按需登记。
   - `Builder` 的样式移到 `collection.css`，随字段登记。`Spoiler`、`Cascader`、`Transfer` 的样式移到 `spoiler.css`、`cascader.css`、`transfer.css`，同样随组件登记；按文件名逐个引用样式的应用要补上。
@@ -939,62 +939,62 @@
   - 删除 `.kxed-density-compact`、`.kxed-topbar-clock*`、`.kxed-table-cell-numeric`、`.kxed-table-cell-money`、`.kxed-table-cell-time`、`.kxed-expired`、`.kxed-expired-panel`、`data-kxed-surface-force` 与两段 `kxed-scroll-shadow-*` 关键帧。应用自己用了这些名字的，样式不再生效。
   - 选择器触发框的外框移到 `input.css`，开关文案的排布移到 `components.css`，链接颜色移到 `buttons.css`。使用默认样式清单的页面不用改。
 
-- **组件的高度、内边距与外框可以在外层容器上用变量调整（`kxed-livecell`：`web`、`assets`），破坏性变更**。名单与默认值见[用变量调整组件](crates/livecell/docs/SDUI.md#用变量调整组件)，迁移见[升级指南](docs/how-to/UPGRADING.md#组件变量改由外层赋值)。没有写过这些变量的应用外观不变。
+- **组件的高度、内边距与外框可以在外层容器上用变量调整（`kxed-livecell`：`web`、`assets`），破坏性变更**。名单与默认值见[用变量调整组件](crates/livecell/docs/SDUI-DESIGN.md#用变量调整组件)，迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#组件变量改由外层赋值)。没有写过这些变量的应用外观不变。
   - 按钮 `--kxed-button-height`、`--kxed-button-font-size`，输入框 `--kxed-input-border`、`--kxed-input-bg`、`--kxed-input-min-width`，容器 `--kxed-surface-pad`、`--kxed-card-pad`、`--kxed-collapse-pad-x`、`--kxed-collapse-column-gap`、`--kxed-widgets-track`，以及徽章、`Alert`、通知和 JSON 视图的变量。
   - 表格 `--kxed-table-pad-x`、`--kxed-table-pad-y` 调单元格留白，盖过密度档，列表与带框详情列表同样读它们。`--kxed-table-border`、`--kxed-table-radius`、`--kxed-table-inner-radius`、`--kxed-table-frame-bg` 画表格外框。
   - 后台外壳 `--kxed-sidebar-width`、`--kxed-sidebar-collapsed`、`--kxed-sidebar-gap`、`--kxed-navigation-gap`、`--kxed-panel-gap`，导航图标 `--kxed-nav-icon-color`、`--kxed-nav-icon-hover`、`--kxed-nav-icon-active`，页面标题 `--kxed-page-heading-font-size`、`--kxed-page-heading-line-height`，租户切换器 `--kxed-tenant-trigger-*`。
   - 组件自己不再声明这些变量，应用样式用 `var()` 读取时要带默认值。
   - 删除 `--kxed-offline-notice-block-size`，断线条的高度改用 `--kxed-alert-block-size`。
 
-- **栅格、列表网格与详情按所在容器的宽度分列（`kxed-livecell`：`web`、`sdui::layouts`、`sdui::infolist`），破坏性变更**。页面里看 `body`，抽屉与弹窗里看正文区，窄抽屉里的详情和卡片列表不再按窗口宽度挤成多列。迁移见[升级指南](docs/how-to/UPGRADING.md#栅格按容器宽度分列)。
+- **栅格、列表网格与详情按所在容器的宽度分列（`kxed-livecell`：`web`、`sdui::layouts`、`sdui::infolist`），破坏性变更**。页面里看 `body`，抽屉与弹窗里看正文区，窄抽屉里的详情和卡片列表不再按窗口宽度挤成多列。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#栅格按容器宽度分列)。
   - `body` 成为名为 `kxed` 的尺寸容器，它的 `overflow` 与背景不再传给窗口。
   - 横排详情的标签列宽度由同列最长的标签决定，上限 12rem，同列的值左缘对齐。写了 `label_width` 的详情宽度不变。
   - 交替时间线在窄抽屉里收成单栏，标签列上限 12rem。
   - 删除 `split.css`，规则在 `layout.css`。
 
-- **字段出错的外观由错误行决定（`kxed-livecell`：`sdui::fields`、`sdui::account`、`web`），破坏性变更**。`.kxed-field` 的直接子元素里有一条没有 `hidden` 的 `.kxed-error`，控件就换成危险色。字段外壳不再输出 `kxed-field-invalid` 类。迁移见[升级指南](docs/how-to/UPGRADING.md#字段错误态与原生控件颜色)。
+- **字段出错的外观由错误行决定（`kxed-livecell`：`sdui::fields`、`sdui::account`、`web`），破坏性变更**。`.kxed-field` 的直接子元素里有一条没有 `hidden` 的 `.kxed-error`，控件就换成危险色。字段外壳不再输出 `kxed-field-invalid` 类。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#字段错误态与原生控件颜色)。
   - `Repeater`、`Builder` 这类外层字段报错时，里面没有出错的字段不再一起变红。
   - `Select`、`TreeSelect` 与 `Cascader` 的占位文字出错时与文本框一样变危险色。代码编辑器出错时外框变红，代码保留语法配色。
   - 没有 kxed 类名的原生勾选框、单选框、滑块与进度条使用主题主色。
   - 应用自己写在表格单元格里的 `kxed-input`、`kxed-select`，在没有可编辑列的页面上也有外框。
 
-- **对话框与背景滚动锁（`kxed-livecell`：`web`、`sdui::overlay`、`sdui::table`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#弹窗打开时锁定背景)。
+- **对话框与背景滚动锁（`kxed-livecell`：`web`、`sdui::overlay`、`sdui::table`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#弹窗打开时锁定背景)。
   - 「离开前确认」与「改动过多」对话框改用原生 `<dialog>`。打开期间整个页面停用，包括通知上的按钮。`role="alertdialog"` 从面板移到根元素。点「离开」后对话框立即消失。
   - 背景滚动锁由样式按弹窗上的 `data-kxed-open` 判断，根元素不再写 `data-kxed-scroll-lock`。
 
-- **查询筛选的列数与对齐（`kxed-livecell`：`sdui::table`、`web`）**。同一列的控件左缘对齐，标签列宽由内容决定，最长 7rem。容器窄于 36rem 时固定为单列，指定两列或搜索框占位较长时不再挤出窄列。改过这一区列宽的应用样式见[升级指南](docs/how-to/UPGRADING.md#栅格按容器宽度分列)。
+- **查询筛选的列数与对齐（`kxed-livecell`：`sdui::table`、`web`）**。同一列的控件左缘对齐，标签列宽由内容决定，最长 7rem。容器窄于 36rem 时固定为单列，指定两列或搜索框占位较长时不再挤出窄列。改过这一区列宽的应用样式见[升级指南](docs/how-to/UPGRADING-STYLES.md#栅格按容器宽度分列)。
 
 - **`--kxed-text` 与 `--kxed-border` 登记为颜色（`kxed-livecell`：`web`）**。脚本读取它们时直接得到当前配色下的颜色。页面里某个子树单独设置 `color-scheme` 时，这两个变量沿用根元素的配色，需要局部换档时在该子树上重新声明这两个变量。
 
-- **组件的开合、切换与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui`、`web`）**。页面属性里只剩方法调用与只读状态，文案、选项文字和检索串写在 `data-*`。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING.md#组件交互与页面脚本配套)。
+- **组件的开合、切换与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui`、`web`）**。页面属性里只剩方法调用与只读状态，文案、选项文字和检索串写在 `data-*`。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING-STYLES.md#组件交互与页面脚本配套)。
   - 覆盖下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉，以及页签、提示关闭、条目与分节折叠、密码显隐、配色切换、勾选列表搜索、`Spoiler`、全局搜索框、子菜单悬停、侧栏收起键与 Markdown 工具栏。
   - 新增组件 `kxedAlert`、`kxedCollectionItem`、`kxedReveal`、`kxedTabs`、`kxedThemeSwitch`、`kxedOptionFilter`、`kxedFold`。直接使用这些组件、没有面板外壳的页面会多加载 `kxed-sdui-components.js`。
   - `kxedMarkdown` 的 `insert` 改收事件对象，标记写在按钮的 `data-kxed-md-*` 上。
 
-- **`visible_when` 在浏览器与服务端的判断统一（`kxed-livecell`：`sdui::schema`、`web`），破坏性变更**。条件以 JSON 写在 `data-kxed-when` 上，由新的 `$when` 求值，不再拼成 Alpine 表达式。每种取值的新旧结果见[升级指南](docs/how-to/UPGRADING.md#本地显隐条件的取值规则)。
+- **`visible_when` 在浏览器与服务端的判断统一（`kxed-livecell`：`sdui::schema`、`web`），破坏性变更**。条件以 JSON 写在 `data-kxed-when` 上，由新的 `$when` 求值，不再拼成 Alpine 表达式。每种取值的新旧结果见[升级指南](docs/how-to/UPGRADING-STYLES.md#本地显隐条件的取值规则)。
   - 只改变浏览器显隐的取值：不分大小写与首尾空白的 `true`、`on`、`yes` 算真；数组不算真，也不参与数值比较；`"0x10"` 不算数字；`filled()` 对 `[""]` 成立、对 `{}` 不成立；`eq(false)` 对 `null` 成立；数组与字符串按 `a, b` 比较。
   - 期望值是数字时按数值比较，`eq(1)` 对 `1.0` 与 `"1.0"` 成立，服务端的校验与提交面同样改变。
 
-- **锚点浮层与通知显示期间进入浏览器顶层（`kxed-livecell`：`web`），破坏性变更**。下拉、菜单、日期面板、气泡、问号说明与通知用 `popover="manual"` 显示，不再被带 `transform` 或 `overflow` 的祖先裁切，也不受祖先层级限制，按打开先后叠放。通知在弹窗、抽屉和已打开的浮层之上，可以点击。它们不再写 `z-index`。迁移见[升级指南](docs/how-to/UPGRADING.md#浮层与通知进入浏览器顶层)。
+- **锚点浮层与通知显示期间进入浏览器顶层（`kxed-livecell`：`web`），破坏性变更**。下拉、菜单、日期面板、气泡、问号说明与通知用 `popover="manual"` 显示，不再被带 `transform` 或 `overflow` 的祖先裁切，也不受祖先层级限制，按打开先后叠放。通知在弹窗、抽屉和已打开的浮层之上，可以点击。它们不再写 `z-index`。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#浮层与通知进入浏览器顶层)。
 
-- **`hidden` 属性、书写方向与控件位移（`kxed-livecell`：`web`；`kxed-plugins`：`settings-fly`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#hidden-属性书写方向与控件位移)。
+- **`hidden` 属性、书写方向与控件位移（`kxed-livecell`：`web`；`kxed-plugins`：`settings-fly`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#hidden-属性书写方向与控件位移)。
   - 带 `hidden` 的元素一律不显示，应用样式里的 `display` 压不过它。
   - 从右到左的镜像读新变量 `--kxed-dir`，它取自最近一层的 `dir` 属性。从右到左的页面里嵌一块 `dir="ltr"` 的内容时，里面的折角、阴影、抽屉与开关按从左到右显示。
   - 勾选框、单选框、开关、滑块拇指与窄屏侧栏改用 `translate`、`rotate`、`scale` 定位。
   - 删除 `--kxed-menu-line-box` 与 `--kxed-slider-direction`。
   - 根元素写了 `interpolate-size: allow-keywords`，应用里高度到 `auto` 的过渡在支持的浏览器里会播放。
 
-- **固定的内联样式改成类（`kxed-livecell`：`sdui`、`fly`、`web`；`kxed-plugins`：`livecell-fly`）**。应用启动页、多选分组、半圆进度条、详情的行内条目、批量操作条与金额文本的固定外观写在样式文件里，应用样式可以直接覆盖。新增 `kxed_livecell::fly::APP_LAUNCHER_STYLE`。时区 cookie 脚本的地址改为 `assets/timezone-cookie.js`。迁移见[升级指南](docs/how-to/UPGRADING.md#固定内联样式改成类)。
+- **固定的内联样式改成类（`kxed-livecell`：`sdui`、`fly`、`web`；`kxed-plugins`：`livecell-fly`）**。应用启动页、多选分组、半圆进度条、详情的行内条目、批量操作条与金额文本的固定外观写在样式文件里，应用样式可以直接覆盖。新增 `kxed_livecell::fly::APP_LAUNCHER_STYLE`。时区 cookie 脚本的地址改为 `assets/timezone-cookie.js`。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#固定内联样式改成类)。
 
 - **统计卡片加载骨架的高度与数值的行高一致（`kxed-livecell`：`web`）**。数值到达时卡片高度不变。
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
-- **批量操作条换成随内容定宽的卡片（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更)。
+- **批量操作条换成随内容定宽的卡片（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING-PAGES.md#组件缺省值与尺寸档变更)。
   - 依次为已选数量、「全选」、竖分隔线、动作与清除选择的关闭键。外壳为 `role="group"`。动作默认从 filled 36px 改为 `Default` compact-sm（26px），危险色为 `Outline`，只有图标的为 lg ActionIcon。进场与浮动条离场有 200ms 缩放过渡。浮动条在场时页面末尾让出它的高度，在弹窗与抽屉正文里改为贴正文底部。浮动条在后台主内容区内定位（居中、行首或行尾），让开侧栏当前宽度。
   - 删除 `ActionBar::sticky()`，默认就是底部浮动。
   - 新增 `ActionBarPosition::BottomStart` / `BottomEnd`、`ActionBar::without_close_button` / `close_on_escape`，`Table` 与 `List` 新增 `without_action_bar_close_button` / `action_bar_close_on_escape`（各带 `_if` 版本）。Escape 清除选择默认关闭。
-- **组件缺省值、尺寸档与状态外观调整（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移步骤与保持原大小的写法见[升级指南](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更)。
+- **组件缺省值、尺寸档与状态外观调整（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移步骤与保持原大小的写法见[升级指南](docs/how-to/UPGRADING-PAGES.md#组件缺省值与尺寸档变更)。
   - 尺寸档：`Badge`、`Spin`、`Slider`、`Pagination`、`Avatar`、`Card`、`Progress`（含 `RingProgress`）与 `Wizard` 的缺省档改为 `Md`，并与 `Tag`、`Chip`、字段里的已选项、取色与日期时间面板、`Infolist`、`Timeline`、`FlowSteps` 一起调整各档几何。表格分页条与列表翻页固定取 `Md`。
   - 浮层与过渡：下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions、筛选多选）打开即出现，没有开合过渡。`Popover`、`Popconfirm`、`HoverCard`、菜单、日期面板与账户顶栏面板改为 150ms 淡入淡出，不再缩放或位移，`Tooltip` 为 100ms。过渡 class `kxed-motion-zoom-*` 与 `kxed-motion-slide-*` 已删除，改用 `kxed-motion-pop-*`。新增 `--kxed-duration-popover`、`--kxed-duration-drawer`。浮层外框与菜单分隔线改用 `--kxed-popover-border`。通知栈的层级高于 `Tooltip`。
   - 弹窗与抽屉：`Modal` 圆角 8px、内边距 16px、标题栏 60px，进出场为 200ms 淡入加下滑；`Drawer` 内边距 16px，开合 200ms。两者标题为常规字重，去掉边框与背景模糊。
@@ -1021,7 +1021,7 @@
 
 - **条目的上移、下移到头时禁用而不是隐藏（`kxed-livecell`：`sdui::fields`）**。`Repeater`、`Builder`、`KeyValue` 与 `FileUpload` 有两条及以上时，每条都带两个键，首条的上移与末条的下移是禁用态，各行按钮列位一致。按 `aria-label` 数这两个键的用例要重数。
 
-- **Livecell / SDUI / Fly 统一动作、Schema 插槽、字段联动与页面组合（`kxed-livecell`、`kxed-macros`、`kxed-plugins`、`kxed-spreadsheet`）**。逐项替换对照见[升级指南](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级)。
+- **Livecell / SDUI / Fly 统一动作、Schema 插槽、字段联动与页面组合（`kxed-livecell`、`kxed-macros`、`kxed-plugins`、`kxed-spreadsheet`）**。逐项替换对照见[升级指南](docs/how-to/UPGRADING-PAGES.md#livecell--sdui--fly-统一组合与契约升级)。
   - **统一 Action**：删除丢弃闭包的 `OperationAction::resource_action(&self)` 与孤立 `$operation.<name>.confirm` 路径，改为无损 `into_action()` / `From<OperationAction<I>> for ResourceAction`；`ResourceContract::actions(&self)` 改为实例方法；`OperationAction` / `ResourceAction` 实现 `SchemaComponent` 可直接嵌入字段与分区插槽并自动收集；`PageActions` 与 `FlyTable::actions` 原生支持自包含执行；Bulk 两步预览强制校验目标绑定；新增 `OperationTargetCtx` 与 `authorize_target(...)` 分离渲染期目标可见性判断与提交期带已校验表单数据的 `authorize(...)`。
   - **统一 Schema 组合与清晰可见性/校验语义**：新增 `SchemaSlot` / `IntoSchemaSlot<M>` 统一接入 8 个字段/条目插槽与 `Section::{header, header_actions, footer}`、`CollapsePanel::{content, extra}`、`Drawer::{header_actions, footer}`、`Modal::footer`、`Table::{toolbar, header, footer}`（默认 HTML 转义并在收集模式穿透）；删除 `hint_action.rs`、`Field::after_label_component`、`Section::heading_suffix`；容器 `visible_when` / `body_visible_when` 统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）；`ResourceContract` 删除 8 个拆分表单/校验/脱水方法，统一为 `FormScope` + `form_for` / `validator_for` / `dehydrator_for`。
   - **字段自声明联动与精准局部 `local_choices`**：删除 `FormChangeHandler` 与 `ResourceContract::form_change()`；所有字段新增 `.depends_on` / `.after_state_updated` / `.after_state_updated_async`（原生支持 Repeater `row_scope` 与 `*_sibling*`）；`Select` 新增带表单上下文的 `remote` / `remote_options` / `options_async_with`；事件期通过 `event_seq` / `field_seq` 拦截乱序异步响应；仅给某字段挂服务端联动时，无关的本地选择字段（如 `currency`）继续留在 `lc-local`；编辑页与新建页无状态 `options_async` 保持与记录查询并发加载。
@@ -1072,7 +1072,7 @@
   - 声明了 `record_url` 或 `record_action` 的行，此前只有标题列的链接文字能点，其余格子点了只高亮。现在点行内任意非交互区域都触发这个链接。按钮和别的链接不受影响；选择格、展开格、操作格与带开关、输入框、下拉的格子整格不跳转。DOM 里仍只有标题列一个链接，它多了 `data-kxed-row-link` 属性。
   - 这些行点单元格不再聚焦单元格和高亮整行。没有记录入口的表保留这两种行为，但不再显示手型指针。
 
-- **没有注册 `App::report_errors` 时，后台失败也写 `error` 日志（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。字段与脱敏范围见[没有注册回调时的日志](crates/core/src/report/README.md#没有注册回调时的日志)。
+- **没有注册 `App::report_errors` 时，后台失败也写 `error` 日志（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。字段与脱敏范围见[没有注册回调时的日志](docs/reference/ERROR-REPORTING.md#没有注册回调时的日志)。
   - 任务结算为 `failed`、`dead` 或 `lost` 时写一条 `Task failed`，带 `task_id`、`name`、`status`、`code` 与 `error`。此前只计指标，日志里没有记录。注册了回调的应用不写这条。
   - 事件订阅函数返回 `Err`、任务接管次数用尽、认证观察者 panic 与缓存后台刷新 panic 的日志由 `warn` 改为 `error`。按 `error` 级别告警的应用会开始收到它们。
 
@@ -1271,7 +1271,7 @@
 
 #### 表格、弹窗和表单默认行为
 
-- **`RichText` 的编辑器从 Trix 换成 Jodit，不再过滤 HTML（破坏性，`kxed-livecell`：`sdui`）**。迁移步骤见[RichText 字段迁移](docs/how-to/UPGRADING.md#richtext-字段迁移从文档-json-到-html)。
+- **`RichText` 的编辑器从 Trix 换成 Jodit，不再过滤 HTML（破坏性，`kxed-livecell`：`sdui`）**。迁移步骤见[RichText 字段迁移](docs/how-to/UPGRADING-PAGES.md#richtext-字段迁移从文档-json-到-html)。
   - 取值仍是 HTML 字符串，框架只限制长度，规则的 key 是 `rich_text`。正文来源不可信时由应用处理。
   - `RichTextTool::Heading` 拆成 `Heading2` 与 `Heading3`。删除 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html`。独立函数 `sanitize_html` 不变。
   - 删除 `0.0.19-alpha` 公开的 `RichText::link_label`、`unlink_label`、`url_label` 与 `url_placeholder`，链接面板改用 Jodit 原生界面。
@@ -1282,7 +1282,7 @@
   - `Infolist::from_schema` 派生的条目对 `RichText` 字段显示 HTML 源文本，要显式声明 `TextEntry::rich_text`。
 - **删除后台列表通用条件构造器（`FilterBuilder`），改为应用按业务声明 `AdvancedSearch`（`kxed-livecell`、`kxed-core`）**。
   - 删除 `FilterBuilder`、`FilterField`、`FilterFieldKind`、`FilterCondition`、`MAX_FILTER_RULES`、`FilterBar::{builder, advanced_modal}`、`Table::{filter_builder, advanced_filter_modal}`、`QueryFilter::{builder, advanced_modal}`、`BarFilter::builder`、`TableQuery::{conditions, filter_match, ...}`、`TableCapabilities` 旧构造器白名单方法、`SeaOrmStore::{with_allow_filter_or, with_max_filter_conditions}`、`ColumnRule::filter_ops`、`ColumnFilterOps` 及 `kxed_core::FilterOp::i18n_key`；从 `livecell::sdui` 移出 `FilterOp`/`FilterMatch` 重导出（`kxed_core::{FilterOp, FilterMatch}` 仍保留给 `procedure::ListInput`）。
-  - 旧书签中的 `<表>_fc` 与 `<表>_fm` URL 参数将被静默忽略并在下一次翻页、排序或查询时自动从地址栏清除；不保留兼容开关或别名。详情见 [ADVANCED-FILTER-REWORK.md](docs/design/ADVANCED-FILTER-REWORK.md) 与 [SDUI-TABLES.md](crates/livecell/docs/SDUI-TABLES.md)。
+  - 旧书签中的 `<表>_fc` 与 `<表>_fm` URL 参数将被静默忽略并在下一次翻页、排序或查询时自动从地址栏清除；不保留兼容开关或别名。详情见 ADVANCED-FILTER-REWORK.md 与 [SDUI-TABLES.md](crates/livecell/docs/SDUI-TABLES.md)。
 
 - **简单分页显示「第 a-b 条」（`kxed-livecell`：`sdui::table`）**。`PaginationMode::Simple` 的分页条在上一页、当前页、下一页左侧写本页范围，与游标分页同一文案键 `sdui-pagination-range`，仍不数总数。
 
@@ -1665,7 +1665,7 @@
 - **下拉与选择器里不含空格的长选项不再撑出横向滚动条（`kxed-livecell`：`web`）**。
 - **横排详情里图片条目的标签不再沉到图片底部（`kxed-livecell`：`web`）**。
 - **窄屏顶栏不再因为面包屑稍长就把右侧按钮挤到第二行（`kxed-livecell`：`web`）**。
-- **默认深色或浅色的后台不再变回跟随系统（`kxed-livecell`：`page`、`web`）**。`PanelTheme::default_mode` 设成深色或浅色时，没有选过配色的用户此前先看到默认配色，脚本加载后又变成系统的配色。迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
+- **默认深色或浅色的后台不再变回跟随系统（`kxed-livecell`：`page`、`web`）**。`PanelTheme::default_mode` 设成深色或浅色时，没有选过配色的用户此前先看到默认配色，脚本加载后又变成系统的配色。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#默认配色与首屏主题脚本)。
   - 跟随系统时，登录页与结果页的 `data-kxed-theme` 是 `system`，页面开着时系统切换深浅色会跟着变。
   - 切换配色时整页一次换完，不再向页面注入 `<style>`。
 
@@ -1673,14 +1673,14 @@
   - 筛选弹窗、筛选抽屉、窄屏查询面板、保存前确认框、帮助弹窗与窄屏侧栏打开时，背景不能聚焦、不能点击、不能滚动，关闭后恢复。原本就停用的内容保持停用。
   - 弹窗里的气泡收起后，外层弹窗不再失去背景锁定与 Escape。叠着几层弹窗时，按一次 Escape 只关最上一层。
   - 帮助弹窗居中显示，此前排在页头里。
-  - 页面上有收起的帮助弹窗、抽屉或筛选面板时，全局搜索的 Ctrl+K 与 ⌘K 照常可用。应用自己写的模态浮层要挡住这个快捷键，改用内置弹窗组件或原生 `<dialog>`，见[升级指南](docs/how-to/UPGRADING.md#弹窗打开时锁定背景)。
+  - 页面上有收起的帮助弹窗、抽屉或筛选面板时，全局搜索的 Ctrl+K 与 ⌘K 照常可用。应用自己写的模态浮层要挡住这个快捷键，改用内置弹窗组件或原生 `<dialog>`，见[升级指南](docs/how-to/UPGRADING-STYLES.md#弹窗打开时锁定背景)。
   - 页面上有收起的弹窗或抽屉时，按 Escape 能清掉表格的单元格焦点标记与行高亮。
 
 - **向导与穿梭框按所在容器的宽度换排（`kxed-livecell`：`web`）**。放进窄弹窗或窄抽屉时改成竖排，此前按窗口宽度判断。
 
 - **高级筛选的分组标题显示为中等字重（`kxed-livecell`：`web`）**。此前按常规字重显示。
 
-- **图表与热力图只按 `data-kxed-theme` 与系统配色判断深浅（`kxed-livecell`：`web`）**。`<html class="dark">` 不再算深色，迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
+- **图表与热力图只按 `data-kxed-theme` 与系统配色判断深浅（`kxed-livecell`：`web`）**。`<html class="dark">` 不再算深色，迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#默认配色与首屏主题脚本)。
 
 - **`max_height` 表格与分组表头（`kxed-livecell`：`sdui::table`、`web`）**。
   - 设了 `max_height` 的表格改为整个表头吸顶，双行表头不再依赖脚本量高度。`stacked_on_narrow()` 的表格在 36rem 以下转成卡片后，滚动区里的排序链接条也不吸顶。
@@ -1689,9 +1689,9 @@
 
 - **行内编辑与半选（`kxed-livecell`：`sdui::table`、`sdui::fields`、`web`）**。带前后缀的行内数字框聚焦时显示主色边框。`Transfer` 的全选框在部分选中时显示横线，此前页面上没有表格时看不出半选。
 
-- **`CodeEditor` 改为外壳滚动（`kxed-livecell`：`sdui::fields`、`web`）**。带行号且代码较长时，外框不再被行号撑高，滚动后行号、代码与光标保持在同一行；横向滚动时行号固定在起始侧。PageUp 与 PageDown 按可见高度移动光标。迁移见[升级指南](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构)。
+- **`CodeEditor` 改为外壳滚动（`kxed-livecell`：`sdui::fields`、`web`）**。带行号且代码较长时，外框不再被行号撑高，滚动后行号、代码与光标保持在同一行；横向滚动时行号固定在起始侧。PageUp 与 PageDown 按可见高度移动光标。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#ratingcodeeditor-与吸顶表头的结构)。
 
-- **`Rating` 按分值从低到高输出选项（`kxed-livecell`：`sdui::fields`、`web`）**。清除键排在最前，右方向键与下方向键加分，读屏从低分读起。星星折行时首行从低分排起。迁移见[升级指南](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构)。
+- **`Rating` 按分值从低到高输出选项（`kxed-livecell`：`sdui::fields`、`web`）**。清除键排在最前，右方向键与下方向键加分，读屏从低分读起。星星折行时首行从低分排起。迁移见[升级指南](docs/how-to/UPGRADING-STYLES.md#ratingcodeeditor-与吸顶表头的结构)。
 
 - **岛屿与图表显示加载中和失败状态（`kxed-livecell`：`sdui::widgets`、`web`）**。驱动挂载前显示占位。驱动缺失、脚本加载失败、挂载或更新抛错时，岛屿位置显示本地化的错误提示，页面其他部分不受影响，同时派发 `livecell:error`。驱动异步失败时调用 `ctx.fail(error)`。新增类型 `KxedChartPayload`、`KxedHeatmapPayload`。见[客户端岛屿](crates/livecell/docs/LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland)。
 
@@ -1904,7 +1904,7 @@
   - 预览对话框里的正文占满宽度，不再偏向一边，窄屏不横向溢出。
   - 离开编辑页时，每个编辑器不再向控制台报一条 `TypeError`。
 - **公网目标过滤覆盖重定向到的 IP 字面量（`kxed-plugins`：`http-client`）**。`only_public_targets()` 或 `http_client.only_public_targets` 配合 `RedirectPolicy::Limited` 时，此前只判断首个地址里的 IP 字面量，上游用 3xx 跳到内网 IP 会被跟随并拿到回包。现在每一跳都判断，被拒时返回与首个地址相同的 `PrivateTarget` 或 `PrivateUpstream`，不重试。其他重定向策略和没有打开过滤的请求行为不变。见[重定向与 SSRF](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)。
-- **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING.md#弹窗字段开始按记录校验)逐个走一遍。
+- **弹窗提交时按所属记录校验字段（`kxed-livecell`：`fly`）**。`Record` 动作的弹窗渲染时能读 `ctx.record()`，提交时却读不到：`visible` 依赖记录的字段会被当成隐藏，填的值被丢掉，必填与格式校验也一起跳过，页面不报错。现在提交时读页面加载时存在服务端的同一条记录，`modal_schema`、`quick_edit` 与 procedure 动作一致。服务端没有这条记录就按无权限拒绝，不执行动作。升级后这些字段的校验开始生效，值也会传到 `run_action`，按[升级指南](docs/how-to/UPGRADING-PAGES.md#弹窗字段开始按记录校验)逐个走一遍。
 - **页头的 Record 动作文字读所属记录（`kxed-livecell`：`fly`）**。详情页和编辑页页头的动作，`label`、`color`、`popconfirm`、`disabled` 与弹窗标题里的 `ctx.get` 此前读页面 state，取不到记录字段，同一写法在列表行却正常。现在页头平铺、「更多」菜单与列表行取到同样的值，`ctx.record()` 也都可用。弹窗里的字段仍读自己的输入。
 - **越权提交的审计不再记完整的令牌哈希（`kxed-livecell`：`fly`）**。记录键是令牌哈希时，`kind = denied` 的 `ids` 与 `subject_id` 此前原样写入。现在 40 位以上的十六进制和 43 位以上的 Base64 哈希只留前 12 个字符加 `…`；UUID、ULID 与数字 ID 不变。已有记录不回填。
 - **清理已完结的登出投递（`kxed-plugins`：`auth-oauth-provider`）**。`oauth-provider-cleanup` 此前不删登出投递，SQL 与内存存储里的记录只增不减。现在送达或最终失败满 7 天后删除，待投递的保留。Redis 存储靠键过期，不受影响。
@@ -1917,7 +1917,7 @@
 - **Web 进程之间互拨不再告警刷屏（`kxed-plugins`：`mesh`）**。部署拆角色后各 `web` 进程按 `[peers.*]` 互相拨出是正常拓扑，此前每次被拒与让步重拨都记 `warn`（`mutual dialing detected`）并每 30 秒兜底重拨。现在 Hello 能力位新增 `CAP_WORKERS_DIAL`（`web` 角色、配置了 `peers` 且没有开启 `mesh.listen_in_worker` 的进程带上），双方都带时只记 `debug`；真正的多余互拨仍按每 peer 每小时一条 `warn`。让步拨号器改为等该实例健康入站会话注销后再重试。见 [Mesh](crates/plugins/docs/MESH.md)。
 - **连接归还检查超时的错误说明更清楚（`kxed-plugins`：`seaorm`）**。`after_release` 超时文案改为说明服务端可能仍在执行调用方已放弃的语句，行为与关闭连接不变。
 - **后台任务缺失告警按真实积压判断（`kxed-plugins`：`auth-oauth-provider`）**。`server.role = "web"` 进程不再在启动时无条件提示跳过两项后台循环，改为按清理周期检查登出投递与过期记录积压，确有积压才记录 `warn`；与 `worker` 共享存储时不报。见 [OAuth Provider](crates/plugins/docs/OAUTH-PROVIDER.md)。
-- **业务限流器 Redis 不可用记带原因的合并告警（`kxed-plugins`：`security`）**。`RateLimiter` 因超时或报错返回 503 时记录 `rate_limiter_unavailable`，60 秒内合并成一条，见 [请求安全](crates/plugins/docs/SECURITY.md)。
+- **业务限流器 Redis 不可用记带原因的合并告警（`kxed-plugins`：`security`）**。`RateLimiter` 因超时或报错返回 503 时记录 `rate_limiter_unavailable`，60 秒内合并成一条，见 [请求安全](crates/plugins/docs/HTTP-SECURITY.md)。
 - **Fly 仪表盘卡片加载超时日志带卡片名与耗时（`kxed-livecell`：`fly::dashboard`）**。每张超时卡片按 `dashboard`、`widget`、`index`、`elapsed_ms` 与 `timed_out_in` 记合并 `warn`，见 [Fly](crates/livecell/docs/FLY.md)。
 - **慢 poll 日志带上处理函数名与耗时（`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`）**。`kxed_handler_slow_polls_total` 对应的 `warn` 新增 `handler` 字段：插件任务与生命周期阶段写 `<插件>/<任务或阶段>`，HTTP 写路由模板，其余写任务、事件、常驻实体或命令的名字。限频按 `handler` 分开；说明见 [配置参考](docs/reference/CONFIGURATION.md)。
 - **授权引擎 Cedar 编译不再占异步线程（`kxed-plugins`：`auth`）**。启动装配、从存储重载与同步 Spoke 热重载改走 `spawn_blocking`（同步 `reload_policies*` 仍在调用线程编译），见 [授权](crates/plugins/docs/AUTH.md)。
@@ -1942,7 +1942,7 @@
 - **汇总引擎读取打标补上回看窗口（`kxed-plugins`、`kxed`：`rollups`）**。引擎原先按 `[上次水位线, 本次水位线)` 读取待重算标记，业务事务在水位线之前打标、在该刻度快照之后才提交时，下一刻度读不到这条标记，汇总最长滞后再等每晚重扫。新增 `rollups.mark_lookback`（默认 `2m`，范围 `0s..=1h`），读取下界改为 `上次水位线 - mark_lookback`；回看窗口内重复读到的切片会再重算一次，结果不变。见 [增量预聚合](crates/plugins/docs/ROLLUPS.md#只靠打标的来源)。
 
 - **Fly SSO 只作用在后台主机（`kxed-plugins`：`livecell-fly`、`auth`）**。`LivecellPlugin::with_hosts` 限定后台主机后，SSO 的 CSP `form-action` 追加、`/account/*` 路由、登录跳转与账户 Cookie 原先会出现在所有主机上，C 端站点的 CSP 带上总台域名，`/account/login` 303 到总台。现在只在后台主机生效：其他主机保留应用自己的 CSP，`/account/login` 交给应用路由或返回 404，未登录导航返回 401。
-- **Livecell `command_timeout` 大于 `server.http.handler_timeout` 时预检与启动拒绝（`kxed-plugins`、`kxed-core`、`kxed`：`livecell`）**。HTTP 命令、上传与首屏挂载在 `command_timeout + 100ms` 内收尾，handler 时限更短时浏览器先收到 504，而服务端命令可能已提交。`LivecellPlugin` 在 `config check` 与启动期校验 `server.http.handler_timeout >= command_timeout + 100ms`，宿主经框架状态 `HttpHandlerTimeout` 注入生效值。见 [超时层次](crates/plugins/docs/LIVECELL.md#超时层次)。
+- **Livecell `command_timeout` 大于 `server.http.handler_timeout` 时预检与启动拒绝（`kxed-plugins`、`kxed-core`、`kxed`：`livecell`）**。HTTP 命令、上传与首屏挂载在 `command_timeout + 100ms` 内收尾，handler 时限更短时浏览器先收到 504，而服务端命令可能已提交。`LivecellPlugin` 在 `config check` 与启动期校验 `server.http.handler_timeout >= command_timeout + 100ms`，宿主经框架状态 `HttpHandlerTimeout` 注入生效值。见 [超时层次](crates/plugins/docs/LIVECELL-HOST.md#超时层次)。
 - **Web SSR 渲染失败带异常类型、message 与 JS 堆栈（`kxed-plugins`：`web-ssr`）**。渲染脚本抛错、Promise 拒绝或模块求值失败时，`WebSsrError::Runtime` 文本与 `kxed::web_ssr` 的 `error` 日志都保留 `name`、`message`、`stack` 与 `cause` 链；`throw {}`、`throw "str"` 和跨 realm 错误对象不再退化成空文本。读取 `location`、`navigator`、`history` 等沙箱缺失的浏览器全局时，`ReferenceError` 后附诊断提示；`typeof window` / `typeof document` 仍为 `"undefined"`。`console.*` 转发 Error 对象时展开堆栈。见 [Web SSR 沙箱与诊断](crates/plugins/docs/WEB-SSR.md#浏览器全局)。
 - **站点挂载与 Livecell 按主机分发可同时注册（`kxed-core`、`kxed-plugins`）**。同一应用注册 `LivecellPlugin::with_hosts` 与 `SiteMountPlugin` 时启动报「Cannot merge two `Router`s that both have a fallback」，结果与注册顺序有关。新增 `PluginRun::http_fallback_route`，站点挂载改为主路由最内层兜底：后台主机先走 Livecell，其他主机按注册表出页，应用路由仍优先。
 #### HTTP 协议层
@@ -2512,7 +2512,7 @@
 
 - **TiFlash 副本数报文中的两项计数都要完整**。TiDB 返回 1105 且计数夹杂字母、小数点或空白时，`ensure_tiflash_replica` 将原错误交给调用方。
 
-- **任务库启动时会按实际表名补建缺失的索引**。PostgreSQL 用专用连接在线补建，启动超时后服务端继续执行。再次启动会重建失败留下的无效索引，保留正在进行的人工构建。PostgreSQL 只删除目标表所在 schema 中的失效索引。启动时核对幂等索引的唯一性、键列和条件，不符时返回 `SchemaMismatch` 并保留原索引。表名前缀含大写字母时，PostgreSQL 的读写与补建沿用建表时的小写名称。MySQL 和 TiDB 也会补建已有表缺少的任务和计划索引。见[存储说明](crates/runtime/docs/STORAGE.md)。
+- **任务库启动时会按实际表名补建缺失的索引**。PostgreSQL 用专用连接在线补建，启动超时后服务端继续执行。再次启动会重建失败留下的无效索引，保留正在进行的人工构建。PostgreSQL 只删除目标表所在 schema 中的失效索引。启动时核对幂等索引的唯一性、键列和条件，不符时返回 `SchemaMismatch` 并保留原索引。表名前缀含大写字母时，PostgreSQL 的读写与补建沿用建表时的小写名称。MySQL 和 TiDB 也会补建已有表缺少的任务和计划索引。见[存储说明](crates/runtime/docs/TASK-STORAGE.md)。
 
 - **SQLite 命名内存库在任务连接池中共享表结构**。使用 `sqlite:events?mode=memory` 时，换一条连接仍可读到迁移创建的表。匿名内存库在不同池之间保持隔离。
 

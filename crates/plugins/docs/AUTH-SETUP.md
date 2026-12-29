@@ -1,16 +1,23 @@
 # 接入认证
 
+[官方插件](README.md)
+
 先确定谁签发凭据、哪里保存身份，以及失效后应该阻止哪类请求。认证通过后，仍要用 [Cedar](AUTHZ.md) 检查动作与资源。
+
+本页讲怎么选方案、怎么接登录流程。令牌和会话的规则、全部配置键、指标与排错见[登录凭据与会话](AUTH.md)。
 
 | 业务目标 | 主包 feature | 接入入口 |
 | --- | --- | --- |
 | 自有账号 API | `auth` | [可撤销令牌](AUTH.md#签发与使用)、[个人访问令牌](AUTH.md#个人访问令牌) |
 | 浏览器登录 | `auth-session` | [Cookie 会话](SESSION.md)、[未登录跳转](#服务端渲染页面的未登录跳转) |
-| 接受外部 JWT | `auth` | [签发方、公钥、受众与过期校验](#jwt-验签) |
+| 接受外部 JWT | `auth` | [签发方、公钥、受众与过期校验](AUTH.md#jwt-验签) |
 | 邮件验证码、动态口令或通行密钥 | `auth-otp`、`auth`、`auth-passkey` 分别启用 | [一次性验证码](OTP.md)、[TOTP](#json-两步登录)、[Passkey](#通行密钥) |
 | 用外部账号登录本地应用 | `auth-oauth` | [OAuth 客户端和账号绑定](OAUTH.md) |
 | 让其他客户端登录本系统 | `auth-oauth-provider` | [OAuth、OIDC 服务端与设备码](OAUTH-PROVIDER.md) |
 | 多个后台共享权限 | `auth-sync` | [应用清单、权限快照与远程验签](AUTH-SYNC.md) |
+| 一个用户有多种登录方式，要统一管理账号 | `identity`，存数据库时换成 `identity-sqlite`、`identity-postgres` 或 `identity-mysql` | [统一身份](IDENTITY.md) |
+
+`auth` 用 Argon2id 哈希密码。登录记录要给多个实例共用时，Redis 选 `auth-redis`，数据库按驱动选 `auth-sqlite`、`auth-postgres` 或 `auth-mysql`。
 
 ## 快速接入
 
@@ -18,7 +25,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "auth",
     "auth-session",
     "seaorm-sqlite",
@@ -58,7 +65,7 @@ fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
 2. 客户端提交挑战和动态码或恢复码。应用实现 `TwoFactorAccounts`，调用 `open(challenge)?.verify(&accounts, code).await?`。
 3. 校验成功后才用返回的 `AuthPrincipal` 签发 token 或建立会话。
 
-挑战过期、跨 guard 或安全戳失效时，重新登录。用 `advance_totp` 原子推进时间步，用 `consume_recovery_code` 一次性消费恢复码。验证失败返回 401，多次失败触发 429。多实例共享[限流计数](SECURITY.md#集群共享限流)。
+挑战过期、跨 guard 或安全戳失效时，重新登录。用 `advance_totp` 原子推进时间步，用 `consume_recovery_code` 一次性消费恢复码。验证失败返回 401，多次失败触发 429。多实例共享[限流计数](HTTP-SECURITY.md#集群共享限流)。
 
 ### JSON 应用的 TOTP 管理
 
@@ -116,82 +123,6 @@ async fn check_password(
 }
 ```
 
-写回新哈希时以旧哈希作 `WHERE password_hash = :old` 条件更新，防止并发改密被覆盖；并发名额满时自动退回 `Valid`，不阻塞本次登录。
+写回新哈希时，用 `WHERE password_hash = :old` 做条件更新，避免覆盖并发的改密。重算哈希失败时方法返回 `Valid`，例如并发名额已满。本次登录照常完成。
 
-### 认证事件与审计落库
-
-见[认证事件](AUTH.md#认证事件)。
-
-## Config
-
-路径、guard 和有效期见[认证配置](AUTH.md#配置)。以下参数控制密码哈希资源用量。
-
-| key | default | contract |
-|---|---:|---|
-| `auth.password.max_concurrency` | `4` | 同时执行的 Argon2 任务上限，范围 `1..=32` |
-| `auth.password.max_password_bytes` | `1024` | 输入密码最大字节数，范围 `1..=16384` |
-| `auth.password.max_hash_bytes` | `2048` | PHC 哈希字符串最大字节数，范围 `64..=16384` |
-| `auth.password.max_memory_kib` | `65536` | 验密接受的最大内存开销，范围 `8..=262144` KiB |
-| `auth.password.max_iterations` | `10` | 验密接受的最大迭代轮数，范围 `1..=64` |
-| `auth.password.max_parallelism` | `16` | 验密接受的最大并行度，范围 `1..=32` |
-| `auth.password.hash_memory_kib` | `19456` | 生成新哈希的内存开销（OWASP 推荐 19 MiB），范围 `8 * hash_parallelism..=max_memory_kib` |
-| `auth.password.hash_iterations` | `2` | 生成新哈希的迭代轮数，范围 `1..=max_iterations` |
-| `auth.password.hash_parallelism` | `1` | 生成新哈希的并行度，范围 `1..=max_parallelism` |
-
-并发数乘单次内存上限不能超过 524288 KiB，再乘迭代次数上限不能超过 4194304 KiB-passes。
-
-### JWT 验签
-
-| key | default | contract |
-|---|---:|---|
-| `auth.jwt.enabled` | `false` | 是否开启无状态 JWT 验签 |
-| `auth.jwt.secret` | `null` | 单把 HS256 密钥简写（标准 Base64 `SecretString`），与 `auth.jwt.keys` 二选一 |
-| `auth.jwt.guard` | `null` | JWT 身份归属的 guard；默认 guard 带有 AuthStore 时必须显式指定独立 guard，见 [身份合同](AUTH.md#身份合同) |
-| `auth.jwt.issuers` | `[]` | 允许的 `iss` 列表，最多 16 个唯一值 |
-| `auth.jwt.audiences` | `[]` | 允许的 `aud` 列表，最多 16 个唯一值 |
-| `auth.jwt.clock_skew` | `"60s"` | 时钟偏移容忍度，范围 `0s..=300s`（整秒） |
-| `auth.jwt.reject_expiring_in_less_than` | `"0s"` | 拒绝剩余寿命短于该值的 token，范围 `0s..=300s` |
-| `auth.jwt.require_expiration` | `true` | 是否强制要求 `exp` 声明 |
-| `auth.jwt.validate_not_before` | `true` | 存在 `nbf` 时是否校验生效时间 |
-| `auth.jwt.require_not_before` | `false` | 是否强制要求 `nbf` 声明 |
-| `auth.jwt.require_type` | `false` | 是否强制要求 JWT Header `typ=JWT` |
-| `auth.jwt.tenant_claim` | `null` | 提取租户 ID 的声明字段名；缺失得无租户身份，非空字符串以外类型拒绝认证 |
-| `auth.jwt.metadata_claims` | `[]` | 拷入 `Identity` metadata 的声明映射，最多 16 项 |
-| `auth.jwt.keys` | `[]` | 多密钥或非对称公钥列表（最多 32 把，支持 HS/RS/PS/ES/EdDSA，多把须唯一 `kid`） |
-| `auth.jwt.keys[].guard` | `null` | 单把密钥覆盖归属的 guard；不同 `issuer` 的密钥禁止共用同一 guard |
-
-## 运行期边界、协议与指标
-
-### HTTP 认证阶段与公开路径
-
-`AuthPlugin` 挂载在 `HttpStage::Authentication`，统一保护 HTTP 与 WebSocket 升级请求：
-
-- **公开 Procedure 自动放行**：标注 `public` 的 `#[query]` / `#[mutation]` / `#[subscription]` 及其 REST 路由、`POST /_rpc/{name}`、`/_rpc/_client.js` 与 `/_rpc/ws` 自动按对应 HTTP 方法匿名放行；`auth.required_paths` 可显式收紧覆盖。
-- **异常状态码映射**：缺少身份或无效 `Bearer` 返 `401`（非 Bearer scheme 视作无凭据）；路径含非法转义、重复 Bearer 或同 guard 同时带 Cookie 与 Bearer 返 `400`；认证存储或会话存储故障返带 `Retry-After: 1` 的 `503`。
-
-### token abilities 与授权上限
-
-`LoginOptions::abilities` 限定 token 可用的动作 ID。Cedar 会拒绝范围外的操作。默认 `["*"]` 沿用账户权限，详见[签发与使用](AUTH.md#签发与使用)。
-
-### feature 与密码学后端
-
-`auth` 使用 Argon2id 哈希密码，以 ring 提供 JWT 验签。Cookie 登录用 `auth-session`，Redis 用 `auth-redis`，SQL 驱动可选 `auth-sqlite`、`auth-postgres`、`auth-mysql`。
-
-### 指标与运维命令
-
-| 指标 | 含义 |
-| --- | --- |
-| `kxed_auth_decisions_total{guard,outcome}` | HTTP 认证裁决计数，`outcome` 取 `authenticated`、`anonymous`、`unauthorized`、`conflict`、`bad_request`、`unavailable` |
-| `kxed_auth_unavailable_total{reason}` | 按 `UnavailableCause` 细分的 503 存储或依赖不可用次数 |
-| `kxed_auth_store_timeout_total{guard,source}` | 认证存储超时次数，`source` 区分 `request` 与 `background` |
-| `kxed_auth_renew_failure_total` | 异步活动续期写库失败次数（不影响当次请求放行） |
-| `kxed_auth_store_pool_exhaustion_total` | 业务连接池满载、改由独立探测连接完成健康检查的次数 |
-| `kxed_auth_observer_drop_total` | 认证事件异步队列满（1024 条）导致的丢弃次数 |
-| `kxed_auth_login_limit_saturation_total{limit}` | 触发每账户登录上限（`account`）或两步验证上限（`two_factor`）的次数 |
-
-`auth session list <subject>` 查看有效会话与来源设备，`auth session revoke <subject>` 按全部、`--session`、`--device` 或 `--except` 下线，以及 `auth session prune` 分批清理过期记录。
-
-### 密码验证失败
-
-- **输入与参数防线**：超 `max_password_bytes` 返回 `InputTooLong`；PHC 字符串不符合 Argon2id v19 或内存/轮数/并行度超出 `max_*` 配置上限时返回 `PasswordVerifyError::HashRejected`。
-- **过载与停机语义**：超出 `auth.password.max_concurrency` 或插件 1024 个受管任务配额时立即返回 `Busy`（503）；进程进入停机排空（drain）后返回 `Unavailable`，已开始计算的同步哈希受硬内存与轮数上限保护直至收尾完成。
+密码长度、哈希开销和并发上限见[密码配置](AUTH.md#密码哈希)。

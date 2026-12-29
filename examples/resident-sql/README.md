@@ -2,6 +2,8 @@
 
 递增计数器后重启进程，检查数值能否从 SQLite 恢复。
 
+写法见[有状态房间教程](../../docs/guide/14-residents.md)，接管和存储规则见 [Resident 手册](../../crates/runtime/docs/RESIDENT.md)。
+
 ## 启动
 
 在仓库根目录运行。默认数据库是当前目录的 `resident-sql.sqlite`。[启动迁移](src/schema.rs)负责建表。若启动失败，先确认目录可写以及数据库账号有迁移权限。
@@ -18,7 +20,7 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 
 ## 验证
 
-另开终端先读基线，再连续递增同一个计数器并复查。计数器 ID 最长 256 字节，超长返回 400。
+另开终端先读基线，再连续递增同一个计数器并复查。计数器 ID 最长 256 字节，超长返回 400。示例的[建表定义](src/store.rs)把 `id` 列限为 128 个字符，在 PostgreSQL 和 MySQL 上超过这个长度的 ID 无法写入。
 
 ```bash
 curl --fail http://127.0.0.1:8080/counters/visits; echo

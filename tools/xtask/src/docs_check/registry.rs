@@ -190,4 +190,12 @@ pub const RULES: &[Rule] = &[
         modules: &["published_docs.rs"],
         text: "published repository documents and the root README name no external framework used for comparison, and their plain or text code blocks hold no ASCII connector lines (draw them as mermaid)",
     },
+    Rule {
+        modules: &["guide_names.rs"],
+        text: "the agent-facing capability documents and kxed skills exist, the type, method and macro names they quote have a public definition in the sources, and the manual paths they quote exist",
+    },
+    Rule {
+        modules: &["cli_catalog.rs"],
+        text: "every document path the ai docs command prints from crates/kxed/src/app/cli/builtin/ai/docs/catalog.rs exists",
+    },
 ];

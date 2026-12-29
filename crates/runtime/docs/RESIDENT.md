@@ -1,8 +1,10 @@
 # Resident 有状态实体
 
-需要按用户、房间或订单串行处理消息时，用 `ctx.resident::<R>(id)` 获取句柄。每个 `(NAME, ResidentId)` 由 HRW 选出一个负责进程。绑定固定节点的临时会话见 [Livecell](../../livecell/docs/LIVECELL.md)。
+[运行时](../README.md)
 
-迁移时不复制内存。`activate` 从业务存储恢复状态，写回时以 `ctx.fence()` 做条件更新，防止旧进程覆盖新状态。参见 [SQL 示例](../../../examples/resident-sql/README.md)。
+需要按用户、房间或订单串行处理消息时，用 `ctx.resident::<R>(id)` 获取句柄。每个 `(NAME, ResidentId)` 由一个进程负责。各进程用 HRW 哈希独立算出负责进程，算法对每个节点和实体键求哈希分数，分数最高的节点胜出。绑定固定节点的临时会话见 [Livecell](../../livecell/docs/LIVECELL.md)。
+
+实体换到另一个进程时不复制内存。`activate` 从业务存储恢复状态。`ctx.fence()` 是每次激活时递增的令牌，写回时带上它做条件更新，旧进程就无法覆盖新状态。参见 [SQL 示例](../../../examples/resident-sql/README.md)。
 
 [声明](#2-声明) · [生命周期](#3-生命周期) · [调用与错误](#4-调用语义) · [接管条件](#6-接管门控) · [配置](#8-配置) · [指标](#9-指标)
 
@@ -165,7 +167,7 @@ impl Room {
 
 声明 `#[kxed::resident(tick = "5s")]` 后，owner 按间隔调用 `tick(&mut self, &ctx)`：
 
-- **串行免锁且不续空闲**：与 `handle` 在同一 `select!` 循环串行共享 `&mut self`；`tick` 不重置空闲计时，需要常驻必须显式配 `idle = "0s"`。
+- **串行免锁且不续空闲**：与 `handle` 在同一 `biased` `select!` 循环串行共享 `&mut self`；`tick` 不重置空闲计时，需要常驻必须显式配 `idle = "0s"`。
 - `tick` 不受 `call_timeout` 截断，运行期间该实体暂停消费消息。已超时的调用在出队时跳过，计 `kxed_resident_call_abandon_total`。耗时操作交给 Task。
 - 排查卡住的 `tick` 时，检查 `kxed_resident_tick_in_flight` 是否持续非零且 `kxed_resident_tick_total` 不再增长。累计耗时见 `kxed_resident_tick_seconds_total`。
 - **错误不销毁实体**：`tick` 返回 `Err` 或 panic 仅递增 `kxed_resident_tick_error_total` 并写日志，不触发停用；归属丢失或停机时立即取消等待中的 `tick`，节流恢复后按 `MissedTickBehavior::Delay` 重算下一次，不补跑积压。
@@ -187,18 +189,18 @@ impl Room {
 
 若库中残留异常大的 `fence` 值 `F`，用 `S = F >> 32` 得到对应秒基数。
 
-1. 暂停受影响实体的写入流量，隔离时钟异常节点并校准全集群 NTP（严禁人为拨快正常节点时钟去追异常值）。
+1. 暂停受影响实体的写入流量，隔离时钟异常节点并校准全集群 NTP。不要把正常节点的时钟拨快去追异常值，否则这些节点也会写入超前的 `fence`。
 2. 备份业务表，查询受影响表最大 `F` 算出 `S`（如 `SELECT id, fence FROM resident_counters`），并核查关联外部系统。
 3. 确认旧异常进程彻底终止且无在途写入，等待真实墙钟自然越过 `S`（等待 `max(0, S + 1 - 当前秒)` 秒）后恢复服务。
 4. 若前跳跨度过大无法等待，须在彻底隔离全部旧进程、完成数据备份后，在维护事务中将受影响行的 `fence` 重置为 `0` 再放开流量。
 
 ### 3.3 归属失效信号
 
-已进入 `handle` 的代码不会因归属转移被强行 abort。除存储层 `fence` CAS 兜底外，持有长连接、自建定时器或执行纯内存读取的实体可通过 `ctx.ownership()`（`OwnershipToken`）主动收口：
+已进入 `handle` 的代码不会因归属转移被强行 abort。除存储层 `fence` CAS 兜底外，持有长连接、自建定时器或执行纯内存读取的实体可通过 `ctx.ownership()`（`OwnershipToken`）得知归属失效，主动停止对外操作：
 
 - **非阻塞自检与异步监听**：`is_lost()` 按本地时钟零开销自检；`lost().await` 可放入 `tokio::select!` 监控自驱 I/O，一旦触发立即停止对外输出。
 - **宿主机休眠墙钟兜底**：单调时钟在整机休眠期间停走，租约同时记录「续约墙钟 + `lease_duration` + 1 秒」截止线，任一时钟到期即判 `LeaseExpired` 回收实体。
-- **虚拟机暂停**。整机冻结会使本机双钟同时停止。放置探针携带对端单调时钟，按 5 秒指数衰减累计领先量。
+- **虚拟机暂停**。整机冻结会使本机双钟同时停止。放置探针携带对端单调时钟，按 5 秒指数衰减累计领先量。这项检查需要至少一个存活对端发探针。
 - 任一对端领先达 `lease_duration / 2` 时，立即撤销本机租约并计 `kxed_placement_clock_stall_total`。
 - 四节点 QEMU 暂停 6 秒的[实测 R15](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)中，撤销耗时 0..60ms。要求零陈旧读的业务仍须查库核对 `fence`。
 - **先撤信号再停用**：正常停用、租约失效回收、插件 drain/shutdown、激活失败及最后一个 `ResidentService` 析构前，都会先同步置位归属失效信号。
@@ -245,7 +247,7 @@ impl Room {
 | `NotExecuted` | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | 确定未执行任何业务逻辑，原样重发安全（与转成 HTTP 503 的集合严格一致） |
 | `Indeterminate` | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | `may_have_executed()` 为真，按业务幂等性决定是否重发 |
 | `Settled` | `InvalidId`、`TooLarge`、`Codec` | 确定性错误，原样重发结果不变 |
-| 沿用内层 `E` | `Business(E)`、`Activate(E)` | 沿用 `E` 自身的 `CallFailure` 实现（已产生副作用后切勿返回业务 503，见 [SPEC 第 5.1 节](../../../docs/reference/SPEC.md#51-http)） |
+| 沿用内层 `E` | `Business(E)`、`Activate(E)` | 沿用 `E` 自身的 `CallFailure` 实现（503 表示可以原样重发，已经产生副作用后不要返回业务 503，见 [SPEC 第 5.1 节](../../../docs/reference/SPEC.md#51-http)） |
 
 - **本机未声明区分**：本机未声明该 Resident 类型时，`ResidentError::NotRegistered` 转为 500 `resident_not_declared`（装配缺陷），与远端版本差异导致的 503 `resident_not_registered` 区分。
 - **停机中止**。actor 被 abort 时按执行阶段[判定结果](../../../docs/reference/SPEC.md#12-有界接纳和错误语义)，均不记为 `Panic`。
@@ -255,7 +257,7 @@ impl Room {
 
 ### 4.1 框架级有界重试
 
-为平滑吸收扩缩容与故障收敛窗口，`call`、`call_until` 与 `notify` 按 `residents.call_retry.*` 自动执行有界重试：
+扩缩容和故障收敛期间，`call`、`call_until` 与 `notify` 按 `residents.call_retry.*` 自动执行有界重试：
 
 - **只重发未执行错误**：仅对确定未进过 handler 的 `Unavailable` 与 `Busy` 自动重发，每次重发递增 `kxed_resident_call_retry_total`。
 - **确定性半程抖动与截止保护**：退避从 `initial_backoff` 指数增长至 `max_backoff` 并取 50%..100% 半程抖动；若下一次退避等待会越过调用 deadline，立即返回上一次错误而不拖成 `Timeout`。
@@ -304,7 +306,7 @@ sequenceDiagram
 
 从存活且未被静默排除的节点中，筛出同时满足 `accepting`、`EXTERNAL_ROOT`、[Task 执行能力](../../../docs/reference/CONFIGURATION.md#推导默认值与键间约束)与 `resident_hosting` 的候选节点。
 
-按 `NodeId` 升序对 `blake3(NAME, id)` 计算 128 位 HRW 分数。
+按 `NodeId` 升序对 `blake3(NAME, id)` 计算 128 位 HRW 分数。增减节点时，HRW 只重分配约 `1/N` 的键。
 
 `residents.hosting.enabled = false` 的节点只做调用转发而不承载实体；命令进程直接返回 `Closed`（见 [运维命令教程](../../../docs/guide/04-commands.md#命令进程里各能力的结局)）。
 
@@ -401,7 +403,7 @@ sequenceDiagram
 | `drain` 后，实例正以 `Shutdown` 停用 | 在 `release_timeout` 内等其离表后回 `Released`，未完回 `Busy` |
 | 请求帧解码失败 / kind 未注册 | 解码失败回 `Busy`（防误判清除）；kind 未注册回 `Absent` |
 
-优雅停机期间，Resident `drain` 在本机实体全部停完后调用 `resident_peers_adopted` 等待对端更新视图，并额外停留 `2 × lease_renew_interval + release_timeout` 答复接任者的握手，使滚动发版只需一次往返即可无缝交接。
+优雅停机期间，Resident `drain` 在本机实体全部停完后调用 `resident_peers_adopted` 等待对端更新视图，并额外停留 `2 × lease_renew_interval + release_timeout` 答复接任者的握手，使滚动发版只需一次往返即可完成交接。
 
 ## 7. 容错边界
 
@@ -412,6 +414,7 @@ sequenceDiagram
 | 对称网络分区 | 少数派失 quorum 后 degraded 并在租约到期后回收全部实体；多数派移出少数派后激活新实例并抬高存储 `fence`（见 [`examples/resident-sql`](../../../examples/resident-sql/README.md)） |
 | 单向断连或仅断 TCP Session | 孤立节点 3 秒后 degraded 回收；多数派在探针沉默 15 秒达成 quorum 后将其静默排除，再等 7.5 秒离开保持期后安全接管（由 R10 / R11 验证，多机现状见 [当前性能结果](../../../docs/maintainers/PERFORMANCE.md#5-未测或已过期的项)） |
 | 时钟偏斜、quorum 配错与推送乱序 | 免握手依赖时钟偏斜小于 takeover window；`quorum` 过小由启动校验或运行期 `quorum_undersized` 拦截；`push` / `broadcast` 无围栏，迁移期需保序的推送在载荷内带单调序号 |
+| 存活节点超过 32 个 | 放置返回 `OverLimit` 并拒绝新激活，无状态协议与本机 Task 仍可运行 |
 
 ## 8. 配置
 
@@ -425,7 +428,7 @@ sequenceDiagram
 | 开启免握手（`lease_duration + claim_grace >= 免握手下界`）时，`sweep 时限 + call_timeout + deactivate_timeout < 接管跨度` | 启动失败（`HandshakeSkipCoverage`） | 确保跳过握手的接管晚于健康前任彻底停用完毕 |
 | `call_timeout + deactivate_timeout <= 生效停机窗口的 80%`（默认 `9s 600ms`） | 启动失败 | 按 `max(server.shutdown.timeout, 12s)` 扣除两成调度与回收余量，超出必然截断 `deactivate` |
 | `call_retry.max_backoff >= call_retry.initial_backoff` | 启动失败 | 指数退避上下界自洽 |
-| 启用组网（`fabric.seeds` 非空或开启 `fabric.discovery.mode`）时 `quorum >= 2` 且满足 `expected_nodes` 严格多数派（单机时固定为 `1`） | 启动失败 | 严防少数派分区自认 owner（第 5.2 节） |
+| 启用组网（`fabric.seeds` 非空或开启 `fabric.discovery.mode`）时 `quorum >= 2` 且满足 `expected_nodes` 严格多数派（单机时固定为 `1`） | 启动失败 | 防止少数派分区自认 owner（第 5.2 节） |
 
 `ResidentSettings::validate` 返回 `ResidentSettingsError { field, rule }`。facade 在错误中显示完整路径。租期过短时会看到以下提示。
 
@@ -518,45 +521,26 @@ sequenceDiagram
 
 ### 11.1 候选集与 quorum
 
-`FabricHandle::resident_hosts()` 与 `PlacementAgreement` 的内部机制要点：
+入口是 `FabricHandle::resident_hosts()` 与 `PlacementAgreement`。静默排除的条件见[第 5.2 节](#52-视图一致性-quorum)，排除结果会写进视图指纹。启动约束见[推导默认值与键间约束](../../../docs/reference/CONFIGURATION.md#推导默认值与键间约束)。
 
-- 未显式配置 `expected_nodes` 时，mesh tick 检查历史存活节点峰值。若 `peak > 1 && quorum <= peak / 2`，置 `QuorumUndersized` 阻止对称分区中的双方同时接管。
-- 仅优雅退出或[显式复位](FABRIC-TRANSPORT.md#fabricplacementquorum-的传输面含义)可下调峰值。
-- **24 字节直推探针与保底信用**：不依赖慢速 gossip kv，每 100ms 经 `KIND_PLACEMENT_VIEW` 直推 24 字节探针（3 秒回显新鲜度），独占每条 Session 256 个信用中的最后 1 个保底槽（`PROBE_CREDIT_RESERVE`）且免计 8 MiB 字节预算，确保业务打满带宽时探针绝不饿死。
-- **逐层静默排除**：15 秒无探针写 `placement_silent`，逐层剥离达 quorum 的隔离节点并写进视图指纹（挂起恢复见[第 3.3 节](#33-归属失效信号)，启动约束见 [推导默认值与键间约束](../../../docs/reference/CONFIGURATION.md#推导默认值与键间约束)）。
+放置探针不依赖 gossip kv，也不会被业务流量挤掉。它独占每条 Session 的最后 1 个信用槽，见[传输结论](FABRIC-TRANSPORT.md#传输结论)。节点峰值的检查与复位见 [`fabric.placement.quorum` 的传输面含义](FABRIC-TRANSPORT.md#fabricplacementquorum-的传输面含义)。
 
 ### 11.2 视图、租约与 admit
 
 watch loop、`SweepPlan` 与实例表分片锁的并发不变式：
 
-- **清场先于重续约**：租约一旦过期，下一轮 tick 优先向全表发 `Relocated` 并等 `active == 0` 后才允许重新续期，杜绝新旧代实例并存。
 - **`verified_epoch` 快路径与 `SweepPlan`**：槽位缓存最近核验过的视图代次，同代次调用免重算 HRW；视图变更生成 `SweepPlan` 跨 tick 分批回收，`route()` 提交点二次复核 `still_owner`。
 - **锁外 spawn 与双屏障析构**：分片写锁内仅做准入、代次复核与槽位占位，释放锁后再 spawn 带清理守卫的 actor 协程；`CleanupBarrier::Shutdown` 确保停机返回前所有 actor 彻底析构。
 
 ### 11.3 接管门控
 
-`route()` 命中本机无槽位时推进 `Absent -> Claiming`（前任离开时刻 `left_at` 必须在非 degraded 健康视图下确认才起算）：
+`route()` 命中本机无槽位时推进 `Absent -> Claiming`。对各种前任应答的处置见[第 6 节](#6-接管门控)。内部另有三条规则：
 
-| 前任应答或传输状态 | 门控内部推进动作 |
-|---|---|
-| `Released` / `Absent` | 标记该前任已清除 |
-| `Retained` / `Busy` | 指数退避加半程抖动重试（上限 `min(接管跨度 / 4, 1s)`），越过最后探测线的退避截断至最后探测点唤醒 |
-| 传输不可达且健康视图已确认离开 | 等待至 `left_at + 离开保持期` |
-| 传输不可达但仍在视图或未确认离开 | 原地重试探测 |
+- 前任离开时刻 `left_at` 只有在非 degraded 的健康视图下确认后才起算。
+- `Retained` 与 `Busy` 的退避上限是 `min(接管跨度 / 4, 1s)`。越过最后探测线的退避截断到最后探测点唤醒。
+- 并发探测经 `buffer_unordered(claim_concurrency)` 限流，任一失败即短路退出。
 
-并发探测经 `buffer_unordered(claim_concurrency)` 限流，任一失败即短路退出；全员清除且 `ready_at` 满接管跨度、`(epoch, 租约代次)` 未变时置 `Cleared`。
-
-### 11.3.1 fence 的跨节点单调
-
-同进程靠原子高水位推进，跨节点在握手路径经 `ResidentReleaseReply` 的 `{outcome, fence}` 吸收前任高水位、在免握手路径靠至少 1 秒门控等待推高秒基数（见[第 3.2 节](#32-fence-的单调性)）。
-
-### 11.3.2 tick
-
-actor 主循环在同一 `biased` `select!` 中调度 `tick`、`handle`、停机、迁出与空闲到期；`tick` 执行中同时监听 `OwnershipToken::lost()`，不刷新空闲截止线，并用独立 unwind 边界隔离 panic。
-
-### 11.3.3 调用侧的有界重试
-
-`retry::retried_by_framework` 只对未消耗消息体的 `Unavailable` 与 `Busy` 做确定性半程抖动重发，受 `call_deadline` 硬截断；入站 `route_after_priming` 对冷启动 `Bootstrapping` 在 `release_timeout` 内原地等待首份视图，不白白消耗调用方重试预算。
+调用侧哪些错误可以重试，由 `retry::retried_by_framework` 判定，重发只针对未消耗消息体的请求。入站的 `route_after_priming` 在 `release_timeout` 内原地等待冷启动节点的首份视图，不消耗调用方的重试预算。规则见[第 4.1 节](#41-框架级有界重试)。
 
 ### 11.4 终局错误与 notify
 
@@ -571,12 +555,4 @@ owner 执行超时与应答超限分别编码为 `ResidentCallReply::Timeout` �
 
 ### 11.5 取舍：gossip 成员、HRW 放置与 quorum，不用共识日志
 
-Resident 与显式内存 Cron 按 [gossip 成员视图](FABRIC.md#2-成员和-mesh)计算归属。[产品约定](../../../docs/reference/SPEC.md#1-产品定义)下的故障处理如下。
-
-| 场景 | 影响和处理 |
-| --- | --- |
-| 网络分区 | 少数派失去 quorum 后停止读写，租约到期后清理实体。候选集收敛受 3 秒探针 TTL 和网络延迟影响 |
-| 节点退出 | HRW 只重分配约 `1/N` 的键。优雅停机通过握手交接，崩溃则等待默认 7.5s 离开保持期 |
-| 时钟偏差 | 免握手接管要求时钟偏差小于接管窗口，默认 4 秒。虚机暂停快检依赖至少一个存活对端发探针 |
-| 单节点同秒重启 | 数据库可能拒绝较低的 fence，最长约 1 秒。重试时仍要校验 fence |
-| 集群规模异常 | 检查 `QuorumUndersized`。活节点超过 32 个时 `OverLimit` 拒绝新激活，无状态协议与本机 Task 仍可运行 |
+Resident 与显式内存 Cron 按 [gossip 成员视图](FABRIC.md#2-成员和-mesh)计算归属，靠放置 quorum 和存储 `fence` 防止两个进程同时写，不维护共识日志。适用前提见[产品约定](../../../docs/reference/SPEC.md#1-产品定义)，各类故障下的表现见[容错边界](#7-容错边界)。

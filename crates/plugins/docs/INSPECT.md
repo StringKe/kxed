@@ -1,12 +1,14 @@
 # 排查慢请求
 
+[官方插件](README.md)
+
 用 `GET /inspect/requests` 按请求编号、状态或路由查当前进程最近的请求、SQL 和告警。记录保存在内存中，重启后清空。要从业务页面查看本人的记录，使用[页面调试条](DEBUG-BAR.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["inspect"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["inspect"] }
 ```
 
 运维端口没有认证。只绑定回环或受限私网地址。调试构建默认采集，发布构建需在 `inspect.toml` 中加 `enabled = true`。监听地址写在 `server.toml` 的 `[management]` 中。

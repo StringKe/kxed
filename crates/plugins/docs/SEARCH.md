@@ -1,12 +1,14 @@
 # 全文检索
 
+[官方插件](README.md) · [文章检索示例](../../../examples/search/README.md)
+
 按关键词搜索并返回最新模型，用 `Search::search`。只要索引主键，用 `Search::keys`。从零运行见[检索教程](../../../docs/guide/09-search.md)。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "seaorm-sqlite",
     "search",
 ] }

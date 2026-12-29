@@ -10,8 +10,8 @@
 
 独立使用时依赖 `kxed-ledger`，SQL 后端的包特性为 `storage-sql`。使用主包时启用 `ledger`，从 `kxed::plugins::ledger` 导入。SQL 存储还需要 `ledger-sql`，以及 `seaorm-sqlite` 或 `seaorm-postgres`。
 
-一次调用可能包含多条业务结果。先处理调用错误，再逐笔核对有效金额与幂等命中。遇到提交结果未知时，保留原始单号，按[结果与恢复](docs/LEDGER.md#如何判断一批转账的结果)核对。
+一次调用可能包含多条业务结果。先处理调用错误，再逐笔核对有效金额与幂等命中。遇到提交结果未知时，保留原始单号，按[结果与恢复](../plugins/docs/LEDGER.md#如何判断一批转账的结果)核对。
 
-[记账教程](../../docs/guide/27-ledger.md) · [存储与结算规则](docs/LEDGER.md) · [集群示例](../../examples/consensus-ledger/README.md)
+[记账教程](../../docs/guide/27-ledger.md) · [存储与结算规则](../plugins/docs/LEDGER.md) · [集群示例](../../examples/consensus-ledger/README.md)
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

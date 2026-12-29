@@ -17,7 +17,9 @@ rust-version = "1.101.0"
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite", "notify"] }
 ```
 
-新建 `config/database.toml`（通知表与业务表共用这个库，记得把 `billing.sqlite*` 加入 `.gitignore`）。
+通知表与业务表共用一个库。把生成的 `billing.sqlite*` 文件加入 `.gitignore`。
+
+新建 `config/database.toml`。
 
 ```toml
 url = "sqlite://billing.sqlite?mode=rwc"

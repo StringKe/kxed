@@ -151,7 +151,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127
 503
 ```
 
-两个节点只剩一个时无法形成多数派。此时 A 仍能接收 HTTP 请求，但会拒绝处理房间消息。去掉 `--output /dev/null` 查看响应体，核对 `resident_unavailable`，再查 A 的 `/readyz` 是否提示 `placement degraded`。
+多数派指超过预期实例数一半的节点。两个节点只剩一个时无法形成多数派。此时 A 仍能接收 HTTP 请求，但会拒绝处理房间消息。去掉 `--output /dev/null` 查看响应体，核对 `resident_unavailable`，再查 A 的 `/readyz` 是否提示 `placement degraded`。
 
 按原命令重启 B。等两个端口重新就绪，再从 A 和 B 各写一次，确认它们重新使用同一持有进程，且计数连续。若房间重新激活，第一次计数可能重回 1。需要接管后保留历史数据时，参照[房间状态保存](14-residents.md#让新实例接手房间)。
 
@@ -171,7 +171,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127
 | --- | --- | --- |
 | 刚启动前几秒 `/readyz` 返回 `503` `resident takeover pending` | 多实例冷启动或视图变更后的默认 7.5 秒接管保护期 | 等待保护期结束，`/readyz` 会自动变为 `200` |
 | 监听 `0.0.0.0` 时启动失败 | 跨机监听缺少 `fabric.psk`、`advertise_cidr`、`server.management.bind` 或 `SecurityPlugin` | 按[集群部署说明](../how-to/SCALING.md)检查密钥、网卡和管理端口 |
-| 启动拦截提示某组件仍用本地内存后端 | 启用组网后 Session、Cache、限流、Task 或状态机未切到共享后端 | 开启 `cluster-backends` 切至共享 Redis / SQL，或将确需单机独立的项加入 `fabric.allow_process_local` |
+| 启动拦截提示某组件仍用本地内存后端 | 启用组网后 Session、Cache、限流、Task 或状态机未切到共享后端 | 开启 `cluster-backends` 只编入 Redis 驱动，还要把对应插件的 `backend` 设为 `redis`，或改用共享 SQL 后端。Task 存储也要指向共享库。确实要各实例独立的项加入 `fabric.allow_process_local` |
 | 2 实例停掉 1 个后房间调用返回 `503` | 2 实例的多数派为 2，单机存活无法排除网络分区脑裂 | 生产环境至少部署 3 实例（`expected_nodes = 3`）以容忍单实例下线 |
 
-继续阅读 [扩容指南](../how-to/SCALING.md)、[`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)、[部署指南](../../deploy/README.md)。
+继续阅读 [扩容指南](../how-to/SCALING.md)、[`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)、[部署指南](../../deploy/README.md)、[跨节点任务示例](../../examples/procedure-cluster/README.md)、[房间计数器示例](../../examples/resident-sql/README.md)。

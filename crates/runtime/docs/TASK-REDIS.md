@@ -1,6 +1,8 @@
 # 用 Redis 或 Valkey 存储任务
 
-`RedisTaskStore` 在 Redis 或 Valkey 上保存任务、Cron、MapReduce 子图和死信，支持单机、主备、Sentinel 和 Cluster 四类拓扑。需要与业务 SQL 一起提交时，改用 [SQL 事务内接纳](STORAGE.md#事务内接纳)。
+[运行时](../README.md)
+
+`RedisTaskStore` 在 Redis 或 Valkey 上保存任务、Cron、MapReduce 子图和死信，支持单机、主备、Sentinel 和 Cluster 四类拓扑。需要与业务 SQL 一起提交时，改用 [SQL 事务内接纳](TASK-STORAGE.md#事务内接纳)。
 
 ## 接入
 
@@ -32,18 +34,18 @@ namespace = "orders"
 
 也可将 `backend` 写成 `"valkey"`。非空的 `tasks.storage.url` 优先于 `redis.url`。两个地址都缺失时配置报错。若省略 `backend`，单独设置 `redis.url` 不会让任务改用 Redis。复用地址时，[任务存储](../src/task/storage/redis/connection.rs)仍创建自己的连接池。连接数、超时和租约见[任务配置](../../../docs/reference/CONFIGURATION.md)。
 
-在服务的工作目录运行 `./app about`，核对 `task_storage` 与实际 URL 的协议一致。随后按[后端检查步骤](STORAGE.md#检查实际后端和恢复任务)核对队列。同一应用的各进程要使用同一个数据库编号和命名空间。`namespace` 仅允许 1..=128 个 ASCII 字母、数字与 `._-`，上例的键前缀为 `kxed:task:{orders}`，所有任务、图、Cron、死信与控制键均落在同一 Cluster 槽位。
+在服务的工作目录运行 `./app about`，核对 `task_storage` 与实际 URL 的协议一致。随后按[后端检查步骤](TASK-STORAGE.md#检查实际后端和恢复任务)核对队列。同一应用的各进程要使用同一个数据库编号和命名空间。`namespace` 仅允许 1..=128 个 ASCII 字母、数字与 `._-`，上例的键前缀为 `kxed:task:{orders}`，所有任务、图、Cron、死信与控制键均落在同一 Cluster 槽位。
 
 | 问题 | 处理 |
 | --- | --- |
 | 启动或健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")` | 在实际连接的主节点（Cluster 下为 `{namespace}` 所属主节点）关闭淘汰策略 |
-| 主备切主后返回 `Unavailable` 或连到只读副本 | 非 Cluster 模式核验 `INFO replication`，识别 `role:slave` / `role:replica` 与运行期 `READONLY` 并主动重连解析新主；Cluster 模式定向刷新槽位拓扑；托管服务禁用 `INFO replication` 时优雅放行 |
+| 主备切主后返回 `Unavailable` 或连到只读副本 | 非 Cluster 模式核验 `INFO replication`，识别 `role:slave` / `role:replica` 与运行期 `READONLY` 并主动重连解析新主；Cluster 模式定向刷新槽位拓扑；托管服务禁用 `INFO replication` 时跳过这项检查 |
 | 账户权限不足 | 允许 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 和字符串、Hash、ZSET 读写。空库首次写 `:format` 另需带 `KEYS[1]` 的 `EVAL` 与 `SCAN`（Cluster 下定向 `{namespace}` 所属主节点） |
 | 自行组装运行时 | 用 `TaskPlugin::with_redis_storage`。自管连接在 drain 后调 `RedisTaskStore::close` |
 
 ## 原子操作与恢复
 
-Lua 脚本在主端点原子地更新状态，用服务端 `TIME` 计算[租约与过期时间](STORAGE.md#taskservice-接入)。
+Lua 脚本在主端点原子地更新状态，用服务端 `TIME` 计算[租约与过期时间](TASK-STORAGE.md#taskservice-接入)。
 
 每次调用用唯一的 nonce 核对 `[nonce, reply]`。不匹配时读返回 `Unavailable`，写返回 `CommitUnknown`。Fred 禁用隐式重试，断线前未发出的命令由 `kxed-fred` 放弃。
 
@@ -57,7 +59,7 @@ Lua 脚本在主端点原子地更新状态，用服务端 `TIME` 计算[租约�
 
 一次 Lua 调用最多扫描 128 条记录。客户端最多续领 8 批，满 250ms 就返回已得租约。
 
-队列暂停、并发调整、维护、节点发现和单个 Cron 计划的暂停都走[共享控制行](STORAGE.md#队列控制与互斥键)。暂停计划后仍能在 `:cron-catalog` 找到它。通过 `cron_schedule_page` 查 `paused`，调用 `resume_cron` 恢复，保留计划原有的游标和错过触发策略。
+队列暂停、并发调整、维护、节点发现和单个 Cron 计划的暂停都走[共享控制行](TASK-STORAGE.md#队列控制与互斥键)。暂停计划后仍能在 `:cron-catalog` 找到它。通过 `cron_schedule_page` 查 `paused`，调用 `resume_cron` 恢复，保留计划原有的游标和错过触发策略。
 
 元数据缺失、类型错误或解码失败时，脚本把该记录移入 `:quarantine`，记录带 `task_id` 的错误日志，继续处理其余任务。累计 5 次无法解释则标记 `Failed`。
 

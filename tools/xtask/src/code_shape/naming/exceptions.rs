@@ -55,8 +55,21 @@ pub(crate) const ALERTS: &[&str] = &["Watchdog"];
 /// 不带情形词的 HTTP 通用错误码。
 pub(crate) const ERROR_CODES: &[&str] = &["app_error"];
 
-/// 照抄上游缓存库术语的配置键（moka 的 time_to_live 与 time_to_idle 成对）。
-pub(crate) const CONFIG_KEYS: &[&str] = &["cache.time_to_idle"];
+/// 沿用既有叫法的配置键：缓存照抄 moka 的 time_to_live/time_to_idle，identity 保留整数秒字段名。
+pub(crate) const CONFIG_KEYS: &[&str] = &[
+    "cache.time_to_idle",
+    "identity.policy.credentials.oauth.telegram_max_age_secs",
+    "identity.policy.credentials.totp.pending_ttl_secs",
+    "identity.policy.sessions.app_device.absolute_ttl_secs",
+    "identity.policy.sessions.app_device.idle_ttl_secs",
+    "identity.policy.sessions.guest.absolute_ttl_secs",
+    "identity.policy.sessions.recent_auth_ttl_secs",
+    "identity.policy.sessions.session_ticket_ttl_secs",
+    "identity.policy.sessions.web.absolute_ttl_secs",
+    "identity.policy.sessions.web.idle_ttl_secs",
+    "identity.policy.sessions.web.last_seen_throttle_secs",
+    "identity.session_read_cache_ttl_secs",
+];
 
 /// plugin 上登记业务组件的动词：每次调用登记一个 guard、迁移器、seeder 或页面，与 `App::plugin` 同属装配 DSL，不是配置项。
 pub(crate) const PLUGIN_REGISTRATIONS: &[&str] = &[

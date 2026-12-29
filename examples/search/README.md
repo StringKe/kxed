@@ -2,9 +2,11 @@
 
 写入三篇文章。按关键词搜索，添加分类过滤，再删除文章，检查索引更新。
 
+写法见[全文检索教程](../../docs/guide/09-search.md)和[检索手册](../../crates/plugins/docs/SEARCH.md)。
+
 ## 启动
 
-在仓库根目录运行。显式启用 `task-sqlite`，供示例调用 `begin_write()`。默认业务库是当前目录的 `search.sqlite`，每次启动会从已有文章重建内存索引。下面使用临时空库，避免误删之前的文章。
+在仓库根目录运行。[示例清单](Cargo.toml)已启用示例调用 `begin_write()` 所需的 `task-sqlite`，下面命令里的 `--features kxed/task-sqlite` 可以省略。默认业务库是当前目录的 `search.sqlite`，每次启动会从已有文章重建内存索引。下面使用临时空库，避免误删之前的文章。
 
 ```bash
 demo_dir="$(mktemp -d)"

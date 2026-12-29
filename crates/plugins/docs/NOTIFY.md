@@ -1,5 +1,7 @@
 # 站内信与外部通知
 
+[官方插件](README.md)
+
 站内信和业务记录一起提交。外部渠道先写待发记录，再由 `NotifyRelay` 投递。使用 `HttpChannel` 时另开 `http-client`。见[通知教程](../../../docs/guide/13-notifications.md)。
 
 ```mermaid
@@ -16,7 +18,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "notify",
     "seaorm-sqlite",
     "seaorm-migration",
@@ -140,12 +142,12 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 
 收件人（`Recipient`）寻址与多租户隔离规则：
 
-- **按 Guard 隔离用户收件人**：有登录上下文时传 `identity.uid()`，后台任务只有用户 ID 时传 `Uid::of(&ctx.default_guard()?, id)`（格式 `<guard>:<subject>`，严禁传不带 guard 的裸字符串 ID）。
+- **按 Guard 隔离用户收件人**：有登录上下文时传 `identity.uid()`，后台任务只有用户 ID 时传 `Uid::of(&ctx.default_guard()?, id)`（格式 `<guard>:<subject>`）。不要传不带 guard 的裸字符串 ID，不同 guard 下的同一个 ID 会指向不同的人。
 - **组织或项目级收件人**：使用 `Recipient::entity("team", id)`，支持写入站内信与自定义应用通道（不支持在线连接 `push`）。多租户应用若希望同一用户的站内信按租户独立分箱，可用 `Recipient::entity("member", format!("{tenant}:{user}"))` 存取站内信，另用 `identity.uid()` 触发实时推送。
 
 ### 站内信
 
-调用 `ctx.notifications(&to)` 获取绑定该收件人的站内信查询与状态更新句柄（`to` 必须取自已认证身份，切勿直接取客户端入参）：
+调用 `ctx.notifications(&to)` 获取绑定该收件人的站内信查询与状态更新句柄。`to` 要取自已认证身份。直接用客户端传来的值，调用者就能读别人的站内信。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -221,7 +223,7 @@ fn notify_plugin() -> NotifyPlugin {
 }
 ```
 
-重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；通道可覆写 `NotifyChannel::deliver_outcome` 返回 `ChannelOutcome::Delivered`、`ChannelOutcome::Dropped`（不进死信）、`ChannelOutcome::RetryAfter(delay)`（按上游限速退避）或 `ChannelOutcome::Uncertain`（请求已发但结局不明，严禁重试，直接带 `[uncertain]` 标记移入死信等待人工核对）。直接返回 `Err` 时，`NotExecuted` / `Indeterminate` 退避重试，`Settled` 直接移入死信。
+重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；通道可覆写 `NotifyChannel::deliver_outcome` 返回 `ChannelOutcome::Delivered`、`ChannelOutcome::Dropped`（不进死信）、`ChannelOutcome::RetryAfter(delay)`（按上游限速退避）或 `ChannelOutcome::Uncertain`（请求已发出但结果不明，框架为避免重复发送不再重试，直接带 `[uncertain]` 标记移入死信等待人工核对）。直接返回 `Err` 时，`NotExecuted` / `Indeterminate` 退避重试，`Settled` 直接移入死信。
 
 ### Web Push 与 FCM 推送通道
 
@@ -347,7 +349,7 @@ fn database() -> SeaOrmPlugin {
 
 ## 配置
 
-| key | default | contract |
+| 配置键 | 默认值 | 含义与范围 |
 | --- | ---: | --- |
 | `notify.batch_size` | `100` | 单轮领取的 Outbox 行数上限，范围 `1..=1000` |
 | `notify.delivery_concurrency` | `8` | 单轮并发投递的不同收件人数上限（同一收件人的多条通知严格按序串行投递），范围 `1..=64` |
@@ -381,8 +383,10 @@ fn database() -> SeaOrmPlugin {
 | --- | --- |
 | `notify status` | 查看各通道当前待投递积压数、最老等待秒数与死信数 |
 | `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 分页查看死信详情与失败原因 |
-| `notify dead retry (<id>... \| --all) [--channel <name>]` | 将指定或全部死信重新放回 Outbox 投递（单次至多 10,000 条） |
-| `notify dead purge (<id>... \| --all) [--channel <name>]` | 提前物理删除死信记录（破坏性命令，非交互终端带 `--force`） |
+| `notify dead retry (<id>... \| --all) [--channel <name>] [--after <id>] [--dry-run]` | 将指定或全部死信重新放回 Outbox 投递。`--all` 单次至多 10,000 条，还有剩余时结果带 `next`，用 `--after <next>` 接着处理。`--channel` 和 `--after` 只能与 `--all` 同用 |
+| `notify dead purge (<id>... \| --all) [--channel <name>] [--dry-run]` | 提前物理删除死信记录（破坏性命令，非交互终端带 `--force`）。`--all` 单次至多 10,000 条，再次运行继续删除 |
+
+`retry` 和 `purge` 加 `--dry-run` 只预览会处理哪些死信，不改存储。
 
 开启主包 `notify` 特性后，`/metrics` 自动输出以下指标（`NotifyError` 映射为 400 `notify_invalid_request`、503 `notify_unavailable` 与 500 `notify_failed`）：
 

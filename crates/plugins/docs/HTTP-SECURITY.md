@@ -1,12 +1,14 @@
 # HTTP 安全与限流
 
+[官方插件](README.md)
+
 `SecurityPlugin` 检查 Host、来源和请求体大小，设置安全响应头并执行限流。多个实例共用计数时开启 `security-redis`。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["security"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["security"] }
 ```
 
 示例按直连部署，允许 `https://app.example.com` 跨域访问。登录路径每个来源每分钟最多 10 次。使用反向代理时先[配置可信代理](#来源-key-与限流)。
@@ -57,6 +59,8 @@ async fn main() -> kxed::Result<()> {
 
 `#[query]`、`#[mutation]` 和 `#[subscription]` 可声明 `rate_limit = QUOTA`。登录后按 `(guard, subject, tenant)` 计数，`public` 匿名调用按客户端 IP 计数。超限返回 429 `rate_limited` 和 `Retry-After`。进程内嵌套的 `ctx.call` 不重复扣减。
 
+### 在代码里判定和退还额度
+
 原生路由或需要按结果退还额度时，用 `ctx.rate_limiter()?`。两种方式都使用 `security.rate_limit.backend`。下例先扣一次登录额度，验证成功后清空该用户名和来源的记录。`password_matches` 仅作占位，接入时换成真实校验。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
@@ -95,6 +99,20 @@ async fn login(ctx: AppCtx, client: ClientIp, Form(form): Form<LoginForm>) -> Re
 | `peek(&quota, key)` | 只查余量，等价于 `cost = 0` |
 | `refund(&quota, key, count)` | 原子退回 `count` 次，适合多人共享来源额度，保留其他人的失败记录 |
 | `clear(&quota, key)` | 清空该键的记录，恢复满额 |
+
+按数量计费、失败要退回时，先用 `hit` 一次扣够，确认操作没有做成再 `refund`。额度不足时 `hit` 整笔拒绝并返回错误，不会扣一部分。
+
+<!-- 不编译：EXPORT_ROWS、export 与 rows 由应用定义 -->
+```rust,ignore
+let limiter = ctx.rate_limiter()?;
+limiter.hit(&EXPORT_ROWS, &member_id, rows).await?;
+if let Err(error) = export(&ctx, rows).await {
+    limiter.refund(&EXPORT_ROWS, &member_id, rows).await?;
+    return Err(error);
+}
+```
+
+客户端断开会取消处理函数，这时 `refund` 不会执行，额度按已使用计。结果不确定时不要退回，否则重试能绕过限额。
 
 用表单用户名等未认证输入作为键时，同时设置 `security.rate_limit.routes` 限制来源。进程内业务计数表最多容纳 65,536 个键，满表后新键返回 503 `rate_limit_unavailable`。
 
@@ -235,7 +253,9 @@ Redis 报错或超过 `backend_timeout` 时按 `security.rate_limit.on_backend_f
 - `local`（默认）：退回本进程内同额度的 GCRA 限流器继续处理请求，累计 `kxed_security_rate_backend_fallback_total` 并在 60s 抑制窗口内记录带原因的 `warn`；
 - `reject`：故障关闭，返回 503 `rate_limit_unavailable` 与 `Retry-After: 1`，累计 `kxed_security_reject_total{reason="rate_backend"}`。
 
-连续 3 次 Redis 失败或超时后自动打开短路冷却窗口（5s），窗口内所有请求直接走本地/拒绝策略不再逐个叠加 `backend_timeout`，到期由单个请求试探恢复；恢复后在 60s 抑制窗口内记录恢复 `warn` 并重新共享计数。登录、验证码、二步验证等防爆破限流经业务 `RateLimiter` / `IdentityRateLimiter` / OTP 独立路径执行，**保持严格 fail-closed，不随 `on_backend_failure` 放宽**。业务 `RateLimiter` 因 Redis 超时或报错返回 503 时记录一条带原因的 `warn`（`kxed::security`，`event="rate_limiter_unavailable"`，字段 `reason`、`timeout_ms`、`suppressed`），60 秒内合并成一条。
+连续 3 次 Redis 失败或超时后，插件在 5 秒内不再访问 Redis，请求直接走 `local` 或 `reject` 策略，不用逐个等待 `backend_timeout`。5 秒到期后由一个请求试探 Redis。恢复后重新共享计数，并记录一条 `warn`（60 秒内最多一条）。
+
+登录、验证码、二步验证等防爆破限流走业务 `RateLimiter`、`IdentityRateLimiter` 或 OTP 自己的路径。**这些限流在 Redis 故障时直接拒绝请求，不受 `on_backend_failure` 影响。** 业务 `RateLimiter` 因 Redis 超时或报错返回 503 时记录一条带原因的 `warn`（`kxed::security`，`event="rate_limiter_unavailable"`，字段 `reason`、`timeout_ms`、`suppressed`），60 秒内合并成一条。
 
 用 `config check` 核对 `backend`、`requests_per_second`、`burst` 和 `routes` 的[集群一致性](../../../docs/reference/CONFIGURATION.md#集群一致键)。
 
@@ -254,6 +274,7 @@ Redis 报错或超过 `backend_timeout` 时按 `security.rate_limit.on_backend_f
 | `security.cors.allow_credentials` | `false` | 是否允许跨域携带凭据（禁止与 `"*"` Origin 同时开启） |
 | `security.cors.enforce_websocket_origin` | `true` | 是否校验 WebSocket 升级请求的 `Origin` |
 | `security.cors.exempt_path_prefixes` | `[]` | [跳过 CORS 的目录](#静态资源与-cors)，按路径段匹配。最多 64 个不重复的非根规范前缀 |
+| `security.cors.exempt_paths` | `[]` | [跳过 CORS 的单个文件](#静态资源与-cors)，按精确路径匹配。最多 64 个不重复的非根规范路径 |
 | `security.cors.websocket_origin_exempt_paths` | `[]` | 仅跳过 WebSocket 来源检查，精确匹配。最多 64 个不重复的非根规范路径 |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | CORS 预检放行的请求头（最多 64 项，显式配置时整体替换默认四项） |
 | `security.csrf.enabled` | `true` | 是否拦截浏览器跨站非安全方法写请求 |
@@ -274,7 +295,7 @@ Redis 报错或超过 `backend_timeout` 时按 `security.rate_limit.on_backend_f
 | `security.headers.x_content_type_options` | `"nosniff"` | 固定为 `nosniff` |
 | `security.headers.referrer_policy` | `"same-origin"` | 控制浏览器发送 `Referer` 的范围 |
 
-两个路径豁免列表都不接受 `/`、尾斜杠、点段或百分号转义。例如写 `/assets`，不要写 `/assets/`。
+三个路径豁免列表都不接受 `/`、尾斜杠、点段或百分号转义。例如写 `/assets`，不要写 `/assets/`。
 
 默认仅在进程内 TLS 或可信代理传入 `X-Forwarded-Proto: https` 时下发 HSTS。下游已设置 CSP 时保留原值，包括 Livecell 页面。其余页面依次使用显式策略、配置预设、`SecurityPlugin::new().with_csp_preset(CspPreset::Ssr)` 指定的预设，最后使用 `Strict`。
 

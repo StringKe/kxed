@@ -1,14 +1,14 @@
 # 单账号设备租约
 
+[官方插件](README.md)
+
 同一账户只能在一台设备操作时，按 `Uid` 申请租约。其他设备可查看持有者或请求接管。多进程部署需要共享缓存。
 
 ## 快速接入
 
-`session-lease` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "auth",
     "session-lease",
     "cache-redis",
@@ -85,7 +85,7 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | `Taken { holder }` | 409 `device_lease_taken` | 其他设备正持有有效租约；前端可提示用户是否调用 `takeover` 接管 |
 | `Lost` | 409 `device_lease_lost` | 续期时租约已过期或已被其他设备接管；纯 HTTP 客户端在下一次续期/操作时据此退出操作态 |
-| `Conflict` | 409 `device_lease_conflict` | 两台新设备在同一瞬间并发 `takeover` 触发 CAS 冲突；重读后重试即可 |
+| `Conflict` | 409 `device_lease_conflict` | `acquire` 或 `takeover` 写入时持有者被并发修改；重读后重试即可 |
 | 缓存后端错误 | 沿用 `CacheError`（503/504 等） | 底层 Redis 超时或不可用 |
 
 ### 断线后如何恢复

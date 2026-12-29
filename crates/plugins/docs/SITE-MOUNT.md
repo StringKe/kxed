@@ -1,12 +1,14 @@
 # 按主机名挂载站点产物
 
+[官方插件](README.md)
+
 `SiteMountPlugin` 把对象存储里的静态站点产物按请求 `Host` 挂到 HTTP 兜底路由。应用自有路由优先匹配；其余请求按运行期注册表找到产物前缀与版本，按需拉取、校验并缓存后返回。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["site-mount"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["site-mount"] }
 ```
 
 站点挂载依赖[对象存储](OBJECT-STORE.md)插件，主包的 `site-mount` 特性会一并启用 `object-store`。在 `site_mount.toml` 配置本机缓存目录，对象存储仍由 `object_store.toml` 配置。
@@ -70,7 +72,9 @@ async fn main() -> kxed::Result<()> {
 
 服务按请求 `Host`（缺失时用 URI authority）定位主机，忽略大小写、端口和末尾的点。未登记的主机名返回 404；配置了 `fallback_host` 且该主机已登记时改用它的产物。已下线的主机一律返回 410，不走兜底。主机之间按各自的键根隔离。
 
-站点挂载是主路由的最内层兜底：应用路由和其他插件路由先匹配，都没命中才按主机出页。与 `LivecellPlugin::with_hosts` 同时注册时，两者的注册顺序不影响结果。后台主机上的请求先交给 Livecell，Livecell 未命中的路径再回到应用路由与站点挂载；其他主机名跳过 Livecell，`/account`、`/_livecell` 等后台路径在这些主机上不可达。后台主机通常不在注册表里，配置了 `fallback_host` 时，后台主机上 Livecell 与应用都未命中的路径会落到兜底站点。主路由已有别的 fallback（如应用自行设置的兜底路由）时启动失败，并在错误里指出 `SiteMountPlugin`。
+站点挂载是主路由的最内层兜底。应用路由和其他插件路由先匹配，都没命中才按主机出页。
+
+与 `LivecellPlugin::with_hosts` 同时注册时，两者的注册顺序不影响结果。后台主机上的请求先交给 Livecell，Livecell 未命中的路径再回到应用路由与站点挂载；其他主机名跳过 Livecell，`/account`、`/_livecell` 等后台路径在这些主机上不可达。后台主机通常不在注册表里，配置了 `fallback_host` 时，后台主机上 Livecell 与应用都未命中的路径会落到兜底站点。主路由已有别的 fallback（如应用自行设置的兜底路由）时启动失败，并在错误里指出 `SiteMountPlugin`。
 
 | 请求 | 匹配规则 |
 | --- | --- |

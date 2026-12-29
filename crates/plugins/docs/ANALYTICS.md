@@ -1,14 +1,14 @@
 # 聚合查询与数据湖
 
+[官方插件](README.md)
+
 按天汇总订单时，用 `AnalyticsQuery` 声明维度和指标。已有报表 SQL 时用 `RawQuery`。按关键词查订单见[全文检索](SEARCH.md)。
 
 ## 快速接入
 
-`analytics` 需要当前源码。下例假设应用与 `kxed` 仓库在同一父目录，路径和本地补丁见[源码接入](../../../docs/how-to/UPGRADING.md#在独立项目试用当前源码)。
-
 ```toml
 [dependencies]
-kxed = { path = "../kxed/crates/kxed", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "seaorm-sqlite",
     "analytics",
 ] }

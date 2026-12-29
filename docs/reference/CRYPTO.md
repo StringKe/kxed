@@ -1,10 +1,12 @@
 # 加密与签名
 
+[参考手册](README.md)
+
 保护敏感数据用 `ctx.crypto()?`。需要让客户端读取内容并防止篡改时，用 `ctx.signer()?`。第三方回调见 [Webhook 验签](#webhook)。
 
 | 场景 | 选择 |
 | --- | --- |
-| 客户端携带一段服务端可读的加密数据 | `Crypto::encrypt` 与 `decrypt`，签发和读取时使用相同的 `purpose` |
+| 客户端携带一段服务端可读的加密数据 | [`Crypto::encrypt` 与 `decrypt`](#加解密数据)，签发和读取时使用相同的 `purpose` |
 | 应用自行保存需要恢复的敏感字段 | [`encrypt_secret_with_aad`](#迁移敏感字段)，把密文绑定到对应记录和用途 |
 | 分享有时效的下载链接 | `Signer::sign_url` 配合 `require_signature()`，使用包含路由前缀的路径 |
 | 同一域名下部署多套应用 | `Cookies::scoped()` 按 `app.slug` 或 `app.name` 区分 Cookie。未配置应用前缀时保留原名，`__Host-` 和 `__Secure-` 仍位于最前 |
@@ -43,6 +45,29 @@ BLAKE3 `derive_key` 按用途派生加密、签名和扩展密钥，同时生成
 | `Cookies::add_signed` | `base64url(MAC).到期 unix 秒.原值` | MAC 同时绑定 Cookie 名称、到期秒数与原值 |
 | `Cookies::add_private` | 同 `encrypt`，明文内嵌 8 字节大端到期秒加原值 | AAD 绑定 Cookie 名称，无法挪到其他名称下解密 |
 
+## 加解密数据
+
+`ctx.crypto()?` 返回用 `app.key` 的 `Crypto` 句柄。每个方法都要一个 `purpose` 字符串。`purpose` 是这段密文的用途标签，解密时必须与加密时完全一致。
+
+<!-- 不编译：示意在处理函数里加密并读回成员手机号 -->
+```rust,ignore
+let crypto = ctx.crypto()?;
+let purpose = format!("members.phone:{}", member.id);
+let sealed = crypto.encrypt_string(&purpose, &phone)?;
+let opened = crypto.decrypt_string(&purpose, &sealed)?;
+```
+
+| 数据 | 方法 |
+| --- | --- |
+| 字节 | `encrypt`、`decrypt` |
+| 字符串 | `encrypt_string`、`decrypt_string` |
+| 可序列化的结构体 | `encrypt_json`、`decrypt_json` |
+
+- `purpose` 带上表名、列名和记录 ID。只写 `"phone"` 时，有数据库写权限的人能把一行的密文贴到另一行。
+- 用途不对、内容被改或密钥不对，都返回同一个错误，对应 400 `decrypt_failed`。
+- 换钥后旧密文仍能解开，前提是旧密钥在 `app.previous_keys` 里。读到数据后用 `needs_reencrypt(&sealed)` 判断是否要重新加密写回。
+- `needs_reencrypt` 只认这一节的格式。下一节的 `kxed:v1:` 密文不带密钥编号，它一律返回 `false`，换钥时要把全部记录重写一遍。
+
 ## 迁移敏感字段
 
 `ctx.encrypt_secret_with_aad(value, aad)` 和 `ctx.decrypt_secret_with_aad(stored, aad)` 处理 `kxed:v1:` 格式的字段。例如将稳定的记录 ID 和列名拼成 `aad`，加密和解密必须提供完全相同的字节。变更记录 ID 或列名前先安排迁移。不同用途的密文和签名不能互换。
@@ -53,7 +78,7 @@ BLAKE3 `derive_key` 按用途派生加密、签名和扩展密钥，同时生成
 2. 过渡期读取用 `decrypt_secret_or_plaintext_with_aad`。没有前缀时返回原值，有前缀时依次使用当前密钥和旧密钥解密。若失败，保留原记录并检查密钥和附加数据。`is_encrypted_secret` 只检查前缀，无法确认内容有效。
 3. 将明文记录和需要轮换的旧密文用当前密钥重新加密。抽查新值能用相同附加数据解密、改用其他记录的附加数据会失败。确认迁移完成后切到严格的 `decrypt_secret_with_aad`。
 
-无附加数据时使用对应的不带 `_with_aad` 的方法。展示给操作人员时可调用 `mask_secret`，空值仍为空，短值显示 `***`，其余只保留首尾各四个字符。核对轮换、前缀和篡改失败路径见[敏感字段测试](secret_tests.rs)。
+无附加数据时使用对应的不带 `_with_aad` 的方法。展示给操作人员时可调用 `mask_secret`，空值仍为空，短值显示 `***`，其余只保留首尾各四个字符。核对轮换、前缀和篡改失败路径见[敏感字段测试](../../crates/core/src/crypto/secret_tests.rs)。
 
 ## 轮换
 

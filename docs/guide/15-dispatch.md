@@ -66,7 +66,7 @@ pub(crate) async fn check(
 }
 ```
 
-新建 `src/main.rs`，挂载 `/review` 路由（`reviewed_by` 返回实际执行该函数的进程 PID）。
+新建 `src/main.rs`，挂载 `/review` 路由。
 
 ```rust
 mod review;
@@ -133,7 +133,7 @@ let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
 Ok(Json(reviewed?))
 ```
 
-`new(3)` 包含首次调用，最多补两次，分别等待 100 毫秒和 200 毫秒。默认只重试确认未执行的调用。这里的审核只读，所以用 `.idempotent()` 允许在结果未知时重试。这个声明不会替应用去重，`text_blocked` 仍会直接返回。
+`new(3)` 包含首次调用，最多补两次。两次等待的上限依次是 100 毫秒和 200 毫秒，框架在上限的一半到上限之间随机取值，避免多个调用方同时重发。默认只重试确认未执行的调用。这里的审核只读，所以用 `.idempotent()` 允许在结果未知时重试。这个声明不会替应用去重，`text_blocked` 仍会直接返回。
 
 分发调用没有供客户端事后查询的任务 ID。需要请求结束后继续查进度，或重启后从断点恢复时，改用[持久化任务](10-tasks.md#提交与结果)。
 
@@ -141,8 +141,8 @@ Ok(Json(reviewed?))
 
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
-| 在 `#[dispatch]` 函数里调 `ctx.identity()` 总是 `None` | `#[dispatch]` 是纯粹的计算分发原语，不自动跨进程携带 HTTP 登录会话 | 在网关 handler 先完成鉴权再把用户 ID 当参数传入，或改用带 `dispatch` 属性的 Procedure |
+| 在 `#[dispatch]` 函数里调 `ctx.identity()` 总是 `None` | `#[dispatch]` 函数可能在本机或别的节点执行，两种情况都不携带 HTTP 登录会话 | 在 HTTP handler 里先完成鉴权再把用户 ID 当参数传入，或改用带 `dispatch` 属性的 Procedure |
 | 编译提示返回类型不可作为 `#[dispatch]` 返回值 | 参数、返回值或错误类型未同时实现 `Serialize` 与 `Deserialize` | 给自定义返回与错误类型补上 `#[derive(Serialize, Deserialize)]` |
-| 在运维子命令里调用返回 `503`（`NoExecutor`） | 单次子命令进程不启动工作池也不连入 Fabric 网格 | 子命令内改用 `ctx.submit(task).await?` 将异步工作交给常驻服务节点执行 |
+| 在运维子命令里调用返回 `503`（`NoExecutor`） | 单次子命令进程不启动工作池，也不加入集群 | 子命令内改用 `ctx.submit(task).await?` 将异步工作交给常驻服务节点执行 |
 
 继续阅读 [SPEC 第 7.8 节](../reference/SPEC.md#78-result-dispatch)、[SPEC 的跨能力调用一览](../reference/SPEC.md#121-跨能力调用一览)、[result-dispatch 示例](../../examples/result-dispatch/README.md)。

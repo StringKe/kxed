@@ -1,5 +1,7 @@
 # 编写 kxed 插件
 
+[kxed-core](../README.md) · [插件生命周期示例](../../../examples/plugin-lifecycle/README.md)
+
 需要让多个应用共用路由、连接池或后台任务时，实现 `kxed_core::plugin::Plugin`。应用通过 `App::plugin` 注册。
 
 | 任务 | 查阅位置 |
@@ -22,10 +24,10 @@ version = "0.0.19-alpha"
 edition = "2024"
 
 [dependencies]
-kxed-core = "0.0.19-alpha"
+kxed-core = { git = "https://github.com/StringKe/kxed.git", branch = "main" }
 
 [dev-dependencies]
-kxed-core = { version = "0.0.19-alpha", features = ["testing"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -175,7 +177,11 @@ async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
 
 ## 5. 注册 HTTP 路由
 
-主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。要接住所有未命中请求的兜底路由（例如按主机出站点页）用 `ctx.http_fallback_route(router)`：它合并在主路由最内层，应用路由、其他插件路由和按 Host 分发后台的 Livecell 都在它外面，不受插件注册顺序影响；主路由已有 fallback 时启动失败并指名插件。需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
+主端口的路由或中间件在 `start` 中用 `ctx.http_transform` 注册。
+
+要接住所有未命中请求（例如按主机名返回站点页面），用 `ctx.http_fallback_route(router)`。它合并在主路由最内层，应用路由、其他插件路由和按 Host 分发后台的 Livecell 都在它外面，与插件注册顺序无关。主路由已有 fallback 时启动失败，错误里写明插件名。
+
+需要不同端口、请求体上限或启用角色时，用 `ctx.register_http_listener(name, service)` 注册[独立 HTTP 监听](../../../docs/reference/HTTP.md#独立-http-监听)。只在内网管理端口提供的接口使用 `ManagementRoutes`。
 
 ```rust
 use kxed_core::http::{Router, get, post};
@@ -212,6 +218,7 @@ async fn mail_send(ctx: AppCtx) -> Result<String, AppErr> {
 |---|---|---|
 | `ErrorPages` | 最外层改写下层非 HTML 4xx/5xx 响应（如 `TemplatesPlugin::with_error_pages`） | 单例（重复返 `DuplicateHttpStage`） |
 | `Security` | 安全头、CORS、请求体上限与限流（总超时由宿主 `server.http.handler_timeout` 提供） | 单例 |
+| `RequestScope` | 会话与认证之前建立的请求级状态（如 `SeaOrmPlugin` 写后读主库） | 每插件 1 次（重复返 `DuplicateHttpRegistration`） |
 | `Session` | 会话读写层 | 单例 |
 | `Authentication` | 解析凭据并向 `RequestContext` 的 `IdentitySet` 写入身份（故障调 `mark_unavailable` 回 503） | 单例 |
 | `Authorization` | 路径与角色权限裁决 | 单例 |
@@ -412,11 +419,11 @@ flowchart LR
 ### 错误脱敏
 
 - 密码、密钥、连接串一律使用 `SecretString`（`Debug`/`Display` 自动掩码，仅在连接处调 `expose_secret()`）；嵌套结构体中的敏感字段在顶层补标 `#[config(secret_keys = ["provider.api_key"])]` 供 `config show` 脱敏。
-- `check` 校验报错只写字段名与合法范围（如 `timeout must be between 1ms and 5m`），严禁拼入配置原值或底层 `config` 库的未脱敏报错。
+- `check` 校验报错只写字段名与合法范围（如 `timeout must be between 1ms and 5m`）。不要拼入配置原值或底层 `config` 库的报错，它们可能带出密钥和连接串。
 
 ### 配置校验失败
 
-配置未知字段（`unknown typed field`）、类型反序列化错误与 `check` 校验失败一律在预检与启动期直接拒绝启动，不为错误配置编写静默降级回退。
+配置未知字段（`unknown typed field`）、类型反序列化错误与 `check` 校验失败一律在预检与启动期直接拒绝启动。插件不要为错误配置编写静默降级回退。
 
 ## 9. managed task
 
@@ -603,7 +610,7 @@ impl Command for MailPending {
 ```
 
 - **离线与启动分档**：缺省为启动档命令；带后台消费循环的插件在 `start` 用 `CommandProcess::is_active(&ctx.app_state())` 跳过启动消费者；只读配置的命令标 `#[command(offline, owners = [P])]`，改写状态的命令标 `#[command(destructive)]`（退出码见 [SPEC 第 2 节](../../../docs/reference/SPEC.md#2-应用依赖和入口)，遇到进程内后端无法跨进程读取时返回 503）。
-- **运维端口与 `/stat` 接入**：在 `start` 向 `StatSections` 注册段落接入 `stat --remote`，或向 `ManagementRoutes` 合入只读诊断路由并在 `Plugin::routes` 返回 `RouteInfo::management`；运维面无鉴权，严禁输出凭据或业务数据。
+- **运维端口与 `/stat` 接入**：在 `start` 向 `StatSections` 注册段落接入 `stat --remote`，或向 `ManagementRoutes` 合入只读诊断路由并在 `Plugin::routes` 返回 `RouteInfo::management`；运维端口没有鉴权，这些输出不能包含凭据或业务数据。
 
 ## 14. 发布检查
 

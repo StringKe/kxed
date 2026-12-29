@@ -1,14 +1,16 @@
 # DNS 记录写入与核验
 
+[官方插件](README.md)
+
 `kxed_plugins::dns` 在 Cloudflare、Route53 与阿里云 DNS 上建、改、删记录，并按对方 DNS 的实际解析结果核验主机名是否指向期望目标。另提供通用 AWS SigV4 签名器 `kxed_plugins::aws_sigv4`，可签任意 AWS 服务的请求。ACME DNS-01 的 Cloudflare 与 Route53 写入复用同一套实现。
 
-这不是 Plugin：DNS 客户端无进程状态、无需生命周期管理，也不需要配置段；凭据由调用方在构造时传入，不写入日志，`Debug` 输出脱敏。
+这不是 Plugin。DNS 客户端没有进程状态和生命周期，也不需要配置段。凭据由调用方在构造时传入，不写入日志，`Debug` 输出脱敏。
 
 ## 快速接入
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["dns", "dns-verify"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["dns", "dns-verify"] }
 ```
 
 - `dns`：记录写入、ACS3 签名与 `AwsSigner`。
@@ -25,7 +27,7 @@ use kxed::plugins::dns::{
 use std::net::Ipv4Addr;
 
 let client = DnsRecordClient::cloudflare(CloudflareConfig::new(api_token))?;
-let owner = DnsOwner::new("gw-websites:42")?;
+let owner = DnsOwner::new("sites:42")?;
 let spec = DnsRecordSpec::new(
     "www.example.com",
     DnsRecordData::A(vec![Ipv4Addr::new(203, 0, 113, 7)]),
@@ -45,7 +47,7 @@ match client.upsert(&spec).await? {
 | --- | --- | --- |
 | `name` | `new` | 记录名，末尾点可有可无，大小写不敏感；支持通配符 `*.example.com` |
 | `data` | `new` | `A(Vec<Ipv4Addr>)`、`Aaaa(Vec<Ipv6Addr>)`、`Cname(String)`、`Txt(Vec<String>)`、Route53 的 `Alias { record_type, alias }` |
-| `owner` | `new` | 所有权标记，1 到 100 字节能打印 ASCII（不含空格） |
+| `owner` | `new` | 所有权标记，1 到 100 字节可打印 ASCII（不含空格） |
 | `ttl` | `with_ttl` | `DnsTtl::Auto`（服务商默认）或 `DnsTtl::Seconds(n)`，`0` 被拒绝 |
 | `proxied` | `with_proxied` | 仅 Cloudflare 的 A、AAAA、CNAME |
 | `zone` | `in_zone` | 覆盖客户端默认托管区 |
@@ -69,7 +71,7 @@ match client.upsert(&spec).await? {
 | Route53 | 同名 TXT 旁证记录 `_owner-<类型>.<名字>`（例如 `_owner-a.www.example.com`，内容为 owner）；新建时与原记录在同一 `ChangeBatch` 内原子写入，删除时同批删除 |
 | 阿里云 DNS | 记录的 `Remark` 字段：`AddDomainRecord` 后紧接 `UpdateDomainRecordRemark`，失败则回滚删除；`UpdateDomainRecord` 不携带 Remark，已有记录保持原标记 |
 
-Route53 选旁证 TXT 的理由：Route53 的记录集没有注释字段，`ChangeResourceRecordSets` 的 `Comment` 只是变更历史备注，不随记录保存，也无法在读取记录时校验归属。旁证 TXT 与记录处在同一托管区，可以一次原子提交，也能在第 4、5 类记录之外直接通过 `ListResourceRecordSets` 读到。
+Route53 选旁证 TXT 的理由：Route53 的记录集没有注释字段，`ChangeResourceRecordSets` 的 `Comment` 只是变更历史备注，不随记录保存，也无法在读取记录时校验归属。旁证 TXT 与记录处在同一托管区，可以一次原子提交，也能直接用 `ListResourceRecordSets` 读到。
 
 ## 各服务商参数
 
@@ -185,11 +187,11 @@ let report = verifier
 
 ## ACME DNS-01
 
-`tls-acme` 的 Cloudflare 与 `tls-acme-route53` 的 Route53 写入直接调用 `DnsRecordClient`：质询 TXT 以 `Coexist` 策略和固定 owner `kxed-acme` 写入，清理时只用 `only_values` 删除本次写入的值，保留同一名字下他人的 TXT。Route53 的跨区 CNAME 委托与成环检测改为用 `find_cname` 逐跳跟随。
+`tls-acme` 的 Cloudflare 与 `tls-acme-route53` 的 Route53 写入直接调用 `DnsRecordClient`：质询 TXT 以 `Coexist` 策略和固定 owner `kxed-acme` 写入，清理时只用 `only_values` 删除本次写入的值，保留同一名字下他人的 TXT。Route53 的跨区 CNAME 委托与成环检测用 `find_cname` 逐跳跟随。
 
 ## 用签名器调用其他 AWS API
 
-`aws_sigv4` 对任意 AWS 服务计算 AWS Signature Version 4，适合 CloudFront 等没有官方 Rust SDK 或只需少量接口的 REST+XML 服务。
+`aws_sigv4` 对任意 AWS 服务计算 AWS Signature Version 4。只调用少量接口、不想引入 AWS SDK 时用它，例如 CloudFront 这类 REST+XML 服务。管理 CloudFront 多租户分配下的租户时，直接用内置的 [CloudFront 客户端](CLOUDFRONT.md)。
 
 <!-- 不编译：应用侧片段，依赖调用方上下文与真实类型 -->
 ```rust,ignore

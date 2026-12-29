@@ -1,6 +1,6 @@
 # 员工统一身份示例（Fly + Passkey + OIDC + 受限 MCP）
 
-在单个服务内将四表统一身份底座同时接入 `FlyAccountPlugin::with_identity`、Passkey、OIDC 授权服务端（`IdentityOidcSubjects`）与受限只读 MCP（`IdentityMcpAuthenticator` + RFC 9728 发现元数据），验证各插件共用同一 `staff` Realm 且互不冲突。
+在单个服务内把四张表组成的统一身份模块同时接入 `FlyAccountPlugin::with_identity`、Passkey、OIDC 授权服务端（`IdentityOidcSubjects`）与受限只读 MCP（`IdentityMcpAuthenticator` + RFC 9728 发现元数据），验证各插件共用同一 `staff` Realm 且互不冲突。
 
 ## 启动
 

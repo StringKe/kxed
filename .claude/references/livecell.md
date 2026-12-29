@@ -12,7 +12,7 @@
 | 面板、仪表盘和后台设计 | [Fly 设计](../../crates/livecell/docs/FLY-DESIGN.md)、[设计资料](../../docs/design/README.md) |
 | Agent 后台开发技能与页面选型 | [Fly 开发技能](../skills/kxed-fly-development/SKILL.md)（同版 CLI：`ai docs show`、`ai page plan`） |
 | 完整 CRUD 与自定义组件 | [后台实作](../../crates/livecell/docs/FLY-GUIDE.md)、[组件实作](../../crates/livecell/docs/LIVECELL-COMPONENT.md) |
-| Host SPI、HTTP、WebSocket 与跨节点转发 | [Livecell 插件](../../crates/plugins/docs/LIVECELL.md)和[配置](../../docs/reference/CONFIGURATION.md) |
+| Host SPI、HTTP、WebSocket 与跨节点转发 | [Livecell 插件](../../crates/plugins/docs/LIVECELL-HOST.md)和[配置](../../docs/reference/CONFIGURATION.md) |
 | 浏览器构建和第三方资源 | [包说明](../../crates/livecell/README.md)、[资源校验](../../crates/livecell/assets/vendor/README.md) |
 
 ## 需要分别验证的行为

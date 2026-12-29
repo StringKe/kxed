@@ -1,5 +1,7 @@
 # HTTP 路由
 
+[参考手册](README.md) · [请求与上传示例](../../examples/http-features/README.md)
+
 先选请求入口。多个入口可以放进同一个 `App`，但各自的中间件和访问范围不同。
 
 | 要做什么 | 入口 | 还要检查什么 |
@@ -56,7 +58,9 @@ App::new().routes(|router| {
 > [!IMPORTANT]
 > 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting http router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
 
-要检查路由是否都声明了授权意图，在顶层调用 `require_route_auth_decls()`。在注册 HTTP 路由后紧接 `.action(action)`、`.action_id("posts.read")` 或 `.public("公开文章列表")`。`validate_route_auth_decls()` 会报告遗漏、空动作或空理由。声明供检查与导出使用，实际访问仍由认证插件和[业务授权](../../crates/plugins/docs/AUTHZ.md)控制。
+路径参数可以只占一段的一部分，例如 `/bot{token}/send` 匹配 `/botabc/send`，取到的值是 `abc`。
+
+要让启动过程检查每条路由是否写明了访问意图，见[声明授权意图](#声明授权意图)。
 
 进阶用法见 [HTTP 进阶](../guide/19-http-advanced.md)、[文件上传与对象存储](../guide/20-files-storage.md)、[多语言、模板与 SSE](../guide/21-i18n-templates.md) 和 [TLS 与 gRPC](../guide/25-tls-grpc.md)。
 
@@ -117,6 +121,55 @@ App::new().routes(|router| {
 | 单条路径路由 | `get(a).layer(x).post(b)` | 挂在 `MethodRoute` 上，包裹该路径下的全部 HTTP 方法（`GET` 与 `POST` 均经过 `x`） |
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
+
+### 声明授权意图
+
+授权意图是一条随路由登记的说明，写明这条路由检查哪个动作，或者为什么公开。要保证新接口不会漏写，在顶层调用 `require_route_auth_decls()`。缺声明、动作 ID 为空或公开理由为空时，应用启动失败。
+
+<!-- 不编译：摘自 ../../crates/kxed/src/protocol/router/tests/mod.rs，是测试函数里的片段 -->
+```rust,ignore
+strict_router
+    .require_route_auth_decls()
+    .get("/records", || async { "list" })
+    .action_id("Record::Action::List")
+    .get("/status", || async { "ok" })
+    .public("health_probe")
+```
+
+- `.action(动作枚举)`、`.action_id(..)`、`.public(理由)` 和 `.with_auth_decl(RouteAuthDecl)` 都标记紧前面那一次注册。一次注册里的全部方法共用这条声明。在任何路由之前调用会记为启动错误。
+- 也可以把声明写在方法路由上，例如 `get(list).public("公开列表")`。`MethodRoute::with_auth_decl` 接收现成的 `RouteAuthDecl`，`auth_decl()` 读回它。
+- `route_auth_decls()` 返回每条路由的路径、方法和声明，可用来导出权限表。`validate_route_auth_decls()` 返回全部问题的文字列表，适合写进测试。
+- 检查只覆盖直接登记在顶层路由表上的路由。`group`、`host` 等闭包里登记的路由不进清单，也不会让启动失败。需要全量检查的路由放在顶层。
+- 声明只用于检查和导出，不拦请求。实际访问控制仍由认证插件和[业务授权](../../crates/plugins/docs/AUTHZ.md)完成。
+
+### 组合底层路由树
+
+可复用的模块常返回一棵 `kxed::http::CoreRouter`。`CoreRouter` 是不带 kxed 路由表信息的底层路由器。先在它上面拼好，再用 `nest_http` 挂进应用。
+
+<!-- 不编译：示意把子路由树挂到应用的 /internal 前缀下 -->
+```rust,ignore
+use kxed::http::router::get;
+use kxed::http::CoreRouter;
+
+let reports = CoreRouter::new().route("/daily", get(|| async { "daily" }));
+let api = CoreRouter::new().nest("/reports", reports);
+
+App::new().routes(|router| {
+    router.nest_http("/internal", api);
+});
+```
+
+| 要做什么 | `CoreRouter` 方法 | 出错时 |
+| --- | --- | --- |
+| 加一条路由 | `route`、`try_route` | `route` panic。`try_route` 返回 `Err`，原表不变 |
+| 合并两棵树 | `merge`、`try_merge` | 路径方法重复，或两边都有自定义 `fallback` |
+| 挂到前缀下 | `nest`、`try_nest` | 前缀不以 `/` 开头，或挂载后路径冲突 |
+| 设置或清掉兜底 | `fallback`、`fallback_service`、`reset_fallback` | 后设置的兜底覆盖先设置的 |
+| 不经 `App` 单独使用 | `into_service`、`call_oneshot` | 只在不带状态的 `Router<()>` 上可用 |
+
+不带 `try_` 的方法把同样的冲突变成 panic。路由来自配置或插件列表时用 `try_` 版本，把错误交回启动流程。
+
+`nest` 在进入子路由前去掉前缀，`OriginalUri` 仍保留完整路径。子路由的自定义 `fallback` 只在前缀内生效。前缀写 `/` 或空串等同于 `merge`，子路由的 `fallback` 这时会接管全站未匹配路径，挂载前先 `reset_fallback()`。
 
 ### SPA 的静态文件与回退
 
@@ -244,7 +297,7 @@ max_body_bytes = 2097152
 | `require_state::<T>()` / `state::<T>()` | `Result<Arc<T>, AppErr>` / `Option<Arc<T>>` | 读取 `App::provide`、`provide_with` 或插件注入的共享依赖（缺失返 500 `state_not_registered`；路由表不使用 axum `State`） |
 | `config::<T>()` / `environment()` | `Result<Arc<T>, ConfigError>` / `Result<String, ConfigError>` | 读取按类型缓存的 `ConfigSection` 配置段与当前 `KXED_ENV` 环境名 |
 | `app()` | `&AppCtx` | 转为 `&AppCtx` 引用，便于编写跨 HTTP / Task / WS 通用的业务辅助函数 |
-| `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
+| `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP。HTTP handler 也可直接提取 `ClientIp`。不要自己读 `X-Forwarded-For`，客户端可以伪造它。TCP/UDP/Task/Resident 中为 `None` |
 | `site_policy()` | `Option<Arc<SitePolicy>>` | 读取当前 HTTP 请求按 Host 与路径前缀叠加的策略，未挂载时返回 `None` |
 | `require_identity().await` | `Result<Arc<Identity>, AppErr>` | 未登录返回 401，认证存储暂不可用返回 503 |
 | `auth().authorize(action, &record).await` | `Result<AuthzDecision, AppErr>` | 检查当前用户能否操作该记录。详见[对象级授权](../guide/07-auth.md#对象级授权) |
@@ -286,7 +339,7 @@ async fn submit_order(
 | `robots.txt` 构建器 | `RobotsTxt`、`AI_TRAINING_BOTS`、`AI_SEARCH_BOTS` | 按 `User-agent` 分组声明 `Allow`/`Disallow`/`Crawl-delay`/`Sitemap`，内置 `disallow_ai_training()` 与 `allow_ai_search()` 预设并实现 `IntoResponse` |
 | `llms.txt` 与 Markdown 响应 | `LlmsTxt`、`LlmsSection`、`LlmsLink`、`strip_html_comments`、`EtaggedMarkdown`、`llms_response` | 按 `llmstxt.org` 生成索引与剥离内部注释的全量语料，返回 `text/markdown; charset=utf-8`、blake3 弱 `ETag` 与 `If-None-Match` 304 协商 |
 | Markdown 内容协商 | `kxed::http::accepts_markdown` | 精确解析 `Accept: text/markdown`（忽略 `q=0`，拒绝子串与引号参数伪造），便于同路由为 AI 代理返回干净 Markdown |
-| 响应头爬虫控制 | `XRobotsTag`、`XRobotsTagLayer`、`XRobotsTagService` | 提供 `noindex()`、`noindex_nofollow()`、`none()` 与 `.layer()` 中间件，为后台、草稿或 404 响应统一附带 `X-Robots-Tag` |
+| 响应头爬虫控制 | `XRobotsTag`、`XRobotsTagLayer` | 提供 `noindex()`、`noindex_nofollow()`、`none()` 与 `.layer()` 中间件，为后台、草稿或 404 响应统一附带 `X-Robots-Tag` |
 | `<head>` 与 JSON-LD 增强 | `PageHead`、`HeadPreload`、`OpenGraph`、`ArticleJsonLd`、`SoftwareJsonLd` | 支持 `markdown_alternate`、`preload`、`OpenGraph` 图片尺寸与文章时间，以及防 `</script>` 注入的 `json_ld_breadcrumbs` / `json_ld_article` / `json_ld_faq` / `json_ld_software` |
 | CSR SPA 首屏 `<head>` 与初始态注入 | `SpaHeadInjector`、`SpaInjection`、`inject_spa_html`、`SPA_HEAD_PLACEHOLDER`、`SPA_STATE_PLACEHOLDER` | 托管 `static_files.spa` 时按请求替换 `<!--kxed:head-->` 与 `<!--kxed:state-->`，安全转义 `window.__KXED_STATE__` 并输出 blake3 弱 ETag 与 304 |
 
@@ -361,7 +414,7 @@ App::new().routes(move |router| {
 
 ## TestApp 方法
 
-启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认隔离外部环境变量。启用 `task-sqlite` 后，测试任务库默认使用内存 SQLite。详见 [testing 说明](../../crates/kxed/src/testing/README.md) 与 [快照测试教程](../guide/29-snapshot-tests.md)）：
+启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用。它默认隔离外部环境变量。启用 `task-sqlite` 后，测试任务库默认使用内存 SQLite。详见 [集成测试](TESTING.md)与[快照测试教程](../guide/29-snapshot-tests.md)。
 
 | 类别 | 常用方法 | 说明 |
 | --- | --- | --- |

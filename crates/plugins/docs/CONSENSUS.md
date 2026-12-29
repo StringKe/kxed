@@ -1,5 +1,7 @@
 # Raft 共识
 
+[官方插件](README.md)
+
 多个节点必须以相同顺序应用写入时，启用 `consensus`。从[共识账本示例](../../../examples/consensus-ledger/README.md)了解如何提交命令和读取结果。
 
 ## 快速接入
@@ -86,4 +88,4 @@ let value = handle.read(KvQuery::Get { key }).await?;
 
 装配 `ConsensusPlugin<SM>` 的应用还提供 `consensus status --json`。这条命令会在独立进程中启动插件，可能需要使用同一份日志目录和监听地址。仅在这些资源没有被运行中的服务占用时使用。先核对 `node_id`、`mode`、`members`、`role`、`term` 与 `leader_id`，再检查 `accepting_writes`。节点延迟时比较 `last_log_index`、`commit_index`、`last_applied` 和 `last_snapshot_index`。
 
-代码中用 `handle.status()` 读取当前状态。主动制作快照和转移领导权分别调用 `trigger_snapshot().await` 和 `transfer_leadership(target).await`。
+主动制作快照和转移领导权分别调用 `handle.trigger_snapshot().await` 和 `handle.transfer_leadership(target).await`。

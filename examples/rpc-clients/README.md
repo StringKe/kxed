@@ -2,6 +2,8 @@
 
 导出接口定义并生成 TypeScript 客户端。用同一组订单请求核对创建、取消和订阅结果。
 
+接口写法见 [Procedure 教程](../../docs/guide/02-procedures.md)，客户端生成见 [TypeScript 客户端手册](../../crates/plugins/docs/RPC-TS.md)。
+
 ## 启动
 
 在仓库根目录启动，监听 `127.0.0.1:8080`。

@@ -1,5 +1,7 @@
 # 用第三方账户登录
 
+[官方插件](README.md)
+
 应用作为客户端接收外部身份，启用 `auth-oauth`。本页的类型从 `kxed::plugins::auth` 导入。向其他应用签发令牌见[授权服务器](OAUTH-PROVIDER.md)。
 
 | 需要做的事 | 入口 | 由应用负责 |
@@ -45,7 +47,7 @@
 | `discovery_ttl`、`jwks_ttl` | 各 1 小时 | OIDC 发现文档与公钥集的缓存时间 |
 | `jwks_min_refresh_interval` | 30 秒 | 遇到未知 `kid` 时强制刷新公钥的最小间隔 |
 | `clock_skew` | 60 秒 | ID Token 时间校验允许的偏差 |
-| `allow_private_targets` | `false` | 自动开启 `only_public_targets()`，内网身份服务需单独评估目标地址 |
+| `allow_private_targets` | `false` | 默认自动开启 `only_public_targets()`，只访问公网地址。访问内网身份服务前先评估目标地址，再改为 `true` |
 | `allow_insecure_http` | `false` | 默认要求 HTTPS。本地测试使用明文回环地址时还要处理私网目标限制 |
 
 ## 提供商差异
@@ -58,7 +60,7 @@
 | Telegram Login Widget | `verify_telegram_login` 校验 `TelegramLoginPayload` |
 | Telegram Mini App | `verify_telegram_mini_app_init_data` 验签原始 `initData` 并返回身份资料。需要保留用户与启动参数时用 [`verify_telegram_mini_app_data`](../src/auth/oauth/telegram.rs)。重复字段或签名不符会失败 |
 
-Telegram 两种入口都检查 `auth_date`。调用方传入最大年龄，未来偏差最多 60 秒。禁止把未验签的展示资料直接作为本地登录依据。
+Telegram 两种入口都检查 `auth_date`。调用方传入最大年龄，未来偏差最多 60 秒。未验签的展示资料可以被伪造，不要直接用它登录。
 
 ## 关联和解绑
 

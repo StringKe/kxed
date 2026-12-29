@@ -1,12 +1,14 @@
 # 连接关系数据库
 
+[官方插件](README.md) · [笔记服务示例](../../../examples/plugin-stack/README.md)
+
 按数据库选驱动。SQLite 用 `seaorm-sqlite`，PostgreSQL 用 `seaorm-postgres`，MySQL 和 TiDB 用 `seaorm-mysql`。运行迁移时再加 `seaorm-migration`。在应用中注册 `SeaOrmPlugin`。
 
 初次接入见[数据库教程](../../../docs/guide/05-database.md)和[迁移教程](../../../docs/guide/06-migrations.md)。下文的 `kxed_plugins::seaorm` 也可从 `kxed::plugins::seaorm` 访问。
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "seaorm-sqlite",
     "seaorm-migration",
 ] }
@@ -156,7 +158,7 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<Entity>) -> R
 
 ## 分页
 
-两种入口都返回 [`Collection<Model>`](../../core/src/handler/pagination/README.md)。常规列表在 `#[query]` 中接收 `ListInput`，用 `ctx.list::<Entity>(&input, &SPEC)` 查询。复杂联表或手写条件可在 `Select<Entity>` 末尾调用 `PaginateJson` 的分页方法。
+两种入口都返回 [`Collection<Model>`](../../../docs/reference/PAGINATION.md)。常规列表在 `#[query]` 中接收 `ListInput`，用 `ctx.list::<Entity>(&input, &SPEC)` 查询。复杂联表或手写条件可在 `Select<Entity>` 末尾调用 `PaginateJson` 的分页方法。
 
 用 `ListSpec` 声明允许排序、搜索、筛选和翻页的列。未允许的字段返回 422 `validation_failed`。查询自动应用实体的租户和软删除条件。通过 `with_trashed(slot)` 或 `parent(col, slot)` 开放回收站或父级展开时，框架还会检查相应权限。
 
@@ -210,7 +212,7 @@ async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppE
 
 ## 事务与冲突重试
 
-要把业务写入和[通知入队](NOTIFY.md#快速接入)、[汇总打标](ROLLUPS.md#同事务打标与写入护栏)放进同一笔手动事务，先取 `let db = ctx.db()?;`，再用 `kxed::plugins::seaorm::begin_transaction(&db).await?`。成功后调用 `commit`，失败时回滚。该入口不接收隔离级别或读写模式，不额外发送 `SET TRANSACTION`，适合限制这类语句的 TiDB Cloud 连接。SQLite 用 `BEGIN IMMEDIATE`。见[开启事务的实现](../src/seaorm/connection/transaction/mod.rs)。
+要把业务写入和[通知入队](NOTIFY.md#快速接入)、[汇总打标](ROLLUPS.md#同事务打标与写入护栏)放进同一笔手动事务，先取 `let db = ctx.db()?;`，再用 `kxed::plugins::seaorm::begin_transaction(&db).await?`。成功后调用 `commit`，失败时回滚。该入口不接收隔离级别或读写模式，不额外发送 `SET TRANSACTION`，适合限制这类语句的 TiDB Cloud 连接。`begin_transaction` 和下面的 `ctx.transaction` 在 SQLite 上都用 `BEGIN IMMEDIATE`。见[开启事务的实现](../src/seaorm/connection/transaction/mod.rs)。
 
 `ctx.transaction(attempts, work)` 在主库上开启事务并执行闭包。具名连接用 `ctx.transaction_of(name, attempts, work)`。手里只有连接池时用 `kxed_plugins::seaorm::transaction(&db, attempts, work)`。
 
@@ -233,11 +235,25 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 - 遇到 503 `database_busy` 时，框架回滚并重放闭包，最多尝试 `attempts` 次。死锁、序列化冲突、锁等待超时和 SQLite `BUSY`/`LOCKED` 都归为这个错误。
 - 重放前按 `10ms × 2^(n-1)` 退避，上限 160ms，并加随机抖动。等待会越过 `ctx.deadline()` 时不再重放。
-- SQLite 以 `BEGIN IMMEDIATE` 开启事务。
 - 重放会从头运行闭包，所以调用第三方 HTTP 或发送通知要放在 `transaction` 成功返回之后。后台任务要和事务一起提交时，调用 `.within(&txn)`。
 - 闭包结束后，外部不能还持有 `txn` 引用。
 - 开启或提交失败时，日志消息是 `database transaction begin failed` 或 `database transaction commit failed`。日志带 `kind`、`code`（SQLSTATE 或 SQLite 扩展码）和 `number`（MySQL/TiDB 错误号），不带 SQL、参数和服务端报文原文。
 - 马上重放的冲突与唯一键、外键冲突记 `debug`，其余记 `warn`。`begin_transaction*` 与 `transaction_for` 的失败用同样的消息。
+
+### 两个重试入口怎么选
+
+业务代码默认用 `ctx.transaction`。只有两种情况用 `with_tx_retry`：底层存储层拿不到 `AppCtx`、整段代码只产生 `DbErr`；或必须重放 TiDB 8002。两者都不要再套手写的重试循环，也不要互相嵌套。
+
+| 对比项 | `ctx.transaction`、`seaorm::transaction` | `seaorm::with_tx_retry` |
+| --- | --- | --- |
+| 闭包返回的错误 | `AppErr`，数据库错误用 `?` 转入 | `DbErr` |
+| 重放条件 | 503 `database_busy` | `is_retryable_tx_conflict` 返回真 |
+| TiDB 8002（`SELECT FOR UPDATE` 写冲突） | 不重放 | 重放 |
+| 尝试次数 | 调用方传 `attempts` | 默认 5 次，改用 `with_tx_retry_with_config` 配 `TxRetryConfig` |
+| 退避上限 | 160ms | 默认 200ms，可配置 |
+| 请求期限 | `ctx.transaction` 遵守 `ctx.deadline()` | 不读取 |
+
+乐观锁版本不符这类业务冲突，两者都不重放，要由调用方重新读取后决定。
 
 ### 带超时的事务取消与回滚确认
 
@@ -395,6 +411,40 @@ TiDB 的多键悲观写可能在等待一个唯一键时已经锁住另一个键
 TiDB 取消在途语句后不会报告 `Confirmed`。通常返回 `Isolated`，清理超时可返回 `TimedOut`。高争用写入可先通过 `FOR UPDATE NOWAIT` 判断能否立即加锁，或让数据库在局部锁等待上限内返回错误。未取消在途语句的普通回滚仍可得到 `Confirmed`。
 
 复查时可对照[跨键取消测试](../src/seaorm/tests/backend/tx_cancel_multikey.rs)、[局部锁等待测试](../src/seaorm/tests/backend/tx_cancel_local_wait.rs)和[自管语句测试](../src/seaorm/tests/backend/tx_cancel_stmt.rs)。
+
+## 分布式任务租约
+
+多个实例里同一时刻只让一个持有某项长时间工作（同步游标、结算批次、外部订阅连接）时，用 `WorkerLease`，不要自建锁表或用本机时间判断过期。过期时间按数据库时钟计算。只要定时触发一次短任务时，先看[定时调度](../../runtime/docs/TASK.md#5-trigger-和-cron-occurrence)。名额在 Redis 里时用 [`SlotLeasePool`](REDIS.md#在多个实例间分配固定槽位)。
+
+路径是 `kxed::plugins::seaorm::WorkerLease`。默认表名 `kxed_worker_leases`，启动时调用一次 `WorkerLease::ensure_table`。换表名用 `WorkerLeaseStore::new`，方法相同。
+
+| 方法 | 结果 |
+| --- | --- |
+| `WorkerLease::acquire(db, key, owner, ttl)` | 抢到返回 `Some`，别人仍持有返回 `None` |
+| `WorkerLease::renew` | 返回 `None` 表示已经失去租约，立即停止工作 |
+| `WorkerLease::verify_owned` | 传业务写事务，提交前确认自己仍是持有者 |
+| `WorkerLease::release` | 主动释放，下一个持有者的 `fencing_token` 加一 |
+
+租约不会自动续期。执行时间可能超过 `ttl` 时，应用按小于 `ttl` 的间隔调用 `renew`。写外部系统时带上 `fencing_token`，让对端拒绝旧持有者。
+
+<!-- 不编译：摘自 crates/plugins/src/seaorm/lease/tests.rs，测试片段 -->
+```rust,ignore
+let lease_a = WorkerLease::acquire(&db, "sync:orders", "worker-a", ttl)
+    .await
+    .unwrap()
+    .expect("worker-a acquires initial lease");
+
+let txn = db.begin().await.unwrap();
+assert!(lease_a.verify_owned(&txn).await.unwrap());
+txn.commit().await.unwrap();
+
+let renewed_a = lease_a
+    .renew(&db, Duration::from_millis(400))
+    .await
+    .unwrap()
+    .expect("worker-a renews active lease");
+assert!(renewed_a.release(&db).await.unwrap());
+```
 
 ## 多租户作用域
 
@@ -981,3 +1031,5 @@ async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
 | `kxed_database_query_duration_seconds` | histogram | `operation`（`select`/`insert`/`update`/`delete`/`other`）、`outcome`（`ok`/`error`） | 经 SeaORM 执行语句的耗时分布 |
 | `kxed_database_pool_connections` | gauge | `state`（`in_use`/`idle`） | 主库业务连接池当前借出与空闲连接数 |
 | `kxed_database_pool_connection_limit` | gauge | 无 | 主库业务连接池配置上限 `database.max_connections` |
+| `kxed_database_pool_exhaustion_total` | counter | 无 | 健康探测在业务池取不到连接、独立探测连接复查正常的次数 |
+| `kxed_database_release_close_total` | counter | `reason`（`dirty_session`/`error`/`quarantined`/`read_only`/`timeout`/`transaction`） | 连接归还时被关闭的次数 |

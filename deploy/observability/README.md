@@ -134,7 +134,7 @@ receivers:
 | --- | --- |
 | `KxedTaskStorageFailing` | Task 存储报错或 `kxed_task_reject_total{reason="storage"}` 持续触发。查 warn 日志 `Task storage backend call failed` 与 `kxed_task_storage_error_total{operation}`，修复磁盘满、只读库或连接异常（重提未知任务前先核对原 `TaskId`）。 |
 | `KxedTaskStorageLatencyHigh` | `kxed_task_storage_operation_seconds_total` 单操作平均耗时连续 10m 超 0.5s，易压缩 `claim`/`renew` 租约余量引发重复执行。排查数据库慢查询、锁竞争与 IOPS，必要时扩容或同步调大租期与 `tasks.control_timeout`。 |
-| `KxedTaskStorageProcessLocal` | `kxed_task_storage_degraded == 1` 持续 5 分钟。进程加入集群时使用了未获允许的内存 SQLite 或相对路径 SQLite。先保留旧进程和文件，按[存储排查步骤](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)核对积压与计划，再切换到共享库。仅内存库随进程退出丢失，相对路径文件应按服务工作目录查找。显式 `memory`、绝对路径 SQLite 或已列入 `fabric.allow_process_local` 的 `task_storage` 不触发此告警，指标为 0 不能证明任务已持久化或各实例连的是同一库。 |
+| `KxedTaskStorageProcessLocal` | `kxed_task_storage_degraded == 1` 持续 5 分钟。进程加入集群时使用了未获允许的内存 SQLite 或相对路径 SQLite。先保留旧进程和文件，按[存储排查步骤](../../crates/runtime/docs/TASK-STORAGE.md#检查实际后端和恢复任务)核对积压与计划，再切换到共享库。仅内存库随进程退出丢失，相对路径文件应按服务工作目录查找。显式 `memory`、绝对路径 SQLite 或已列入 `fabric.allow_process_local` 的 `task_storage` 不触发此告警，指标为 0 不能证明任务已持久化或各实例连的是同一库。 |
 | `KxedTaskUnexplainedSettled` | `kxed_task_unexplained_records_total{outcome="settled"}` 增长，任务因载荷与当前代码类型不匹配耗尽重试被判失败。查 error 日志核对版本变更并重新提交所需任务。 |
 | `KxedTaskStorageClockJumped` | `kxed_task_storage_clock_jump_total{direction}` 检测到存储时钟与本机单调时钟跳变超 1s。检查数据库主机 NTP 同步及主从切换机器间的时钟一致性。 |
 | `KxedTaskForeignFormatReleased` | `kxed_task_unexplained_records_total{outcome="foreign_format"}` 增长时核对版本。整批升级后仍报警，用 `./app task list --foreign-format` 检查，按[格式恢复步骤](../RECOVERY.md#不能滚动的升级)处理。 |
@@ -154,6 +154,7 @@ receivers:
 | `KxedSessionRecordRejected` | `kxed_session_record_reject_total` 增长（`write` 回 500，`load` 删除超限旧会话导致掉线）。将大体积数据移出 session 改存服务端数据库，或核对滚动期间 `session.max_record_bytes` 是否被调小。 |
 | `KxedSessionStoreProcessLocal` / `KxedCacheProcessLocal` | 运行期入网节点 `kxed_session_store_degraded` 或 `kxed_cache_degraded` 为 `1`。改配共享 `redis`（或数据库 session），确属预期时列入 `fabric.allow_process_local`。 |
 | `KxedAuthLoginLimitSaturated` | `kxed_auth_login_limit_saturation_total` 捕获 `AuthPlugin` 登录或 2FA 额度打满。按 warn 日志中的 `user` 运行 `auth user show --id <id>` 核查，在网关侧按 IPv4 段或 IPv6 `/48` 封禁异常源。 |
+| `KxedFlyLoginLimitSaturated` | 当前代码不导出这条规则查询的指标，规则不会触发。Fly 账户的登录限流和账户退避只在进程内存里计数，见[数据表与密码安全参数](../../crates/livecell/docs/FLY.md#数据表与密码安全参数)。 |
 
 ### 数据库与搜索
 

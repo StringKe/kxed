@@ -14,11 +14,11 @@ cargo run --locked -p kxed-example-livecell-foundation
 
 | 任务 | 入口 |
 | --- | --- |
-| 跟踪一次交互 | [页面生命周期](docs/LIVECELL.md#7-页面和状态生命周期) · [请求和响应](docs/LIVECELL.md#5-wire-protocol) · [失败恢复](docs/LIVECELL.md#断线与失败恢复) |
-| 搭页面 | [表单](docs/SDUI-FORMS.md) · [字段](docs/SDUI-FIELDS.md) · [表格和分页](docs/SDUI-TABLES.md) · [布局](docs/SDUI-LAYOUT.md) · [展示](docs/SDUI-DISPLAY.md) · [图表](docs/SDUI-CHARTS.md) |
-| 管账户和权限 | [登录与租户](docs/FLY-GUIDE.md#7-登录账户与租户) · [切换应用](docs/FLY.md#侧栏多应用切换器) · [批量过滤](docs/LIVECELL.md#批量检查与过滤候选项) · [失权处理](docs/FLY.md#授权复核与超时收紧) |
-| 搭业务后台 | [页面规范](docs/FLY-DESIGN.md) · [资源页](docs/FLY.md#resource-与页面) · [列动作](docs/FLY.md#列表动作列自动桥接与折叠布局) · [审计](docs/FLY.md#操作审计日志页) |
-| 处理异步任务 | [通知和推送](docs/LIVECELL.md#10-通知和-realtime) · [文件回收](docs/LIVECELL.md#上传失败时的文件回收) · [多进程部署](docs/LIVECELL.md#8-多进程与部署) |
+| 跟踪一次交互 | [页面生命周期](docs/LIVECELL.md#7-页面和状态生命周期)、[请求和响应](docs/LIVECELL.md#5-wire-protocol)、[失败恢复](docs/LIVECELL.md#断线与失败恢复) |
+| 搭页面 | [表单](docs/SDUI-FORMS.md)、[字段](docs/SDUI-FIELDS.md)、[表格和分页](docs/SDUI-TABLES.md)、[布局](docs/SDUI-LAYOUT.md)、[展示](docs/SDUI-DISPLAY.md)、[图表](docs/SDUI-CHARTS.md)、[设计系统](docs/SDUI-DESIGN.md) |
+| 管账户和权限 | [登录与租户](docs/FLY-GUIDE-DATABASE.md#7-登录账户与租户)、[单点登录](../../docs/how-to/FLY-SSO.md)、[切换应用](docs/FLY.md#侧栏多应用切换器)、[批量过滤](docs/LIVECELL.md#批量检查与过滤候选项)、[失权处理](docs/FLY.md#授权复核与超时收紧) |
+| 搭业务后台 | [页面规范](docs/FLY-DESIGN.md)、[资源页](docs/FLY.md#resource-与页面)、[列动作](docs/FLY.md#列表动作列自动桥接与折叠布局)、[审计](docs/FLY.md#操作审计日志页) |
+| 处理异步任务 | [通知和推送](docs/LIVECELL.md#10-通知和-realtime)、[文件回收](docs/LIVECELL.md#上传失败时的文件回收)、[多进程部署](docs/LIVECELL.md#8-多进程与部署) |
 
 ## 分层与 Feature
 
@@ -27,16 +27,16 @@ cargo run --locked -p kxed-example-livecell-foundation
 | [用组件处理页面事件](docs/LIVECELL.md) | `livecell` | 默认开启 |
 | [组装表单、表格或仪表盘](docs/SDUI.md) | `livecell-sdui` | `sdui` |
 | [自定义字段、列和卡片](docs/LIVECELL-COMPONENT.md) | `livecell-sdui` | `sdui` |
-| [搭建文章后台](docs/FLY-GUIDE.md) | `livecell-fly` | `fly`，含 `sdui` |
+| [搭建文章后台](docs/FLY-GUIDE.md)，再[接数据库](docs/FLY-GUIDE-DATABASE.md)和[扩展页面](docs/FLY-GUIDE-EXTEND.md) | `livecell-fly` | `fly`，含 `sdui` |
 | [接入数据库和账户](docs/FLY.md#可选-seaorm-数据服务) | `livecell-fly-seaorm` | `fly-seaorm`，含 `fly` |
 | [直传对象存储](docs/LIVECELL.md#直传对象存储) | `livecell-object-store`，用 `FileUpload` 再启用 `livecell-sdui` | 对象存储适配在 `kxed-plugins` 中 |
 | [用 Chrome 测试](docs/LIVECELL.md#浏览器测试驱动) | 另开 `testing` | `testing` |
 
-使用主包时，从 `kxed::plugins::livecell` 导入类型，通过 [LivecellPlugin](../plugins/docs/LIVECELL.md) 注册路由。独立使用时，从 `kxed_livecell` 导入运行时，从它的 `sdui` 和 `fly` 模块导入组件与后台类型。
+使用主包时，从 `kxed::plugins::livecell` 导入类型，通过 [LivecellPlugin](../plugins/docs/LIVECELL-HOST.md) 注册路由。独立使用时，从 `kxed_livecell` 导入运行时，从它的 `sdui` 和 `fly` 模块导入组件与后台类型。
 
 ```toml
 [dependencies]
-kxed-livecell = { version = "0.0.19-alpha", features = ["sdui"] }
+kxed-livecell = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = ["sdui"] }
 ```
 
 使用主包接入数据库时，在 `livecell-fly-seaorm` 之外按数据库选择 `seaorm-sqlite`、`seaorm-postgres` 或 `seaorm-mysql`。独立使用本包时选 `fly-sqlite`、`fly-postgres` 或 `fly-mysql`，各驱动均启用 `fly-seaorm`。

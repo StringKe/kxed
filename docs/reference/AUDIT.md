@@ -1,5 +1,7 @@
 # 审计字段与变更历史
 
+[参考手册](README.md)
+
 `#[kxed::audit]` 自动填写操作者和 UTC 微秒时间戳。要保留每次变更，使用 `#[kxed::audit(history)]`，并先创建 `kxed_audit_log` 表。
 
 | 要解决的问题 | 入口 |

@@ -2,6 +2,8 @@
 
 关闭模拟支付网关，让一笔扣款进入死信。恢复网关后，只重试这笔订单。
 
+写法见[任务队列教程](../../docs/guide/10-tasks.md)和[定时任务教程](../../docs/guide/11-cron.md)，规则见 [Task 手册](../../crates/runtime/docs/TASK.md)。
+
 ## 启动
 
 在仓库根目录运行，把 `reports` 队列并发上限设为 2。命令行进程和 HTTP 服务都从当前工作目录读取 `task-queues.sqlite`。两个终端应使用相同的目录和数据库设置。

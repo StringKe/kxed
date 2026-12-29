@@ -4,6 +4,8 @@
 
 ## 创建房间和计数器
 
+kxed 把按 ID 寻址、在内存里保留状态并逐条处理消息的对象叫 Resident，本章的房间就是一个 Resident。
+
 新建 `Cargo.toml`。
 
 ```toml
@@ -207,7 +209,7 @@ kxed_placement_primed 1
 kxed_resident_tick_total <n>
 ```
 
-写入接口在更新房间内存后就返回了。若立刻查询，`unsaved` 可能还是 1。保存后再看应归零。`kxed_placement_primed 1` 表示进程已算出首次放置结果，不能用它判断消息是否已保存。
+写入接口在更新房间内存后就返回了。若立刻查询，`unsaved` 可能还是 1。保存后再看应归零。放置是指集群决定每个房间由哪个实例持有。`kxed_placement_primed 1` 表示进程已算出首次放置结果，不能用它判断消息是否已保存。
 
 再向 `lobby` 发一条不同的消息，`posts` 应为 2，`last` 应变成新文本。把查询路径改成 `/rooms/other`，新房间应返回 0 条消息和空的 `last`。若两个房间互相影响，检查读写两处传入 `ctx.resident` 的房间 ID。
 
@@ -253,6 +255,6 @@ kxed_resident_tick_total <n>
 | 编译提示 `is missing #[kxed::handles]` | 在 `impl Handles<Msg>` 上漏标了登记宏 | 在每个 `impl Handles<Msg> for Room` 上补写 `#[handles]` |
 | 编译提示 `handle returns .., the Resident requires ..` | 某个 `handle` 返回的错误类型与 `activate` 声明的错误类型不一致 | 统一使用同一个错误类型（如 `Result<Reply, AppErr>`） |
 | 调用返回 `400` `resident_invalid_id` | 传入的房间 ID 为空串或超过 256 字节 | 按 UTF-8 字节数校验，改用符合长度限制的业务主键 |
-| 多实例停掉一台后调用返回 `503` `resident_unavailable` | 在线实例数低于 `expected_nodes` 的多数派（如 2 台剩 1 台），防脑裂主动停服 | 恢复失联实例；生产需要容忍单机故障请部署至少 3 个实例（多数派为 2） |
+| 多实例停掉一台后调用返回 `503` `resident_unavailable` | 在线实例数低于 `expected_nodes` 的多数派 | 恢复失联实例。部署数量见[多实例集群的排错](16-cluster.md#常见排错) |
 
 继续阅读 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)、[`examples/resident-sql`](../../examples/resident-sql/README.md)、[full-backend 的游戏房间](../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和)、[事件](12-events.md)。

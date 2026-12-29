@@ -1,5 +1,7 @@
 # 跨应用授权同步
 
+[官方插件](README.md)
+
 总台（Hub）维护授权数据，子站（Spoke）通过 [Mesh](MESH.md) 登记本应用的动作与角色，再把授权快照应用到本地 [Cedar](AUTHZ.md)。注册成功、权限已同步、用户已登录是三个不同的检查结果。
 
 ## 设置总台和子站
@@ -18,17 +20,17 @@
 1. 设置 `mode = "hub"`，在 `AuthPlugin` 上用 `with_sync_allowed_peers` 限定允许调用的子站。显式传空列表会拒绝所有对端。该限制同时作用于注册清单、查询状态、拉取快照和个人访问令牌验签。
 2. 按需调用 `with_app_role_manifest_materialization()`，自动创建 `App` 和 `AppRole` 实体。要接入业务存储逻辑时，用 `with_manifest_materializer` 指定实现。
 3. 通过 `AuthSyncHub::manifest_status` 查询持久化摘要。自建注册流程用 `register_manifest_persisted`，成功后更新本地缓存并调用 `on_manifest_updated` 注册的观察者。`register_manifest` 只写内存。
-4. 变更生效后可用 `build_invalidation` 与 `broadcast_invalidation` 并发扇出通知全部在线子站的健康副本拉取（经 `broadcast_all` 跳过本机 `app.slug` 与排水实例，返回 `AuthzInvalidationReport`，含总实例数、已送达数、跳过排水数与失败清单 `AuthzInvalidationFailure`）。离线子站靠周期核对恢复。需要恢复总台的清单缓存时用 `load_persisted_manifests`，要重新生成实体时用 `materialize_persisted_manifests`。
+4. 变更生效后，用 `build_invalidation` 与 `broadcast_invalidation` 并发通知全部在线子站的健康副本拉取。广播经 `broadcast_all` 发送，跳过本机 `app.slug` 与正在排水的实例。返回的 `AuthzInvalidationReport` 包含总实例数、已送达数、跳过的排水实例数和失败清单 `AuthzInvalidationFailure`。离线子站靠周期核对恢复。需要恢复总台的清单缓存时用 `load_persisted_manifests`，要重新生成实体时用 `materialize_persisted_manifests`。
 
 ### 子站
 
-设置 `mode = "spoke"`，用 `with_sync_manifest` 传入 `AppAuthzManifest`。务必让 `app_slug` 与发起连接的 `app.slug` 一致。未显式传入清单时，插件从已登记的 schema 组合动作，使用固定名称 `spoke`，不会自动代入业务应用名。
+设置 `mode = "spoke"`，用 `with_sync_manifest` 传入 `AppAuthzManifest`。`app_slug` 要与发起连接的 `app.slug` 一致。未显式传入清单时，插件从已登记的 schema 组合动作，使用固定名称 `spoke`，不会自动代入业务应用名。
 
 | 清单内容 | 填写方式 |
 | --- | --- |
 | `app_slug`、`build_version` | 标识发布清单的应用和版本 |
 | `schema_fragment`、`action_ids` | 子站支持的实体、动作和动作 ID |
-| `display_name`、`admin_url` | 可选的应用名称与后台地址。要出现在切换器中还需[发布应用入口](LIVECELL.md#应用切换器和启动器) |
+| `display_name`、`admin_url` | 可选的应用名称与后台地址。要出现在切换器中还需[发布应用入口](LIVECELL-HOST.md#应用切换器和启动器) |
 | `role_templates` | 用 `RoleTemplateManifest` 描述角色键、显示名、动作、继承、改名和可选的作用域模板 |
 
 子站激活后会尝试注册和拉取。需要主动核对时调用 `ensure_manifest_registered_via_mesh`。它会串行合并并发注册，已登记到当前总台则返回 `Ok(None)`。调用 `sync_once_via_mesh` 可主动拉取一次，返回值表示是否应用了新版本或新权威来源。

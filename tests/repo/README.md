@@ -2,7 +2,7 @@
 
 改检查逻辑时运行规则测试和受影响的行为用例。改包导出、依赖或宏时，另用消费者工程验证打包后的接口。
 
-[推送钩子](../../tools/xtask/README.md#推送前快检)按[推送规则](../../AGENTS.md)选择检查。纯文档只跑严格文档检查。改动 `xtask` 源码时，钩子检查改动的 Rust 文件格式，并对 `xtask` 运行编译检查。
+[推送钩子](../../tools/xtask/README.md#推送前快检)按[推送规则](../../AGENTS.md)选择检查。
 
 ## 1. 代码形状与零环境进程门禁
 
@@ -93,7 +93,7 @@ cargo xtask package
 | [`renamed-facade-consumer`](fixtures/renamed-facade-consumer) | 将 `kxed` 依赖重命名为 `backend` | 验证 `#[event]`、`#[on]`、`#[task]`、`#[dispatch]` 与 `#[backend::main]` 在包重命名后宏展开与运行正常 |
 | [`ws-plugin-consumer`](fixtures/ws-plugin-consumer) | 仅依赖最小契约内核 `kxed-core` | 第三方插件同时挂载 HTTP 路由与 `WsRoutes`、拦截保留探针路径，并接入原生 axum 服务完成 WS 往返 |
 | [`fly-consumer`](fixtures/fly-consumer) | 直接依赖 `kxed-livecell` | 基于自定义只读服务挂载 Fly 列表与详情页，证明应用层包可脱离宿主独立渲染 |
-| [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) | 直接依赖 `kxed-livecell`（`storage-sqlite`） | 验证标准 CRUD、跨租户与外键篡改拦截、记录动作调用 `ProcedureRunner` 及一对多/多对多关联操作 |
+| [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) | 直接依赖 `kxed-livecell`（`fly-sqlite`） | 验证标准 CRUD、跨租户与外键篡改拦截、记录动作调用 `ProcedureRunner` 及一对多/多对多关联操作 |
 | [`task-redis-consumer`](fixtures/task-redis-consumer) | 组合 `kxed` 与 `kxed-runtime` 的 Redis 存储导出 | 验证 `RedisTaskStore` 契约、Valkey URL 校验及 `App::check_config()` 离线预检不发起真实网络连接 |
 | [`redis-tls-consumer`](fixtures/redis-tls-consumer) | 仅依赖 `kxed`（开启 `redis-tls` 混编 `ring` 与 `aws-lc-rs`） | 验证双密码学后端共存且未设全局默认 `CryptoProvider` 时，`rediss://` 连接失败正常报错而不触发 rustls panic |
 

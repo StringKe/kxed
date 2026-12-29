@@ -2,6 +2,8 @@
 
 先检查健康状态，再签发本地令牌，提交计算任务并向房间发送消息。请预留 HTTP 8080、TCP 9443 和 UDP 9444。
 
+房间部分见[有状态房间教程](../../docs/guide/14-residents.md)和 [Resident 手册](../../crates/runtime/docs/RESIDENT.md)，站内信见[通知手册](../../crates/plugins/docs/NOTIFY.md)。
+
 ## 启动
 
 在仓库根目录使用 `local` 环境启动。会话、缓存和业务库在内存中，后台任务写入当前目录的 `kxed-tasks.sqlite`。重启后任务记录可能保留，业务行和会话会丢失。演示密钥公开，所有监听地址都必须是回环地址。

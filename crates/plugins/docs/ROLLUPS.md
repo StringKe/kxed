@@ -1,5 +1,7 @@
 # 增量预聚合
 
+[官方插件](README.md)
+
 报表按 5 分钟重算发生变化的数据，整批完成后再推进查询截止时间。多实例共享写锁和报表缓存时用 `cache-redis`。见[报表教程](../../../docs/guide/30-rollups.md)。
 
 ```mermaid
@@ -16,7 +18,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = [
+kxed = { git = "https://github.com/StringKe/kxed.git", branch = "main", features = [
     "rollups",
     "seaorm-sqlite",
     "seaorm-migration",
@@ -268,7 +270,6 @@ async fn main() -> kxed::Result<()> {
 ### 只靠打标的来源
 
 来源表没有 `updated_at` 这类游标列，又不能给事实行加列时（如财务流水），用 `RollupSourceSpec::marked_only()` 声明。引擎不扫这张表，每个刻度只重算写路径同事务登记的切片，每晚按 `rescan_days` 重扫兜底。
-
 每个刻度读取 `[上次水位线 - rollups.mark_lookback, 本次水位线)` 的标记（默认回看 `2m`，与游标来源默认 `lookback` 一致）。打标早于上次水位线、但事务在该刻度快照之后才提交时，下一刻度仍会读到它；回看窗口内重复读到的切片会再重算一次，汇总结果不变。
 
 <!-- 不编译：沿用快速接入的实体与切片类型 -->
@@ -429,7 +430,7 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 | 键 | 缺省 | 范围与含义 |
 | --- | ---: | --- |
-| `rollups.table_prefix` | `kxed_` | 账本表名前缀，仅允许 `[a-z0-9_]` 且以字母开头或为空，最长 32 字节 |
+| `rollups.table_prefix` | `kxed_` | 账本表名前缀。不能为空，以字母开头，只含 `[a-z0-9_]`，最长 32 字节 |
 | `rollups.tick_interval` | `5m` | 实时刻度间隔，范围 `1s..=1h` |
 | `rollups.offset_duration` | `15s` | 刻度过后延迟开轮偏移，范围 `0s..=tick_interval` |
 | `rollups.rescan_hour` | `3` | 每晚自动重扫纠偏的 UTC 小时，范围 `0..=23` |

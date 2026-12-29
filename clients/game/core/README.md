@@ -90,6 +90,26 @@ export const i18n = createGameI18n({
 | 榜单与激励 | `getDailyConfig`、`queryLeaderboard`（区分真实玩家 `kind: 'player'` 与不占名次的系统目标分 `kind: 'system'`）、`setRegionState`、`getRewardPolicy`、`requestReward`（`idempotencyKey` 必填且仅认后端返回的 `grantToken`）、`checkRewardStatus`、`openAuth` 与 `onRewardGranted` 均在独立运行模式下安全降级 |
 | 分享和反馈 | `share` 严格核对宿主返回，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回值按未分享处理（`method: 'none'`），且不透传发放凭证；`openLocalePicker` 请求宿主切换语言，`reportError` 对重复错误限频。退出时调用 `dispose` |
 
+### 排行榜与激励
+
+下面的写法取榜单，再为复活申请一次奖励。参数取自[社交协议用例](tests/bridge_social.test.ts)。
+
+```ts
+import type { GameBridge } from '@kxed/game-core'
+
+export async function revive(bridge: GameBridge, playSessionId: string) {
+  const board = await bridge.queryLeaderboard({ scope: 'global', period: 'daily', aroundScore: 900 })
+  const reward = await bridge.requestReward({
+    placement: 'revive',
+    playSessionId,
+    idempotencyKey: `${playSessionId}:revive:1`,
+  })
+  return { board, granted: reward.status === 'granted' }
+}
+```
+
+`idempotencyKey` 为空会抛 `RangeError`。同一次复活重试时用同一个值，下一次复活换一个值。榜单里 `kind: 'system'` 的条目是目标分，没有名次。
+
 ### 云端存档
 
 登录玩家的 `storage` 经宿主同步到云端。游客、独立运行和宿主没有开放存储能力（403）时只用本地存储。启动读档用 `load`，它能分清没有存档和读取失败：
