@@ -25,6 +25,7 @@ export interface StackEntry {
 
 export const PORTAL_ATTR = 'data-kxed-portal'
 const OPENED_EVENT = 'kxed:overlay-opened'
+const ESCAPE_EVENT = 'kxed:overlay-escape'
 const DEFAULT_BASE_Z = 1000
 
 function mutateDom(fn: () => void) {
@@ -239,6 +240,11 @@ export class ModalStack {
     return this.#active[this.#active.length - 1] === entry
   }
 
+  // 按 Escape 关弹层前问一声：遮罩守卫取消这个事件，表示关掉会丢掉未保存的改动。
+  allowsEscape(entry: StackEntry | null | undefined): boolean {
+    return entry?.element.dispatchEvent(new CustomEvent(ESCAPE_EVENT, { cancelable: true })) !== false
+  }
+
   // patch 前把已移入 Portal 的节点临时归位，让 kxed-view-patcher 在原位差量更新后再移回 Portal。
   suspendPortals() {
     this.#ensureCurrentDocument()
@@ -273,5 +279,5 @@ export class ModalStack {
   }
 }
 
-export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop'>
+export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop' | 'allowsEscape'>
 export const modalStack = new ModalStack()

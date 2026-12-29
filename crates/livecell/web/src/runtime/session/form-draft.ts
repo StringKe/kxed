@@ -10,6 +10,7 @@ const SKIP_NAMES = new Set(['_token', 'csrf_token', '_method', '_csrf'])
 // 验证码与卡号和密码一样不落进 sessionStorage。
 const SKIP_AUTOCOMPLETE = /(^|\s)(one-time-code|cc-[a-z-]+)(\s|$)/
 const SEARCH_CONTROL = '.kxed-options-search, .kxed-table-search, [data-kxed-column-search]'
+const NESTED_STATE = ':is(.kxed-modal, .kxed-drawer) :is([x-ref="kxedModalState"], [x-ref="kxedDrawerState"])'
 const DIRTY_HOST = 'form, .kxed-modal, .kxed-drawer, [data-livecell-page]'
 const CUSTOM_HIDDEN_HOST = '.kxed-select-panel, .kxed-tree-select, .kxed-picker-root, [data-livecell-slider], [data-livecell-date-range]'
 
@@ -37,6 +38,11 @@ function isSearchControl(element: Element) {
   return typeof element.matches === 'function' && element.matches(SEARCH_CONTROL)
 }
 
+// 搜索框，以及弹层里再开一层时的开合状态：值会变，但不是要保存的内容。
+export function isTransientControl(element: Element) {
+  return isSearchControl(element) || (typeof element.matches === 'function' && element.matches(NESTED_STATE))
+}
+
 export function isTrackableHiddenInput(control: HTMLInputElement) {
   if (control.type !== 'hidden' || control.disabled || control.readOnly) return false
   if (control.name && SKIP_NAMES.has(control.name)) return false
@@ -45,7 +51,7 @@ export function isTrackableHiddenInput(control: HTMLInputElement) {
 }
 
 export function markFormDirty(target?: Element | null, root = document) {
-  if (target && isSearchControl(target)) return
+  if (target && isTransientControl(target)) return
   const host = (target && typeof target.closest === 'function' ? target.closest(DIRTY_HOST) : null) ?? (typeof root.querySelector === 'function' ? root.querySelector('[data-livecell-page]') : null)
   host?.setAttribute(DIRTY_ATTR, 'true')
 }

@@ -170,7 +170,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       if (stackEntry && !modalStack.isTop(stackEntry)) return
       // 几层弹窗都在 window 上听 Escape：本层一退栈，排在后面的下一层就成了栈顶，会跟着一起关。
       event.stopImmediatePropagation()
-      self.dismiss()
+      if (modalStack.allowsEscape(stackEntry)) self.dismiss()
     },
     // 点在外面时焦点可能已经落到被点的控件上，只有焦点丢到 body 或还留在收起的面板里才还给触发按钮。
     release() {

@@ -1,4 +1,4 @@
-import { isTrackableHiddenInput, markFormDirty } from '#runtime/session/form-draft'
+import { isTrackableHiddenInput, isTransientControl, markFormDirty } from '#runtime/session/form-draft'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 const BACKDROP = '.kxed-modal-backdrop, .kxed-drawer-backdrop'
@@ -9,8 +9,9 @@ const BACKDROP_CLOSE_ATTR = 'data-kxed-backdrop-close'
 const DIRTY_ATTR = 'data-kxed-form-dirty'
 const BLOCKED_ATTR = 'data-kxed-backdrop-blocked'
 const SHAKE_MS = 320
-// 由 runtime/dom/stack-manager 在弹窗与抽屉每次打开时派发；守卫在另一个 bundle，只按事件名对接。
+// 由 runtime/dom/stack-manager 在弹窗与抽屉每次打开时、按 Escape 关闭前派发；守卫在另一个 bundle，只按事件名对接。
 const OPENED_EVENT = 'kxed:overlay-opened'
+const ESCAPE_EVENT = 'kxed:overlay-escape'
 
 function backdropCloseSetting(overlay: Element, backdrop: Element | null) {
   const panel = overlay.querySelector(PANEL)
@@ -23,10 +24,12 @@ function isDisabledSetting(value: string | null): boolean {
 }
 
 // 每个可编辑控件的 [当前值, HTML 初值]，跳过不可编辑与不追踪的隐藏控件。
+// 内层弹层的控件归内层自己判断：它收起后面板还留在外层里。脚本接管的区域（富文本）在快照之后才建好，值看它的隐藏载体。
 function controlStates(overlay: Element) {
   const panel = overlay.querySelector(PANEL) ?? overlay
   const states: Array<[string, string]> = []
   panel.querySelectorAll('input, textarea, select').forEach((control) => {
+    if (isTransientControl(control) || control.closest(OVERLAY) !== overlay || control.closest('[data-livecell-ignore]')) return
     if (control instanceof HTMLInputElement) {
       if (control.type === 'hidden' ? !isTrackableHiddenInput(control) : control.disabled || control.readOnly) return
       if (control.type === 'checkbox' || control.type === 'radio') states.push([String(control.checked), String(control.defaultChecked)])
@@ -52,11 +55,15 @@ export function hasDirtyFormControls(overlay: Element) {
   return controlStates(overlay).some(([current, initial]) => current !== initial)
 }
 
-export function isOverlayBackdropBlocked(overlay: Element, backdrop: Element | null = null) {
-  const setting = backdropCloseSetting(overlay, backdrop)
-  if (isDisabledSetting(setting)) return true
+// 显式允许直接关闭的弹层不拦，其余有未保存改动时拦。
+function losesEdits(overlay: Element, setting: string | null) {
   if (setting === 'true' || setting === '1' || setting === 'yes') return false
   return hasDirtyFormControls(overlay)
+}
+
+export function isOverlayBackdropBlocked(overlay: Element, backdrop: Element | null = null) {
+  const setting = backdropCloseSetting(overlay, backdrop)
+  return isDisabledSetting(setting) || losesEdits(overlay, setting)
 }
 
 // 含表单弹窗/抽屉防误触关闭守卫：显式 data-kxed-backdrop-close="false" 或存在脏表单控件时阻止点遮罩直接关闭，并触发微抖动提示；纯确认/只读弹窗保持可关闭。
@@ -81,7 +88,7 @@ export const backdropGuardPlugin: KxedPlugin = {
 
     const markDirty = (event: Event) => {
       const target = event.target
-      if (!(target instanceof Element)) return
+      if (!(target instanceof Element) || isTransientControl(target)) return
       if (target instanceof HTMLInputElement && target.type === 'hidden' && !isTrackableHiddenInput(target)) return
       markFormDirty(target)
       const panel = target.closest(PANEL)
@@ -109,6 +116,15 @@ export const backdropGuardPlugin: KxedPlugin = {
       pulseBlocked(overlay)
     }
 
+    // 只问会不会丢改动：禁止点遮罩关闭的弹层照样能按 Escape 关。
+    const onEscape = (event: Event) => {
+      const overlay = event.target
+      if (!(overlay instanceof HTMLElement) || !overlay.matches(OVERLAY)) return
+      if (!losesEdits(overlay, backdropCloseSetting(overlay, null))) return
+      event.preventDefault()
+      pulseBlocked(overlay)
+    }
+
     // 提交成功、取消都会收起弹窗，下次打开重新记快照，上一轮的改动不再算脏。
     const onOpened = (event: Event) => {
       const overlay = event.target
@@ -123,6 +139,7 @@ export const backdropGuardPlugin: KxedPlugin = {
     document.addEventListener('change', markDirty, capture)
     document.addEventListener('click', onClickCapture, capture)
     document.addEventListener(OPENED_EVENT, onOpened, capture)
+    document.addEventListener(ESCAPE_EVENT, onEscape, capture)
 
     return () => lifetime.abort()
   },

@@ -98,7 +98,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       if (!ownsEvent(event, resolvePanel()) && !focusLost(event)) return
       // 几层弹窗都在 window 上听 Escape：本层一退栈，排在后面的下一层就成了栈顶，会跟着一起关。
       event.stopImmediatePropagation()
-      self.kxedSet(false)
+      if (modalStack.allowsEscape(stackEntry)) self.kxedSet(false)
     },
     kxedTrap(event: KeyboardEvent) {
       if (modalStack.isTop(stackEntry)) trapTab(event, resolvePanel())

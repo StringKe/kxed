@@ -319,7 +319,7 @@ fn order_overlays(id: u64) {
 
 - **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 放进浏览器顶层，用 Floating UI 定位成 `position: fixed`，空间不够时翻转或沿视口边平移。
-- `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键与问号说明除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
+- `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键与问号说明除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。Escape 用同一份快照判断：有未保存的改动时拦截并抖动，没有时照常关闭，不受 `without_close_on_backdrop_click()` 影响。下拉与表格的搜索词、内层弹窗的开合不算改动，筛选面板不拦。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。
 - 通知栈默认在视口右上角、顶栏下方，没有顶栏的页面贴视口顶。它会短暂盖住页头右侧的操作键，通知之间的空隙可以点穿。改位置见[反馈](#反馈)的「通知位置」。
 - **关闭控制** Drawer（事件由 `DrawerToggle::from_event` 解析）与 Modal 均支持 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button`。
