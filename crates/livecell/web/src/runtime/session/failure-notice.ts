@@ -14,7 +14,7 @@ const WAITING_ID = 'lc-livecell-command-waiting'
 const VERSION_MISMATCH_ID = 'lc-livecell-version-mismatch'
 
 /** 协议帧解码失败（如滚动升级遇到未知 PatchOp）：给出可见刷新提示，不自动刷新、不清空未保存内容。 */
-export function showVersionMismatchNotice(from: Element | null = null, reload: () => void = () => window.location.reload()) {
+export function showVersionMismatchNotice(from: Element | null = null, reload = () => window.location.reload()) {
   if (typeof document === 'undefined' || !document.body) return
   const stack = notificationStack()
   if (!stack) return

@@ -22,7 +22,7 @@ export function clearStagedFields() {
 }
 
 // 暂存的开合服务端还不知道，重绘仍按旧状态渲染 `open`：折叠层以浏览器侧为准。
-export function keepsClientOpen(element: Element, name: string): boolean {
+export function keepsClientOpen(element: Element, name: string) {
   return name === 'open' && staged.has(FIELD_PREFIX + element.getAttribute('data-kxed-fold'))
 }
 
@@ -80,7 +80,7 @@ export class DeferredFields {
   }
 
   // scope 是触发元素所在的 form，没有 form 时是整个 page 根：field store 按 page 存，筛选、Modal 与 Wizard 各步都在其中。
-  collect(scope: ParentNode | null): Map<string, unknown> {
+  collect(scope: ParentNode | null) {
     const groups = new Map<string, BindableElement[]>()
     for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-bind]') : []) {
       const marker = element.dataset.livecellBind ?? ''

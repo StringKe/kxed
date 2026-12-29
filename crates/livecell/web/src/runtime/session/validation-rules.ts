@@ -5,7 +5,7 @@ export interface ClientRule {
   message: string
 }
 
-export function parseRules(raw: string | undefined): ClientRule[] {
+export function parseRules(raw?: string) {
   if (!raw) return []
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -16,7 +16,7 @@ export function parseRules(raw: string | undefined): ClientRule[] {
 }
 
 // 空值只由 required 判定，其余规则遇空值通过；false 与 0 不算空，字符串按 trim 后判空。
-export function failingMessage(rules: readonly ClientRule[], value: unknown): string | null {
+export function failingMessage(rules: readonly ClientRule[], value: unknown) {
   const empty = isEmpty(value)
   for (const rule of rules) {
     if (rule.rule === 'required') {
@@ -26,14 +26,14 @@ export function failingMessage(rules: readonly ClientRule[], value: unknown): st
   return null
 }
 
-function isEmpty(value: unknown): boolean {
-  if (value === undefined || value === null) return true
+function isEmpty(value: unknown) {
+  if (value == null) return true
   if (typeof value === 'string') return value.trim() === ''
   if (Array.isArray(value)) return value.length === 0
   return typeof value === 'object' && Object.keys(value).length === 0
 }
 
-function passes(rule: ClientRule, value: unknown): boolean {
+function passes(rule: ClientRule, value: unknown) {
   const text = textOf(value)
   const limit = Number(rule.value)
   switch (rule.rule) {
@@ -68,7 +68,7 @@ function passes(rule: ClientRule, value: unknown): boolean {
   }
 }
 
-function matchesStep(param: unknown, value: number | undefined): boolean {
+function matchesStep(param: unknown, value?: number) {
   if (!param || typeof param !== 'object') return true
   const raw = param as { step?: unknown; base?: unknown; min?: unknown; max?: unknown }
   const step = Number(raw.step)
@@ -87,19 +87,19 @@ function matchesStep(param: unknown, value: number | undefined): boolean {
   return Math.abs(ratio - Math.round(ratio)) < 1e-9
 }
 
-function dateNotAfter(actual: string, ceiling: string): boolean {
+function dateNotAfter(actual: string, ceiling: string) {
   if (ceiling.length === 10 && actual.includes('T')) return actual.split('T')[0] <= ceiling
   return actual <= ceiling
 }
 
-function textOf(value: unknown): string {
+function textOf(value: unknown) {
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return Array.isArray(value) ? value.join(',') : ''
 }
 
 // 长度按 Unicode 码点计，与服务端 chars().count() 一致。
-function lengthOf(value: unknown, text: string): number {
+function lengthOf(value: unknown, text: string) {
   if (Array.isArray(value)) return value.length
   if (value && typeof value === 'object') return Object.keys(value).length
   return Array.from(text).length
@@ -107,7 +107,7 @@ function lengthOf(value: unknown, text: string): number {
 
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
 
-function numberOf(value: unknown, text: string): number | undefined {
+function numberOf(value: unknown, text: string) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
   const trimmed = text.trim()
   return DECIMAL.test(trimmed) && Number.isFinite(Number(trimmed)) ? Number(trimmed) : undefined
@@ -115,7 +115,7 @@ function numberOf(value: unknown, text: string): number | undefined {
 
 const patterns = new Map<string, RegExp | null>()
 
-function matchesPattern(source: string, text: string): boolean {
+function matchesPattern(source: string, text: string) {
   if (!patterns.has(source)) {
     try {
       patterns.set(source, new RegExp('^(?:' + source + ')$', 'u'))
@@ -127,7 +127,7 @@ function matchesPattern(source: string, text: string): boolean {
   return compiled ? compiled.test(text) : true
 }
 
-function isEmail(text: string): boolean {
+function isEmail(text: string) {
   const at = text.indexOf('@')
   if (at < 0) return false
   const local = text.slice(0, at)
@@ -136,7 +136,7 @@ function isEmail(text: string): boolean {
   return shaped(local) && shaped(domain) && domain.includes('.') && domain.split('.').every((label) => label !== '' && !label.startsWith('-') && !label.endsWith('-'))
 }
 
-function isUrl(text: string): boolean {
+function isUrl(text: string) {
   const split = text.indexOf('://')
   if (split < 0) return false
   const scheme = text.slice(0, split)

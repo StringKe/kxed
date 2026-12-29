@@ -5,7 +5,7 @@ import { dispatchFieldEvents } from '#runtime/dom/field-write'
 const HIDDEN_SELECT_INPUT = 'input[type="hidden"][data-livecell-model], input[type="hidden"][data-livecell-bind], input[type="hidden"][data-kxed-select-input]'
 const REMOVE_TAG_SELECTOR = '[data-kxed-select-remove-tag]'
 
-export function selectHiddenInput(root: Element): HTMLInputElement | null {
+export function selectHiddenInput(root: Element) {
   if (typeof root.querySelectorAll !== 'function') return null
   for (const input of Array.from(root.querySelectorAll<HTMLInputElement>(HIDDEN_SELECT_INPUT))) {
     if (input.closest('.kxed-select-panel') === root) return input
@@ -13,13 +13,13 @@ export function selectHiddenInput(root: Element): HTMLInputElement | null {
   return null
 }
 
-export function selectFieldPath(input: HTMLInputElement | null): string | null {
+export function selectFieldPath(input: HTMLInputElement | null) {
   if (!input) return null
   const marker = (input.dataset?.livecellModel || input.dataset?.livecellBind) ?? ''
   return marker.startsWith(FIELD_PREFIX) ? marker.slice(FIELD_PREFIX.length) : null
 }
 
-export function readSelectPlaceholder(root: Element): string {
+export function readSelectPlaceholder(root: Element) {
   const fromAttr = (root as HTMLElement).dataset?.kxedPlaceholder
   if (fromAttr) return fromAttr
   const placeholderEl = root.querySelector<HTMLElement>('.kxed-tree-select-placeholder')
@@ -29,30 +29,30 @@ export function readSelectPlaceholder(root: Element): string {
   return fromEmpty ?? ''
 }
 
-function isMultipleSelect(root: Element, input: HTMLInputElement | null): boolean {
+function isMultipleSelect(root: Element, input: HTMLInputElement | null) {
   return input?.dataset?.livecellValue === 'array' || root.hasAttribute('data-kxed-select-multiple') || root.querySelector(REMOVE_TAG_SELECTOR) !== null
 }
 
-function normalizeSelectedValues(rawValue: unknown, multiple: boolean, separator: string): string[] {
+function normalizeSelectedValues(rawValue: unknown, multiple: boolean, separator: string) {
   if (multiple) {
-    if (Array.isArray(rawValue)) return rawValue.map((item) => (item === null || item === undefined ? '' : String(item))).filter((item) => item !== '')
+    if (Array.isArray(rawValue)) return rawValue.map((item) => (item == null ? '' : String(item))).filter((item) => item !== '')
     if (typeof rawValue === 'string') return rawValue ? rawValue.split(separator).filter(Boolean) : []
-    if (rawValue === null || rawValue === undefined) return []
+    if (rawValue == null) return []
     const text = String(rawValue as number | boolean)
     return text ? [text] : []
   }
-  const single = rawValue === null || rawValue === undefined ? '' : Array.isArray(rawValue) ? String(rawValue[0] ?? '') : String(rawValue as string | number | boolean)
+  const single = rawValue == null ? '' : Array.isArray(rawValue) ? String(rawValue[0] ?? '') : String(rawValue as string | number | boolean)
   return single ? [single] : []
 }
 
-function optionValue(option: HTMLElement): string | null {
+function optionValue(option: HTMLElement) {
   if (option.dataset?.kxedValue !== undefined) return option.dataset.kxedValue
   const attr = option.getAttribute('data-value')
   if (attr !== null) return attr
   return null
 }
 
-function optionLabel(option: HTMLElement): string {
+function optionLabel(option: HTMLElement) {
   return option.dataset?.kxedLabel || option.dataset?.livecellLabel || (option.textContent ?? '').trim()
 }
 
@@ -65,7 +65,7 @@ function setPlaceholderContent(container: HTMLElement, placeholder: string) {
   container.append(span)
 }
 
-function tagValueOf(element: Element): string {
+function tagValueOf(element: Element) {
   const htmlEl = element as HTMLElement
   if (htmlEl.dataset?.kxedSelectTag !== undefined) return htmlEl.dataset.kxedSelectTag
   if (htmlEl.dataset?.kxedSelectRemoveTag !== undefined) return htmlEl.dataset.kxedSelectRemoveTag
@@ -94,7 +94,7 @@ function createTagCapsule(value: string, label: string, fieldPath: string | null
   return tag
 }
 
-function syncTagCapsules(root: Element, selectedValues: string[], labelByValue: Map<string, string>, placeholder: string, fieldPath: string | null): boolean {
+function syncTagCapsules(root: Element, selectedValues: string[], labelByValue: Map<string, string>, placeholder: string, fieldPath: string | null) {
   const container = root.querySelector<HTMLElement>('.kxed-select-tags, [data-kxed-tag-host]')
   const existingRemoveButtons = Array.from(root.querySelectorAll<HTMLElement>(REMOVE_TAG_SELECTOR)).filter((btn) => btn.closest('.kxed-select-panel') === root)
   const triggerText = root.hasAttribute('data-kxed-select-multiple') ? (Array.from(root.querySelectorAll<HTMLElement>('.kxed-select-trigger-text')).find((el) => el.closest('.kxed-select-panel') === root && !el.hasAttribute('data-livecell-selected-label')) ?? null) : null
@@ -212,7 +212,7 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
   else setPlaceholderContent(labelEl, placeholder)
 }
 
-export function removeSelectTagValue(panel: Element, removeVal: string, triggerButton?: HTMLElement | null): boolean {
+export function removeSelectTagValue(panel: Element, removeVal: string, triggerButton?: HTMLElement | null) {
   const input = selectHiddenInput(panel)
   if (!input || input.disabled || input.readOnly) return false
   const separator = input.dataset?.livecellSeparator || ','

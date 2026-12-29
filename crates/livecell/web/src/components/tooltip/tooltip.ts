@@ -17,18 +17,18 @@ interface TooltipEntry {
   delays?: { open: number; close: number }
 }
 
-function isInlineTooltip(el: HTMLElement): boolean {
+function isInlineTooltip(el: HTMLElement) {
   return el.hasAttribute('data-kxed-tooltip-text')
 }
 
-function parseDelayAttr(anchor: HTMLElement, attr: string): number | undefined {
+function parseDelayAttr(anchor: HTMLElement, attr: string) {
   const raw = anchor.getAttribute(attr)
   if (raw === null || raw === '') return undefined
   const value = Number.parseInt(raw, 10)
   return Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
-function resolveTrigger(anchor: HTMLElement, panel: HTMLElement): HTMLElement {
+function resolveTrigger(anchor: HTMLElement, panel: HTMLElement) {
   if (isInlineTooltip(anchor)) return anchor
   for (const child of Array.from(anchor.children)) {
     if (!(child instanceof HTMLElement) || child === panel || child.hasAttribute('hidden')) continue
@@ -39,11 +39,11 @@ function resolveTrigger(anchor: HTMLElement, panel: HTMLElement): HTMLElement {
   return anchor
 }
 
-function resolveInlinePanel(anchor: HTMLElement): HTMLElement | null {
+function resolveInlinePanel(anchor: HTMLElement) {
   return anchor.querySelector<HTMLElement>(PANEL_SELECTOR)
 }
 
-function isPanelShown(panel: HTMLElement): boolean {
+function isPanelShown(panel: HTMLElement) {
   return !panel.hidden && panel.getClientRects().length > 0
 }
 
@@ -77,7 +77,7 @@ export const tooltipPlugin: KxedPlugin = {
     let singletonPanel: HTMLElement | null = null
     let singletonOwner: HTMLElement | null = null
 
-    const ensureSingleton = (): HTMLElement | null => {
+    const ensureSingleton = () => {
       if (!document.body) return null
       if (!singletonPanel || !singletonPanel.isConnected) {
         const existing = document.getElementById(SINGLETON_ID)
@@ -96,7 +96,7 @@ export const tooltipPlugin: KxedPlugin = {
       return singletonPanel
     }
 
-    const getEntry = (anchor: HTMLElement): TooltipEntry => {
+    const getEntry = (anchor: HTMLElement) => {
       let entry = entries.get(anchor)
       if (!entry) {
         entry = { open: false, floating: null }

@@ -58,14 +58,14 @@ export const treePlugin: KxedPlugin = {
 }
 
 // 嵌套在别的树里的 treeitem 属于内层树，外层根不处理它。
-function ownItem(tree: HTMLElement, target: EventTarget | null): HTMLElement | null {
+function ownItem(tree: HTMLElement, target: EventTarget | null) {
   if (!(target instanceof Element)) return null
   const item = target.closest<HTMLElement>(ITEM)
   return item?.closest(TREE) === tree ? item : null
 }
 
 // 正在离场的子层已经收起，键盘漫游与拖拽落点都跳过它。
-function items(tree: HTMLElement): HTMLElement[] {
+function items(tree: HTMLElement) {
   return Array.from(tree.querySelectorAll<HTMLElement>(ITEM)).filter((item) => item.closest(TREE) === tree && !item.closest(LEAVING_GROUP))
 }
 

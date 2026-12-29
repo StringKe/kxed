@@ -46,7 +46,7 @@ function stageFloating(panel: HTMLElement) {
   enterTopLayer(panel)
 }
 
-function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placement: FloatingPlacement; align: FloatingAlign } {
+function parsePreferred(panel: HTMLElement, options: FloatingOptions) {
   const attr = panel.getAttribute('data-placement') ?? ''
   let placement: FloatingPlacement
   if (options.preferPlacement) {
@@ -76,12 +76,12 @@ function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placeme
 // floating-ui 的上下方向对齐后缀本身随书写方向翻转，左右两侧是物理方向，要按 RTL 换算。
 function toPlacement(placement: FloatingPlacement, align: FloatingAlign, rtl: boolean): Placement {
   const side = placement === 'top' || placement === 'bottom' ? placement : (placement === 'end') !== rtl ? 'right' : 'left'
-  return (align === 'center' ? side : `${side}-${align}`) as Placement
+  return align === 'center' ? side : `${side}-${align}`
 }
 
 function fromPlacement(placement: Placement, rtl: boolean): { placement: FloatingPlacement; align: FloatingAlign } {
   const [side, alignment] = placement.split('-') as [string, FloatingAlign | undefined]
-  const logical: FloatingPlacement = side === 'top' || side === 'bottom' ? side : (side === 'right') !== rtl ? 'end' : 'start'
+  const logical = side === 'top' || side === 'bottom' ? side : (side === 'right') !== rtl ? 'end' : 'start'
   return { placement: logical, align: alignment ?? 'center' }
 }
 
@@ -92,14 +92,14 @@ function originFor(placement: FloatingPlacement, rtl: boolean): string {
   return 'top'
 }
 
-function shouldMatchTriggerWidth(panel: HTMLElement, options: FloatingOptions): boolean {
+function shouldMatchTriggerWidth(panel: HTMLElement, options: FloatingOptions) {
   if (typeof options.matchTriggerWidth === 'boolean') return options.matchTriggerWidth
   if (!panel.classList) return false
   if (panel.classList.contains('kxed-select-dropdown') || panel.classList.contains('kxed-tree-select-panel')) return true
   return panel.classList.contains('kxed-picker-popup') && !panel.classList.contains('kxed-color-popover') && !panel.classList.contains('kxed-time-panel')
 }
 
-function shouldLockTriggerWidth(panel: HTMLElement, options: FloatingOptions): boolean {
+function shouldLockTriggerWidth(panel: HTMLElement, options: FloatingOptions) {
   if (!shouldMatchTriggerWidth(panel, options)) return false
   if (typeof panel.closest === 'function' && panel.closest('.kxed-select-compact')) return false
   if (typeof panel.querySelector === 'function' && panel.querySelector('.kxed-cascader-columns')) return false
@@ -107,7 +107,7 @@ function shouldLockTriggerWidth(panel: HTMLElement, options: FloatingOptions): b
 }
 
 // 触发键在顶栏内时顶栏本身就是锚点所在，不扣。
-function topbarInset(trigger: HTMLElement): number {
+function topbarInset(trigger: HTMLElement) {
   const bar = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('.kxed-panel-topbar') : null
   if (!bar || bar.contains(trigger)) return 0
   return Math.max(0, bar.getBoundingClientRect().bottom)
@@ -121,7 +121,7 @@ function cancelPendingCleanup(panel: HTMLElement) {
   }
 }
 
-export function clearFloating(panel: HTMLElement | null | undefined) {
+export function clearFloating(panel?: HTMLElement | null) {
   if (!panel) return
   cancelPendingCleanup(panel)
   leaveTopLayer(panel)
@@ -150,7 +150,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
 }
 
 /** 定位一次；`isCurrent` 在 floating-ui 算完后再判一次，面板已关闭或有更新的一轮时丢弃结果，不把清理过的面板写回 fixed。 */
-export async function positionFloating(trigger: HTMLElement | null | undefined, panel: HTMLElement | null | undefined, options: FloatingOptions = {}, isCurrent: () => boolean = () => true): Promise<boolean> {
+export async function positionFloating(trigger?: HTMLElement | null, panel?: HTMLElement | null, options: FloatingOptions = {}, isCurrent = () => true) {
   if (!trigger || !panel?.style || typeof window === 'undefined') return false
   if (typeof trigger.getClientRects === 'function' && trigger.getClientRects().length === 0) return false
   if (typeof panel.getClientRects === 'function' && panel.getClientRects().length === 0) return false
@@ -262,7 +262,7 @@ function clearWhenHidden(panel: HTMLElement) {
   nextFrame(check)
 }
 
-export function attachFloating(trigger: HTMLElement | null | undefined, panel: HTMLElement | null | undefined, options: FloatingOptions = {}): FloatingHandle {
+export function attachFloating(trigger?: HTMLElement | null, panel?: HTMLElement | null, options: FloatingOptions = {}): FloatingHandle {
   let active = true
   let round = 0
 

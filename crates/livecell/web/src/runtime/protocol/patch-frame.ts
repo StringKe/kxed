@@ -44,7 +44,7 @@ const MIN_I64_ABS_STR = '9223372036854775808'
 const UINT_STRING_RE = /^(?:0|[1-9][0-9]{0,19})$/
 const INT_STRING_RE = /^-?(?:0|[1-9][0-9]{0,18})$/
 
-function isDecimalWithin(digits: string, maxDigits: string): boolean {
+function isDecimalWithin(digits: string, maxDigits: string) {
   return digits.length < maxDigits.length || (digits.length === maxDigits.length && digits <= maxDigits)
 }
 
@@ -100,8 +100,8 @@ function decodeListKey(value: unknown, path: string): WireListKey {
   return { Str: readString(record.Str, `${path}.Str`, MAX_WIRE_FIELD_BYTES, true) }
 }
 
-function decodeOptionalListKey(value: unknown, path: string): WireListKey | null {
-  if (value === null || value === undefined) return null
+function decodeOptionalListKey(value: unknown, path: string) {
+  if (value == null) return null
   return decodeListKey(value, path)
 }
 

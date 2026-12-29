@@ -5,7 +5,7 @@ const OPEN_GROUP = '[role="treeitem"][aria-expanded="true"] > .kxed-tree-group'
 
 export const LEAVING_GROUP = '.kxed-tree-group[data-state="leaving"]'
 
-export function holdCollapsedGroups(root: Element): () => void {
+export function holdCollapsedGroups(root: Element) {
   const groups = root.querySelectorAll<HTMLElement>(OPEN_GROUP + ', ' + LEAVING_GROUP)
   const held = Array.from(groups, (group) => ({ group, item: group.parentElement, elapsed: leavingProgress(group) }))
   if (held.length === 0) return () => {}

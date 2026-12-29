@@ -8,17 +8,17 @@ const MENU = '[role="menu"]'
 export const ROOT = `[${MENU_PART.rootAttribute}]`
 const NAVIGATION = ['ArrowDown', 'ArrowUp', 'Home', 'End']
 
-function enabled(item: HTMLElement): boolean {
+function enabled(item: HTMLElement) {
   return !(item as HTMLButtonElement).disabled && item.getAttribute('aria-disabled') !== 'true'
 }
 
 // 只取直属本层菜单的项：分组里的项属于本层，子菜单里的项属于子菜单。
-export function menuItems(menu: Element): HTMLElement[] {
+export function menuItems(menu: Element) {
   return Array.from(menu.querySelectorAll<HTMLElement>(ITEM)).filter((item) => item.closest(MENU) === menu && enabled(item))
 }
 
 // 首字母跳转：从当前项之后开始找，找到末尾再绕回开头。
-export function typeaheadIndex(labels: readonly string[], current: number, key: string): number {
+export function typeaheadIndex(labels: readonly string[], current: number, key: string) {
   const needle = key.toLowerCase()
   for (let offset = 1; offset <= labels.length; offset += 1) {
     const index = (current + offset) % labels.length

@@ -1,7 +1,7 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 今天按日历面板声明的查看者时区算；面板之外没有声明，按浏览器本地时区，与页面上其他时间的换算一致。
-export function calendarToday(scope: ParentNode): string {
+export function calendarToday(scope: ParentNode) {
   const own = typeof Element !== 'undefined' && scope instanceof Element && scope.matches('[data-kxed-today-zone]')
   const zone = ((own ? scope : scope.querySelector('[data-kxed-today-zone]')) as HTMLElement | null)?.dataset.kxedTodayZone
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

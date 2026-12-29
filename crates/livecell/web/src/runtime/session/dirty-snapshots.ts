@@ -14,7 +14,7 @@ function resolveCommandScope(command: Command, root: HTMLElement | null): Parent
   return root
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
+function sameValue(left: unknown, right: unknown) {
   if (Object.is(left, right)) return true
   if (Array.isArray(left) && Array.isArray(right)) {
     return left.length === right.length && left.every((item, index) => Object.is(item, right[index]))
@@ -22,7 +22,7 @@ function sameValue(left: unknown, right: unknown): boolean {
   return false
 }
 
-function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown): boolean {
+function matchesScopeControl(snapshot: DirtyFieldSnapshot, expected: unknown) {
   const scope = snapshot.scope as ParentNode
   if (!scope || typeof (scope as Element).querySelectorAll !== 'function') return true
   const matched: Element[] = []
@@ -52,7 +52,7 @@ export function captureCommandDirtySnapshots(command: Command, root: HTMLElement
   }
 }
 
-export function setCommandDirtySnapshots(command: Command, snapshots: DirtyFieldSnapshot[] | undefined) {
+export function setCommandDirtySnapshots(command: Command, snapshots?: DirtyFieldSnapshot[]) {
   if (snapshots && snapshots.length > 0) snapshotsByCommand.set(command, snapshots)
   else snapshotsByCommand.delete(command)
 }
@@ -61,7 +61,7 @@ export function transferCommandDirtySnapshots(from: Command, to: Command) {
   setCommandDirtySnapshots(to, snapshotsByCommand.get(from))
 }
 
-export function takeCommandDirtySnapshots(command: Command): DirtyFieldSnapshot[] | undefined {
+export function takeCommandDirtySnapshots(command: Command) {
   const snapshots = snapshotsByCommand.get(command)
   snapshotsByCommand.delete(command)
   return snapshots

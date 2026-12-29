@@ -6,7 +6,7 @@ import type { KxedPlugin } from '#runtime/behavior/contract'
 const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
 
 // 按 scale 位十进制放大为 BigInt，消除 IEEE 754 浮点舍入（如 0.1 + 0.2 = 0.30000000000000004）。
-function toScaledBigInt(raw: string, scale: number): bigint | null {
+function toScaledBigInt(raw: string, scale: number) {
   const trimmed = raw.trim()
   if (!DECIMAL.test(trimmed)) return null
   const negative = trimmed.startsWith('-')
@@ -18,7 +18,7 @@ function toScaledBigInt(raw: string, scale: number): bigint | null {
   return negative ? -value : value
 }
 
-function fromScaledBigInt(value: bigint, scale: number, minPlaces: number): string {
+function fromScaledBigInt(value: bigint, scale: number, minPlaces: number) {
   const negative = value < BigInt(0)
   const digits = (negative ? -value : value).toString()
   if (scale === 0) return `${negative ? '-' : ''}${digits}`
@@ -28,7 +28,7 @@ function fromScaledBigInt(value: bigint, scale: number, minPlaces: number): stri
   return `${negative ? '-' : ''}${trimDecimal(formatted, minPlaces)}`
 }
 
-export function stepDecimal(current: string, delta: 1 | -1, stepRaw?: string, minRaw?: string, maxRaw?: string): string {
+export function stepDecimal(current: string, delta: 1 | -1, stepRaw?: string, minRaw?: string, maxRaw?: string) {
   const stepText = stepRaw && stepRaw !== 'any' && DECIMAL.test(stepRaw.trim()) && Number(stepRaw) > 0 ? stepRaw.trim() : '1'
   const minText = minRaw && DECIMAL.test(minRaw.trim()) ? minRaw.trim() : ''
   const maxText = maxRaw && DECIMAL.test(maxRaw.trim()) ? maxRaw.trim() : ''

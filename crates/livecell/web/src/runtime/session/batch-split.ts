@@ -12,12 +12,12 @@ export function batchLimits(operations?: number, requestBytes = MAX_CLIENT_MESSA
   return { operations: operations ?? DEFAULT_RESTORE_OPERATIONS, requestBytes: requestBytes - Math.min(ENVELOPE_BYTES, Math.ceil(requestBytes / 4)) }
 }
 
-export function batchBytes(updates: readonly WireUpdate[], params: readonly unknown[] = [], metadata: Record<string, unknown> = {}): number {
+export function batchBytes(updates: readonly WireUpdate[], params: readonly unknown[] = [], metadata: Record<string, unknown> = {}) {
   return utf8Bytes(JSON.stringify({ updates, params, metadata }))
 }
 
 // 只有声明了 data-livecell-parts 的字段允许把一个值拆到多条消息里，服务端按同一声明拼接与限长。
-export function longPaths(scope: ParentNode | null): Set<string> {
+export function longPaths(scope: ParentNode | null) {
   const paths = new Set<string>()
   for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-parts]') : []) {
     const path = element.dataset.livecellModel ?? element.dataset.livecellBind
@@ -62,7 +62,7 @@ const isUiState = (update: WireUpdate) => update.path.startsWith(FIELD_PREFIX + 
 
 // 一次动作按上限拆成的各条消息所带的字段更新，按发送顺序排列，最后一项属于动作本身；没超限时只有这一项。
 // 动作参数或一个拆不开的更新自己就装不进一条消息时返回 null：整批都不能发。long 里的字符串值装不下时切成多条。
-export function splitBatch(updates: WireUpdate[], params: readonly unknown[], metadata: Record<string, unknown>, limits: RestoreLimits, long: ReadonlySet<string> = new Set()): WireUpdate[][] | null {
+export function splitBatch(updates: WireUpdate[], params: readonly unknown[], metadata: Record<string, unknown>, limits: RestoreLimits, long: ReadonlySet<string> = new Set()) {
   if (updates.length + 1 <= limits.operations && batchBytes(updates, params, metadata) <= limits.requestBytes) return [updates]
   if (batchBytes([], params, metadata) > limits.requestBytes) return null
   const envelope = batchBytes([])

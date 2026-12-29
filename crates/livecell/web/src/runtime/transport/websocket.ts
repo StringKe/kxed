@@ -57,7 +57,7 @@ export class WebSocketTransport {
   #triggersBound = false
   #lastDisconnect: DisconnectDetail | null = null
 
-  constructor(endpoint: () => string, receive: TransportReceiver, lifecycle: WebSocketLifecycle, jitter: () => number = Math.random) {
+  constructor(endpoint: () => string, receive: TransportReceiver, lifecycle: WebSocketLifecycle, jitter = Math.random) {
     this.#endpoint = endpoint
     this.#receive = receive
     this.#lifecycle = lifecycle
@@ -106,7 +106,7 @@ export class WebSocketTransport {
       this.#clearDeadline()
       this.#assembler.clear()
       if (stage === 'stopped') return
-      const code = typeof (event as CloseEvent | undefined)?.code === 'number' ? (event as CloseEvent).code : null
+      const code = typeof (event as CloseEvent | undefined)?.code === 'number' ? event.code : null
       const reason: DisconnectReason = stage === 'connecting' ? 'handshake_failed' : code !== null && code !== 1006 ? 'server_closed' : 'abnormal_close'
       const detail: DisconnectDetail = { reason, code, stage, attempts: this.#reconnectAttempt }
       this.#lastDisconnect = detail

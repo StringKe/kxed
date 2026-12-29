@@ -24,7 +24,7 @@ function syncPatGroupToggles(scope: ParentNode) {
   scope.querySelectorAll<HTMLElement>(PAT_GROUP_TOGGLE).forEach(syncPatGroupToggleLabel)
 }
 
-function patGroupCheckboxes(container: Element): HTMLInputElement[] {
+function patGroupCheckboxes(container: Element) {
   return Array.from(container.querySelectorAll<HTMLInputElement>(PAT_ABILITY_BOX)).filter((box) => !box.disabled)
 }
 

@@ -9,15 +9,15 @@ export interface DomPatchOptions {
   added?: (node: Node) => void
 }
 
-function defaultElementKey(el: Element): string | null {
+function defaultElementKey(el: Element) {
   return el.getAttribute('data-kx-key') || el.getAttribute('data-livecell-key') || el.getAttribute('data-livecell-id') || el.id || null
 }
 
-function isProtectedLiveControl(el: Element): boolean {
+function isProtectedLiveControl(el: Element) {
   return isControlUnconfirmed(el)
 }
 
-function collectAlpineManagedAttrs(el: Element): Set<string> | null {
+function collectAlpineManagedAttrs(el: Element) {
   let managed: Set<string> | null = null
   for (const name of el.getAttributeNames()) {
     let target: string | null = null
@@ -82,13 +82,13 @@ function syncAttributes(from: Element, to: Element) {
 
 // Alpine 不支持在存活元素上换组件：旧组件的 $watch 与子指令会留在新作用域里求值，所以组件名不同就整节点替换。
 // 对象字面量作用域没有 init 与 $watch，按同一种组件原地 morph，保住 {active:N} 这类随回写变化的状态。
-function alpineComponent(el: Element): string | null {
+function alpineComponent(el: Element) {
   const data = el.getAttribute('x-data')
   if (data === null) return null
   return /^\s*([A-Za-z_$][\w$]*)\s*\(/.exec(data)?.[1] ?? '{}'
 }
 
-function patchElement(from: Element, to: Element, opts: DomPatchOptions): Element {
+function patchElement(from: Element, to: Element, opts: DomPatchOptions) {
   const keyFn = opts.key ?? defaultElementKey
   const fromKey = keyFn(from)
   const toKey = keyFn(to)
@@ -193,7 +193,7 @@ function patchChildren(fromParent: ParentNode, toParent: ParentNode, opts: DomPa
   }
 }
 
-export function patchDomTree(from: Element, html: string, options: DomPatchOptions = {}): Element {
+export function patchDomTree(from: Element, html: string, options: DomPatchOptions = {}) {
   ensureGlobalImeTracking()
   ensureFormDirtyTracking()
   const frag = parseHtmlFragment(html, from.parentNode)

@@ -9,36 +9,36 @@ const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="t
 const OPEN_OVERLAY = '.kxed-modal:not([x-cloak], .kxed-modal-leave, [hidden]), .kxed-drawer:not([x-cloak], .kxed-drawer-leave, [hidden]), [role="dialog"][aria-modal="true"]:not([hidden])'
 
 /** 有浮层或模态层开着时，Escape 归它们。 */
-export function hasOpenOverlay(): boolean {
+export function hasOpenOverlay() {
   return document.querySelector(OPEN_POPUP) !== null || Array.from(document.querySelectorAll(OPEN_OVERLAY)).some(isVisibleOverlay)
 }
 
 /** 摘掉 root 内的浮层与模态层节点（含打开的气泡与菜单）。 */
-export function removeOverlays(root: Element): void {
+export function removeOverlays(root: Element) {
   for (const node of root.querySelectorAll(OPEN_POPUP + ', .kxed-modal, .kxed-drawer')) node.remove()
 }
 
-export function rowKeyOf(row: Element): string | null {
+export function rowKeyOf(row: Element) {
   const key = row.getAttribute('data-row-key') || row.getAttribute('data-livecell-key')
   return key && key.length > 0 ? key : null
 }
 
-function tableKeyOf(table: Element): string | null {
+function tableKeyOf(table: Element) {
   return table.id || table.getAttribute('data-row-table') || table.getAttribute('data-livecell-key') || table.closest('[data-livecell-key]')?.getAttribute('data-livecell-key') || null
 }
 
-function isRowHighlightDisabled(table: Element): boolean {
+function isRowHighlightDisabled(table: Element) {
   return table.getAttribute('data-kxed-row-highlight') === 'false' || table.closest('[data-kxed-row-highlight="false"]') !== null
 }
 
-function hasTextSelection(): boolean {
+function hasTextSelection() {
   if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false
   const text = window.getSelection()?.toString()
   return typeof text === 'string' && text.length > 0
 }
 
 // 帮助弹窗与抽屉收起时隐藏的是外层，面板自己的 display 不是 none，要连祖先一起看。
-function isVisibleOverlay(element: Element): boolean {
+function isVisibleOverlay(element: Element) {
   return !element.closest('[hidden],[inert]') && element.checkVisibility({ visibilityProperty: true })
 }
 
@@ -71,7 +71,7 @@ export const tableRowHighlightPlugin: KxedPlugin = {
       }
     }
 
-    const recalledKey = (table: Element): string | null => {
+    const recalledKey = (table: Element) => {
       const direct = byElement.get(table)
       if (direct) return direct
       const tKey = tableKeyOf(table)

@@ -4,7 +4,7 @@ import { setFieldValue } from '#runtime/dom/field-write'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 自定义 Slider：替代浏览器原生 range，确保 RTL 拖拽与按步长取值准确。
-export function quantizeSlider(raw: number, min: number, max: number, step: number): string {
+export function quantizeSlider(raw: number, min: number, max: number, step: number) {
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return String(min)
   const safeStep = Number.isFinite(step) && step > 0 ? step : 1
   const snapped = min + Math.round((raw - min) / safeStep) * safeStep
@@ -15,12 +15,12 @@ export function quantizeSlider(raw: number, min: number, max: number, step: numb
   return normalized === '-0' ? '0' : normalized
 }
 
-export function sliderPercent(value: number, min: number, max: number): number {
+export function sliderPercent(value: number, min: number, max: number) {
   if (!Number.isFinite(value) || !Number.isFinite(min) || !Number.isFinite(max) || max <= min) return 0
   return Math.round(Math.max(0, Math.min(1, (value - min) / (max - min))) * 10000) / 100
 }
 
-function sliderLocked(root: HTMLElement, carrier: HTMLInputElement | null): boolean {
+function sliderLocked(root: HTMLElement, carrier: HTMLInputElement | null) {
   return root.dataset.disabled === 'true' || root.dataset.readonly === 'true' || Boolean(carrier?.disabled)
 }
 

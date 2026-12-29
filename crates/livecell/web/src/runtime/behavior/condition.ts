@@ -34,13 +34,13 @@ export function holds(node: Condition, get: (path: string) => unknown): boolean 
   }
 }
 
-function filled(value: unknown): boolean {
-  if (value === null || value === undefined) return false
+function filled(value: unknown) {
+  if (value == null) return false
   if (typeof value === 'string') return trim(value) !== ''
   return typeof value !== 'object' || Object.keys(value).length > 0
 }
 
-function checked(value: unknown): boolean {
+function checked(value: unknown) {
   if (typeof value === 'boolean') return value
   if (typeof value === 'string' && TRUE_WORDS.includes(trim(value).toLowerCase())) return true
   const number = decimal(value)
@@ -48,18 +48,18 @@ function checked(value: unknown): boolean {
 }
 
 // 不是数字时返回 NaN，它与任何数比较都不成立。
-function decimal(value: unknown): number {
+function decimal(value: unknown) {
   const number = typeof value === 'string' && DECIMAL.test(trim(value)) ? Number(trim(value)) : value
   return typeof number === 'number' && Number.isFinite(number) ? number : NaN
 }
 
 function text(value: unknown): string {
-  if (value === null || value === undefined) return ''
+  if (value == null) return ''
   if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ')
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
 // `String.prototype.trim` 去掉 U+FEFF、留下 U+0085，与 Rust 的 `trim` 正好相反，所以按 Unicode 的 White_Space 自己去。
-function trim(value: string): string {
+function trim(value: string) {
   return /\P{White_Space}(?:.*\P{White_Space})?/su.exec(value)?.[0] ?? ''
 }

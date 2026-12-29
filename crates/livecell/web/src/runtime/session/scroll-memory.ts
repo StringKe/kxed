@@ -5,7 +5,7 @@ const LIMIT = 32
 
 // 站内换页时记下离开那一页的滚动位置，之后回到同一地址（返回列表、取消回详情、浏览器后退）时恢复；
 // 新页面的 morph 完成后恢复滚动位置并立即清除，从侧栏重新进入时回到页顶。
-export function rememberScroll(hooks: KxedHooks): void {
+export function rememberScroll(hooks: KxedHooks) {
   const positions = new Map<string, number>()
   let current = locationKey(window.location.href)
   let changed = false
@@ -34,7 +34,7 @@ export function rememberScroll(hooks: KxedHooks): void {
 }
 
 // 路径加排序后的查询：同一列表的筛选参数先后不同，仍是同一个地址。
-export function locationKey(href: string): string {
+export function locationKey(href: string) {
   const url = new URL(href, window.location.href)
   url.searchParams.sort()
   return url.pathname + url.search

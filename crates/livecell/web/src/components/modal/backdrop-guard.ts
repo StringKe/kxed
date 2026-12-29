@@ -12,7 +12,7 @@ const SHAKE_MS = 320
 // 由 runtime/dom/stack-manager 在弹窗与抽屉每次打开时派发；守卫在另一个 bundle，只按事件名对接。
 const OPENED_EVENT = 'kxed:overlay-opened'
 
-function backdropCloseSetting(overlay: Element, backdrop: Element | null): string | null {
+function backdropCloseSetting(overlay: Element, backdrop: Element | null) {
   const panel = overlay.querySelector(PANEL)
   const raw = backdrop?.getAttribute(BACKDROP_CLOSE_ATTR) ?? overlay.getAttribute(BACKDROP_CLOSE_ATTR) ?? panel?.getAttribute(BACKDROP_CLOSE_ATTR) ?? null
   return raw ? raw.trim().toLowerCase() : null
@@ -23,7 +23,7 @@ function isDisabledSetting(value: string | null): boolean {
 }
 
 // 每个可编辑控件的 [当前值, HTML 初值]，跳过不可编辑与不追踪的隐藏控件。
-function controlStates(overlay: Element): Array<[string, string]> {
+function controlStates(overlay: Element) {
   const panel = overlay.querySelector(PANEL) ?? overlay
   const states: Array<[string, string]> = []
   panel.querySelectorAll('input, textarea, select').forEach((control) => {
@@ -45,14 +45,14 @@ const snapshotOf = (overlay: Element) => JSON.stringify(controlStates(overlay).m
 const openSnapshots = new WeakMap<Element, string>()
 
 // 打开时记过快照就只跟快照比：服务端回写会把 defaultValue 与脏标记一并同步成新值，不能再当「未修改」的依据。
-export function hasDirtyFormControls(overlay: Element): boolean {
+export function hasDirtyFormControls(overlay: Element) {
   if (overlay.getAttribute(DIRTY_ATTR) === 'true') return true
   const snapshot = openSnapshots.get(overlay)
   if (snapshot !== undefined) return snapshotOf(overlay) !== snapshot
   return controlStates(overlay).some(([current, initial]) => current !== initial)
 }
 
-export function isOverlayBackdropBlocked(overlay: Element, backdrop: Element | null = null): boolean {
+export function isOverlayBackdropBlocked(overlay: Element, backdrop: Element | null = null) {
   const setting = backdropCloseSetting(overlay, backdrop)
   if (isDisabledSetting(setting)) return true
   if (setting === 'true' || setting === '1' || setting === 'yes') return false

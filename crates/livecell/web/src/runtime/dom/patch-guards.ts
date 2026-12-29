@@ -34,31 +34,31 @@ export function ensureGlobalImeTracking() {
   )
 }
 
-export function isGlobalComposing(el: Element): boolean {
+export function isGlobalComposing(el: Element) {
   return globalComposing.has(el)
 }
 
 const SVG_ANIMATION_URL_ATTRS = new Set(['values', 'to', 'from'])
 
 // `<object data>` 与 SVG 动画的 values/to/from 也能装载或写入 URL，只在这些元素上按 URL 校验，避免误伤其他元素上同名的普通属性。
-export function isUrlAttr(el: Element, name: string): boolean {
+export function isUrlAttr(el: Element, name: string) {
   const lower = name.toLowerCase()
   if (URL_ATTRS.has(lower)) return true
   if (lower === 'data') return el.tagName === 'OBJECT'
   return SVG_ANIMATION_URL_ATTRS.has(lower) && el.namespaceURI === SVG_NS && /^(animate|set)/.test(el.localName)
 }
 
-export function isSafeAttrName(name: string): boolean {
+export function isSafeAttrName(name: string) {
   if (!name || !SAFE_ATTR_NAME_RE.test(name)) return false
   const lower = name.toLowerCase()
   return !lower.startsWith('on') && lower !== 'srcdoc'
 }
 
-export function isSafeBoolProp(prop: string): boolean {
+export function isSafeBoolProp(prop: string) {
   return isSafeAttrName(prop) && !UNSAFE_BOOL_PROPS.has(prop)
 }
 
-export function isSafeUrl(url: string): boolean {
+export function isSafeUrl(url: string) {
   let cleaned = ''
   for (let i = 0; i < url.length; i += 1) {
     const code = url.charCodeAt(i)
@@ -73,14 +73,14 @@ export function isSafeUrl(url: string): boolean {
   return false
 }
 
-export function checkTemplateId(id: number | string | null | undefined): number | string | null {
+export function checkTemplateId(id?: number | string | null) {
   if (id == null) return null
   if (typeof id === 'string') return id
   if (typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 && id <= 0xffffffff) return id
   throw new RangeError('Invalid templateId (must be u32 or string): ' + String(id))
 }
 
-export function isFormControl(node: Node | null | undefined): node is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
+export function isFormControl(node?: Node | null): node is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
   return node?.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName)
 }
 
@@ -88,7 +88,7 @@ export function isFormControl(node: Node | null | undefined): node is HTMLInputE
 export const CLIENT_DETAILS = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'
 
 // 列设置与筛选面板的开合只存在于浏览器：服务端从不渲染 open，勾选后的重绘不能把用户刚展开的面板收起。
-export function isClientOpenState(el: Element, attrName: string): boolean {
+export function isClientOpenState(el: Element, attrName: string) {
   return attrName === 'open' && el.matches(CLIENT_DETAILS)
 }
 
@@ -96,24 +96,24 @@ export function isClientOpenState(el: Element, attrName: string): boolean {
 // 没在浮动的元素上的 popover 是服务端写的，照常同步。
 const CLIENT_FLOATING_ATTRS = new Set(['data-kxed-floating', 'data-kxed-staging', 'data-kxed-placement', 'data-kxed-align', 'data-kxed-width-locked', 'popover'])
 
-export function isClientFloatingState(el: Element, attrName: string): boolean {
+export function isClientFloatingState(el: Element, attrName: string) {
   return CLIENT_FLOATING_ATTRS.has(attrName) && el.hasAttribute('data-kxed-floating')
 }
 
 // 日期范围的选择阶段、当前显示月份、表格单元格焦点与表格滚动区的焦点来源只由浏览器改写；服务端 HTML 没有或只带初始值，morph 照抄会让选了一半的范围回到初始状态。
 const CLIENT_OWNED_ATTRS = new Set(['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused', 'data-kxed-pointer-focus'])
 
-export function isClientOwnedAttr(attrName: string): boolean {
+export function isClientOwnedAttr(attrName: string) {
   return CLIENT_OWNED_ATTRS.has(attrName)
 }
 
 // Alpine 初始化后去掉 x-cloak，服务端 HTML 却每次都带着。morph 补回去会让元素整块隐藏到 Alpine 下一个微任务再清掉为止，期间一次强制排版就让文档变矮、滚动位置被收回顶部。不在文档里的节点（template 内容）还没初始化，照常保留。
-export function isClearedCloak(el: Element, attrName: string): boolean {
+export function isClearedCloak(el: Element, attrName: string) {
   return attrName === 'x-cloak' && el.isConnected && !el.hasAttribute(attrName)
 }
 
 // Alpine 进出场期间挂上的 x-transition class 只在浏览器里；morph 照服务端覆盖 class 会掐断淡出，面板闪回不透明后突然消失。
-export function withLiveTransitionClasses(el: Element, nextClass: string): string {
+export function withLiveTransitionClasses(el: Element, nextClass: string) {
   const next = new Set(nextClass.split(/\s+/).filter(Boolean))
   let changed = false
   for (const name of el.getAttributeNames()) {
@@ -128,11 +128,11 @@ export function withLiveTransitionClasses(el: Element, nextClass: string): strin
   return changed ? [...next].join(' ') : nextClass
 }
 
-export function isIllegalFileInputValue(el: Element, attrName: string, value: string): boolean {
+export function isIllegalFileInputValue(el: Element, attrName: string, value: string) {
   return attrName.toLowerCase() === 'value' && el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'file' && value !== ''
 }
 
-export function parseHtmlFragment(html: string, contextParent?: Node | null): DocumentFragment {
+export function parseHtmlFragment(html: string, contextParent?: Node | null) {
   const source = html || ''
   if (contextParent?.nodeType === ELEMENT_NODE) {
     const parentEl = contextParent as Element
@@ -150,7 +150,7 @@ export function parseHtmlFragment(html: string, contextParent?: Node | null): Do
   return tpl.content
 }
 
-export function encodeKeyComment(key: string): string {
+export function encodeKeyComment(key: string) {
   let out = ''
   let last = 0
   for (let i = 0; i < key.length; i += 1) {
@@ -164,7 +164,7 @@ export function encodeKeyComment(key: string): string {
   return last === 0 ? key : out + key.slice(last)
 }
 
-export function decodeKeyComment(raw: string): string {
+export function decodeKeyComment(raw: string) {
   if (!raw.includes('%')) return raw
   try {
     return decodeURIComponent(raw)

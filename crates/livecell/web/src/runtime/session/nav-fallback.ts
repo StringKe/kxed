@@ -3,9 +3,9 @@ import { LivecellHttpError, LivecellResponseFormatError } from '#runtime/transpo
 import { KxedCommandError } from '#runtime/protocol/errors'
 import { PAGE_GONE } from './page-recovery'
 
-const handledFallbacks = new WeakSet<object>()
+const handledFallbacks = new WeakSet()
 
-export function withinLivecellBase(pathname: string, base: string | undefined): boolean {
+export function withinLivecellBase(pathname: string, base?: string) {
   if (!base) return true
   const trimmed = base.trim()
   if (!trimmed || trimmed === '/') return true
@@ -15,14 +15,14 @@ export function withinLivecellBase(pathname: string, base: string | undefined): 
   return pathname === normalized || pathname.startsWith(`${normalized}/`)
 }
 
-export function shouldFallbackNavigation(error: unknown): boolean {
+export function shouldFallbackNavigation(error: unknown) {
   if (error instanceof LivecellResponseFormatError || error instanceof LivecellResponseError) return true
   if (error instanceof LivecellHttpError) return error.status === 404 && error.code !== PAGE_GONE
   if (error instanceof KxedCommandError) return error.code === 'not_found'
   return false
 }
 
-export function fallbackNavigation(url: string, error: unknown): boolean {
+export function fallbackNavigation(url: string, error: unknown) {
   if (!shouldFallbackNavigation(error)) return false
   if (error && typeof error === 'object') {
     if (handledFallbacks.has(error)) return true

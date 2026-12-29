@@ -40,7 +40,7 @@ export const NOTICE_DEFAULTS = {
 
 export type NoticeName = keyof typeof NOTICE_DEFAULTS
 
-export function noticeText<N extends NoticeName>(notice: N, from: Element | null = null): (typeof NOTICE_DEFAULTS)[N] {
+export function noticeText<N extends NoticeName>(notice: N, from: Element | null = null) {
   const text: Record<string, string> = { ...NOTICE_DEFAULTS[notice] }
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
   for (const item of Object.keys(text)) {
@@ -52,7 +52,7 @@ export function noticeText<N extends NoticeName>(notice: N, from: Element | null
   return text as (typeof NOTICE_DEFAULTS)[N]
 }
 
-function isZhDocument(): boolean {
+function isZhDocument() {
   return typeof document !== 'undefined' && (document.documentElement?.lang || '').toLowerCase().startsWith('zh')
 }
 
@@ -87,7 +87,7 @@ export function connectionNoticeText(from: Element | null = null): ConnectionNot
   return { offlineScent, reconnected, dismiss }
 }
 
-export function disconnectReasonHint(detail: { reason?: string; code?: number | null } | null | undefined): string | null {
+export function disconnectReasonHint(detail?: { reason?: string; code?: number | null } | null) {
   if (!detail?.reason) return null
   const zh = isZhDocument()
   const code = typeof detail.code === 'number' ? detail.code : null
@@ -109,7 +109,7 @@ export function disconnectReasonHint(detail: { reason?: string; code?: number | 
   }
 }
 
-export function optimisticRollbackText(from: Element | null = null): { title: string; message: string; dismiss: string } {
+export function optimisticRollbackText(from: Element | null = null) {
   const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
   const zh = isZhDocument()
   const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
@@ -120,7 +120,7 @@ export function optimisticRollbackText(from: Element | null = null): { title: st
   }
 }
 
-export function versionMismatchNoticeText(from: Element | null = null): { title: string; message: string; action: string; dismiss: string } {
+export function versionMismatchNoticeText(from: Element | null = null) {
   const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
   const zh = isZhDocument()
   const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
@@ -147,6 +147,6 @@ export function requestIdText(from: Element | null = null): RequestIdNoticeText 
     label,
     copy,
     copied,
-    format: (requestId: string) => `${label}${separator}${requestId}`,
+    format: (requestId) => `${label}${separator}${requestId}`,
   }
 }

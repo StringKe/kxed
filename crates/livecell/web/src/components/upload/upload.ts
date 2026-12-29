@@ -14,7 +14,7 @@ export interface UploadValidationError {
 }
 
 // 校验文件的 MIME 或扩展名是否命中 accept 白名单（大小写不敏感，支持 */*、type/*、精确 MIME 与 .ext）。
-export function matchesAccept(accept: string, file: Pick<File, 'name' | 'type'>): boolean {
+export function matchesAccept(accept: string, file: Pick<File, 'name' | 'type'>) {
   const rules = accept
     .split(',')
     .map((item) => item.trim().toLowerCase())
@@ -42,7 +42,7 @@ export function validateUploadFiles(files: readonly File[], rules: UploadValidat
   return null
 }
 
-function parsePositiveInt(raw: string | undefined): number | undefined {
+function parsePositiveInt(raw?: string) {
   if (!raw) return undefined
   const value = Number.parseInt(raw, 10)
   return Number.isFinite(value) && value > 0 ? value : undefined

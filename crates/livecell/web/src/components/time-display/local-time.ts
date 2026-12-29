@@ -55,7 +55,7 @@ export const localTimePlugin: KxedPlugin = {
   },
 }
 
-export function normalizeTimeZone(timeZone?: string): string | undefined {
+export function normalizeTimeZone(timeZone?: string) {
   const trimmed = timeZone?.trim()
   if (!trimmed) return undefined
   return LEGACY_IANA_ALIASES[trimmed.toLowerCase()] ?? trimmed
@@ -93,7 +93,7 @@ const DATE_TIME_BASE: Intl.DateTimeFormatOptions & { hourCycle: 'h23'; numbering
   numberingSystem: 'latn',
 }
 
-function getDateTimeFormatter(locale: string, timeZone?: string): Intl.DateTimeFormat {
+function getDateTimeFormatter(locale: string, timeZone?: string) {
   const normalized = normalizeTimeZone(timeZone)
   const key = `${locale}\0${normalized ?? ''}`
   const cached = dateTimeFormatCache.get(key)
@@ -114,7 +114,7 @@ function getDateTimeFormatter(locale: string, timeZone?: string): Intl.DateTimeF
   return formatter
 }
 
-function getRelativeFormatter(locale: string): Intl.RelativeTimeFormat | null {
+function getRelativeFormatter(locale: string) {
   if (typeof Intl === 'undefined' || typeof Intl.RelativeTimeFormat !== 'function') return null
   const cached = relativeFormatCache.get(locale)
   if (cached) return cached
@@ -128,11 +128,11 @@ function getRelativeFormatter(locale: string): Intl.RelativeTimeFormat | null {
   }
 }
 
-function formatParts(instant: Date, locale: string, timeZone?: string): Intl.DateTimeFormatPart[] {
+function formatParts(instant: Date, locale: string, timeZone?: string) {
   return getDateTimeFormatter(locale, timeZone).formatToParts(instant)
 }
 
-function formatRelative(instant: Date, locale: string, nowMs: number): string {
+function formatRelative(instant: Date, locale: string, nowMs: number) {
   const diffSec = Math.round((instant.getTime() - nowMs) / 1000)
   const absSec = Math.abs(diffSec)
   const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
@@ -157,7 +157,7 @@ function formatRelative(instant: Date, locale: string, nowMs: number): string {
   return value >= 0 ? `+${value}${suffix}` : `${value}${suffix}`
 }
 
-function parseZonedInstant(datetime: string): { instant: Date; hasSeconds: boolean } | null {
+function parseZonedInstant(datetime: string) {
   const match = ZONED.exec(datetime.trim())
   if (!match) return null
   const instant = new Date(`${match[1]}T${match[2]}${match[3] ?? ''}${match[4] ?? ''}${match[5].toUpperCase()}`)
@@ -165,7 +165,7 @@ function parseZonedInstant(datetime: string): { instant: Date; hasSeconds: boole
   return { instant, hasSeconds: Boolean(match[3]) }
 }
 
-function formatUtcOffset(offsetMinutes: number): string {
+function formatUtcOffset(offsetMinutes: number) {
   const sign = offsetMinutes < 0 ? '-' : '+'
   const abs = Math.abs(offsetMinutes)
   const hours = String(Math.floor(abs / 60)).padStart(2, '0')
@@ -192,7 +192,7 @@ function formatWallAndTitle(instant: Date, locale: string, timeZone?: string) {
 
 // 正文与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`datetime-ms` 保留毫秒，`date` 只写日期，`relative` 输出相对时间。
 // 悬停说明与服务端 `TimeDisplay` 同口径：`YYYY-MM-DD HH:mm:ss UTC±HH:MM`。不带时区或无法解析的值返回 null，保留服务端文本。
-export function formatLocalTime(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): { text: string; title: string } | null {
+export function formatLocalTime(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()) {
   const parsed = parseZonedInstant(datetime)
   if (!parsed) return null
   const { instant, hasSeconds } = parsed
@@ -211,7 +211,7 @@ export function formatLocalTime(datetime: string, style: string, locale: string,
   return { text: `${wall.date} ${wall.hour}:${wall.minute}${seconds}`, title: wall.title }
 }
 
-export function formatFullDateTime(instant: Date, locale: string, timeZone?: string): string {
+export function formatFullDateTime(instant: Date, locale: string, timeZone?: string) {
   const parts = formatParts(instant, locale, timeZone)
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')} ${part('hour')}:${part('minute')}:${part('second')}`

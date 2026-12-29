@@ -7,16 +7,16 @@ const CARRIER = 'input[data-kxed-carrier]'
 
 export type MaskToken = { slot: 'digit' | 'letter' | 'any' } | { literal: string }
 
-export function pinAccepts(kind: string, character: string): boolean {
+export function pinAccepts(kind: string, character: string) {
   return kind === 'alphanumeric' ? /^[A-Za-z0-9]$/.test(character) : /^[0-9]$/.test(character)
 }
 
-export function pinCharacters(kind: string, text: string): string[] {
+export function pinCharacters(kind: string, text: string) {
   return Array.from(text).filter((character) => pinAccepts(kind, character))
 }
 
 // 从 start 起逐格写入，返回写完后应聚焦的格。
-export function distribute(values: string[], start: number, characters: readonly string[]): number {
+export function distribute(values: string[], start: number, characters: readonly string[]) {
   let index = start
   for (const character of characters) {
     if (index >= values.length) break
@@ -92,7 +92,7 @@ function pinKey(cells: HTMLInputElement[], index: number, event: KeyboardEvent, 
   cells[next].focus()
 }
 
-export function parseMask(pattern: string): MaskToken[] {
+export function parseMask(pattern: string) {
   const tokens: MaskToken[] = []
   const characters = Array.from(pattern)
   for (let index = 0; index < characters.length; index += 1) {
@@ -109,7 +109,7 @@ export function parseMask(pattern: string): MaskToken[] {
 }
 
 // 与服务端 char::is_control 一致：C0、DEL 与 C1 控制字符不进任何槽位。
-function slotAccepts(slot: 'digit' | 'letter' | 'any', character: string): boolean {
+function slotAccepts(slot: 'digit' | 'letter' | 'any', character: string) {
   if (slot === 'digit') return /^[0-9]$/.test(character)
   if (slot === 'letter') return /^[A-Za-z]$/.test(character)
   const code = character.codePointAt(0) ?? 0
@@ -117,7 +117,7 @@ function slotAccepts(slot: 'digit' | 'letter' | 'any', character: string): boole
 }
 
 // 从任意文本里按顺序取出槽位字符：与当前位置字面量相同的字符算作字面量，其余字面量视为自动补全后跳过，放不进当前槽位的字符丢弃。
-export function extractMask(tokens: readonly MaskToken[], text: string): string {
+export function extractMask(tokens: readonly MaskToken[], text: string) {
   let raw = ''
   let position = 0
   for (const character of Array.from(text)) {
@@ -138,7 +138,7 @@ export function extractMask(tokens: readonly MaskToken[], text: string): string 
 }
 
 // 与服务端 Mask::format 同一规则：字面量只在其后有槽位被填时输出，填满后补上结尾字面量。
-export function formatMask(tokens: readonly MaskToken[], raw: string): string {
+export function formatMask(tokens: readonly MaskToken[], raw: string) {
   const characters = Array.from(raw)
   let output = ''
   let pending = ''
@@ -157,7 +157,7 @@ export function formatMask(tokens: readonly MaskToken[], raw: string): string {
 }
 
 // 第 rawBefore 个槽位字符之后的 UTF-16 偏移，光标因此停在用户刚输入的字符之后。
-export function maskCaret(tokens: readonly MaskToken[], formatted: string, rawBefore: number): number {
+export function maskCaret(tokens: readonly MaskToken[], formatted: string, rawBefore: number) {
   if (rawBefore <= 0) return 0
   const characters = Array.from(formatted)
   let offset = 0

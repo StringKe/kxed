@@ -14,7 +14,7 @@ import type { KxedBrowser, KxedDispose, KxedIslandDriver, KxedThemeControl } fro
 import { KxedEffects } from '#runtime/behavior/effects'
 import type { KxedHooks } from '#runtime/behavior/hooks'
 import { KxedIslands } from '#runtime/island/islands'
-import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage, type WireUpdate } from '#runtime/protocol/index'
+import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedResult, type WireUpdate } from '#runtime/protocol/index'
 import type { TransportManager } from '#runtime/transport/manager'
 import { CommandPump } from './command-pump'
 import { reportError } from '#runtime/protocol/errors'
@@ -124,7 +124,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.api = client
   }
 
-  #envelope(command: Command, id = this.#hooks.eventId()): WireMessage {
+  #envelope(command: Command, id = this.#hooks.eventId()) {
     return createWireMessage(command, this.#state, id, EMPTY)
   }
   #initializeAlpine() {
@@ -223,7 +223,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 从 bfcache 恢复时服务端 page 已 drop，只能按当前 URL 整页重新加载。
     window.addEventListener('pagehide', () => this.#drop())
     window.addEventListener('pageshow', (event) => {
-      if (this.#state.dropped && (event as PageTransitionEvent).persisted) return window.location.assign(window.location.href)
+      if (this.#state.dropped && event.persisted) return window.location.assign(window.location.href)
       clearLeaveFeedback(this.#state.root(), true)
     })
     document.addEventListener('alpine:init', () => this.#initializeAlpine(), { once: true })
@@ -244,7 +244,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     return this.dispatch({ kind: 'event', transport: 'auto', updates: [], calls: [{ method: target, params: payload === EMPTY ? [] : [payload], metadata: {} }] })
   }
 
-  async capabilities(): Promise<KxedCapabilities> {
+  async capabilities() {
     if (!this.#state.read()) throw new Error('Missing Livecell page root')
     return this.#transports.capabilities()
   }

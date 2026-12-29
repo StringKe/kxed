@@ -20,7 +20,7 @@ interface PoolEntry {
   idleTimer: ReturnType<typeof globalThis.setTimeout> | null
 }
 
-export function buildPoolKey(parts: PoolKeyParts | string): string {
+export function buildPoolKey(parts: PoolKeyParts | string) {
   if (typeof parts === 'string') return parts
   return `${parts.protocol}::${parts.url}::${parts.scope ?? 'default'}`
 }
@@ -39,7 +39,7 @@ export class ClientRegistry {
     this.#clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
   }
 
-  #releaseEntry(key: string, entry: PoolEntry): void {
+  #releaseEntry(key: string, entry: PoolEntry) {
     if (this.#entries.get(key) !== entry) return
     entry.refCount = Math.max(0, entry.refCount - 1)
     if (entry.refCount > 0) return
@@ -86,7 +86,7 @@ export class ClientRegistry {
       release: () => {
         if (released) return
         released = true
-        this.#releaseEntry(key, entry!)
+        this.#releaseEntry(key, entry)
       },
     }
   }
@@ -108,19 +108,19 @@ export class ClientRegistry {
     }
   }
 
-  has(keyParts: PoolKeyParts | string): boolean {
+  has(keyParts: PoolKeyParts | string) {
     return this.#entries.has(buildPoolKey(keyParts))
   }
 
-  refCount(keyParts: PoolKeyParts | string): number {
+  refCount(keyParts: PoolKeyParts | string) {
     return this.#entries.get(buildPoolKey(keyParts))?.refCount ?? 0
   }
 
-  size(): number {
+  size() {
     return this.#entries.size
   }
 
-  closeAll(): void {
+  closeAll() {
     for (const entry of this.#entries.values()) {
       if (entry.idleTimer !== null) {
         this.#clearTimer(entry.idleTimer)

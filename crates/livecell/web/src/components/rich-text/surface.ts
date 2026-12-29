@@ -1,6 +1,6 @@
 import type { Jodit } from './loader'
 import type { Media } from './media'
-import { readSource, sourceView, writeSource, type SourceView } from './source'
+import { readSource, sourceView, writeSource } from './source'
 
 export type Mode = 'rich' | 'html'
 
@@ -32,7 +32,7 @@ export class Surface {
   readonly #waiting: (() => void)[] = []
   // Jodit 序列化出来的内容 -> 它载入时的原文；撤销回到同一内容时逐字节还原。
   readonly #known = new Map<string, string>()
-  readonly #bound = new WeakSet<object>()
+  readonly #bound = new WeakSet()
   readonly #direction: string
   readonly #events: SurfaceEvents
   readonly jodit: Jodit
@@ -62,7 +62,7 @@ export class Surface {
     jodit.workplace.addEventListener('keydown', (event: KeyboardEvent) => this.#history(event), true)
   }
 
-  #commit(stored: string): boolean {
+  #commit(stored: string) {
     if (stored === this.stored) return false
     this.stored = stored
     this.#events.changed()
@@ -76,7 +76,7 @@ export class Surface {
     const make = snapshot.make.bind(snapshot)
     const restore = snapshot.restore.bind(snapshot)
     const updateStack = history.updateStack.bind(history)
-    snapshot.make = (): Step => {
+    snapshot.make = () => {
       const step: Step = make()
       if (history.startValue?.html === step.html) step.stored = history.startValue.stored
       return step
@@ -172,7 +172,7 @@ export class Surface {
     }
   }
 
-  source(): SourceView | null {
+  source() {
     return sourceView(this.jodit)
   }
 
@@ -214,7 +214,7 @@ export class Surface {
   }
 
   // 代码框里显示的原文与存储值逐字对应。
-  text(): string {
+  text() {
     const view = this.mode === 'html' ? this.source() : null
     return view ? readSource(view) : this.media.toDisplay(this.stored)
   }

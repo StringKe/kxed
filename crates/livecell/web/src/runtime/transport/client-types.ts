@@ -64,11 +64,11 @@ export interface PooledClientHandle<T extends BaseClient = BaseClient> {
   release(): void
 }
 
-export function isPooledHandle<T extends BaseClient>(value: T | PooledClientHandle<T> | undefined | null): value is PooledClientHandle<T> {
-  return Boolean(value && typeof value === 'object' && 'client' in value && typeof (value as PooledClientHandle<T>).release === 'function')
+export function isPooledHandle<T extends BaseClient>(value?: T | PooledClientHandle<T> | null): value is PooledClientHandle<T> {
+  return Boolean(value && typeof value === 'object' && 'client' in value && typeof value.release === 'function')
 }
 
-export function computeBackoffDelay(attempt: number, policy?: RetryPolicy, minDelayMs = 0): number {
+export function computeBackoffDelay(attempt: number, policy?: RetryPolicy, minDelayMs = 0) {
   const base = policy?.baseDelayMs ?? 250
   const max = policy?.maxDelayMs ?? 30000
   const jitter = policy?.jitter ?? Math.random
@@ -83,7 +83,7 @@ export async function resolveHeaders(provider?: HeadersProvider): Promise<Header
   return { ...provider }
 }
 
-export function parseRetryAfterMs(value: string | null): number {
+export function parseRetryAfterMs(value: string | null) {
   if (!value || value.trim() === '') return 0
   const seconds = Number(value)
   if (Number.isFinite(seconds)) return Math.max(0, Math.round(seconds * 1000))

@@ -3,7 +3,7 @@ import { patchDomTree } from './dom-tree-patch'
 import { captureUnconfirmedControls, ensureFormDirtyTracking, isControlUnconfirmed, restoreUnconfirmedControls } from './form-dirty'
 import { applyOpInScope, applyWireOpInScope, type KxedViewPatchOp, type PatchApplyHost } from './patch-apply'
 import { checkTemplateId, ensureGlobalImeTracking, parseHtmlFragment } from './patch-guards'
-import { createSlotScope, hydrateScope, type BlockAnchor, type SlotScope } from './patch-hydrate'
+import { createSlotScope, hydrateScope } from './patch-hydrate'
 import { validateWireOpsInScope } from './patch-validate'
 
 export interface HydrateManifest {
@@ -26,7 +26,7 @@ export interface ViewPatcherOptions {
 export class KxedViewPatcher {
   readonly #root: Element
   readonly #opts: ViewPatcherOptions
-  readonly #rootScope: SlotScope = createSlotScope()
+  readonly #rootScope = createSlotScope()
   readonly #templateHosts = new WeakMap<DocumentFragment, HTMLTemplateElement>()
   readonly #host: PatchApplyHost
   #templateId: number | string | null
@@ -40,8 +40,8 @@ export class KxedViewPatcher {
   #timer: ReturnType<typeof setTimeout> | null = null
   #attempt = 0
   #lastMutatedScope: Element | null = null
-  readonly refs: Map<number | string, Node> = this.#rootScope.refs
-  readonly blocks: Map<string, BlockAnchor> = this.#rootScope.blocks
+  readonly refs = this.#rootScope.refs
+  readonly blocks = this.#rootScope.blocks
 
   constructor(root: Element, opts: ViewPatcherOptions = {}) {
     this.#root = root
@@ -84,7 +84,7 @@ export class KxedViewPatcher {
     Object.preventExtensions(this)
   }
 
-  #readManifest(): HydrateManifest | null {
+  #readManifest() {
     const script = this.#root.querySelector('script[type="application/json"][data-kx-hydrate]') ?? this.#root.parentElement?.querySelector('script[type="application/json"][data-kx-hydrate]') ?? document.querySelector('script[type="application/json"][data-kx-hydrate]')
     if (!script?.textContent) return null
     try {
@@ -94,7 +94,7 @@ export class KxedViewPatcher {
     }
   }
 
-  #applyFullSyncHtml(html: string, nextSeq: number): boolean {
+  #applyFullSyncHtml(html: string, nextSeq: number) {
     if (!html && this.#root.childNodes.length > 0) return false
     const frag = parseHtmlFragment(html, this.#root.parentNode)
     const firstEl = frag.firstElementChild
@@ -129,7 +129,7 @@ export class KxedViewPatcher {
     }, delay)
   }
 
-  get lastAppliedSeq(): number {
+  get lastAppliedSeq() {
     return this.#seq
   }
 
@@ -137,21 +137,21 @@ export class KxedViewPatcher {
     this.#seq = seq
   }
 
-  get templateId(): number | string | null {
+  get templateId() {
     return this.#templateId
   }
 
-  get isDesynced(): boolean {
+  get isDesynced() {
     return this.#desynced
   }
 
-  takeMutatedScope(): Element {
+  takeMutatedScope() {
     const scope = this.#lastMutatedScope ?? this.#root
     this.#lastMutatedScope = null
     return scope
   }
 
-  hydrate(): { refsCount: number; blocksCount: number } {
+  hydrate() {
     this.#rootScope.refs.clear()
     this.#rootScope.textRanges.clear()
     this.#rootScope.blocks.clear()
@@ -163,7 +163,7 @@ export class KxedViewPatcher {
     return { refsCount: this.#rootScope.refs.size, blocksCount: this.#rootScope.blocks.size }
   }
 
-  applyOp(op: KxedViewPatchOp): boolean {
+  applyOp(op: KxedViewPatchOp) {
     return applyOpInScope(this.#host, this.#rootScope, op, true)
   }
 
@@ -186,7 +186,7 @@ export class KxedViewPatcher {
     return { ok: true, seq: this.#seq }
   }
 
-  applyWireOp(op: WirePatchOp): boolean {
+  applyWireOp(op: WirePatchOp) {
     return applyWireOpInScope(this.#host, this.#rootScope, op)
   }
 
@@ -254,8 +254,8 @@ export class KxedViewPatcher {
         this.#opts.onStateChange?.('open', this.#seq)
       }
       sse.onmessage = (event) => this.handleMessage(event.data)
-      sse.addEventListener('patch', (event) => this.handleMessage((event as MessageEvent).data))
-      sse.addEventListener('full_sync', (event) => this.handleMessage((event as MessageEvent).data))
+      sse.addEventListener('patch', (event) => this.handleMessage(event.data))
+      sse.addEventListener('full_sync', (event) => this.handleMessage(event.data))
       sse.onerror = () => {
         this.#opts.onStateChange?.('closed', this.#seq)
         sse.close()
@@ -299,6 +299,6 @@ export class KxedViewPatcher {
   }
 }
 
-export function createViewPatcher(root: Element, options?: ViewPatcherOptions): KxedViewPatcher {
+export function createViewPatcher(root: Element, options?: ViewPatcherOptions) {
   return new KxedViewPatcher(root, options)
 }

@@ -16,7 +16,7 @@ const isControl = (element: Element): element is FormControl => isFormControl(el
 export class Snapshot {
   readonly #entries = new Map<Element, Entry>()
 
-  #entry(element: Element): Entry {
+  #entry(element: Element) {
     let entry = this.#entries.get(element)
     if (!entry) this.#entries.set(element, (entry = { attributes: new Map() }))
     return entry
@@ -96,16 +96,16 @@ export function writeLabel(element: HTMLElement, label: string, snapshot: Snapsh
   else element.textContent = label
 }
 
-export function labelOf(element: HTMLElement): string {
+export function labelOf(element: HTMLElement) {
   return element.dataset.livecellLabel ?? (element.textContent || '').trim()
 }
 
-export function labelElements(path: string): HTMLElement[] {
+export function labelElements(path: string) {
   return Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-selected-label]')).filter((element) => element.getAttribute('data-livecell-selected-label') === path)
 }
 
 // 与被点元素触发同一动作、作用在同一字段上的全部选项，连同各自的 params[1]。
-export function clickPeers(method: string, path: string): Array<[HTMLElement, unknown]> {
+export function clickPeers(method: string, path: string) {
   const peers: Array<[HTMLElement, unknown]> = []
   for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-click]'))) {
     if (element.getAttribute('data-livecell-click') !== method) continue
@@ -120,7 +120,7 @@ export function clickPeers(method: string, path: string): Array<[HTMLElement, un
 }
 
 // 页面里同一 data-livecell-update 路径的元素，连同各自声明的值。
-export function updatePeers(target: string): Array<[HTMLElement, unknown]> {
+export function updatePeers(target: string) {
   const peers: Array<[HTMLElement, unknown]> = []
   for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-update]'))) {
     if (element.getAttribute('data-livecell-update') !== target) continue

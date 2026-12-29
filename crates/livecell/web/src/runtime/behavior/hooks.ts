@@ -19,7 +19,7 @@ interface HookEntry {
 
 const CORE_PRIORITY = 1000
 
-function ignoreMode(from: Node, to: Node): 'self' | 'children' | null {
+function ignoreMode(from: Node, to: Node) {
   if (!from || !to || typeof (from as Element).hasAttribute !== 'function' || typeof (to as Element).hasAttribute !== 'function') return null
   const fromEl = from as Element
   const toEl = to as Element
@@ -63,7 +63,7 @@ export class KxedHooks {
   #sequence = 0
   #hookSequence = 0
 
-  #addHook(name: string, handler: KxedHookHandler, priority: number): KxedDispose {
+  #addHook(name: string, handler: KxedHookHandler, priority: number) {
     let entries = this.#hooks.get(name)
     if (!entries) {
       entries = new Set()
@@ -72,8 +72,8 @@ export class KxedHooks {
     const entry = { handler, priority, sequence: this.#hookSequence++ }
     entries.add(entry)
     return () => {
-      entries!.delete(entry)
-      if (entries!.size === 0) this.#hooks.delete(name)
+      entries.delete(entry)
+      if (entries.size === 0) this.#hooks.delete(name)
     }
   }
 
@@ -125,7 +125,7 @@ export class KxedHooks {
     window.dispatchEvent(new CustomEvent('kxed:' + name, { detail }))
   }
 
-  hydrateRoot(element: Element | null): KxedViewPatcher | null {
+  hydrateRoot(element: Element | null) {
     if (!element) return null
     const existing = this.#patchers.get(element)
     if (existing) {
@@ -139,7 +139,7 @@ export class KxedHooks {
     return patcher
   }
 
-  patch(target: string, element: Element, ops: KxedViewPatchOp[], seq?: number): boolean {
+  patch(target: string, element: Element, ops: KxedViewPatchOp[], seq?: number) {
     let patcher = this.#patchers.get(element)
     if (!patcher) {
       patcher = createViewPatcher(element)
@@ -159,7 +159,7 @@ export class KxedHooks {
     return applied
   }
 
-  patchFrame(target: string, element: Element, frame: WirePatchFrame): boolean {
+  patchFrame(target: string, element: Element, frame: WirePatchFrame) {
     const fullSync = frame.ops.find((op): op is { FullSync: { html: string } } => 'FullSync' in op)
     if (fullSync?.FullSync.html) {
       this.morph(target, element, fullSync.FullSync.html)
@@ -182,7 +182,7 @@ export class KxedHooks {
     this.emit('morph.updating', { target, element, frame })
     modalStack.suspendPortals()
     let applied = false
-    let scope: Element = element
+    let scope = element
     try {
       const result = patcher.applyFrame(frame)
       applied = result.ok
@@ -239,7 +239,7 @@ export class KxedHooks {
     this.#frames.cancel(key)
   }
 
-  use(api: KxedBrowser, plugin: KxedPlugin): KxedDispose {
+  use(api: KxedBrowser, plugin: KxedPlugin) {
     if (!/^[a-z][a-z0-9:_-]*$/.test(plugin.name)) throw new Error('Invalid Livecell plugin name')
     const installed = this.#plugins.get(plugin.name)
     if (installed) return installed

@@ -8,7 +8,7 @@ const STORAGE_PREFIX = 'kxed:table-col-widths:'
 const widthsCache = new Map<string, Record<string, number>>()
 let cachedStorage: Storage | null = null
 
-function getLocalStorage(): Storage | null {
+function getLocalStorage() {
   try {
     return typeof window !== 'undefined' ? (window.localStorage ?? null) : null
   } catch {
@@ -16,7 +16,7 @@ function getLocalStorage(): Storage | null {
   }
 }
 
-function syncCacheStorage(): Storage | null {
+function syncCacheStorage() {
   const storage = getLocalStorage()
   if (storage !== cachedStorage) {
     widthsCache.clear()
@@ -25,11 +25,11 @@ function syncCacheStorage(): Storage | null {
   return storage
 }
 
-export function tableStorageKey(table: Element): string | null {
+export function tableStorageKey(table: Element) {
   return table.getAttribute('data-livecell-key') || table.closest('[data-livecell-key]')?.getAttribute('data-livecell-key') || table.id || null
 }
 
-function readWidths(storageKey: string): Record<string, number> {
+function readWidths(storageKey: string) {
   const storage = syncCacheStorage()
   const cached = widthsCache.get(storageKey)
   if (cached) return cached
@@ -85,7 +85,7 @@ export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width
 }
 
 // 键盘调宽：左右键各 16px，Shift 为 48px，RTL 下方向取反；返回是否处理了该键。
-export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement): boolean {
+export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement) {
   const th = resizer.closest('th')
   const table = th?.closest('table')
   if (!th || !(table instanceof HTMLTableElement)) return false
@@ -130,7 +130,7 @@ export function restoreTableWidths(table: HTMLTableElement) {
   }
 }
 
-export function buildLogicalGrid(rows: Iterable<HTMLTableRowElement>): Map<HTMLElement, { colStart: number; colEnd: number }> {
+export function buildLogicalGrid(rows: Iterable<HTMLTableRowElement>) {
   const map = new Map<HTMLElement, { colStart: number; colEnd: number }>()
   const occupied: boolean[][] = []
   let rowIndex = 0
@@ -155,13 +155,13 @@ export function buildLogicalGrid(rows: Iterable<HTMLTableRowElement>): Map<HTMLE
   return map
 }
 
-function headerDataRows(table: HTMLTableElement): HTMLTableRowElement[] {
+function headerDataRows(table: HTMLTableElement) {
   const tHead = table.tHead
   if (!tHead) return []
   return Array.from(tHead.rows).filter((tr) => !tr.classList.contains('kxed-table-search-row') && !tr.querySelector('input[type="search"], input[data-kxed-column-search]'))
 }
 
-function headerLabelMap(table: HTMLTableElement): Map<number, string> {
+function headerLabelMap(table: HTMLTableElement) {
   const labels = new Map<number, string>()
   const rows = headerDataRows(table)
   const grid = buildLogicalGrid(rows)
@@ -175,7 +175,7 @@ function headerLabelMap(table: HTMLTableElement): Map<number, string> {
   return labels
 }
 
-function measureCellIntrinsicWidth(cell: HTMLElement): number {
+function measureCellIntrinsicWidth(cell: HTMLElement) {
   const style = window.getComputedStyle(cell)
   const handleExtra = cell.querySelector('[data-kxed-col-resize]') ? 16 : 8
   const extras = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0) + handleExtra
@@ -191,7 +191,7 @@ function measureCellIntrinsicWidth(cell: HTMLElement): number {
   return Math.ceil(contentWidth + extras)
 }
 
-export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement): number {
+export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement) {
   const headGrid = buildLogicalGrid(headerDataRows(table))
   const span = headGrid.get(th)
   const colIndex = span ? span.colStart : th.parentElement ? Array.from(th.parentElement.children).indexOf(th) : -1
@@ -209,7 +209,7 @@ export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement): n
   return Math.min(MAX_AUTOFIT_WIDTH, Math.max(MIN_COL_WIDTH, maxWidth))
 }
 
-function extractPrimaryCellText(cell: HTMLElement): string {
+function extractPrimaryCellText(cell: HTMLElement) {
   const attr = cell.getAttribute('data-numeric-value')
   if (attr !== null && attr.trim() !== '') return attr.trim()
   let out = ''
@@ -222,7 +222,7 @@ function extractPrimaryCellText(cell: HTMLElement): string {
   return out
 }
 
-function parseNumericCell(raw: string): { value: number; decimals: number } | null {
+function parseNumericCell(raw: string) {
   let text = raw.trim().replace(/\u2212/g, '-')
   if (!text) return null
   let negative = false
@@ -248,7 +248,7 @@ function parseNumericCell(raw: string): { value: number; decimals: number } | nu
   return { value: negative ? -num : num, decimals }
 }
 
-function findStatsTarget(table: HTMLTableElement): HTMLElement | null {
+function findStatsTarget(table: HTMLTableElement) {
   const wrap = table.closest('.kxed-table-wrap')
   const inWrap = wrap?.querySelector<HTMLElement>('[data-kxed-selection-stats]')
   if (inWrap) return inWrap
@@ -260,7 +260,7 @@ function findStatsTarget(table: HTMLTableElement): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-kxed-selection-stats="${escaped}"]`)
 }
 
-function formatNumber(sum: number, decimals: number): string {
+function formatNumber(sum: number, decimals: number) {
   const normalized = Math.round(sum * 1e6) / 1e6
   return normalized.toLocaleString(undefined, {
     minimumFractionDigits: decimals,

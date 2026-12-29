@@ -1,4 +1,4 @@
-import type { KxedThemeControl, KxedThemeMode, KxedThemeScheme } from './contract'
+import type { KxedThemeControl, KxedThemeMode } from './contract'
 import type { KxedHooks } from './hooks'
 
 // 属性名与 storage key 必须与 sdui 的 ThemeMode::ATTRIBUTE / STORAGE_KEY 逐字一致：
@@ -22,12 +22,12 @@ function withoutTransitions(root: HTMLElement, change: () => void) {
 }
 
 // 未知取值退回 system，与 ThemeMode::parse 的行为一致：偏好读坏不该让页面失去配色。
-function parseThemeMode(value: unknown): KxedThemeMode {
+function parseThemeMode(value: unknown) {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
 
 // localStorage 在隐私模式与沙箱 iframe 里访问即抛。配色是纯 UI 偏好，存储不可用时只放弃持久化，不能让 runtime 起不来。
-function stored(): string | null {
+function stored() {
   try {
     return window.localStorage ? window.localStorage.getItem(THEME_STORAGE_KEY) : null
   } catch {
@@ -53,7 +53,7 @@ export class KxedTheme {
   #preference: KxedThemeMode = 'system'
   #query: MediaQueryList | null = null
   #lifetime?: AbortController
-  readonly control: KxedThemeControl = themeControl(this)
+  readonly control = themeControl(this)
 
   constructor(hooks: KxedHooks) {
     this.#hooks = hooks
@@ -79,12 +79,12 @@ export class KxedTheme {
     this.#hooks.emit('theme.changed', { mode: this.#preference, resolved: this.resolved })
   }
 
-  get mode(): KxedThemeMode {
+  get mode() {
     return this.#preference
   }
 
   // system 档的生效配色来自媒体查询，另外两档是显式覆盖，直接返回自身。
-  get resolved(): KxedThemeScheme {
+  get resolved() {
     if (this.#preference !== 'system') return this.#preference
     return this.#query?.matches ? 'dark' : 'light'
   }

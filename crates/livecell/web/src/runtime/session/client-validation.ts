@@ -1,6 +1,6 @@
 import type { KxedHooks } from '#runtime/behavior/hooks'
 import { FIELD_PREFIX } from '#runtime/dom/field-path'
-import { fieldValue, type BindableElement } from '#runtime/dom/field-value'
+import { fieldValue } from '#runtime/dom/field-value'
 import { isFormControl } from '#runtime/dom/patch-guards'
 import { failingMessage, parseRules } from './validation-rules'
 
@@ -15,7 +15,7 @@ const ITEM_TOGGLE = ':scope > :is(.kxed-repeater-header, .kxed-builder-header) b
 
 const detached = (carrier: HTMLElement) => carrier.hasAttribute('data-kxed-carrier') || (carrier instanceof HTMLInputElement && carrier.type === 'hidden')
 
-function carrierPath(element: Element): string | null {
+function carrierPath(element: Element) {
   const data = (element as HTMLElement).dataset
   const marker = data?.livecellModel ?? data?.livecellBind ?? ''
   return marker.startsWith(FIELD_PREFIX) ? marker.slice(FIELD_PREFIX.length) : null
@@ -23,20 +23,20 @@ function carrierPath(element: Element): string | null {
 
 const withAttribute = (selector: string, path: string) => Array.from(document.querySelectorAll<HTMLElement>(selector)).filter((element) => element.getAttribute(selector.slice(1, -1)) === path)
 
-function showing(element: Element): boolean {
+function showing(element: Element) {
   const probe = element as Element & { checkVisibility?: () => boolean }
   return typeof probe.checkVisibility !== 'function' || probe.checkVisibility()
 }
 
 // 无布局盒的载体只看它的字段根；其余载体连同字段根一起看。
-function visible(carrier: HTMLElement): boolean {
+function visible(carrier: HTMLElement) {
   const field = carrier.closest<HTMLElement>(FIELD)
   if (field && !showing(field)) return false
   return detached(carrier) || showing(carrier)
 }
 
 // 声明自己替载体显示错误态的元素就是用户编辑的地方；它只是外壳、接不住焦点时取字段里第一个可聚焦控件。
-function focusTarget(carrier: HTMLElement): HTMLElement | null {
+function focusTarget(carrier: HTMLElement) {
   if (!detached(carrier)) return carrier
   const field = carrier.closest<HTMLElement>(FIELD)
   const path = carrierPath(carrier)
@@ -63,7 +63,7 @@ function openDetails(details: HTMLDetailsElement) {
 // 由外到内打开错误所在的各层：未选中的页签、收起的 details、收起的 Repeater / Builder 条目。只点按钮页签：URL 持久化的页签是导航链接，点了会离开当前填写状态。
 // `toggled` 记下点过的条目：条目由 Alpine 异步展开，同一轮里再点一次会收回去。`additive` 用于逐个打开一批错误，只开互不排斥的层：不切页签，也不为一个错误收起手风琴里另一个有错的面板。
 // 返回 true 表示这次打开之后 `candidate` 会显示出来。
-export function reveal(candidate: HTMLElement, toggled = new Set<HTMLElement>(), additive = false): boolean {
+export function reveal(candidate: HTMLElement, toggled = new Set<HTMLElement>(), additive = false) {
   const layers: HTMLElement[] = []
   for (let layer = candidate.parentElement?.closest<HTMLElement>(FOLDS); layer; layer = layer.parentElement?.closest<HTMLElement>(FOLDS)) layers.unshift(layer)
   let revealed = false
@@ -123,14 +123,14 @@ function focusFirstInvalid() {
   if (first) focusShown(first, candidates, 5)
 }
 
-function judge(carrier: HTMLElement): string | null {
+function judge(carrier: HTMLElement) {
   if (!isFormControl(carrier)) return null
-  return failingMessage(parseRules(carrier.dataset.livecellRules), fieldValue(carrier as BindableElement))
+  return failingMessage(parseRules(carrier.dataset.livecellRules), fieldValue(carrier))
 }
 
 const carriersOf = (path: string) => Array.from(document.querySelectorAll<HTMLElement>(RULES)).filter((carrier) => carrierPath(carrier) === path)
 
-function pathOf(target: EventTarget | null): string | null {
+function pathOf(target: EventTarget | null) {
   if (!(target instanceof Element)) return null
   const carrier = target.closest<HTMLElement>(RULES) ?? target.closest(FIELD)?.querySelector<HTMLElement>(RULES)
   return carrier ? carrierPath(carrier) : null
@@ -261,7 +261,7 @@ export class ClientValidation {
   }
 
   // 校验触发元素所在作用域内的全部可见字段：有错误就显示全部、聚焦第一个并返回 false。
-  check(trigger: Element): boolean {
+  check(trigger: Element) {
     const scope = trigger.closest('form') ?? trigger.closest('[data-livecell-validate-scope]') ?? document.querySelector('[data-livecell-page]') ?? document
     const groups = new Map<string, HTMLElement[]>()
     for (const carrier of Array.from(scope.querySelectorAll<HTMLElement>(RULES))) {

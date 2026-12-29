@@ -32,14 +32,14 @@ interface Job {
 }
 
 // 从表格或文档复制文字时剪贴板会附带一张截图，有文字就按文字粘贴；只含图片的 HTML 来自「复制图片」，取文件。
-export function pastedFiles(data: DataTransfer | null): File[] {
+export function pastedFiles(data: DataTransfer | null) {
   const files = Array.from(data?.files ?? [])
   if (files.length === 0) return files
   const html = new DOMParser().parseFromString(data?.getData('text/html') ?? '', 'text/html')
   return html.body.textContent?.trim() ? [] : files
 }
 
-function dataFile(url: string): File | null {
+function dataFile(url: string) {
   const match = /^data:(image\/[a-z0-9.+-]+)((?:;[^;,]*)*),(.*)$/is.exec(url)
   if (!match) return null
   try {
@@ -163,7 +163,7 @@ export class Images {
   }
 
   // 有图片没处理完或失败时不能保存。
-  get blocked(): boolean {
+  get blocked() {
     return this.#jobs.size > 0 || this.#refs.some((ref) => this.#unresolved(ref))
   }
 
@@ -230,7 +230,7 @@ export class Images {
     this.#changed()
   }
 
-  rows(): ImageRow[] {
+  rows() {
     const listed = this.#refs.map((ref): ImageRow => {
       const job = this.#jobs.get(ref.url)
       const local = ref.kind === 'local'

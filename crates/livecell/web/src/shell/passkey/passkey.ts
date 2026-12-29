@@ -1,10 +1,17 @@
 import { reportError } from '#runtime/protocol/errors'
-import type { KxedBrowser, KxedPlugin } from '#runtime/behavior/contract'
+import type { KxedPlugin } from '#runtime/behavior/contract'
 import { decodeCreationOptions, decodeRequestOptions, formatPasskeyError, isConditionalMediationAvailable, isPasskeySupported, isUserCancelledError, PASSKEY_ATTR as ATTR, PasskeyHttpError } from './passkey-codec'
 
-type PasskeyFinishResult = { ok?: boolean; id?: string; name?: string; redirect?: string; reload?: boolean; message?: string }
+interface PasskeyFinishResult {
+  ok?: boolean
+  id?: string
+  name?: string
+  redirect?: string
+  reload?: boolean
+  message?: string
+}
 
-function resolveCsrf(trigger: Element): string {
+function resolveCsrf(trigger: Element) {
   const direct = trigger.getAttribute(ATTR.csrf)?.trim()
   if (direct) return direct
   const hidden = trigger.closest?.('form')?.querySelector<HTMLInputElement>('input[name="csrf"], input[name="_csrf"], input[name="csrf_token"]')
@@ -13,7 +20,7 @@ function resolveCsrf(trigger: Element): string {
   return livecell?.dataset?.livecellCsrf ?? ''
 }
 
-function queryInput(trigger: Element, attrName: string, fallbackSelectors: string[]): HTMLInputElement | null {
+function queryInput(trigger: Element, attrName: string, fallbackSelectors: string[]) {
   const selector = trigger.getAttribute(attrName)?.trim()
   const direct = selector ? document.querySelector(selector) : null
   if (direct && 'value' in direct) return direct as HTMLInputElement
@@ -26,12 +33,12 @@ function queryInput(trigger: Element, attrName: string, fallbackSelectors: strin
   return null
 }
 
-function resolveRemember(trigger: Element): boolean | undefined {
+function resolveRemember(trigger: Element) {
   const input = queryInput(trigger, ATTR.rememberInput, ['input[name="remember"]'])
   return input?.type === 'checkbox' ? Boolean(input.checked) : undefined
 }
 
-function resolveUrls(trigger: Element): { startUrl: string; finishUrl: string } | null {
+function resolveUrls(trigger: Element) {
   const startUrl = trigger.getAttribute(ATTR.start)?.trim()
   const finishUrl = trigger.getAttribute(ATTR.finish)?.trim()
   return startUrl && finishUrl ? { startUrl, finishUrl } : null
@@ -66,7 +73,7 @@ function parseJsonSafe(text: string): unknown {
   }
 }
 
-async function postJson<T>(url: string, body: Record<string, unknown>, csrf: string, signal?: AbortSignal): Promise<T> {
+async function postJson<T>(url: string, body: Record<string, unknown>, csrf: string, signal?: AbortSignal) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' }
   if (csrf) headers['X-CSRF-Token'] = csrf
   const payload = csrf && body.csrf === undefined ? { ...body, csrf } : body
@@ -101,7 +108,7 @@ function navigateAfterSuccess(trigger: Element, result: PasskeyFinishResult, fal
   window.location.assign('/')
 }
 
-function disableFormControl(control: HTMLElement | null | undefined) {
+function disableFormControl(control?: HTMLElement | null) {
   if (!control) return
   if ('disabled' in control) (control as HTMLInputElement).disabled = true
   control.setAttribute('disabled', '')
@@ -158,7 +165,7 @@ export function abortConditionalPasskey() {
   conditionalTrigger = null
 }
 
-async function runTriggerAction(trigger: HTMLElement, work: (urls: { startUrl: string; finishUrl: string }, csrf: string) => Promise<boolean>): Promise<boolean> {
+async function runTriggerAction(trigger: HTMLElement, work: (urls: { startUrl: string; finishUrl: string }, csrf: string) => Promise<boolean>) {
   if (!isPasskeySupported() || activeTriggers.has(trigger)) return false
   const urls = resolveUrls(trigger)
   if (!urls) return false
@@ -178,7 +185,7 @@ async function runTriggerAction(trigger: HTMLElement, work: (urls: { startUrl: s
   }
 }
 
-async function finishAuth(trigger: Element, finishUrl: string, csrf: string, credential: PublicKeyCredential): Promise<boolean> {
+async function finishAuth(trigger: Element, finishUrl: string, csrf: string, credential: PublicKeyCredential) {
   const remember = resolveRemember(trigger)
   const body: Record<string, unknown> = { credential: credential.toJSON() }
   if (remember !== undefined) body.remember = remember
@@ -186,7 +193,7 @@ async function finishAuth(trigger: Element, finishUrl: string, csrf: string, cre
   return true
 }
 
-export function registerPasskey(trigger: HTMLElement): Promise<boolean> {
+export function registerPasskey(trigger: HTMLElement) {
   return runTriggerAction(trigger, async ({ startUrl, finishUrl }, csrf) => {
     const publicKey = decodeCreationOptions(await postJson<unknown>(startUrl, {}, csrf))
     const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null
@@ -199,7 +206,7 @@ export function registerPasskey(trigger: HTMLElement): Promise<boolean> {
   })
 }
 
-export function loginPasskey(trigger: HTMLElement): Promise<boolean> {
+export function loginPasskey(trigger: HTMLElement) {
   abortConditionalPasskey()
   return runTriggerAction(trigger, async ({ startUrl, finishUrl }, csrf) => {
     const username = queryInput(trigger, ATTR.usernameInput, ['input[name="username"]', 'input[name="identifier"]'])?.value.trim() ?? ''
@@ -210,7 +217,7 @@ export function loginPasskey(trigger: HTMLElement): Promise<boolean> {
   })
 }
 
-export async function startConditionalPasskey(trigger: HTMLElement): Promise<boolean> {
+export async function startConditionalPasskey(trigger: HTMLElement) {
   const urls = resolveUrls(trigger)
   if (!urls || activeTriggers.has(trigger)) return false
   if (conditionalTrigger === trigger && conditionalController) return false
@@ -226,7 +233,7 @@ export async function startConditionalPasskey(trigger: HTMLElement): Promise<boo
     const rawOptions = await postJson<unknown>(urls.startUrl, {}, csrf, controller.signal)
     if (controller.signal.aborted) return false
     const publicKey = decodeRequestOptions(rawOptions)
-    credential = (await navigator.credentials.get({ publicKey, mediation: 'conditional', signal: controller.signal } as CredentialRequestOptions)) as PublicKeyCredential | null
+    credential = (await navigator.credentials.get({ publicKey, mediation: 'conditional', signal: controller.signal })) as PublicKeyCredential | null
   } catch {
     return false
   } finally {
@@ -246,7 +253,7 @@ const installed = Symbol.for('kxed.passkey')
 
 export const passkeyPlugin = {
   name: 'kxed:passkey',
-  setup(kxed?: KxedBrowser) {
+  setup(kxed?) {
     const page = document as Document & { [installed]?: boolean }
     if (page[installed]) return
     const onClick = (event: MouseEvent) => {

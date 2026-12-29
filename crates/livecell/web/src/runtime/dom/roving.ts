@@ -1,7 +1,7 @@
 // 一组元素里按方向键移动当前项的共享逻辑。各 bundle 引用时各自内联一份，因此保持无状态、无依赖。
 
 // 下一项的下标：ArrowDown/ArrowUp 循环，Home/End 取两端，其他键保持原位；空列表返回 -1。
-export function stepIndex(current: number, length: number, key: string): number {
+export function stepIndex(current: number, length: number, key: string) {
   if (length === 0) return -1
   if (key === 'ArrowDown') return current < 0 ? 0 : (current + 1) % length
   if (key === 'ArrowUp') return current <= 0 ? length - 1 : current - 1

@@ -3,7 +3,7 @@ import type { BidirectionalStreamHandle, NativeWebTransport, NativeWebTransportC
 
 export type { BidirectionalStreamHandle, NativeWebTransport, NativeWebTransportBidirectionalStream, NativeWebTransportConstructor, NativeWebTransportDatagramDuplexStream, WebTransportClientOptions, WebTransportCloseInfo, WebTransportCongestionControl, WebTransportHash } from './webtransport-types'
 
-export class WebTransportClient implements PushStreamClient<unknown>, DatagramClient {
+export class WebTransportClient implements PushStreamClient, DatagramClient {
   readonly #options: WebTransportClientOptions
   #currentState: ClientState = 'idle'
   readonly #stateListeners = new Set<(state: ClientState) => void>()
@@ -30,7 +30,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     this.#clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
   }
 
-  async #openTransport(gen: number, signal?: AbortSignal): Promise<void> {
+  async #openTransport(gen: number, signal?: AbortSignal) {
     if (gen !== this.#generation || this.#manualClosed) return
     const Ctor = this.#options.WebTransport ?? (globalThis as { WebTransport?: NativeWebTransportConstructor }).WebTransport
     if (typeof Ctor !== 'function') {
@@ -91,7 +91,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  async #watchClosed(gen: number, candidate: NativeWebTransport): Promise<void> {
+  async #watchClosed(gen: number, candidate: NativeWebTransport) {
     let closeError: unknown
     try {
       await candidate.closed
@@ -108,7 +108,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     this.#scheduleReconnect(gen, closeError ?? new Error('WebTransport closed'))
   }
 
-  async #pumpUnidirectionalStreams(gen: number, candidate: NativeWebTransport): Promise<void> {
+  async #pumpUnidirectionalStreams(gen: number, candidate: NativeWebTransport) {
     const reader = candidate.incomingUnidirectionalStreams.getReader()
     try {
       while (gen === this.#generation && this.#transport === candidate) {
@@ -124,7 +124,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  #dispatchUnidirectionalStream(gen: number, stream: ReadableStream<Uint8Array>): void {
+  #dispatchUnidirectionalStream(gen: number, stream: ReadableStream<Uint8Array>) {
     const hasRaw = this.#uniStreamListeners.size > 0
     const hasMsg = this.#messageListeners.size > 0
     if (hasRaw && hasMsg) {
@@ -138,7 +138,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  async #readLineMessages(gen: number, stream: ReadableStream<Uint8Array>): Promise<void> {
+  async #readLineMessages(gen: number, stream: ReadableStream<Uint8Array>) {
     const reader = stream.getReader()
     const decoder = new TextDecoder('utf-8')
     let buffer = ''
@@ -163,7 +163,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  #emitDecodedMessage(line: string): void {
+  #emitDecodedMessage(line: string) {
     let payload: unknown = line
     if (this.#parseJson) {
       try {
@@ -175,7 +175,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     for (const listener of this.#messageListeners) listener(payload)
   }
 
-  async #pumpDatagrams(gen: number, candidate: NativeWebTransport): Promise<void> {
+  async #pumpDatagrams(gen: number, candidate: NativeWebTransport) {
     const reader = candidate.datagrams.readable.getReader()
     try {
       while (gen === this.#generation && this.#transport === candidate) {
@@ -191,7 +191,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  #scheduleReconnect(gen: number, error: unknown): void {
+  #scheduleReconnect(gen: number, error: unknown) {
     if (gen !== this.#generation || this.#manualClosed || this.#reconnectTimer !== null) return
     const policy = this.#options.retry
     const maxAttempts = policy?.maxAttempts ?? Number.POSITIVE_INFINITY
@@ -208,28 +208,28 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }, delay)
   }
 
-  #clearReconnectTimer(): void {
+  #clearReconnectTimer() {
     if (this.#reconnectTimer !== null) {
       this.#clearTimer(this.#reconnectTimer)
       this.#reconnectTimer = null
     }
   }
 
-  #setState(next: ClientState): void {
+  #setState(next: ClientState) {
     if (this.#currentState === next) return
     this.#currentState = next
     for (const listener of this.#stateListeners) listener(next)
   }
 
-  #emitError(error: unknown): void {
+  #emitError(error: unknown) {
     for (const listener of this.#errorListeners) listener(error)
   }
 
-  static isSupported(): boolean {
+  static isSupported() {
     return typeof (globalThis as { WebTransport?: unknown }).WebTransport === 'function'
   }
 
-  state(): ClientState {
+  state() {
     return this.#currentState
   }
 
@@ -268,7 +268,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  async connect(signal?: AbortSignal): Promise<void> {
+  async connect(signal?: AbortSignal) {
     if (this.#currentState === 'connecting' || this.#currentState === 'open') return
     if (signal?.aborted) throw signal.reason ?? new DOMException('WebTransport connect aborted', 'AbortError')
     this.#manualClosed = false
@@ -287,7 +287,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     return {
       readable: stream.readable,
       writable: stream.writable,
-      write: async (chunk: Uint8Array | string) => {
+      write: async (chunk) => {
         const bytes = typeof chunk === 'string' ? encoder.encode(chunk) : chunk
         await writer.write(bytes)
       },
@@ -307,7 +307,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  async sendDatagram(bytes: Uint8Array): Promise<void> {
+  async sendDatagram(bytes: Uint8Array) {
     if (this.#currentState !== 'open' || !this.#transport) throw new Error('WebTransportClient is not open')
     const writer = this.#transport.datagrams.writable.getWriter()
     try {
@@ -317,7 +317,7 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
     }
   }
 
-  close(info?: WebTransportCloseInfo): void {
+  close(info?: WebTransportCloseInfo) {
     if (this.#currentState === 'closed') return
     this.#manualClosed = true
     this.#generation += 1
@@ -335,6 +335,6 @@ export class WebTransportClient implements PushStreamClient<unknown>, DatagramCl
   }
 }
 
-export function createWebTransportClient(options: WebTransportClientOptions): WebTransportClient {
+export function createWebTransportClient(options: WebTransportClientOptions) {
   return new WebTransportClient(options)
 }

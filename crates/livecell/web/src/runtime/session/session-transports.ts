@@ -15,7 +15,7 @@ export interface SessionTransportHost {
 }
 
 // 把页面会话的状态、命令泵与恢复流程接到各条 transport 的生命周期回调上。
-export function createSessionTransports(host: SessionTransportHost): TransportManager {
+export function createSessionTransports(host: SessionTransportHost) {
   const { state } = host
   return new TransportManager(
     () => state.endpoint,

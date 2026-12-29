@@ -46,13 +46,13 @@ function setFocusedCell(cell: HTMLTableCellElement | null) {
   cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
 }
 
-function hasTextSelection(): boolean {
+function hasTextSelection() {
   if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false
   const text = window.getSelection()?.toString()
   return typeof text === 'string' && text.length > 0
 }
 
-function moveFocusByArrow(current: HTMLTableCellElement, key: string): boolean {
+function moveFocusByArrow(current: HTMLTableCellElement, key: string) {
   const row = current.closest('tr')
   const tbody = row?.closest('tbody')
   if (!row || !tbody) return false

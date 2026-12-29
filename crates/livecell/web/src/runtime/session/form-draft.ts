@@ -33,39 +33,39 @@ function isSelect(el: unknown): el is HTMLSelectElement {
   return typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement
 }
 
-function isSearchControl(element: Element): boolean {
+function isSearchControl(element: Element) {
   return typeof element.matches === 'function' && element.matches(SEARCH_CONTROL)
 }
 
-export function isTrackableHiddenInput(control: HTMLInputElement): boolean {
+export function isTrackableHiddenInput(control: HTMLInputElement) {
   if (control.type !== 'hidden' || control.disabled || control.readOnly) return false
   if (control.name && SKIP_NAMES.has(control.name)) return false
   if (control.hasAttribute('data-livecell-model') || control.hasAttribute('data-livecell-bind') || control.hasAttribute('data-kxed-select-input')) return true
   return typeof control.closest === 'function' && control.closest(CUSTOM_HIDDEN_HOST) !== null
 }
 
-export function markFormDirty(target: Element | null | undefined, root: Document = document) {
+export function markFormDirty(target?: Element | null, root = document) {
   if (target && isSearchControl(target)) return
   const host = (target && typeof target.closest === 'function' ? target.closest(DIRTY_HOST) : null) ?? (typeof root.querySelector === 'function' ? root.querySelector('[data-livecell-page]') : null)
   host?.setAttribute(DIRTY_ATTR, 'true')
 }
 
-export function clearFormDirty(root: Document = document) {
+export function clearFormDirty(root = document) {
   if (typeof root.querySelectorAll !== 'function') return
   root.querySelectorAll(`[${DIRTY_ATTR}="true"]`).forEach((el) => el.removeAttribute(DIRTY_ATTR))
 }
 
-function draftStorageKey(): string | null {
+function draftStorageKey() {
   if (typeof window === 'undefined' || !window.location) return null
   return `${DRAFT_PREFIX}${window.location.pathname ?? ''}${window.location.search ?? ''}`
 }
 
 // 服务端按登录身份渲染的不透明标识：同一标签页换人登录后标识不同，旧草稿整份丢弃，不回填进别人的表单。
-function viewerScope(root: Document): string {
+function viewerScope(root: Document) {
   return (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellViewer : undefined) ?? ''
 }
 
-function getStorage(): Storage | null {
+function getStorage() {
   try {
     return typeof window === 'undefined' ? null : (window.sessionStorage ?? null)
   } catch {
@@ -73,7 +73,7 @@ function getStorage(): Storage | null {
   }
 }
 
-function controlKey(control: HTMLElement): string {
+function controlKey(control: HTMLElement) {
   const named = (control as HTMLInputElement).name
   if (named) return `name:${named}`
   const model = control.dataset?.livecellModel ?? control.dataset?.livecellBind
@@ -82,13 +82,13 @@ function controlKey(control: HTMLElement): string {
 }
 
 // 值与服务端渲染的默认值不同才算用户改过。
-function isChanged(control: HTMLElement): boolean {
+function isChanged(control: HTMLElement) {
   if (isSelect(control)) return Array.from(control.options).some((option) => option.selected !== option.defaultSelected)
   if (isInput(control) && (control.type === 'checkbox' || control.type === 'radio')) return control.checked !== control.defaultChecked
   return (control as HTMLInputElement | HTMLTextAreaElement).value !== (control as HTMLInputElement | HTMLTextAreaElement).defaultValue
 }
 
-export function saveFormDraft(root: Document = document): boolean {
+export function saveFormDraft(root = document) {
   const key = draftStorageKey()
   const storage = getStorage()
   const body = root.body
@@ -181,7 +181,7 @@ function isEditableValueControl(el: HTMLElement): el is HTMLInputElement | HTMLT
   return (isInput(el) && !el.disabled && !el.readOnly) || (isTextArea(el) && !el.disabled && !el.readOnly) || (isSelect(el) && !el.disabled)
 }
 
-function readDraftPayload(storage: Storage, key: string, viewer: string): DraftPayload | null {
+function readDraftPayload(storage: Storage, key: string, viewer: string) {
   try {
     const raw = storage.getItem(key)
     if (raw !== null) storage.removeItem(key)
@@ -193,7 +193,7 @@ function readDraftPayload(storage: Storage, key: string, viewer: string): DraftP
   }
 }
 
-export function restoreFormDraft(root: Document = document): number {
+export function restoreFormDraft(root = document) {
   const key = draftStorageKey()
   const storage = getStorage()
   const body = root.body

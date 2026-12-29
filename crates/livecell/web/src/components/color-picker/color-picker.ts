@@ -12,7 +12,7 @@ interface HsvColor {
 const HEX3 = /^#([0-9a-f]{3})$/i
 const HEX6 = /^#([0-9a-f]{6})$/i
 
-export function normalizeHex(raw: string): string | null {
+export function normalizeHex(raw: string) {
   const text = raw.trim()
   const short = HEX3.exec(text)
   if (short) {
@@ -34,7 +34,7 @@ export function hexToHsv(raw: string): HsvColor | null {
   return { h: Math.round(h) % 360, s: max === 0 ? 0 : (delta / max) * 100, v: max * 100 }
 }
 
-export function hsvToHex(h: number, s: number, v: number): string {
+export function hsvToHex(h: number, s: number, v: number) {
   const hue = ((h % 360) + 360) % 360
   const sat = clamp(s, 0, 100) / 100
   const val = clamp(v, 0, 100) / 100

@@ -7,7 +7,7 @@ import type { KxedHooks } from '#runtime/behavior/hooks'
 import type { CommandPump } from './command-pump'
 import { LivecellRemountError, reportError } from '#runtime/protocol/errors'
 import { announceExpired } from './expired-notice'
-import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport, type RestoreLimits } from './page-restore'
+import { captureFormState, captureViewport, restoreLimits, restoreViewport, type CapturedViewport } from './page-restore'
 import type { LivecellPageState } from './page-state'
 
 // 预算只统计结构性失败的重挂，成功重置计数；WS 重连退避永远不熄火命令泵。暂时不可达（429、502、503、504、网络中断与超时）按 Retry-After 与封顶退避一直重试，否则节点崩溃或网络中断几十秒就让页面永久过期。
@@ -49,11 +49,11 @@ export class RemountController {
   #sent: WireUpdate[] = []
   #proof: string | undefined
   // 结果未知的重挂：服务端可能已建好新 page 并保存了回执，按原 event_id 与原快照重发才能取回它。
-  #resend: { eventId: string; updates: WireUpdate[]; proof: string | undefined } | null = null
+  #resend: { eventId: string; updates: WireUpdate[]; proof?: string } | null = null
   readonly #host: RemountHost
   readonly #jitter: () => number
 
-  constructor(host: RemountHost, jitter: () => number = Math.random) {
+  constructor(host: RemountHost, jitter = Math.random) {
     this.#host = host
     this.#jitter = jitter
     host.hooks.core('message.sent', (detail) => {
@@ -150,7 +150,7 @@ export class RemountController {
     this.#resolveWaiters(false)
   }
 
-  async #resolveLimits(): Promise<RestoreLimits> {
+  async #resolveLimits() {
     try {
       const capabilities = await this.#host.transports.capabilities()
       return restoreLimits(capabilities.limits?.operations, capabilities.limits?.request_bytes)
@@ -195,7 +195,7 @@ export class RemountController {
     for (const resolve of this.#waiters.splice(0)) resolve(restored)
   }
 
-  retryingTransient(): boolean {
+  retryingTransient() {
     return this.#resend !== null && this.#retryTimer !== null && !this.#host.state.closed
   }
 
@@ -210,7 +210,7 @@ export class RemountController {
     this.#eventId = ''
   }
 
-  async request(): Promise<boolean> {
+  async request() {
     if (this.#host.state.closed) return false
     // 并发的请求方（上传 Gone、revision 分叉、服务端信号）等同一次重挂的结论，而不是各自当作失败。
     // 暂时失败的退避期内同样只登记：死 page 的 connect 与命令都会回 Remount 信号，提前发送会绕过退避。

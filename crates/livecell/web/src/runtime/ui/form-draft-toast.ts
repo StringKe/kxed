@@ -6,25 +6,25 @@ import { dismissNotification, notificationStack } from './leaving'
 const TOAST_ID = 'lc-livecell-draft-restored'
 export const TOAST_DURATION_MS = 8000
 
-function isZhDocument(root: Document): boolean {
+function isZhDocument(root: Document) {
   return (root.documentElement?.lang || '').toLowerCase().startsWith('zh')
 }
 
-function restoredMessage(root: Document): string {
+function restoredMessage(root: Document) {
   const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
   const override = page?.dataset?.livecellDraftRestoredMessage
   if (override) return override
   return isZhDocument(root) ? '已恢复刷新前填写的草稿' : 'Restored your unsaved draft'
 }
 
-function discardLabel(root: Document): string {
+function discardLabel(root: Document) {
   const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
   const override = page?.dataset?.livecellDraftDiscardLabel
   if (override) return override
   return isZhDocument(root) ? '撤销草稿' : 'Discard draft'
 }
 
-function dismissLabel(root: Document): string {
+function dismissLabel(root: Document) {
   const page = typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]') : null
   const fromNotice = noticeText('copy').dismiss
   const hasExplicit = Boolean(page?.dataset?.livecellCopyDismiss || page?.dataset?.livecellCommandFailedDismiss)

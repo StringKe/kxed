@@ -14,7 +14,7 @@ export interface InputContext {
 
 const hasFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []).includes('Files')
 
-function takeFiles(context: InputContext, event: Event, data: DataTransfer | null, range?: Range): boolean {
+function takeFiles(context: InputContext, event: Event, data: DataTransfer | null, range?: Range) {
   const files = event.type === 'paste' ? pastedFiles(data) : Array.from(data?.files ?? [])
   if (files.length === 0 || !context.ownUploader) return false
   // 不收图片时也要拦下：Jodit 会把文件转成 base64 塞进正文，浏览器会离开页面去打开拖进来的文件。

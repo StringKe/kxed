@@ -1,17 +1,17 @@
 import { stepIndex } from '#runtime/dom/roving'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
-function visibleOptions(panel: Element): HTMLElement[] {
+function visibleOptions(panel: Element) {
   return Array.from(panel.querySelectorAll<HTMLElement>('.kxed-select-option:not(:disabled),input[type="checkbox"][role="option"]:not(:disabled)')).filter((item) => item.getClientRects().length > 0)
 }
 
-function focusOption(option: HTMLElement | undefined) {
+function focusOption(option?: HTMLElement) {
   if (!option) return
   option.focus()
   if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })
 }
 
-function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
+function handleSelectPanel(target: HTMLElement, event: KeyboardEvent) {
   const checkbox = target.matches('input[type="checkbox"][role="option"]')
   const panel = target.closest(checkbox ? '.kxed-select-dropdown[role="listbox"]' : '.kxed-select-panel')
   if (!panel) return false
@@ -41,7 +41,7 @@ function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
   return true
 }
 
-function handleTreeSearch(target: HTMLElement, event: KeyboardEvent): boolean {
+function handleTreeSearch(target: HTMLElement, event: KeyboardEvent) {
   if (!target.classList.contains('kxed-options-search') || event.key !== 'ArrowDown') return false
   const tree = target.closest('.kxed-tree')
   const first = tree?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]:not([aria-disabled="true"])') ?? tree?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])')

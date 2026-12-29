@@ -2,7 +2,7 @@ const BLOCKS = new Set(['div', 'p', 'section', 'article', 'aside', 'header', 'fo
 const FLOWS = /(?:^|\s|-)(?:flex|grid)$/
 
 // 光标直接写在 flex 或 grid 的格子里时返回那个格子；格子里另有段落时按段落正常分段。
-export function flowCell(range: Range, root: HTMLElement): Element | null {
+export function flowCell(range: Range, root: HTMLElement) {
   const view = root.ownerDocument.defaultView!
   let node: Node | null = range.startContainer
   let nearest: Element | null = null

@@ -1,7 +1,7 @@
 const SIMPLE_VAR_RE = /^var\(\s*(--[a-zA-Z0-9_-]+)\s*\)$/
 const COMPLEX_COLOR_RE = /\b(?:var|light-dark|color-mix)\s*\(/i
 
-export function detectDarkTheme(mode: string | undefined): boolean {
+export function detectDarkTheme(mode?: string) {
   if (mode === 'dark') return true
   if (mode === 'light') return false
   const attr = document.documentElement.getAttribute('data-kxed-theme')
@@ -10,7 +10,7 @@ export function detectDarkTheme(mode: string | undefined): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-function themeCacheKey(mode: string | undefined) {
+function themeCacheKey(mode?: string) {
   const attr = document.documentElement.getAttribute('data-kxed-theme') || ''
   return `${detectDarkTheme(mode) ? 'dark' : 'light'}|${attr}`
 }
@@ -21,7 +21,7 @@ export function createColorResolver(host: HTMLElement, probeParent: HTMLElement)
   let currentKey = ''
   let probe: HTMLSpanElement | null = null
 
-  function ensureProbe() {
+  const ensureProbe = () => {
     if (probe?.isConnected) return probe
     probe = document.createElement('span')
     probe.style.display = 'none'
@@ -30,7 +30,7 @@ export function createColorResolver(host: HTMLElement, probeParent: HTMLElement)
     return probe
   }
 
-  function resolve(raw: string): string {
+  const resolve = (raw: string) => {
     if (!COMPLEX_COLOR_RE.test(raw)) return raw
     const cached = cache.get(raw)
     if (cached !== undefined) return cached
@@ -51,7 +51,7 @@ export function createColorResolver(host: HTMLElement, probeParent: HTMLElement)
   }
 
   return {
-    syncTheme(mode: string | undefined) {
+    syncTheme(mode?: string) {
       const nextKey = themeCacheKey(mode)
       if (nextKey === currentKey) return
       currentKey = nextKey

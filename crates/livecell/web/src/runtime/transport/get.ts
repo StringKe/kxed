@@ -13,7 +13,7 @@ export class GetTransport {
     this.#channel = channel
   }
 
-  async #load(): Promise<KxedCapabilities> {
+  async #load() {
     const controller = new AbortController()
     const deadline = window.setTimeout(() => controller.abort(), CAPABILITIES_TIMEOUT_MS)
     let value: unknown
@@ -41,14 +41,14 @@ export class GetTransport {
 }
 
 // limits 是 remount 表单态截断的运行时依据：按服务端真实配置截断，而不是硬编码常量。
-function decodeLimits(value: unknown): KxedLimits {
+function decodeLimits(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Livecell capabilities')
   const limits = value as Record<string, unknown>
   const operations = limits.operations
   const requestBytes = limits.request_bytes
   const storeBytes = limits.store_bytes
   if (!safePositive(operations) || !safePositive(requestBytes) || !safePositive(storeBytes)) throw new Error('Invalid Livecell capabilities')
-  const result: KxedLimits = { operations: operations as number, request_bytes: requestBytes as number, store_bytes: storeBytes as number }
+  const result: KxedLimits = { operations, request_bytes: requestBytes, store_bytes: storeBytes }
   // command_timeout_ms 为可选字段：缺失或不合法时按固定节拍判超时，不让整个能力体失效。
   if (safePositive(limits.command_timeout_ms)) result.command_timeout_ms = limits.command_timeout_ms
   if (safePositive(limits.upload_idle_timeout_ms)) result.upload_idle_timeout_ms = limits.upload_idle_timeout_ms

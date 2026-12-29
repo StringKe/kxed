@@ -1,5 +1,5 @@
 import { COMMAND_TIMEOUT_MS } from './command-deadline'
-import type { KxedCapabilities, WireMessage } from '#runtime/protocol/index'
+import type { WireMessage } from '#runtime/protocol/index'
 import { GetTransport } from './get'
 import { HttpChannel, LivecellHttpError, LivecellResponseFormatError, rejectedBeforeExecution } from './http'
 import { PostTransport } from './post'
@@ -36,7 +36,7 @@ export class TransportManager {
   #mode: PushTransportMode = 'websocket'
   readonly #backoffs = new Map<string, () => void>()
 
-  constructor(endpoint: () => string, receive: TransportReceiver, fail: TransportFailure, lifecycle: WebSocketLifecycle, jitter: () => number = Math.random, sleep: (ms: number) => Promise<void> = delay, now: () => number = () => performance.now(), push?: PushTransportOptions) {
+  constructor(endpoint: () => string, receive: TransportReceiver, fail: TransportFailure, lifecycle: WebSocketLifecycle, jitter = Math.random, sleep = delay, now = () => performance.now(), push?: PushTransportOptions) {
     this.#receive = receive
     this.#fail = fail
     this.#jitter = jitter
@@ -78,7 +78,7 @@ export class TransportManager {
     }
   }
 
-  #retryDelay(error: unknown, attempt: number, deadline: number): number | null {
+  #retryDelay(error: unknown, attempt: number, deadline: number) {
     if (!rejectedBeforeExecution(error)) return null
     const wait = rejectionRetryDelay(attempt, error.retryAfterMs, this.#jitter)
     return wait && this.#now() + wait < deadline ? wait : null
@@ -101,11 +101,11 @@ export class TransportManager {
     })
   }
 
-  pushMode(): PushTransportMode {
+  pushMode() {
     return this.#mode
   }
 
-  start(mode: PushTransportMode = this.#mode) {
+  start(mode = this.#mode) {
     this.#mode = mode
     if (mode === 'none') {
       this.#websocket.stop()
@@ -161,7 +161,7 @@ export class TransportManager {
     this.#ssePush?.stop()
   }
 
-  capabilities(refresh = false): Promise<KxedCapabilities> {
+  capabilities(refresh = false) {
     return this.#get.capabilities(refresh)
   }
 
@@ -213,7 +213,7 @@ export class TransportManager {
 }
 
 // POST 的 429 与 503 + Retry-After、WebSocket 的 busy 回执共用同一节拍；attempt 用尽时返回 0。
-export function rejectionRetryDelay(attempt: number, retryAfterMs: number, jitter: () => number): number {
+export function rejectionRetryDelay(attempt: number, retryAfterMs: number, jitter: () => number) {
   if (attempt >= MAX_POST_RETRIES) return 0
   const backoff = Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + jitter() / 2))
   return Math.max(backoff, Math.min(retryAfterMs, MAX_RETRY_AFTER_MS))

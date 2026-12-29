@@ -20,7 +20,7 @@ export function syncDisconnectAttrs(detail: DisconnectDetail | null, target?: HT
     return
   }
   ds.kxedDisconnectReason = detail.reason
-  if (detail.code !== null && detail.code !== undefined) ds.kxedDisconnectCode = String(detail.code)
+  if (detail.code != null) ds.kxedDisconnectCode = String(detail.code)
   else delete ds.kxedDisconnectCode
   if (detail.stage) ds.kxedDisconnectStage = detail.stage
 }

@@ -82,13 +82,13 @@ function move(handle: HTMLElement, action: string, offset: number) {
   delete handle.dataset.livecellParams
 }
 
-function rowIn(container: HTMLElement, target: Element): HTMLElement | null {
+function rowIn(container: HTMLElement, target: Element) {
   let row = target.closest<HTMLElement>(ROW)
   while (row && row.closest(CONTAINER) !== container) row = row.parentElement?.closest<HTMLElement>(ROW) ?? null
   return row
 }
 
-function index(row: HTMLElement): number {
+function index(row: HTMLElement) {
   return Number(row.dataset.livecellReorderIndex)
 }
 

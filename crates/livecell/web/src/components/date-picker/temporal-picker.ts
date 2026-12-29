@@ -4,43 +4,43 @@ import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 时间与日期时间面板的点击合成：值写进隐藏载体并派发 input/change，触发按钮里的文字同步重画，替代浏览器原生 time/datetime-local 弹窗。
 
-function parseTimeSeconds(raw: string): number | null {
+function parseTimeSeconds(raw: string) {
   const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw.trim())
   if (!match) return null
   const [h, m, s] = [Number(match[1]), Number(match[2]), match[3] ? Number(match[3]) : 0]
   return h <= 23 && m <= 59 && s <= 59 ? h * 3600 + m * 60 + s : null
 }
 
-export function isTimeOutOfBounds(seconds: number, min?: string, max?: string): boolean {
+export function isTimeOutOfBounds(seconds: number, min?: string, max?: string) {
   const lo = min ? parseTimeSeconds(min) : null
   const hi = max ? parseTimeSeconds(max) : null
   return (lo !== null && seconds < lo) || (hi !== null && seconds > hi)
 }
 
-export function formatTimeValue(hour: number, minute: number, second: number, withSeconds: boolean): string {
+export function formatTimeValue(hour: number, minute: number, second: number, withSeconds: boolean) {
   const hh = String(clamp(hour, 0, 23)).padStart(2, '0')
   const mm = String(clamp(minute, 0, 59)).padStart(2, '0')
   return withSeconds ? `${hh}:${mm}:${String(clamp(second, 0, 59)).padStart(2, '0')}` : `${hh}:${mm}`
 }
 
-export function composeDateTime(current: string, fallbackDate: string, time: string): string {
+export function composeDateTime(current: string, fallbackDate: string, time: string) {
   const datePart = current.split('T')[0]?.trim()
   const date = /^\d{4}-\d{2}-\d{2}$/.test(datePart || '') ? datePart : fallbackDate
   return date ? `${date}T${time}` : time
 }
 
 // 与服务端 TemporalKind::display_text 同形：日期时间的 `T` 换成空格，其余按值原样显示。
-function temporalDisplayText(value: string): string {
+function temporalDisplayText(value: string) {
   return value.replace('T', ' ')
 }
 
-function readTimeParts(raw: string): { hour: number; minute: number; second: number; hasValue: boolean } {
+function readTimeParts(raw: string) {
   const part = raw.includes('T') ? raw.split('T')[1] || '' : raw
   const match = /^(\d{2}):(\d{2})(?::(\d{2}))?/.exec(part.trim())
   return match ? { hour: Number(match[1]), minute: Number(match[2]), second: match[3] ? Number(match[3]) : 0, hasValue: true } : { hour: 0, minute: 0, second: 0, hasValue: false }
 }
 
-function valueCarrier(root: HTMLElement): HTMLInputElement | null {
+function valueCarrier(root: HTMLElement) {
   return root.querySelector<HTMLInputElement>('input[data-kxed-carrier]')
 }
 

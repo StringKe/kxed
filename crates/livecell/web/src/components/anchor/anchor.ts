@@ -6,7 +6,7 @@ const LINK = '[data-kxed-anchor-target]'
 const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1]
 
 // 最后一个顶边越过偏移线的段落是当前段落；都没越过时没有当前项（页面还在第一个标题之上），滚到底时取最后一个。
-export function activeIndex(tops: readonly number[], offset: number, atEnd: boolean): number {
+export function activeIndex(tops: readonly number[], offset: number, atEnd: boolean) {
   if (tops.length === 0) return -1
   if (atEnd) return tops.length - 1
   let active = -1
@@ -14,20 +14,20 @@ export function activeIndex(tops: readonly number[], offset: number, atEnd: bool
   return active
 }
 
-export function scrollTop(targetTop: number, scrollY: number, offset: number): number {
+export function scrollTop(targetTop: number, scrollY: number, offset: number) {
   return Math.max(0, Math.round(targetTop + scrollY - offset))
 }
 
-function offsetOf(root: Element): number {
+function offsetOf(root: Element) {
   const value = Number(root.getAttribute('data-offset'))
   return Number.isFinite(value) && value > 0 ? value : 0
 }
 
-function linksOf(root: Element): HTMLElement[] {
+function linksOf(root: Element) {
   return Array.from(root.querySelectorAll<HTMLElement>(LINK))
 }
 
-function targetOf(link: Element): HTMLElement | null {
+function targetOf(link: Element) {
   const id = link.getAttribute('data-kxed-anchor-target')
   return id ? document.getElementById(id) : null
 }
@@ -39,7 +39,7 @@ export function markActive(links: readonly Element[], active: Element | null) {
   }
 }
 
-function atEnd(): boolean {
+function atEnd() {
   const scroller = document.scrollingElement ?? document.documentElement
   return scroller.scrollHeight > window.innerHeight && window.scrollY + window.innerHeight >= scroller.scrollHeight - 1
 }
@@ -59,7 +59,7 @@ export function refresh(root: Element) {
   markActive(links, index < 0 ? null : pairs[index].link)
 }
 
-function observe(root: Element): () => void {
+function observe(root: Element) {
   const targets = linksOf(root).flatMap((link) => {
     const target = targetOf(link)
     return target ? [target] : []
@@ -71,7 +71,7 @@ function observe(root: Element): () => void {
   return () => observer.disconnect()
 }
 
-function reducedMotion(): boolean {
+function reducedMotion() {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 

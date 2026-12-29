@@ -33,7 +33,7 @@ export interface PatchApplyHost {
   onRegionMutated?(el: Element): void
 }
 
-export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedViewPatchOp, allowNestedFallback = false): boolean {
+export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedViewPatchOp, allowNestedFallback = false) {
   switch (op.op) {
     case 'SetText': {
       const nextText = op.text == null ? '' : String(op.text)
@@ -208,7 +208,7 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
   }
 }
 
-export function applyKeyedWireOp(host: PatchApplyHost, scope: SlotScope, slot: number, op: WireKeyedPatchOp): boolean {
+export function applyKeyedWireOp(host: PatchApplyHost, scope: SlotScope, slot: number, op: WireKeyedPatchOp) {
   if ('Remove' in op) return applyOpInScope(host, scope, { op: 'Remove', block: slot, key: listKeyToString(op.Remove.key) })
   if ('InsertBefore' in op) {
     return applyOpInScope(host, scope, {
@@ -252,7 +252,7 @@ export function applyKeyedWireOp(host: PatchApplyHost, scope: SlotScope, slot: n
   return true
 }
 
-export function applyWireOpInScope(host: PatchApplyHost, scope: SlotScope, op: WirePatchOp): boolean {
+export function applyWireOpInScope(host: PatchApplyHost, scope: SlotScope, op: WirePatchOp) {
   if ('SetText' in op) return applyOpInScope(host, scope, { op: 'SetText', id: op.SetText.slot, text: op.SetText.text })
   if ('SetAttr' in op) return applyOpInScope(host, scope, { op: 'SetAttr', id: op.SetAttr.slot, name: op.SetAttr.name, value: op.SetAttr.value, force: op.SetAttr.force })
   if ('RemoveAttr' in op) return applyOpInScope(host, scope, { op: 'RemoveAttr', id: op.RemoveAttr.slot, name: op.RemoveAttr.name })

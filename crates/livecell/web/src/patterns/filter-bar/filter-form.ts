@@ -6,7 +6,7 @@ const IGNORED_INPUT_TYPES = new Set(['hidden', 'checkbox', 'radio', 'button', 's
 const OPEN_PICKER_ANCESTOR = '[aria-expanded="true"], .kxed-select-open, [role="listbox"], .kxed-select-dropdown, .kxed-tree-select-panel, .kxed-picker-popup, .kxed-calendar'
 const PICKER_HOST = '.kxed-picker-root, .kxed-select-panel, .kxed-tree-select, .kxed-date-picker'
 
-function isHiddenElement(element: HTMLElement): boolean {
+function isHiddenElement(element: HTMLElement) {
   if (element.hidden || element.closest('[hidden],[inert]')) return true
   const probe = element as HTMLElement & { checkVisibility?: () => boolean }
   if (typeof probe.checkVisibility === 'function' && !probe.checkVisibility()) return true
@@ -19,7 +19,7 @@ function isHiddenElement(element: HTMLElement): boolean {
   return false
 }
 
-function isExpandedPicker(target: HTMLElement): boolean {
+function isExpandedPicker(target: HTMLElement) {
   if (target.closest(OPEN_PICKER_ANCESTOR)) return true
   const host = target.closest(PICKER_HOST)
   return Boolean(host && (host.classList?.contains('kxed-select-open') || host.querySelector('[aria-expanded="true"]') !== null))
@@ -36,7 +36,7 @@ function isSubmittableInput(target: EventTarget | null): target is HTMLInputElem
   return !IGNORED_INPUT_TYPES.has(type)
 }
 
-export function handleFilterFormKeydown(form: Element, event: KeyboardEvent): boolean {
+export function handleFilterFormKeydown(form: Element, event: KeyboardEvent) {
   if (event.defaultPrevented || event.key !== 'Enter') return false
   if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false
   if (!isSubmittableInput(event.target) || !form.contains(event.target)) return false

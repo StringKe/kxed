@@ -31,11 +31,11 @@ export class PasskeyHttpError extends Error {
   }
 }
 
-function isZhDocument(): boolean {
+function isZhDocument() {
   return typeof document !== 'undefined' && (document.documentElement?.lang || '').toLowerCase().startsWith('zh')
 }
 
-function readMsgOverride(trigger: Element, attr: string): string | null {
+function readMsgOverride(trigger: Element, attr: string) {
   const direct = trigger.getAttribute(attr)?.trim()
   if (direct) return direct
   const host = typeof trigger.closest === 'function' ? trigger.closest(`[${attr}]`) : null
@@ -43,7 +43,7 @@ function readMsgOverride(trigger: Element, attr: string): string | null {
   return inherited || null
 }
 
-export function formatPasskeyError(trigger: Element, error: unknown): string {
+export function formatPasskeyError(trigger: Element, error: unknown) {
   const zh = isZhDocument()
   if (error instanceof PasskeyHttpError) {
     const override = readMsgOverride(trigger, PASSKEY_ATTR.msgServer)
@@ -77,7 +77,7 @@ export function formatPasskeyError(trigger: Element, error: unknown): string {
 }
 
 // parse*FromJSON 与 toJSON() 同版本上线（Chrome 129、Firefox 119、Safari 18.4），探测静态方法即可覆盖三者。
-export function isPasskeySupported(): boolean {
+export function isPasskeySupported() {
   return (
     typeof window !== 'undefined' &&
     typeof PublicKeyCredential !== 'undefined' &&
@@ -89,7 +89,7 @@ export function isPasskeySupported(): boolean {
   )
 }
 
-export async function isConditionalMediationAvailable(): Promise<boolean> {
+export async function isConditionalMediationAvailable() {
   if (!isPasskeySupported()) return false
   const checker = (PublicKeyCredential as unknown as { isConditionalMediationAvailable?: () => Promise<boolean> }).isConditionalMediationAvailable
   if (typeof checker !== 'function') return false
@@ -100,7 +100,7 @@ export async function isConditionalMediationAvailable(): Promise<boolean> {
   }
 }
 
-export function isUserCancelledError(error: unknown): boolean {
+export function isUserCancelledError(error: unknown) {
   if (!error || typeof error !== 'object') return false
   const name = (error as { name?: unknown }).name
   return name === 'AbortError' || name === 'NotAllowedError'
@@ -113,7 +113,7 @@ function unwrapPublicKey(raw: unknown): unknown {
 }
 
 // 原生 parser 对非法选项抛 TypeError，会被 formatPasskeyError 当成网络错误；这里转回普通 Error 以显示选项非法。
-export function decodeCreationOptions(raw: unknown): PublicKeyCredentialCreationOptions {
+export function decodeCreationOptions(raw: unknown) {
   try {
     return PublicKeyCredential.parseCreationOptionsFromJSON(unwrapPublicKey(raw) as PublicKeyCredentialCreationOptionsJSON)
   } catch (cause) {
@@ -121,7 +121,7 @@ export function decodeCreationOptions(raw: unknown): PublicKeyCredentialCreation
   }
 }
 
-export function decodeRequestOptions(raw: unknown): PublicKeyCredentialRequestOptions {
+export function decodeRequestOptions(raw: unknown) {
   try {
     return PublicKeyCredential.parseRequestOptionsFromJSON(unwrapPublicKey(raw) as PublicKeyCredentialRequestOptionsJSON)
   } catch (cause) {

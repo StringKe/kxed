@@ -22,7 +22,7 @@ export class SseParser {
     this.#callbacks = callbacks
   }
 
-  #consumeText(text: string): void {
+  #consumeText(text: string) {
     let start = 0
     for (let i = 0; i < text.length; i += 1) {
       const code = text.charCodeAt(i)
@@ -43,7 +43,7 @@ export class SseParser {
     if (start < text.length) this.#buffer += text.slice(start)
   }
 
-  #processLine(line: string): void {
+  #processLine(line: string) {
     if (line === '') {
       this.#dispatchIfPending()
       return
@@ -75,7 +75,7 @@ export class SseParser {
     }
   }
 
-  #dispatchIfPending(): void {
+  #dispatchIfPending() {
     if (this.#dataLines.length === 0) {
       this.#eventType = ''
       this.#hasEventId = false
@@ -95,7 +95,7 @@ export class SseParser {
     this.#callbacks.onEvent(event)
   }
 
-  feed(chunk: string | Uint8Array): void {
+  feed(chunk: string | Uint8Array) {
     let text = typeof chunk === 'string' ? chunk : this.#decoder.decode(chunk, { stream: true })
     if (!this.#started) {
       this.#started = true
@@ -109,7 +109,7 @@ export class SseParser {
     this.#consumeText(text)
   }
 
-  flush(): void {
+  flush() {
     const tail = this.#decoder.decode()
     if (tail) this.#consumeText(tail)
     if (this.#buffer.length > 0) {
@@ -119,7 +119,7 @@ export class SseParser {
     this.#dispatchIfPending()
   }
 
-  reset(): void {
+  reset() {
     this.#buffer = ''
     this.#started = false
     this.#pendingCR = false
@@ -129,11 +129,11 @@ export class SseParser {
     this.#pendingRetry = undefined
   }
 
-  getLastEventId(): string {
+  getLastEventId() {
     return this.#lastEventId
   }
 
-  setLastEventId(id: string): void {
+  setLastEventId(id: string) {
     this.#lastEventId = id
   }
 }

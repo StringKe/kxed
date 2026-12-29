@@ -23,11 +23,11 @@ let inputVersion = 0
 let scopedEntries = new WeakMap<object, Map<string, number>>()
 let dirtyControls = new WeakMap<Element, number>()
 let anonymousEntries = new WeakMap<Element, number>()
-const trackedDocuments = new WeakSet<object>()
+const trackedDocuments = new WeakSet()
 const renderingVersions = new Set<number>()
 export const SELECTION_PATH = /^field:\$(?:table|list)\..+\.selected$/
 
-function rowSelection(control: Element): string | undefined {
+function rowSelection(control: Element) {
   const input = control as HTMLInputElement
   if (input.type !== 'checkbox') return
   const path = input.dataset?.livecellModel || input.dataset?.livecellUpdate
@@ -42,7 +42,7 @@ export function beginVersionRender(snapshots: readonly DirtyFieldSnapshot[]) {
   }
 }
 
-export function changedSince({ scope, path, version }: DirtyFieldSnapshot): boolean {
+export function changedSince({ scope, path, version }: DirtyFieldSnapshot) {
   return (scopedEntries.get(scope)?.get(path) ?? 0) > version
 }
 
@@ -59,7 +59,7 @@ export function ensureFormDirtyTracking() {
   document.addEventListener('compositionend', onEdit, true)
   document.addEventListener(
     'reset',
-    (event: Event) => {
+    (event) => {
       const target = event.target as Element | null
       if (target?.tagName === 'FORM') clearDirtyFields(target)
     },
@@ -72,10 +72,10 @@ export function resolveFormScope(control: Element): Element | Document {
     const scope = control.closest('form') ?? control.closest('[data-livecell-validate-scope]') ?? control.closest('[data-livecell-page]')
     if (scope) return scope
   }
-  return control.ownerDocument || (typeof document !== 'undefined' ? document : (control as unknown as Document))
+  return control.ownerDocument || (typeof document !== 'undefined' ? document : control)
 }
 
-export function resolveFieldPath(control: Element, explicitPath?: string): string | null {
+export function resolveFieldPath(control: Element, explicitPath?: string) {
   if (explicitPath) return explicitPath
   const selection = rowSelection(control)
   if (selection) return selection
@@ -87,7 +87,7 @@ export function resolveFieldPath(control: Element, explicitPath?: string): strin
   return ds?.livecellModel || ds?.livecellBind || ds?.livecellRestore || (control as HTMLInputElement).name || control.id || null
 }
 
-export function markControlDirty(control: Element, explicitPath?: string): number {
+export function markControlDirty(control: Element, explicitPath?: string) {
   const version = ++inputVersion
   const path = resolveFieldPath(control, explicitPath)
   if (path) {
@@ -113,7 +113,7 @@ export function markControlDirty(control: Element, explicitPath?: string): numbe
   return version
 }
 
-export function hasDirtyControlRecord(control: Element): boolean {
+export function hasDirtyControlRecord(control: Element) {
   const target = control.tagName === 'OPTION' && typeof control.closest === 'function' ? control.closest('select') : control
   if (!target || !isFormControl(target)) return false
   const path = resolveFieldPath(target)
@@ -130,7 +130,7 @@ export function hasDirtyControlRecord(control: Element): boolean {
   return anonymousEntries.has(target)
 }
 
-export function isControlUnconfirmed(control: Element): boolean {
+export function isControlUnconfirmed(control: Element) {
   const target = control.tagName === 'OPTION' && typeof control.closest === 'function' ? control.closest('select') : control
   if (!target || !isFormControl(target)) return false
   if ((globalThis.document?.activeElement === target && !rowSelection(target)) || isGlobalComposing(target)) return true
@@ -166,7 +166,7 @@ function collectScopes(scope?: ParentNode | null): Array<Element | Document> {
   return scopes
 }
 
-export function snapshotDirtyFields(scope?: ParentNode | null, paths?: readonly string[]): DirtyFieldSnapshot[] {
+export function snapshotDirtyFields(scope?: ParentNode | null, paths?: readonly string[]) {
   const filter = paths ? new Set(paths) : null
   const snapshots: DirtyFieldSnapshot[] = []
   for (const candidate of collectScopes(scope)) {
@@ -224,7 +224,7 @@ export function clearDirtyFields(scope?: ParentNode | null) {
   }
 }
 
-function collectControlsInNodes(nodes: Iterable<Node>): Element[] {
+function collectControlsInNodes(nodes: Iterable<Node>) {
   const controls: Element[] = []
   for (const node of nodes) {
     if (!node || node.nodeType !== ELEMENT_NODE) continue
@@ -237,7 +237,7 @@ function collectControlsInNodes(nodes: Iterable<Node>): Element[] {
   return controls
 }
 
-export function captureUnconfirmedControlsInNodes(nodes: Iterable<Node>, contextRoot?: ParentNode): CapturedControlState[] {
+export function captureUnconfirmedControlsInNodes(nodes: Iterable<Node>, contextRoot?: ParentNode) {
   const captured: CapturedControlState[] = []
   for (const el of collectControlsInNodes(nodes)) {
     if (!hasDirtyControlRecord(el)) continue
@@ -270,7 +270,7 @@ export function captureUnconfirmedControlsInNodes(nodes: Iterable<Node>, context
   return captured
 }
 
-export function captureUnconfirmedControls(root: ParentNode): CapturedControlState[] {
+export function captureUnconfirmedControls(root: ParentNode) {
   if (typeof (root as Element).querySelectorAll !== 'function') return []
   return captureUnconfirmedControlsInNodes((root as Element).querySelectorAll('input, textarea, select'), root)
 }

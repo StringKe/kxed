@@ -7,7 +7,7 @@ export const BUSY_DELAY_MS = 150
 
 const cachedBusyDelayByRoot = new WeakMap<Element, number>()
 
-function busyDelayMs(target: HTMLElement): number {
+function busyDelayMs(target: HTMLElement) {
   if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return BUSY_DELAY_MS
   const root = typeof document !== 'undefined' ? document.documentElement : null
   if (root && cachedBusyDelayByRoot.has(root)) return cachedBusyDelayByRoot.get(root)!
@@ -21,7 +21,7 @@ function busyDelayMs(target: HTMLElement): number {
   }
 }
 
-function busyTitle(target: HTMLElement): string {
+function busyTitle(target: HTMLElement) {
   const override = target.dataset?.kxedBusyTitle
   if (override) return override
   const lang = typeof document !== 'undefined' ? (document.documentElement?.lang || '').toLowerCase() : ''
@@ -29,7 +29,7 @@ function busyTitle(target: HTMLElement): string {
 }
 
 // 组件在自己的状态元素上写 data-kxed-pending，表示还有没结束的本地工作（如图片上传），此刻提交会漏掉它。状态元素自己说明原因，这里只把焦点带过去。
-export function blockedByPending(scope: Element | null): boolean {
+export function blockedByPending(scope: Element | null) {
   const pending = scope?.querySelector?.<HTMLElement>('[data-kxed-pending]')
   if (!pending) return false
   focusPending(pending, reveal(pending) ? 5 : 0)
@@ -78,7 +78,7 @@ export class BusyState {
     const original = this.#titles.get(target)
     this.#titles.delete(target)
     if (morphed) return
-    if (original === null || original === undefined) target.removeAttribute?.('title')
+    if (original == null) target.removeAttribute?.('title')
     else target.setAttribute('title', original)
   }
 
@@ -104,7 +104,7 @@ export class BusyState {
     const original = this.#ariaDisabled.get(target)
     this.#ariaDisabled.delete(target)
     if (morphed) return
-    if (original === null || original === undefined) target.removeAttribute('aria-disabled')
+    if (original == null) target.removeAttribute('aria-disabled')
     else target.setAttribute('aria-disabled', original)
   }
 }

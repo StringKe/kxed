@@ -66,7 +66,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
     this.#clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
   }
 
-  async #openStream(gen: number): Promise<void> {
+  async #openStream(gen: number) {
     if (gen !== this.#generation) return
     this.#setState(this.#attempt === 0 ? 'connecting' : 'reconnecting')
     const controller = new AbortController()
@@ -168,7 +168,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
     }
   }
 
-  #scheduleReconnect(gen: number, error: unknown): void {
+  #scheduleReconnect(gen: number, error: unknown) {
     if (gen !== this.#generation || this.#currentState === 'closed') return
     const policy = this.#options.retry
     const maxAttempts = policy?.maxAttempts ?? Number.POSITIVE_INFINITY
@@ -190,34 +190,34 @@ export class SseClient implements PushStreamClient<SseEvent> {
     }, delay)
   }
 
-  #abortCurrent(): void {
+  #abortCurrent() {
     const controller = this.#controller
     this.#controller = null
     controller?.abort(new DOMException('SSE stream aborted', 'AbortError'))
   }
 
-  #clearReconnectTimer(): void {
+  #clearReconnectTimer() {
     if (this.#reconnectTimer !== null) {
       this.#clearTimer(this.#reconnectTimer)
       this.#reconnectTimer = null
     }
   }
 
-  #setState(next: ClientState): void {
+  #setState(next: ClientState) {
     if (this.#currentState === next) return
     this.#currentState = next
     for (const listener of this.#stateListeners) listener(next)
   }
 
-  #emitError(error: unknown): void {
+  #emitError(error: unknown) {
     for (const listener of this.#errorListeners) listener(error)
   }
 
-  state(): ClientState {
+  state() {
     return this.#currentState
   }
 
-  getLastEventId(): string {
+  getLastEventId() {
     return this.#lastEventId
   }
 
@@ -248,7 +248,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
     }
   }
 
-  connect(): void {
+  connect() {
     if (this.#currentState === 'connecting' || this.#currentState === 'open') return
     this.#clearReconnectTimer()
     this.#attempt = 0
@@ -256,7 +256,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
     void this.#openStream(this.#generation)
   }
 
-  rebind(headers: HeaderMap): void {
+  rebind(headers: HeaderMap) {
     this.#headerOverrides = { ...this.#headerOverrides, ...headers }
     if (this.#currentState === 'idle' || this.#currentState === 'closed') return
     this.#clearReconnectTimer()
@@ -266,7 +266,7 @@ export class SseClient implements PushStreamClient<SseEvent> {
     void this.#openStream(this.#generation)
   }
 
-  close(): void {
+  close() {
     if (this.#currentState === 'closed') return
     this.#generation += 1
     this.#clearReconnectTimer()
@@ -275,6 +275,6 @@ export class SseClient implements PushStreamClient<SseEvent> {
   }
 }
 
-export function createSseClient(options: SseClientOptions): SseClient {
+export function createSseClient(options: SseClientOptions) {
   return new SseClient(options)
 }

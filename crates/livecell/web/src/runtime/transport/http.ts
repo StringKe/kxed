@@ -92,7 +92,7 @@ export class HttpChannel {
 }
 
 // Retry-After 可以是秒数或 HTTP 日期；解析不了按 0，退回客户端自己的退避。
-export function retryAfterMs(value: string | null): number {
+export function retryAfterMs(value: string | null) {
   if (value === null || value.trim() === '') return 0
   const seconds = Number(value)
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
@@ -101,7 +101,7 @@ export function retryAfterMs(value: string | null): number {
 }
 
 // 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code；同时提取响应体回退的 request_id。
-async function errorMeta(response: Response): Promise<{ code: string; requestId: string }> {
+async function errorMeta(response: Response) {
   try {
     const body = (await response.json()) as { error?: unknown; request_id?: unknown } | null
     return {

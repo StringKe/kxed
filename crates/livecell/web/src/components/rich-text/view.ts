@@ -13,7 +13,7 @@ export interface ViewActions {
   remove(key: string): void
 }
 
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, content = ''): HTMLElementTagNameMap[K] {
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, content = '') {
   const element = document.createElement(tag)
   element.className = className
   element.textContent = content

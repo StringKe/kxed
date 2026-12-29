@@ -3,7 +3,7 @@ import type { Jodit, JoditStatic } from './loader'
 
 const REMOVE = 'kxed:remove'
 
-function linkAround(editor: Jodit): HTMLAnchorElement | null {
+function linkAround(editor: Jodit) {
   let node: Node | null = editor.s.current()
   if (!node) {
     const range: Range | undefined = editor.s.range

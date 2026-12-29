@@ -17,7 +17,7 @@ export interface StackEntry {
   readonly modal: boolean
   readonly portal: boolean
   readonly manageZIndex: boolean
-  readonly keep: Element | undefined
+  readonly keep?: Element
   placeholder: Comment | null
   borrowedStack: boolean
   suspended: boolean
@@ -33,8 +33,8 @@ function mutateDom(fn: () => void) {
   else fn()
 }
 
-function closestAlpineStack(node: Node | null): unknown[] | undefined {
-  let current: Node | null = node
+function closestAlpineStack(node: Node | null) {
+  let current = node
   while (current) {
     const stack = (current as AlpineNode)._x_dataStack
     if (Array.isArray(stack)) return stack
@@ -43,20 +43,20 @@ function closestAlpineStack(node: Node | null): unknown[] | undefined {
   return undefined
 }
 
-function containsNode(parent: Element | null | undefined, child: Node): boolean {
+function containsNode(parent: Element | null | undefined, child: Node) {
   if (!parent) return false
   if (parent === child) return true
   return typeof parent.contains === 'function' ? parent.contains(child) : false
 }
 
-function baseOverlayZ(): number {
+function baseOverlayZ() {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function' || !document.documentElement) return DEFAULT_BASE_Z
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--kxed-z-overlay').trim()
   const parsed = Number.parseInt(raw, 10)
   return Number.isFinite(parsed) ? parsed : DEFAULT_BASE_Z
 }
 
-function ensurePortalHost(): HTMLElement | null {
+function ensurePortalHost() {
   if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return null
   const existing = document.body.querySelector<HTMLElement>(`:scope > [${PORTAL_ATTR}]`)
   if (existing) return existing
@@ -116,13 +116,13 @@ function portalOut(entry: StackEntry) {
   }
 }
 
-function runningAnimations(element: HTMLElement): Animation[] {
+function runningAnimations(element: HTMLElement) {
   if (typeof element.getAnimations !== 'function') return []
   return element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running')
 }
 
 // 最上层模态打开时要停用的元素。它在页面根外（已移入 Portal）时停用整个页面根；在页面根或 Portal 里时，从它往上逐层停用兄弟元素，只留下包着它的祖先。
-function backgroundOf(active: readonly StackEntry[]): Set<Element> {
+function backgroundOf(active: readonly StackEntry[]) {
   const background = new Set<Element>()
   const at = active.map((entry) => entry.modal).lastIndexOf(true)
   if (at < 0) return background
@@ -180,7 +180,7 @@ export class ModalStack {
     this.#setInert(backgroundOf(this.#active))
   }
 
-  push(options: StackEntryOptions): StackEntry {
+  push(options: StackEntryOptions) {
     this.#ensureCurrentDocument()
     const existing = this.#active.find((item) => item.element === options.element)
     if (existing) return existing
@@ -210,7 +210,7 @@ export class ModalStack {
     return entry
   }
 
-  remove(entry: StackEntry | null | undefined, waitLeave = false) {
+  remove(entry?: StackEntry | null, waitLeave = false) {
     this.#ensureCurrentDocument()
     if (!entry) return
     const index = this.#active.indexOf(entry)
@@ -233,7 +233,7 @@ export class ModalStack {
     finalize()
   }
 
-  isTop(entry: StackEntry | null | undefined): boolean {
+  isTop(entry?: StackEntry | null) {
     this.#ensureCurrentDocument()
     if (!entry || this.#active.length === 0) return false
     return this.#active[this.#active.length - 1] === entry

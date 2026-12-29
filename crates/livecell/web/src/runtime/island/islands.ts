@@ -34,7 +34,7 @@ export class KxedIslands {
   readonly #cleanups: KxedDispose[] = []
   readonly #lifetime = new AbortController()
   #observer: MutationObserver | null = null
-  #failed = new WeakMap<HTMLElement, { kind: string; hash: string; driver: KxedIslandDriver | undefined }>()
+  readonly #failed = new WeakMap<HTMLElement, { kind: string; hash: string; driver?: KxedIslandDriver }>()
   #driverTimer: ReturnType<typeof setTimeout> | null = null
   #destroyed = false
 
@@ -105,7 +105,7 @@ export class KxedIslands {
     }
   }
 
-  #hasFailed(root: HTMLElement, kind: string, hash: string, driver: KxedIslandDriver | undefined) {
+  #hasFailed(root: HTMLElement, kind: string, hash: string, driver?: KxedIslandDriver) {
     const failed = this.#failed.get(root)
     return failed?.kind === kind && failed.hash === hash && failed.driver === driver
   }
@@ -156,7 +156,7 @@ export class KxedIslands {
       element: mountEl,
       root,
       events: allowed ? Object.freeze([...allowed]) : EMPTY_EVENTS,
-      emit: (eventName: string, detail?: unknown) => {
+      emit: (eventName, detail) => {
         if (!eventName || typeof eventName !== 'string') return Promise.reject(new Error('Livecell island event name is required'))
         const currentAllowed = readEvents(root)
         if (currentAllowed !== null && !currentAllowed.includes(eventName)) {
@@ -166,7 +166,7 @@ export class KxedIslands {
         const currentKind = root.getAttribute('data-livecell-island-kind') || kind
         return this.#emitEvent(eventName, detail, { island: currentId, kind: currentKind })
       },
-      fail: (error: unknown) => {
+      fail: (error) => {
         if (!this.#destroyed && root.isConnected && this.#drivers.get(kind) === driver) this.#fail(root, mountEl, driver, error)
       },
     }
@@ -264,7 +264,7 @@ export class KxedIslands {
   }
 }
 
-function resolveMountElement(root: HTMLElement): HTMLElement {
+function resolveMountElement(root: HTMLElement) {
   if (typeof root.querySelector === 'function') {
     const slot = root.querySelector<HTMLElement>(MOUNT_SELECTOR)
     if (slot) return slot
@@ -289,7 +289,7 @@ function readPayload(root: HTMLElement): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-function readEvents(root: HTMLElement): string[] | null {
+function readEvents(root: HTMLElement) {
   const raw = root.getAttribute('data-livecell-island-events')
   if (raw === null) return null
   try {

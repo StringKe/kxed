@@ -39,7 +39,7 @@ function clearFeedback(root: HTMLElement, immediate = false) {
 }
 
 /** 强制清理页面根上的导航离开态与进度/骨架反馈（用于 pageshow bfcache 返回或 runtime 销毁）。 */
-export function clearLeaveFeedback(root: HTMLElement | null | undefined, immediate = true) {
+export function clearLeaveFeedback(root?: HTMLElement | null, immediate = true) {
   if (!root) return
   leaving.delete(root)
   delete root.dataset[LEAVING]

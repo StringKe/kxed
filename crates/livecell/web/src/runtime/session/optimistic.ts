@@ -16,7 +16,7 @@ export interface OptimisticStore {
 
 export interface Plan {
   value: unknown
-  label: string | undefined
+  label?: string
   peers: () => Array<[HTMLElement, boolean]>
   apply?: (record: Snapshot | null) => void
   trigger?: HTMLElement | null
@@ -58,14 +58,14 @@ export class OptimisticFields {
   readonly #store: OptimisticStore
   readonly #changed: (path: string) => void
   #ops: OptimisticOp[] = []
-  readonly #localValues = new Map<string, { method: string; value: unknown; label: string | undefined }>()
+  readonly #localValues = new Map<string, { method: string; value: unknown; label?: string }>()
 
   constructor(store: OptimisticStore, changed: (path: string) => void = () => {}) {
     this.#store = store
     this.#changed = changed
   }
 
-  #begin(path: string, plan: Plan): OptimisticOp {
+  #begin(path: string, plan: Plan) {
     const op = new OptimisticOp(this, path, plan)
     this.#ops.push(op)
     this.#paint(op, op.before)
@@ -128,7 +128,7 @@ export class OptimisticFields {
     hooks.core('runtime.destroyed', () => this.#drop())
   }
 
-  field(trigger: HTMLElement, method: string, params: readonly unknown[]): OptimisticOp | null {
+  field(trigger: HTMLElement, method: string, params: readonly unknown[]) {
     const path = params[0]
     if (typeof path !== 'string' || !fieldPathSegments(path)) return null
     const next = nextFieldValue(method, this.#store.get(path), params)
@@ -143,7 +143,7 @@ export class OptimisticFields {
   }
 
   // 本地字段点击：当帧写值、更新选中态与标签并记入 #localValues，不创建在途命令也不发请求。
-  applyLocalField(trigger: HTMLElement, method: string, params: readonly unknown[]): { path: string; value: unknown; carriers: BindableElement[] } | null {
+  applyLocalField(trigger: HTMLElement, method: string, params: readonly unknown[]) {
     const path = params[0]
     if (typeof path !== 'string' || !fieldPathSegments(path)) return null
     const next = nextFieldValue(method, this.#store.get(path), params)
@@ -182,7 +182,7 @@ export class OptimisticFields {
     }
   }
 
-  pendingLocalUpdates(scope: Element | null = null): Array<{ path: string; value: unknown }> {
+  pendingLocalUpdates(scope: Element | null = null) {
     const out: Array<{ path: string; value: unknown }> = []
     for (const [path, entry] of this.#localValues) {
       if (scope) {
@@ -195,7 +195,7 @@ export class OptimisticFields {
   }
 
   // `{"$toggle": 键}` 这类意图对象由服务端解析，浏览器不猜结果。
-  update(target: string, value: unknown): OptimisticOp | null {
+  update(target: string, value: unknown) {
     if (!target.startsWith(FIELD_PREFIX) || (value !== null && typeof value === 'object' && !Array.isArray(value))) return null
     const path = target.slice(FIELD_PREFIX.length)
     if (!fieldPathSegments(path)) return null
@@ -203,7 +203,7 @@ export class OptimisticFields {
   }
 
   // 通用乐观开关控件（data-kxed-optimistic 或 .kxed-toggle）：点击当帧切换状态，失败自动回滚并给出非阻塞错误提示。
-  control(trigger: HTMLElement, alreadyFlipped = false): OptimisticOp | null {
+  control(trigger: HTMLElement, alreadyFlipped = false) {
     if (typeof HTMLInputElement !== 'undefined' && trigger instanceof HTMLInputElement && trigger.type === 'checkbox') {
       const nextChecked = alreadyFlipped ? trigger.checked : !trigger.checked
       const prevChecked = !nextChecked
@@ -268,7 +268,7 @@ export class OptimisticFields {
   }
 }
 
-function controlKey(trigger: HTMLElement): string {
+function controlKey(trigger: HTMLElement) {
   const model = trigger.dataset?.livecellModel ?? trigger.dataset?.livecellBind ?? trigger.dataset?.livecellClick
   if (trigger.id) return `control:#${trigger.id}`
   if (model) return `control:${model}`

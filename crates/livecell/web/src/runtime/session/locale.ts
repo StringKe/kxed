@@ -7,7 +7,7 @@ interface Switched {
 
 // 切换界面语言：服务端只接受可协商的语言并写入 kxed_locale cookie，页面随后按新 cookie 重新协商。
 // 服务端开启 recovery 时原地重挂保留表单态；未开启或重挂失败时整页重新加载。
-export async function switchLocale(endpoint: string, locale: string, remount: () => Promise<boolean>): Promise<string> {
+export async function switchLocale(endpoint: string, locale: string, remount: () => Promise<boolean>) {
   const response = await fetch(`${endpoint.replace(/\/+$/, '')}/locale`, {
     method: 'POST',
     credentials: 'same-origin',

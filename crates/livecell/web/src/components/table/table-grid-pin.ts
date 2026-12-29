@@ -2,15 +2,15 @@ import { buildLogicalGrid } from './table-grid-helpers'
 
 const tablesWithPinOffset = new WeakSet<HTMLTableElement>()
 
-function cellWidth(cell: HTMLElement): number {
+function cellWidth(cell: HTMLElement) {
   return cell.getBoundingClientRect().width || cell.offsetWidth || 0
 }
 
-function isVisibleCell(cell: HTMLElement): boolean {
+function isVisibleCell(cell: HTMLElement) {
   return cell.getClientRects().length > 0 && window.getComputedStyle(cell).display !== 'none'
 }
 
-export function preparePinnedColumns(table: HTMLTableElement): (() => void) | null {
+export function preparePinnedColumns(table: HTMLTableElement) {
   // 先读后写：固定列宽度全部在读阶段完成，写阶段可由调用方延后至微任务与其它 ResizeObserver 批量提交。
   const hasPins = tablesWithPinOffset.has(table) || typeof table.querySelector !== 'function' || Boolean(table.querySelector('[data-pin]'))
   if (!hasPins) return null

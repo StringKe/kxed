@@ -11,7 +11,7 @@ export interface CloseButtonOptions {
   className?: string
 }
 
-export function closeButton(options: CloseButtonOptions): HTMLButtonElement {
+export function closeButton(options: CloseButtonOptions) {
   const className = options.className ? `kxed-close-button ${options.className}` : 'kxed-close-button'
   const attributes: Record<string, string> = { 'data-kxed-size': options.size ?? 'md' }
   if (options.transparent) attributes['data-variant'] = 'transparent'

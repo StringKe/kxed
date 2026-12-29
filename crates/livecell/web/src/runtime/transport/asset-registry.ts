@@ -177,7 +177,7 @@ function sourceUrl(source: WireAssetSource, endpoint: string) {
   return new URL(source.url, base).href
 }
 
-function validateAssets(value: unknown): WireAsset[] {
+function validateAssets(value: unknown) {
   if (!Array.isArray(value)) throw new Error('Invalid Livecell assets')
   return value.map((asset) => {
     if (!asset || typeof asset !== 'object') throw new Error('Invalid Livecell asset')

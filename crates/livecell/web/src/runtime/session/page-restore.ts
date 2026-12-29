@@ -38,14 +38,14 @@ export function restoreLimits(operations?: number, requestBytes?: number): Resto
 
 // set_path 的 TS 复刻：数字段视为数组下标，中间层按下一段是否为下标补 [] 或 {}，终端命中数组时不扩容。与 schema/store.rs 共用 tests/fixtures/field-store-paths.json 向量。
 // 与 Rust 的偏离：浏览器侧拒绝原型污染段，防止对普通对象的赋值触发原型 setter；条目身份段只有服务端能解析，不在这里写。
-export function setPath(store: Record<string, unknown> | unknown[], path: string, value: unknown): Record<string, unknown> | unknown[] {
+export function setPath(store: Record<string, unknown> | unknown[], path: string, value: unknown) {
   const segments = path.split('.')
   if (segments.some((segment, position) => FORBIDDEN_KEYS.has(segment) || isItemSegment(segment, position))) return store
   if (!fieldPathWithinLimits(segments)) return store
   return applySegment(store, segments, value) as Record<string, unknown> | unknown[]
 }
 
-function applySegment(container: unknown, segments: string[], value: unknown): unknown {
+function applySegment(container: unknown, segments: string[], value: unknown) {
   const segment = segments[0]
   const offset = parseFieldIndex(segment)
   if (segments.length === 1) {
@@ -76,7 +76,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function readStoreSnapshot(root: HTMLElement | null): Record<string, unknown> {
+function readStoreSnapshot(root: HTMLElement | null) {
   const script = root?.querySelector('script[data-livecell-store]')
   if (!script?.textContent) return {}
   try {
@@ -88,13 +88,13 @@ function readStoreSnapshot(root: HTMLElement | null): Record<string, unknown> {
 }
 
 // 标记写在 page region 上，root 是包着它的 page root。
-function serverTruncated(root: HTMLElement | null): boolean {
+function serverTruncated(root: HTMLElement | null) {
   return Boolean(root?.querySelector('[data-livecell-store-truncated]'))
 }
 
 // 恢复集合合并服务端 store 快照、DOM 脏值覆盖与 debounce 未触发的键入；
 // 输出的 updates 全部带 field: 前缀，脏值路径排序优先，其余按字典序，超出 limits 丢弃并上报。
-export function captureFormState(root: HTMLElement | null, pending: { path: string; value: unknown }[], limits: RestoreLimits): RestoreCapture {
+export function captureFormState(root: HTMLElement | null, pending: { path: string; value: unknown }[], limits: RestoreLimits) {
   let store: Record<string, unknown> | unknown[] = readStoreSnapshot(root)
   const dirtyPaths: string[] = []
   // 快照里没有的数组不在浏览器侧补齐：服务端按新组件 state 建立它，补出的空条目会盖掉其余条目。
@@ -133,7 +133,7 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
 }
 
 // 路径途经的每个数组下标都指向快照里已有的条目时，才能把值写进快照里的整份数组。按身份寻址的路径单独发送，排在它所在的整份数组之后，由服务端在回放时按身份找条目。
-function reachesStoredItems(store: unknown, path: string): boolean {
+function reachesStoredItems(store: unknown, path: string) {
   let current = store
   const segments = path.split('.')
   for (let position = 0; position < segments.length; position += 1) {
@@ -168,7 +168,7 @@ function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: st
   return { updates, truncated, storeTruncated }
 }
 
-function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries: { path: string; value: unknown; dirty: boolean }[]): void {
+function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries: { path: string; value: unknown; dirty: boolean }[]) {
   if (!prefix && isRecord(value)) {
     for (const key of Object.keys(value)) if (rootKey(key)) walkStore(value[key], key, dirtyPaths, entries)
     return
@@ -182,18 +182,18 @@ function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries
 }
 
 // 根层键作为单段路径写入，服务端单段分支不按下标解释，只拒绝 `$ref`；数字根键的子路径会把根建成数组，只能整值写回。
-function rootKey(key: string): boolean {
+function rootKey(key: string) {
   return key !== '' && !key.includes('.') && key !== ITEM_REF && !FORBIDDEN_KEYS.has(key)
 }
 
 // 以 `@` 开头的子键在服务端会被当成条目身份段，只能随父对象整值写回。
-function splitKey(prefix: string, key: string): boolean {
+function splitKey(prefix: string, key: string) {
   if (!rootKey(key) || parseFieldIndex(key) !== undefined || key.startsWith(ITEM_SEGMENT)) return false
   const segments = [...prefix.split('.'), key]
   return parseFieldIndex(segments[0]) === undefined && fieldPathWithinLimits(segments)
 }
 
-function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], path: string, value: unknown, dirtyPaths: string[]): void {
+function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], path: string, value: unknown, dirtyPaths: string[]) {
   // undefined 无法进 wire JSON（radio 组无选中项等），丢弃等价于保留服务端值。
   if (!path || value === undefined) return
   // 整值写回的数组可能包住更深的脏路径，它同样要按脏值优先排序。
@@ -233,7 +233,7 @@ export function captureFieldFocus(root: HTMLElement | null): CapturedFocus | nul
 }
 
 // 弹层触发键与弹层里的按钮没有绑定路径，换页后弹层又是收起的：按 aria-controls 认回触发键，由内到外记下，里层触发键跟着外层弹层藏起来时交给外层。
-function capturePopupFocus(root: HTMLElement, active: HTMLElement): { popups: string[] } | null {
+function capturePopupFocus(root: HTMLElement, active: HTMLElement) {
   const popups: string[] = []
   const controls = active.getAttribute('aria-controls')
   if (controls && active.getAttribute('aria-haspopup')) popups.push(controls)
@@ -241,7 +241,7 @@ function capturePopupFocus(root: HTMLElement, active: HTMLElement): { popups: st
   return popups.length ? { popups } : null
 }
 
-export function restoreFieldFocus(root: HTMLElement | null, captured: CapturedFocus | null): void {
+export function restoreFieldFocus(root: HTMLElement | null, captured: CapturedFocus | null) {
   if (!captured || !root || (document.activeElement && document.activeElement !== document.body)) return
   if ('popups' in captured) {
     for (const id of captured.popups) {
@@ -281,7 +281,7 @@ export function captureOpenPanels(root: HTMLElement | null): CapturedPanels | nu
   return fields.length ? { fields, focus } : null
 }
 
-export function restoreOpenPanels(root: HTMLElement | null, captured: CapturedPanels | null): void {
+export function restoreOpenPanels(root: HTMLElement | null, captured: CapturedPanels | null) {
   if (!root || !captured) return
   for (const field of captured.fields) {
     const body = root.querySelector<HTMLElement>('[data-livecell-field="' + escapeSelector(field) + '"]')
@@ -299,13 +299,13 @@ export function restoreOpenPanels(root: HTMLElement | null, captured: CapturedPa
   }
 }
 
-function selectionApplies(element: HTMLElement): boolean {
+function selectionApplies(element: HTMLElement) {
   if (element instanceof HTMLTextAreaElement) return true
   return element instanceof HTMLInputElement && SELECTABLE_INPUT_TYPES.has(element.type)
 }
 
 // 回填逐步 try/catch：setSelectionRange 对不支持的 input 类型会抛 InvalidStateError，单步失败不影响其余恢复，也绝不阻塞重挂完成。
-export function restoreViewport(root: HTMLElement | null, captured: CapturedViewport | null): void {
+export function restoreViewport(root: HTMLElement | null, captured: CapturedViewport | null) {
   if (!captured) return
   try {
     window.scrollTo(captured.scrollX, captured.scrollY)
@@ -319,7 +319,7 @@ export function restoreViewport(root: HTMLElement | null, captured: CapturedView
   } catch {}
 }
 
-function locateFocusTarget(root: HTMLElement, captured: CapturedViewport): HTMLElement | null {
+function locateFocusTarget(root: HTMLElement, captured: CapturedViewport) {
   if (captured.key) {
     const found = root.querySelector<HTMLElement>('[data-livecell-key="' + escapeSelector(captured.key) + '"]')
     if (found) return found
@@ -332,6 +332,6 @@ function locateFocusTarget(root: HTMLElement, captured: CapturedViewport): HTMLE
   return null
 }
 
-function escapeSelector(value: string): string {
+function escapeSelector(value: string) {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }

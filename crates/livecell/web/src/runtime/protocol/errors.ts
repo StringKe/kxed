@@ -43,7 +43,7 @@ export function reportError(detail: unknown) {
   window.dispatchEvent(new CustomEvent('livecell:error', { detail }))
 }
 
-export function serializationError(message: WireMessage): Error | null {
+export function serializationError(message: WireMessage) {
   try {
     JSON.stringify(message)
     return null

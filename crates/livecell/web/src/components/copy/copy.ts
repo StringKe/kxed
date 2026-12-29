@@ -29,7 +29,7 @@ function labelSlot(element: Element): { read: () => string; write: (text: string
   return { read: () => element.textContent ?? '', write: (text) => (element.textContent = text) }
 }
 
-export function resolveCopyText(element: Element): string | null {
+export function resolveCopyText(element: Element) {
   const direct = element.getAttribute(COPY_ATTR)
   if (direct && direct.length > 0) return direct
   const livecell = element.getAttribute(LIVECELL_COPY_ATTR)
@@ -92,7 +92,7 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
   feedbackTimers.set(element, timer)
 }
 
-function copyViaExecCommand(text: string): boolean {
+function copyViaExecCommand(text: string) {
   const body = document.body
   if (!body || typeof document.execCommand !== 'function') return false
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -125,7 +125,7 @@ function copyViaExecCommand(text: string): boolean {
   }
 }
 
-export async function writeClipboardText(text: string): Promise<void> {
+export async function writeClipboardText(text: string) {
   if (typeof navigator.clipboard?.writeText === 'function') {
     return navigator.clipboard.writeText(text)
   }

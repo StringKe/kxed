@@ -60,7 +60,7 @@ const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'deb
 const EFFECT_KEYS = ['kind', 'target', 'html', 'frame', 'url', 'errors', 'name', 'payload', 'reason', 'key', 'at', 'limit'] as const
 const REMOUNT_REASONS = new Set(['gone', 'unavailable'])
 
-export function decodeWireResponse(value: unknown): WireResponse {
+export function decodeWireResponse(value: unknown) {
   auditJsonFrame(value)
   const response = readRecord(value, '$', RESPONSE_KEYS, ['version', 'page', 'revision', 'assets', 'effects'])
   if (response.version !== 1) invalid('$.version', 'must equal 1')
@@ -83,7 +83,7 @@ export function decodeWireResponse(value: unknown): WireResponse {
   return decoded
 }
 
-export function wireResponseEventId(value: unknown): string | undefined {
+export function wireResponseEventId(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return undefined
   const descriptor = Object.getOwnPropertyDescriptor(value, 'event_id')
   if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) return undefined
@@ -109,7 +109,7 @@ function decodeDispatches(response: Record<string, unknown>) {
   })
 }
 
-function decodeError(value: unknown): WireCommandError {
+function decodeError(value: unknown) {
   const error = readRecord(value, '$.error', ['code', 'message', 'operation_index', 'target', 'fields'], ['code', 'message', 'operation_index', 'target'])
   const decoded: WireCommandError = {
     code: readString(error.code, '$.error.code', MAX_WIRE_FIELD_BYTES),
@@ -184,7 +184,7 @@ function decodeEffect(value: unknown, path: string): WireEffect {
   return { kind, payload: validateJsonPayload(effect.payload, `${path}.payload`) }
 }
 
-function decodeStreamInsert(value: unknown, path: string): WireStreamInsert {
+function decodeStreamInsert(value: unknown, path: string) {
   const effect = readRecord(value, path, ['kind', 'name', 'key', 'html', 'at', 'limit'], ['kind', 'name', 'key', 'html', 'at'])
   const at = readString(effect.at, `${path}.at`, MAX_WIRE_FIELD_BYTES)
   if (at !== 'start' && at !== 'end') invalid(`${path}.at`, 'must be start or end')

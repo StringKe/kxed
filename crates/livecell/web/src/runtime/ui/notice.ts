@@ -25,7 +25,7 @@ export function notice({ title, message, extras = [], level, role, id, className
   return node('div', { ...(id && { id }), className: className ? `kxed-notification ${className}` : 'kxed-notification' }, attributes, content)
 }
 
-export function closableNotice(options: NoticeOptions, dismiss: string): { toast: HTMLElement; close: HTMLButtonElement } {
+export function closableNotice(options: NoticeOptions, dismiss: string) {
   const toast = notice(options)
   const close = closeButton({ label: dismiss, className: 'kxed-notification-close' })
   toast.append(close)

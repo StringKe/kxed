@@ -37,7 +37,7 @@ function resolveOptionColors(resolver: ColorResolver, value: unknown): unknown {
 }
 
 // JSON 里带不了函数，格式化函数按 meta 在这里补上。
-function applyFormatters(option: Record<string, unknown>, meta: KxedChartPayload['meta'] | undefined) {
+function applyFormatters(option: Record<string, unknown>, meta?: KxedChartPayload['meta']) {
   if (!meta || typeof meta !== 'object') return option
   const series = Array.isArray(option.series) ? (option.series as Series[]) : null
   const { sankeyLabels, gaugeUnit, scatterBubbleMax } = meta
@@ -93,7 +93,7 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let retries = 0
 
-  function bindEvents(target: Echarts.ECharts) {
+  const bindEvents = (target: Echarts.ECharts) => {
     const events = payload.events ?? {}
     const { click, legendChange } = events
     target.off('click')
@@ -117,7 +117,7 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
     }
   }
 
-  function render(forceRecreate: boolean) {
+  const render = (forceRecreate: boolean) => {
     if (disposed) return
     const library = window.echarts
     if (typeof library?.init !== 'function') {

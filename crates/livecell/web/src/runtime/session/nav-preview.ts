@@ -10,7 +10,7 @@ function write(element: Element, name: string, value: string | null) {
 }
 
 // 目标链接所在条目的各级祖先条目自己的控件（嵌套菜单里的分支标题）；条目是 li，控件是它的第一个后代控件，子列表排在控件之后。
-function ancestorControls(target: Element): Element[] {
+function ancestorControls(target: Element) {
   const controls: Element[] = []
   for (let item = target.closest('li')?.parentElement?.closest('li'); item; item = item.parentElement?.closest('li')) {
     const control = item.querySelector(CONTROL)

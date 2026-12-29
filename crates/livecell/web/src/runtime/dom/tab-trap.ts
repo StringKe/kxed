@@ -10,7 +10,7 @@ export function trapTab(event: KeyboardEvent, items: readonly HTMLElement[]) {
 
 // 点击、方向键与脚本能把焦点放在 tabindex="-1" 的元素上，它不在列表里：从它在文档里的位置接着走，与普通页面一致。
 // 包住焦点的元素算在前面，焦点里面的元素算在后面，焦点在 body 上时全部算在后面。
-function precedesFocus(item: HTMLElement): boolean {
+function precedesFocus(item: HTMLElement) {
   return ((document.activeElement?.compareDocumentPosition(item) ?? 0) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
 }
 

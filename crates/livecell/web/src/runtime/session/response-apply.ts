@@ -29,7 +29,7 @@ function hasFullSync(frame: WirePatchFrame) {
 
 function restoreRemountTarget(root: HTMLElement, page: string, command: ActiveCommand) {
   if (command.loading !== root || command.outgoing.page !== page || root.dataset.livecellPage !== page) return false
-  let region: HTMLElement | null = root.dataset.livecellId === page ? root : null
+  let region = root.dataset.livecellId === page ? root : null
   for (const element of root.querySelectorAll<HTMLElement>('[data-livecell-id]')) {
     if (element.dataset.livecellId !== page) continue
     if (region?.contains(element)) continue
@@ -273,7 +273,7 @@ export class ResponseApply {
     }
   }
 
-  #selectEffects(response: WireResponse, command: ActiveCommand | undefined, latePush: boolean): WireEffect[] {
+  #selectEffects(response: WireResponse, command: ActiveCommand | undefined, latePush: boolean) {
     // 低 revision 推送绝不覆盖更新的 POST 命令结果：只放行不会回退主页面的通知与非覆盖型事件。
     const base = command?.superseded
       ? response.effects.filter((effect) => effect.kind !== 'validation')
@@ -288,7 +288,7 @@ export class ResponseApply {
     })
   }
 
-  async #applyEffects(effects: WireEffect[]): Promise<boolean> {
+  async #applyEffects(effects: WireEffect[]) {
     if (!effects.some(isPatch)) {
       await this.#effects.applyAll(effects)
       return true

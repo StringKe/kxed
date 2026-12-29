@@ -72,7 +72,7 @@ export class HttpClient implements CommandTransportClient {
     this.#clearTimer = options.clearTimeout ?? globalThis.clearTimeout.bind(globalThis)
   }
 
-  async #runStream(urlOrPath: string, body: unknown, handlers: HttpStreamHandlers, options: HttpStreamOptions, controller: AbortController, cleanup: () => void): Promise<void> {
+  async #runStream(urlOrPath: string, body: unknown, handlers: HttpStreamHandlers, options: HttpStreamOptions, controller: AbortController, cleanup: () => void) {
     let aborted = false
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
     try {
@@ -125,11 +125,11 @@ export class HttpClient implements CommandTransportClient {
     }
   }
 
-  #assertOpen(): void {
+  #assertOpen() {
     if (this.#currentState === 'closed') throw new DOMException('HttpClient is closed', 'AbortError')
   }
 
-  #resolveUrl(urlOrPath: string): string {
+  #resolveUrl(urlOrPath: string) {
     if (!urlOrPath) return this.url
     if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(urlOrPath) || urlOrPath.startsWith('/') || !this.url) return urlOrPath
     return `${this.url.replace(/\/+$/, '')}/${urlOrPath.replace(/^\/+/, '')}`
@@ -137,7 +137,7 @@ export class HttpClient implements CommandTransportClient {
 
   async #buildHeaders(extra: HeaderMap | undefined, hasBody: boolean, url: string): Promise<HeaderMap> {
     const base = await resolveHeaders(this.#options.headers)
-    const merged: HeaderMap = { ...base, ...extra }
+    const merged = { ...base, ...extra }
     const csrf = typeof this.#options.csrfToken === 'function' ? this.#options.csrfToken() : this.#options.csrfToken
     // CSRF 令牌只发给本站；绝对地址指向第三方时不能带出去。没有 location 的非浏览器环境里没有「本站」可比，照常附加。
     const sameOrigin = typeof location === 'undefined' || new URL(url, location.href).origin === location.origin
@@ -171,7 +171,7 @@ export class HttpClient implements CommandTransportClient {
     }
   }
 
-  state(): ClientState {
+  state() {
     return this.#currentState
   }
 
@@ -182,7 +182,7 @@ export class HttpClient implements CommandTransportClient {
     }
   }
 
-  close(reason?: unknown): void {
+  close(reason?: unknown) {
     if (this.#currentState === 'closed') return
     this.#currentState = 'closed'
     for (const controller of this.#activeControllers) controller.abort(reason ?? new DOMException('HttpClient closed', 'AbortError'))
@@ -190,7 +190,7 @@ export class HttpClient implements CommandTransportClient {
     for (const listener of this.#stateListeners) listener('closed')
   }
 
-  async request<TRes = unknown>(urlOrPath: string, init: HttpRequestOptions = {}): Promise<TRes> {
+  async request<TRes = unknown>(urlOrPath: string, init: HttpRequestOptions = {}) {
     this.#assertOpen()
     const { controller, cleanup } = this.#createController(init.signal, init.timeoutMs ?? this.#options.timeoutMs)
     try {
@@ -216,15 +216,15 @@ export class HttpClient implements CommandTransportClient {
     }
   }
 
-  post<TReq = unknown, TRes = unknown>(urlOrPath: string, body?: TReq, options: CommandRequestOptions = {}): Promise<TRes> {
+  post<TReq = unknown, TRes = unknown>(urlOrPath: string, body?: TReq, options: CommandRequestOptions = {}) {
     return this.request<TRes>(urlOrPath, { ...options, method: 'POST', body })
   }
 
-  query<TReq = unknown, TRes = unknown>(urlOrPath: string, body?: TReq, options: CommandRequestOptions = {}): Promise<TRes> {
+  query<TReq = unknown, TRes = unknown>(urlOrPath: string, body?: TReq, options: CommandRequestOptions = {}) {
     return this.request<TRes>(urlOrPath, { ...options, method: 'QUERY', body })
   }
 
-  send<TReq = unknown, TRes = unknown>(payload: TReq, options: CommandRequestOptions = {}): Promise<TRes> {
+  send<TReq = unknown, TRes = unknown>(payload: TReq, options: CommandRequestOptions = {}) {
     return this.request<TRes>(this.url, { ...options, method: options.method ?? 'POST', body: payload })
   }
 
@@ -233,12 +233,12 @@ export class HttpClient implements CommandTransportClient {
     const done = this.#runStream(urlOrPath, body, handlers, options, controller, cleanup)
     return {
       done,
-      abort: (reason?: unknown) => controller.abort(reason ?? new DOMException('Stream aborted', 'AbortError')),
+      abort: (reason) => controller.abort(reason ?? new DOMException('Stream aborted', 'AbortError')),
     }
   }
 }
 
-function serializeBody(body: unknown): BodyInit | undefined {
+function serializeBody(body: unknown) {
   if (body === undefined) return undefined
   if (typeof body === 'string' || body instanceof Uint8Array || body instanceof ArrayBuffer || (typeof FormData !== 'undefined' && body instanceof FormData) || (typeof Blob !== 'undefined' && body instanceof Blob)) {
     return body as BodyInit
@@ -246,7 +246,7 @@ function serializeBody(body: unknown): BodyInit | undefined {
   return JSON.stringify(body)
 }
 
-async function toHttpError(response: Response): Promise<HttpClientError> {
+async function toHttpError(response: Response) {
   const retryAfter = parseRetryAfterMs(response.headers?.get('retry-after') ?? null)
   const headerReqId = response.headers?.get('x-request-id')?.trim() ?? ''
   let body: unknown = null
@@ -265,15 +265,15 @@ async function toHttpError(response: Response): Promise<HttpClientError> {
   return new HttpClientError(response.status, code, retryAfter, headerReqId || bodyReqId, body)
 }
 
-function hasHeader(headers: HeaderMap, target: string): boolean {
+function hasHeader(headers: HeaderMap, target: string) {
   const lower = target.toLowerCase()
   return Object.keys(headers).some((key) => key.toLowerCase() === lower)
 }
 
-function isAbortError(error: unknown): boolean {
+function isAbortError(error: unknown) {
   return Boolean(error && typeof error === 'object' && (error as { name?: string }).name === 'AbortError')
 }
 
-export function createHttpClient(options?: HttpClientOptions): HttpClient {
+export function createHttpClient(options?: HttpClientOptions) {
   return new HttpClient(options)
 }

@@ -27,7 +27,7 @@ export function auditJsonFrame(value: unknown) {
   audit(value, '$', 0, { bytes: 0, deferredMaxBytes: 0, deferredStrings: [], nodes: 0, seen: new WeakSet() })
 }
 
-export function readRecord(value: unknown, path: string, allowed: readonly string[], required: readonly string[] = allowed): JsonRecord {
+export function readRecord(value: unknown, path: string, allowed: readonly string[], required = allowed) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) fail(path, 'must be a JSON object')
   const record = value as JsonRecord
   const keys = Object.keys(record)
@@ -42,24 +42,24 @@ export function readArray(value: unknown, path: string, limit: number): unknown[
   return value
 }
 
-export function readString(value: unknown, path: string, limit: number, allowEmpty = false): string {
+export function readString(value: unknown, path: string, limit: number, allowEmpty = false) {
   if (typeof value !== 'string') fail(path, 'must be a string')
   if (!allowEmpty && value.length === 0) fail(path, 'must not be empty')
   if (utf8Bytes(value, limit) > limit) fail(path, `exceeds ${limit} UTF-8 bytes`)
   return value
 }
 
-export function readBoolean(value: unknown, path: string): boolean {
+export function readBoolean(value: unknown, path: string) {
   if (typeof value !== 'boolean') fail(path, 'must be a boolean')
   return value
 }
 
-export function readSafeInteger(value: unknown, path: string, maximum = Number.MAX_SAFE_INTEGER): number {
+export function readSafeInteger(value: unknown, path: string, maximum = Number.MAX_SAFE_INTEGER) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > maximum) fail(path, `must be an integer from 0 through ${maximum}`)
   return value
 }
 
-export function validateJsonPayload(value: unknown, path: string): unknown {
+export function validateJsonPayload(value: unknown, path: string) {
   validateStrings(value, path)
   return value
 }

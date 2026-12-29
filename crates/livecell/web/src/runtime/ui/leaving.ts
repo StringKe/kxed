@@ -47,7 +47,7 @@ function syncStacks() {
 }
 
 // 等当前这段脚本跑完再看：取到栈的一方接着才放通知，换一条提示时先摘旧的再放新的，中间的空栈不算。
-function syncStackSoon(stack: HTMLElement | null | undefined) {
+function syncStackSoon(stack?: HTMLElement | null) {
   if (stack) queueMicrotask(() => syncStack(stack))
 }
 
@@ -72,7 +72,7 @@ export function startLeaving(node: HTMLElement) {
 }
 
 /** morph 之前记下已在离场节点的动画进度，放回 DOM 会让 CSS 动画从头播放；还没离场时是 null。 */
-export function leavingProgress(node: HTMLElement): number | null {
+export function leavingProgress(node: HTMLElement) {
   return node.dataset.state === 'leaving' ? Number(node.getAnimations()[0]?.currentTime) || 0 : null
 }
 
@@ -83,7 +83,7 @@ export function resumeLeaving(node: HTMLElement, elapsed: number | null) {
 }
 
 // 在 morph 之前调用，返回 morph 之后放回离场节点的函数。
-export function holdLeaving(target: string, element: Element, html: string): () => void {
+export function holdLeaving(target: string, element: Element, html: string) {
   if (target !== NOTIFICATIONS) return () => {}
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
   const owned = Array.from(element.querySelectorAll<HTMLElement>(RUNTIME), (node) => ({ node, elapsed: leavingProgress(node) }))

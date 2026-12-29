@@ -3,7 +3,7 @@ import { calendarToday } from './calendar-today'
 // RangePicker 与日期区间筛选的区间月历绘制：纯前端翻月、区间高亮、唯一 Tab 停靠点与触发按钮里的起止文字。
 const DEFAULT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-export function shiftYearMonth(ym: string, delta: number): { year: number; month: number; key: string } {
+export function shiftYearMonth(ym: string, delta: number) {
   const [rawY, rawM] = ym.split('-').map(Number)
   const baseYear = Number.isInteger(rawY) && rawY >= 1 && rawY <= 9999 ? rawY : new Date().getUTCFullYear()
   const baseMonth = Number.isInteger(rawM) && rawM >= 1 && rawM <= 12 ? rawM : new Date().getUTCMonth() + 1
@@ -14,7 +14,7 @@ export function shiftYearMonth(ym: string, delta: number): { year: number; month
 }
 
 // 与服务端同一网格：首尾用相邻月份的日期补满整周，超出 1..=9999 年的格子为 null。
-export function monthDays(year: number, month: number, firstColumn = 1): Array<string | null> {
+export function monthDays(year: number, month: number, firstColumn = 1) {
   // setUTCFullYear 不把 0..99 当成 1900 年代。
   const at = (day: number) => {
     const date = new Date(0)
@@ -30,11 +30,11 @@ export function monthDays(year: number, month: number, firstColumn = 1): Array<s
   })
 }
 
-function isWeekend(iso: string): boolean {
+function isWeekend(iso: string) {
   return new Date(`${iso}T00:00:00Z`).getUTCDay() % 6 === 0
 }
 
-function parseMonthNames(root: HTMLElement): string[] {
+function parseMonthNames(root: HTMLElement) {
   try {
     const parsed = JSON.parse(root.dataset.kxedRangeMonths ?? '[]')
     if (Array.isArray(parsed) && parsed.length === 12) return parsed.map(String)

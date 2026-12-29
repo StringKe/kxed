@@ -1,4 +1,8 @@
-type Pending = { element: Element; key: string; timer: number }
+interface Pending {
+  element: Element
+  key: string
+  timer: number
+}
 
 export class EventTiming {
   readonly #pending = new Set<Pending>()
@@ -48,8 +52,8 @@ export class EventTiming {
   }
 }
 
-export function eventDelay(value: unknown, fallback = 0): number {
-  if (value === undefined || value === null || value === '') return fallback
+export function eventDelay(value: unknown, fallback = 0) {
+  if (value == null || value === '') return fallback
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, 2_147_483_647) : fallback
 }

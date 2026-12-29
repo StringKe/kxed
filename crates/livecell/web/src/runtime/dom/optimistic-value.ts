@@ -23,31 +23,31 @@ export function nextFieldValue(method: string, current: unknown, params: readonl
 }
 
 function currentItems(current: unknown): unknown[] | null {
-  if (current === undefined || current === null || current === '') return []
+  if (current == null || current === '') return []
   if (Array.isArray(current)) return current
   return typeof current === 'string' || typeof current === 'number' || typeof current === 'boolean' ? [current] : null
 }
 
 const isClock = (time: string) => time.length >= 5 && time[2] === ':'
 
-function timeOf(value: unknown): string | null {
+function timeOf(value: unknown) {
   if (typeof value !== 'string') return null
   const time = value.includes('T') ? value.slice(value.indexOf('T') + 1) : ''
   return isClock(time) ? time : null
 }
 
-function fallbackClock(value: unknown): string | null {
+function fallbackClock(value: unknown) {
   return typeof value === 'string' && isClock(value) ? value : null
 }
 
 // 选项在新值里：select 与新值相等，toggle 在数组里，date 只比日期部分。
-export function selectedIn(method: string, value: unknown, own: unknown): boolean {
+export function selectedIn(method: string, value: unknown, own: unknown) {
   if (method === FIELD_TOGGLE) return Array.isArray(value) && value.some((item) => String(item) === String(own))
   if (method === FIELD_DATE) return typeof value === 'string' && value.split('T')[0] === String(own)
   return sameValue(value, own)
 }
 
-export function sameValue(left: unknown, right: unknown): boolean {
+export function sameValue(left: unknown, right: unknown) {
   const scalar = (value: unknown) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
   return scalar(left) && scalar(right) ? String(left) === String(right) : JSON.stringify(left) === JSON.stringify(right)
 }

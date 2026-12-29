@@ -9,7 +9,7 @@ interface PendingCalendarFocus {
   edge: CalendarFocusEdge
 }
 
-function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButtonElement | null {
+function calendarNavButton(calendar: HTMLElement, direction: -1 | 1) {
   const explicit = calendar.querySelector<HTMLButtonElement>(`button[data-kxed-range-nav="${direction}"]`)
   if (explicit) return explicit.disabled ? null : explicit
   const navs = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-nav'))
@@ -19,11 +19,11 @@ function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButton
 }
 
 // 键盘只在本月的格子里走，越过月首月末翻月；焦点已经在相邻月的格子上时把它算进来。
-function monthCells(calendar: HTMLElement, current?: HTMLElement): HTMLButtonElement[] {
+function monthCells(calendar: HTMLElement, current?: HTMLElement) {
   return Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day')).filter((cell) => !cell.dataset.kxedOutside || cell === current)
 }
 
-function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): boolean {
+function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge) {
   const cells = monthCells(calendar)
   const enabled = cells.filter((cell) => !cell.disabled)
   if (enabled.length === 0) return false
@@ -33,7 +33,7 @@ function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): bool
   return true
 }
 
-function handleTimeColumn(target: HTMLElement, event: KeyboardEvent): boolean {
+function handleTimeColumn(target: HTMLElement, event: KeyboardEvent) {
   if (!target.classList.contains('kxed-time-cell') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
   const list = target.closest('.kxed-time-col-list')
   if (!list) return false
@@ -47,7 +47,7 @@ function handleTimeColumn(target: HTMLElement, event: KeyboardEvent): boolean {
   return true
 }
 
-function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (pending: PendingCalendarFocus | null) => void): boolean {
+function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (pending: PendingCalendarFocus | null) => void) {
   const picker = target.closest('.kxed-date-picker')
   if (!picker) return false
   const calendar = picker.querySelector<HTMLElement>('.kxed-calendar')

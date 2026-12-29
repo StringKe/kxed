@@ -11,11 +11,11 @@ import { PORTAL_ATTR } from '#runtime/dom/stack-manager'
 import { writeFieldValue } from '#runtime/dom/field-write'
 import { markControlDirty, SELECTION_PATH } from '#runtime/dom/form-dirty'
 
-function fieldPathOverlaps(a: string, b: string): boolean {
+function fieldPathOverlaps(a: string, b: string) {
   return a === b || a.startsWith(b + '.') || b.startsWith(a + '.')
 }
 
-function eventFieldPath(target: EventTarget | null): string | null {
+function eventFieldPath(target: EventTarget | null) {
   const dataset = (target as { dataset?: Record<string, string | undefined> } | null)?.dataset
   if (!dataset) return null
   const marker = dataset.livecellModel ?? dataset.livecellBind ?? dataset.livecellRestore ?? ''
@@ -28,7 +28,7 @@ function eventFieldPath(target: EventTarget | null): string | null {
 export class KxedFieldStore implements KxedFieldState {
   readonly #hooks: KxedHooks
   readonly #root: () => HTMLElement | null
-  #signal: { revision: number } = { revision: 0 }
+  #signal = { revision: 0 }
   #pathSignals: Record<string, number> = {}
   #index: Map<string, BindableElement[]> | null = null
   #snapshotText = ''
@@ -42,7 +42,7 @@ export class KxedFieldStore implements KxedFieldState {
     Object.freeze(this)
   }
 
-  #controls(path: string): BindableElement[] {
+  #controls(path: string) {
     const marker = FIELD_PREFIX + path
     const index = this.#buildIndex()
     const found = index.get(marker)
@@ -53,7 +53,7 @@ export class KxedFieldStore implements KxedFieldState {
   }
 
   // 锁定（disabled / readonly）的字段不带绑定标记，写入与提交都绕开它；联动条件仍要读到页面上正显示的值，按 name 找。
-  #lockedControl(path: string): BindableElement | undefined {
+  #lockedControl(path: string) {
     const named = this.#root()?.querySelectorAll<HTMLElement>(`[data-livecell-field] [name=${JSON.stringify(path)}]`) ?? []
     for (const element of Array.from(named)) {
       if (!isFormControl(element)) continue
@@ -63,7 +63,7 @@ export class KxedFieldStore implements KxedFieldState {
     return undefined
   }
 
-  #buildIndex(): Map<string, BindableElement[]> {
+  #buildIndex() {
     if (this.#index) return this.#index
     const index = new Map<string, BindableElement[]>()
     const root = this.#root()
@@ -86,7 +86,7 @@ export class KxedFieldStore implements KxedFieldState {
     return index
   }
 
-  #readSnapshot(): Record<string, unknown> {
+  #readSnapshot() {
     const script = this.#root()?.querySelector('script[data-livecell-store]')
     const text = script?.textContent ?? ''
     if (text === this.#snapshotText) return this.#snapshot
@@ -160,7 +160,7 @@ export class KxedFieldStore implements KxedFieldState {
     this.#pathSignals = alpine.reactive(this.#pathSignals)
   }
 
-  get(path: string): unknown {
+  get(path: string) {
     // 读全局 reset 版本号与本路径版本号，建立细粒度 Alpine 依赖。
     void this.#signal.revision
     if (!(path in this.#pathSignals)) this.#pathSignals[path] = 0
@@ -179,7 +179,7 @@ export class KxedFieldStore implements KxedFieldState {
     return locked ? fieldValue(locked) : undefined
   }
 
-  set(path: string, value: unknown): boolean {
+  set(path: string, value: unknown) {
     if (!fieldPathSegments(path)) return false
     const controls = this.#controls(path)
     writeFieldValue(controls, value)
@@ -198,7 +198,7 @@ export class KxedFieldStore implements KxedFieldState {
   }
 
   // 乐观写入直接改控件、不经 $set 暂存，写完用 bump 让依赖 $get 的联动重算。
-  carriers(path: string): BindableElement[] {
+  carriers(path: string) {
     return fieldPathSegments(path) ? this.#controls(path) : []
   }
 
@@ -209,7 +209,7 @@ export class KxedFieldStore implements KxedFieldState {
 
   // 交给命令批次与重挂抓取的暂存更新，取走即清空；`keep` 只读不清，供批次先核对上限。
   // 已渲染控件以 DOM 当前值为准：$set 之后用户又改了同一个控件时，回传的必须是用户的值。
-  flushStaged(keep = false): WireUpdate[] {
+  flushStaged(keep = false) {
     const updates: WireUpdate[] = []
     for (const [path, staged] of this.#staged) {
       const controls = this.#controls(path)

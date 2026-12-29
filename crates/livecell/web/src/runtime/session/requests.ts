@@ -2,9 +2,9 @@ import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, Kxed
 import type { KxedHooks } from '#runtime/behavior/hooks'
 import { ensureBundle } from '#runtime/transport/bundles'
 import { FIELD_PREFIX } from '#runtime/dom/field-path'
-import { DEFAULT_UPLOAD_DEADLINES, type UploadDeadlines, type UploadTransport } from '#runtime/transport/upload'
+import { DEFAULT_UPLOAD_DEADLINES, type UploadTransport } from '#runtime/transport/upload'
 
-function isUploadGoneError(error: unknown): boolean {
+function isUploadGoneError(error: unknown) {
   return error instanceof Error && error.name === 'LivecellUploadGoneError'
 }
 
@@ -26,7 +26,7 @@ export interface KxedRequestHost {
 }
 
 export class KxedRequests implements KxedRequestBrowser {
-  #uploadDeadlines: UploadDeadlines = DEFAULT_UPLOAD_DEADLINES
+  #uploadDeadlines = DEFAULT_UPLOAD_DEADLINES
   #uploads: UploadTransport | null = null
   #generation = 0
   readonly #host: KxedRequestHost
@@ -37,7 +37,7 @@ export class KxedRequests implements KxedRequestBrowser {
     this.#hooks = hooks
   }
 
-  #uploadTransport(): UploadTransport {
+  #uploadTransport() {
     if (!this.#uploads) {
       const factory = typeof window !== 'undefined' ? window.Kxed?.createUploadTransport : undefined
       if (!factory) throw new Error('Livecell upload requires kxed-upload.js')
@@ -62,7 +62,7 @@ export class KxedRequests implements KxedRequestBrowser {
       if (allowRetry && (await this.#remounted(error, options.signal, page))) return this.#uploadOnce(field, files, options, false)
       // 得到 200 的文件已在服务端提交、没有归还接口：写进字段才不会成为只能等存储回收的孤儿。页面换了就不写，宁可留孤儿也不挂到别的记录上。
       const partial = !committing && uploaded.length > 0 && !options.signal?.aborted && !isUploadGoneError(error) && page === this.#host.currentPage()
-      const commitError: unknown = partial
+      const commitError = partial
         ? await this.#commitUploads(field, uploaded, options).then(
             () => null,
             (failure: unknown) => failure,
@@ -104,7 +104,7 @@ export class KxedRequests implements KxedRequestBrowser {
   }
 
   // 上传分包已经在时返回 null：调用方不多等一拍，请求在同一个任务里发出。
-  #loadingUploads(page: string): Promise<void> | null {
+  #loadingUploads(page: string) {
     if (this.#uploads || window.Kxed?.createUploadTransport) return null
     const generation = this.#generation
     return ensureBundle('upload').then(() => {
@@ -112,7 +112,7 @@ export class KxedRequests implements KxedRequestBrowser {
     })
   }
 
-  #startUpload(field: string, files: FileList | readonly File[]): File[] {
+  #startUpload(field: string, files: FileList | readonly File[]) {
     if (!field) throw new Error('Livecell upload field is required')
     const selected = Array.from(files)
     if (selected.length === 0) throw new Error('Livecell upload requires at least one file')

@@ -34,7 +34,7 @@ export function createSlotScope(): SlotScope {
   }
 }
 
-export function findMatchingComment(start: Comment, openData: string, closeData: string, stop: Node | null): Comment | null {
+export function findMatchingComment(start: Comment, openData: string, closeData: string, stop: Node | null) {
   let depth = 1
   for (let cur = start.nextSibling; cur && cur !== stop; cur = cur.nextSibling) {
     if (cur.nodeType === COMMENT_NODE) {
@@ -49,7 +49,7 @@ export function findMatchingComment(start: Comment, openData: string, closeData:
   return null
 }
 
-export function findMatchingTextEnd(start: Comment, rawId: string, stop: Node | null): Comment | null {
+export function findMatchingTextEnd(start: Comment, rawId: string, stop: Node | null) {
   let depth = 1
   const explicitClose = rawId ? '/kx:t:' + rawId : '/kx:t'
   for (let cur = start.nextSibling; cur && cur !== stop; cur = cur.nextSibling) {
@@ -69,10 +69,10 @@ export function findMatchingTextEnd(start: Comment, rawId: string, stop: Node | 
   return null
 }
 
-function parseSlot(scope: SlotScope, raw: string): number | string {
+function parseSlot(scope: SlotScope, raw: string) {
   if (!raw) return scope.autoSlot++
   const n = Number(raw)
-  const id: number | string = Number.isSafeInteger(n) && String(n) === raw ? n : raw
+  const id = Number.isSafeInteger(n) && String(n) === raw ? n : raw
   if (typeof id === 'number' && id >= scope.autoSlot) scope.autoSlot = id + 1
   return id
 }
@@ -254,7 +254,7 @@ export function isLiveBlockInRoot(root: Element, block: BlockAnchor | undefined,
   return Boolean(block && !block.duplicateKey && block.start.parentNode && block.start.parentNode === block.end.parentNode && isLiveNodeInRoot(root, block.start, templateHosts))
 }
 
-export function itemNodes(entry: KeyedEntry): Node[] {
+export function itemNodes(entry: KeyedEntry) {
   if (entry.kind === 'el') return [entry.node]
   const out: Node[] = []
   for (let cur: Node | null = entry.start; cur; cur = cur.nextSibling) {

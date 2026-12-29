@@ -1,7 +1,7 @@
 const INTERACTIVE =
   'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="option"],[role="combobox"],[role="dialog"],.kxed-menu-panel,.kxed-overlay-panel,.kxed-modal,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[data-kxed-copy],[data-livecell-copy],[data-livecell-click],[data-livecell-update],[data-livecell-navigate]'
 
-export function isInteractiveTarget(target: EventTarget | null, row: Element): boolean {
+export function isInteractiveTarget(target: EventTarget | null, row: Element) {
   if (!(target instanceof Element)) return false
   const hit = target.closest(INTERACTIVE)
   return hit !== null && row.contains(hit)
@@ -11,7 +11,7 @@ export function isInteractiveTarget(target: EventTarget | null, row: Element): b
 const CELL = 'td.kxed-table-cell:not(.kxed-table-expand-cell, :has(input, select, textarea, [role="combobox"], [role="switch"], .kxed-action-select, > .kxed-table-row-actions))'
 
 /** 点在行内非交互区域时返回这一行标题列里的记录链接或动作，没有就返回 null。 */
-export function rowLinkFor(target: Element): HTMLElement | null {
+export function rowLinkFor(target: Element) {
   const row = target.closest(CELL)?.closest('tr')
   if (!row || isInteractiveTarget(target, row)) return null
   const link = row.querySelector<HTMLElement>('[data-kxed-row-link]')

@@ -5,7 +5,7 @@ import { removeSelectTagValue } from './select-sync'
 
 const REMOVE_TAG_SELECTOR = '[data-kxed-select-remove-tag]'
 
-function ownedBy<T extends Element>(element: T | null, root: HTMLElement): T | null {
+function ownedBy<T extends Element>(element: T | null, root: HTMLElement) {
   return element?.closest('[data-livecell-custom-select]') === root ? element : null
 }
 

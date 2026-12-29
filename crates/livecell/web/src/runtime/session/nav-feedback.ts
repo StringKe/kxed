@@ -13,7 +13,7 @@ function restoreAttribute(element: Element, name: string, previous: string | nul
 }
 
 /** 立即给被点击的导航链接标记加载态与 aria-busy，不抢焦点、不改导航语义；返回幂等的清理函数。 */
-export function markNavLoading(link: Element): () => void {
+export function markNavLoading(link: Element) {
   const previousBusy = link.getAttribute?.(ARIA_BUSY) ?? null
   link.setAttribute(NAV_LOADING, 'true')
   link.setAttribute(ARIA_BUSY, 'true')
@@ -27,7 +27,7 @@ export function markNavLoading(link: Element): () => void {
 }
 
 /** 仅放行未被拦截的普通左键同源全页导航链接；忽略新标签、下载、修饰键、跨源、非 HTTP(S) 与同页 #hash。 */
-export function shouldShowFullPageFeedback(link: HTMLAnchorElement, event: MouseEvent): boolean {
+export function shouldShowFullPageFeedback(link: HTMLAnchorElement, event: MouseEvent) {
   if (event.defaultPrevented || event.button !== 0) return false
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
   if (link.download || link.hasAttribute?.('download')) return false
@@ -48,7 +48,7 @@ export function shouldShowFullPageFeedback(link: HTMLAnchorElement, event: Mouse
 /** 覆盖普通同源 <a> 全页跳转的 0ms 加载反馈，并在 pageshow（含 bfcache）、page.changed 与销毁时彻底复位。 */
 export class FullPageNavFeedback {
   readonly #hooks: KxedHooks
-  #cleanups: Array<(immediate?: boolean) => void> = []
+  readonly #cleanups: Array<(immediate?: boolean) => void> = []
   #resetTimer = 0
 
   constructor(hooks: KxedHooks) {

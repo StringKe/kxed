@@ -15,7 +15,7 @@ const MAX_BAR_FILTERS = 4
 const MAX_STATS = 12
 const summary = (count: number) => `<div class="kxed-sk-summary">${card(block('kxed-sk-label') + block('kxed-sk-value') + block('kxed-sk-sub')).repeat(Math.min(count, MAX_STATS))}</div>`
 const tabStrip = (count: number) => `<div class="kxed-sk-tabs">${block('kxed-sk-tab', Math.min(count, 6))}</div>`
-function listShape(body: string): string | undefined {
+function listShape(body: string) {
   const parts = /^([pbqn])(\d+)\.(\d+)([a-z]*)(?:\.(\d+))?$/.exec(body)
   if (!parts) return undefined
   const [, area, filters, columns, flags, stats] = parts
@@ -69,7 +69,7 @@ const CONTAINERS: Record<string, (steps: string, span: string, look: string) => 
 }
 const CONTROLS: Record<string, string> = { i: 'kxed-sk-input', a: 'kxed-sk-area', m: 'kxed-sk-upload', e: 'kxed-sk-editor', r: 'kxed-sk-rich' }
 const detailLines = card(`${cardTitle()}<div class="kxed-sk-row kxed-sk-table-head">${block('kxed-sk-cell', 4)}</div>${row.repeat(2)}`)
-function leaf(code: string, noted: boolean, steps: string, look: string): string {
+function leaf(code: string, noted: boolean, steps: string, look: string) {
   const span = declareSpan(steps)
   if (code === 'c') return `${section(look, span)}${sectionHead}</div>`
   if (code === 'k') return detailLines
@@ -88,7 +88,7 @@ const HIDDEN: Record<string, string> = {
   '!d': '<i class="kxed-collapse" data-kxed-surface="auto" style="display:none"></i>',
 }
 
-function content(body: string): string {
+function content(body: string) {
   const closers: string[] = []
   let html = ''
   for (const [token, code, look, steps, span, open] of body.matchAll(/![sd]|([a-z])([-_~]*)(\+|[\d.]*)(?::(full|[\d.]+))?(\(\)?)?|\)/g)) {
@@ -111,7 +111,7 @@ function content(body: string): string {
 
 // 开头的数字是页头按钮数，p<n> 是表单上方独立的页签条，不在纸面里。
 // 页头何时折行、纸面、缩进与负外边距由 resource.css 与 admin.css 按表单里有哪些容器决定。占位用与实页相同的 class 和层级，同一批选择器给出同样的列位，这里不另判一遍。
-function formShape(described: string): string {
+function formShape(described: string) {
   const [, buttons, tabs, body] = /^(\d*)(?:p(\d+))?(.*)$/.exec(described) ?? ['', '', '', described]
   const controls = buttons ? `<div class="kxed-resource-page-actions">${block('kxed-sk-button', Math.min(Number(buttons), 3))}</div>` : ''
   const head = `<div class="kxed-sk-page-head kxed-resource-page-header">${heading()}${controls}</div>`
@@ -149,7 +149,7 @@ const DRAWN: Record<string, string> = {
 }
 
 /** 没声明或值未知时是通用页：页头加两张卡片。 */
-function draw(shape: string): string {
+function draw(shape: string) {
   const described = PRESETS[shape] ?? shape
   const slash = described.indexOf('/')
   const page = slash > 0 ? PAGES[described.slice(0, slash)]?.(described.slice(slash + 1)) : DRAWN[described]
@@ -157,7 +157,7 @@ function draw(shape: string): string {
 }
 
 /** 在内容区（没有 main 时是页面根）末尾放一块占位，原内容由 CSS 随之收起；返回撤掉占位的函数。 */
-export function showRouteSkeleton(root: HTMLElement, shape: string | null | undefined): () => void {
+export function showRouteSkeleton(root: HTMLElement, shape?: string | null) {
   const host = root.querySelector('main') ?? root
   const node = document.createElement('div')
   node.className = 'kxed-route-skeleton'

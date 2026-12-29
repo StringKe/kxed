@@ -8,7 +8,7 @@ const PART = 'input[data-kxed-range-part]'
 const CARRIER = 'input[data-kxed-carrier]'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
-function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement | null, startVal: string, endVal: string): boolean {
+function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement | null, startVal: string, endVal: string) {
   if (!ISO_DATE.test(startVal) || !ISO_DATE.test(endVal) || startVal > endVal) return true
   const min = root.dataset.kxedRangeMin ?? ''
   const max = root.dataset.kxedRangeMax ?? ''
@@ -18,14 +18,14 @@ function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInpu
   return typeof root.closest === 'function' && root.closest('[data-livecell-invalid="true"]') !== null
 }
 
-export function joinRange(start: string, end: string): string {
+export function joinRange(start: string, end: string) {
   const left = start.trim()
   const right = end.trim()
   return left || right ? `${left}/${right}` : ''
 }
 
 // 两次点选区间状态机：首点设为起点并清空终点，次点按先后自动排序；单端禁用时只改另一端。
-export function pickRangeDate(state: { start: string; end: string; picking: boolean; disableStart: boolean; disableEnd: boolean }, iso: string): { start: string; end: string; picking: boolean } | null {
+export function pickRangeDate(state: { start: string; end: string; picking: boolean; disableStart: boolean; disableEnd: boolean }, iso: string) {
   if (state.disableStart && state.disableEnd) return null
   if (state.disableStart) {
     if (state.start && iso < state.start) return null
@@ -54,7 +54,7 @@ function writeCarrier(carrier: HTMLInputElement | null, value: string, emitChang
 
 const programmaticParts = new WeakSet<HTMLInputElement>()
 
-function hasLiveModel(input: HTMLInputElement): boolean {
+function hasLiveModel(input: HTMLInputElement) {
   return !input.disabled && !input.readOnly && Boolean(input.dataset.livecellModel)
 }
 

@@ -31,7 +31,7 @@ export const affordancesPlugin: KxedPlugin = {
 }
 
 // 首屏脚本 theme.js 与 runtime 各带一份，后来的那份不再监听，否则首次提交就会被当成重复提交拦下。
-export function installSubmitGuard(): (() => void) | undefined {
+export function installSubmitGuard() {
   const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
   if (win.__kxedSubmitGuardInstalled) return undefined
   win.__kxedSubmitGuardInstalled = true
@@ -44,7 +44,7 @@ export function installSubmitGuard(): (() => void) | undefined {
   }
 }
 
-function findSubmitButton(form: HTMLFormElement, event: Event): HTMLElement | null {
+function findSubmitButton(form: HTMLFormElement, event: Event) {
   const submitter = (event as SubmitEvent).submitter
   if (submitter instanceof HTMLElement && submitter.matches(SUBMIT_BUTTON)) return submitter
   return form.querySelector<HTMLElement>(SUBMIT_BUTTON)
@@ -161,13 +161,13 @@ function syncDocumentTitle() {
 const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
 
-function isEditableTarget(target: EventTarget | null): boolean {
+function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false
   if (target instanceof HTMLElement && target.isContentEditable) return true
   return target.closest(EDITABLE) !== null
 }
 
-function isVisibleElement(element: Element): boolean {
+function isVisibleElement(element: Element) {
   if (element.closest('[hidden],[inert]')) return false
   const probe = element as Element & { checkVisibility?: () => boolean }
   if (typeof probe.checkVisibility === 'function' && !probe.checkVisibility()) return false
@@ -178,7 +178,7 @@ function isVisibleElement(element: Element): boolean {
   return true
 }
 
-function activeModal(): Element | null {
+function activeModal() {
   const modals = Array.from(document.querySelectorAll(MODAL)).filter(isVisibleElement)
   return modals.length > 0 ? modals[modals.length - 1] : null
 }
@@ -186,7 +186,7 @@ function activeModal(): Element | null {
 const shortcutBindingsCache = new WeakMap<HTMLElement, string[]>()
 const shortcutRawCache = new WeakMap<HTMLElement, string>()
 
-function parseShortcutBindings(element: HTMLElement): string[] {
+function parseShortcutBindings(element: HTMLElement) {
   const raw = element.dataset.livecellShortcut || '[]'
   if (shortcutRawCache.get(element) === raw) {
     const cached = shortcutBindingsCache.get(element)

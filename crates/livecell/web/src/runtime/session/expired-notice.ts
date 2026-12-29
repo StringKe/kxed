@@ -10,7 +10,7 @@ const AUTO_RELOAD_WINDOW_MS = 15_000
 
 let autoReloadAttempted = false
 
-function claimAutoReload(): boolean {
+function claimAutoReload() {
   if (autoReloadAttempted) return false
   autoReloadAttempted = true
   try {
@@ -30,7 +30,7 @@ export function resetAutoReloadGuardForTest() {
   autoReloadAttempted = false
 }
 
-export function hasActiveOrDirtyForm(root: Document = document): boolean {
+export function hasActiveOrDirtyForm(root = document) {
   if (typeof root.querySelector === 'function' && root.querySelector(DIRTY_SELECTOR)) return true
   const body = root.body
   if (body && typeof body.querySelectorAll === 'function') {

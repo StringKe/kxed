@@ -11,7 +11,7 @@ export interface Anchor {
   offset?: number
 }
 
-function endOf(editor: HTMLElement): Range {
+function endOf(editor: HTMLElement) {
   const end = editor.ownerDocument.createRange()
   end.selectNodeContents(editor)
   end.collapse(false)
@@ -94,7 +94,7 @@ export function replaceUrl(surface: Surface, from: string, to: string) {
     return surface.sourceChanged()
   }
   const { jodit } = surface
-  for (const element of Array.from(jodit.editor.querySelectorAll('*')) as Element[]) {
+  for (const element of Array.from<Element>(jodit.editor.querySelectorAll('*'))) {
     for (const name of ['src', 'poster', 'href', 'xlink:href']) {
       if (element.getAttribute(name) === from && !(name === 'href' && element.localName === 'a')) element.setAttribute(name, to)
     }
@@ -118,7 +118,7 @@ export function removeUrl(surface: Surface, url: string) {
     return surface.sourceChanged()
   }
   const { jodit } = surface
-  for (const element of Array.from(jodit.editor.querySelectorAll('*')) as HTMLElement[]) {
+  for (const element of Array.from<HTMLElement>(jodit.editor.querySelectorAll('*'))) {
     const name = element.localName
     const srcset = element.getAttribute('srcset') ?? ''
     if ((name === 'img' || name === 'source' || name === 'image') && (element.getAttribute('src') === url || element.getAttribute('href') === url || srcsetUrls(srcset).includes(url))) {

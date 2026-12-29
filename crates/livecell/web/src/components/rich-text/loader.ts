@@ -20,7 +20,7 @@ const MAJOR = '4'
 const scripts = new Map<string, Promise<void>>()
 const editors = new Map<string, Promise<LoadedEditor>>()
 
-export function loadScript(url: string, attributes: Record<string, string> = {}, timeoutMs = 0): Promise<void> {
+export function loadScript(url: string, attributes: Record<string, string> = {}, timeoutMs = 0) {
   let pending = scripts.get(url)
   if (pending) return pending
   pending = new Promise<void>((resolve, reject) => {
@@ -54,7 +54,7 @@ function loadStyle(url: string) {
   document.head.append(link)
 }
 
-async function loadFrom(source: EditorSource, attributes?: Record<string, string>, timeoutMs?: number): Promise<JoditStatic> {
+async function loadFrom(source: EditorSource, attributes?: Record<string, string>, timeoutMs?: number) {
   const global = window as unknown as { Jodit?: JoditStatic }
   await loadScript(source.script, attributes, timeoutMs)
   const ctor = global.Jodit
@@ -64,7 +64,7 @@ async function loadFrom(source: EditorSource, attributes?: Record<string, string
   return ctor
 }
 
-export function loadEditor(edition: Edition): Promise<LoadedEditor> {
+export function loadEditor(edition: Edition) {
   let pending = editors.get(edition.script)
   if (pending) return pending
   const cloud = edition.kind === 'cloud'

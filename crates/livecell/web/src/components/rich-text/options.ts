@@ -8,7 +8,7 @@ const plain = (value: unknown): value is Options => Object.prototype.toString.ca
 
 // 后面的层覆盖前面的层：对象递归合并，数组、函数、Set 整个替换。
 export function merge(base: Options, over: Options): Options {
-  const result: Options = { ...base }
+  const result = { ...base }
   for (const [key, value] of Object.entries(over)) {
     const current = result[key]
     result[key] = plain(value) && plain(current) ? merge(current, value) : value
@@ -95,7 +95,7 @@ function toolbar(tools: string[] | null, targets: LinkTargets | undefined, ctor:
 }
 
 // 两种预设都要的接线：界面语言、切换按钮由 kxed 渲染、两种模式同高、清单上方不重复计数。
-function wiring(config: RichTextConfig, ctor: JoditStatic): Options {
+function wiring(config: RichTextConfig, ctor: JoditStatic) {
   return merge(
     {
       // Jodit 默认 -1，正文（iframe 或页内编辑区）因此不在 Tab 顺序里。

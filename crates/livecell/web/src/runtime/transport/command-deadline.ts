@@ -28,7 +28,7 @@ export class CommandDeadline {
   #timeout: number | null = null
   #requested = false
 
-  constructor(capabilities: () => Promise<KxedCapabilities>, now: () => number = () => performance.now()) {
+  constructor(capabilities: () => Promise<KxedCapabilities>, now = () => performance.now()) {
     this.#capabilities = capabilities
     this.#now = now
   }
@@ -55,7 +55,7 @@ export class CommandDeadline {
   }
 
   // rounds 是预算里留给服务端的 command_timeout 轮数，默认按等锁与执行各一轮。
-  remaining(command: ActiveCommand, rounds = 2): number | null {
+  remaining(command: ActiveCommand, rounds = 2) {
     return this.#timeout === null ? null : command.sentAt + rounds * this.#timeout + SERVER_BUDGET_MARGIN_MS - this.#now()
   }
 }

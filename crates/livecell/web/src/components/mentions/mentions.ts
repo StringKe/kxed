@@ -25,7 +25,7 @@ function setQuery(hidden: HTMLInputElement | null, value: string) {
   if (hidden) setFieldValue(hidden, value, false)
 }
 
-function observeMentionPopup(root: Element): () => void {
+function observeMentionPopup(root: Element) {
   const textarea = root.querySelector<HTMLElement>('textarea')
   const popup = root.querySelector<HTMLElement>('.kxed-picker-popup')
   if (!textarea || !popup) return () => {}

@@ -58,26 +58,26 @@ function parseFrame(raw: string): { frame: Frame | null } | { error: unknown } {
   }
 }
 
-function frameOfEvent(event: SseEvent): { frame: Frame | null } | { error: unknown } {
+function frameOfEvent(event: SseEvent) {
   const cached = parsedEvents.get(event)
-  if (cached) return cached as { frame: Frame } | { error: unknown }
+  if (cached) return cached
   const result = parseFrame(event.data)
   if ('frame' in result && result.frame) parsedEvents.set(event, { frame: result.frame })
   else if ('error' in result) parsedEvents.set(event, result)
   return result
 }
 
-function hasRemount(frame: Frame): boolean {
-  return Array.isArray(frame.effects) && frame.effects.some((effect: any) => effect?.kind === 'remount')
+function hasRemount(frame: Frame) {
+  return Array.isArray(frame.effects) && frame.effects.some((effect) => effect?.kind === 'remount')
 }
 
-function isHealthySseFrame(event: SseEvent): boolean {
+function isHealthySseFrame(event: SseEvent) {
   if (event.event === UNAUTHORIZED_EVENT || !event.data) return false
   const result = frameOfEvent(event)
   return 'frame' in result && result.frame !== null && !result.frame.error && !hasRemount(result.frame)
 }
 
-function buildHeaders(creds: PushPageCredentials): HeaderMap {
+function buildHeaders(creds: PushPageCredentials) {
   const headers: HeaderMap = {
     'X-Livecell-Page': creds.page,
     'X-Livecell-Connection': creds.connection,
@@ -104,7 +104,7 @@ export class SsePushTransport {
     this.#lifecycle = lifecycle
   }
 
-  #startSse(endpoint: string, gen: number): void {
+  #startSse(endpoint: string, gen: number) {
     const client = new SseClient({
       url: `${endpoint}/stream`,
       headers: () => buildHeaders(this.#credentials()),
@@ -182,7 +182,7 @@ export class SsePushTransport {
     })
   }
 
-  #handleSseEvent(event: SseEvent, gen: number): void {
+  #handleSseEvent(event: SseEvent, gen: number) {
     if (gen !== this.#generation) return
     if (event.event === UNAUTHORIZED_EVENT) {
       this.stop()
@@ -193,11 +193,11 @@ export class SsePushTransport {
     this.#dispatchResult(frameOfEvent(event))
   }
 
-  #forwardPayload(raw: string): void {
+  #forwardPayload(raw: string) {
     this.#dispatchResult(parseFrame(raw))
   }
 
-  #dispatchResult(result: { frame: Frame | null } | { error: unknown }): void {
+  #dispatchResult(result: { frame: Frame | null } | { error: unknown }) {
     if ('error' in result) {
       this.#lifecycle.malformed(result.error)
       return
@@ -205,7 +205,7 @@ export class SsePushTransport {
     if (result.frame) this.#dispatchFrame(result.frame)
   }
 
-  #dispatchFrame(record: Frame): void {
+  #dispatchFrame(record: Frame) {
     const err = record.error as { code?: string; message?: string } | null | undefined
     if (hasRemount(record)) return this.#act('reconcile')
     const isConnect = record.event_id === SSE_CONNECT_EVENT_ID
@@ -221,22 +221,22 @@ export class SsePushTransport {
     void this.#receive(record)
   }
 
-  #act(action: FrameAction): void {
+  #act(action: FrameAction) {
     this.stop()
     if (action === 'unauthorized') this.#lifecycle.unauthorized()
     else if (action === 'expired' && this.#lifecycle.expired) this.#lifecycle.expired()
     else this.#lifecycle.reconcile()
   }
 
-  isActive(): boolean {
+  isActive() {
     return this.#activeMode !== 'none'
   }
 
-  currentStreamId(): string {
+  currentStreamId() {
     return this.#streamId
   }
 
-  start(mode: 'sse' | 'webtransport'): void {
+  start(mode: 'sse' | 'webtransport') {
     this.stop()
     const creds = this.#credentials()
     if (!creds.endpoint) return
@@ -249,7 +249,7 @@ export class SsePushTransport {
     this.#startSse(creds.endpoint, gen)
   }
 
-  stop(): void {
+  stop() {
     this.#generation += 1
     this.#streamId = ''
     this.#activeMode = 'none'
@@ -261,7 +261,7 @@ export class SsePushTransport {
     wt?.close()
   }
 
-  async rebindPage(mode: 'sse' | 'webtransport'): Promise<void> {
+  async rebindPage(mode: 'sse' | 'webtransport') {
     if (mode === 'webtransport' || this.#activeMode === 'webtransport') {
       this.start(mode)
       return

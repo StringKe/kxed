@@ -45,7 +45,7 @@ export class KxedInteractions {
   #limitsTried = false
   readonly #waiting = new WeakSet<Element>()
   // 服务端经 capability 下发的单条消息上限；首屏就开始取，取到之前的动作批次先等这一次结论。
-  limits: RestoreLimits = batchLimits()
+  limits = batchLimits()
 
   constructor(host: KxedInteractionHost, staged: StagedUpdates = () => [], local: LocalFirst = {}, onFullPageClick?: (event: Event) => void) {
     this.#host = host
@@ -170,7 +170,7 @@ export class KxedInteractions {
   }
 
   // 带 data-livecell-validate 的动作先过客户端校验：有错误就不发命令，错误位与焦点由校验模块处理。
-  #passes(trigger: HTMLElement, submitting = false, submitter: HTMLElement | null = null): boolean {
+  #passes(trigger: HTMLElement, submitting = false, submitter: HTMLElement | null = null) {
     const scope = trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')
     if (!prepareCarriers(scope, trigger, this.#limitDialog)) return false
     const validated = trigger.dataset.livecellValidate !== undefined || submitter?.dataset.livecellValidate !== undefined
@@ -191,7 +191,7 @@ export class KxedInteractions {
     this.#model.write(event, trigger)
   }
 
-  #keydownNavigate(event: KeyboardEvent): boolean {
+  #keydownNavigate(event: KeyboardEvent) {
     if (!event.shiftKey || event.key !== 'Enter' || !(event.target instanceof Element)) return false
     const link = event.target.closest<HTMLAnchorElement>('[data-livecell-navigate]') ?? event.target.closest<HTMLAnchorElement>('a[data-kxed-multi-sort-url]')
     if (!link || !canNavigateKeydown(link, event)) return false
@@ -200,7 +200,7 @@ export class KxedInteractions {
   }
 
   // `data-livecell-update="<路径>"` 加 `data-livecell-update-value="<JSON>"`：把渲染期确定的值写到路径，与 model 回传同一条 update 通道。表单控件在 change 时发，其余元素在 click 时发。
-  #update(event: Event, trigger: 'click' | 'change'): boolean {
+  #update(event: Event, trigger: 'click' | 'change') {
     if (!(event.target instanceof Element) || event.defaultPrevented) return false
     const element = event.target.closest<HTMLElement>('[data-livecell-update]')
     if (!element) return false
@@ -225,7 +225,7 @@ export class KxedInteractions {
     return true
   }
 
-  #action(event: Event, trigger: string): boolean {
+  #action(event: Event, trigger: string) {
     if (!(event.target instanceof Element) || composing(event) || event.defaultPrevented) return false
     const element = event.target.closest<HTMLElement>(`[data-livecell-on-${trigger}]`)
     if (!element) return false

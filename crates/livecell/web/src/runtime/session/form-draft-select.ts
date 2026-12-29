@@ -1,5 +1,5 @@
 /** 当前显示的选项文字；没有标签元素时是 undefined，标签还空着时是空串，两者都当作没有文字。 */
-export function readCustomSelectLabel(hidden: HTMLInputElement): string | undefined {
+export function readCustomSelectLabel(hidden: HTMLInputElement) {
   if (typeof hidden.closest !== 'function') return undefined
   const panel = hidden.closest('.kxed-select-panel')
   return panel?.querySelector<HTMLElement>('[data-livecell-selected-label], [data-kxed-select-label]')?.textContent?.trim()
@@ -13,7 +13,7 @@ export function syncCustomSelectUi(hidden: HTMLInputElement, value: string, save
   let resolvedLabel = savedLabel
   for (const option of Array.from(panel.querySelectorAll<HTMLElement>('[role="option"]'))) {
     const optVal = option.dataset?.kxedValue ?? option.getAttribute('data-value')
-    if (optVal !== null && optVal !== undefined) {
+    if (optVal != null) {
       const matched = selectedValues.includes(optVal)
       option.setAttribute('aria-selected', String(matched))
       if (matched && !resolvedLabel) resolvedLabel = option.dataset?.kxedLabel || option.textContent?.trim() || undefined

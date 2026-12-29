@@ -1,14 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 
 // 把 node_modules 里的上游发布文件复制到 assets/vendor/，字节不改。
 // `--check` 只比较不写，用来确认升级后的差异是否符合预期。
 // prism.min.js 是 jsDelivr 生成的合并压缩文件，npm 包里没有，仍手工下载。
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const vendor = join(root, '../assets/vendor')
-const modules = join(root, 'node_modules')
-const check = process.argv.includes('--check')
+const root = path.join(import.meta.dirname, '..')
+const vendor = path.join(root, '../assets/vendor')
+const modules = path.join(root, 'node_modules')
 
 const LANGUAGES = ['bash', 'json', 'python', 'rust', 'sql', 'toml', 'yaml']
 // Ace 按模块名注册自己，改文件名不影响加载；Jodit 默认主题是 idle_fingers。
@@ -24,20 +22,25 @@ const files: [target: string, source: string, suffix?: string][] = [
   ...LANGUAGES.map((name): [string, string, string] => [`prism-${name}.min.js`, `prismjs/components/prism-${name}.min.js`, '\n']),
 ]
 
-let changed = 0
-for (const [target, source, suffix = ''] of files) {
-  const data = Buffer.concat([readFileSync(join(modules, source)), Buffer.from(suffix)])
-  let current: Buffer | null = null
-  try {
-    current = readFileSync(join(vendor, target))
-  } catch {}
-  if (current?.equals(data)) continue
-  changed += 1
-  console.log(`${check ? '差异' : '更新'} ${target}`)
-  if (!check) {
-    mkdirSync(vendor, { recursive: true })
-    writeFileSync(join(vendor, target), data)
+function main() {
+  const check = process.argv.includes('--check')
+  let changed = 0
+  for (const [target, source, suffix = ''] of files) {
+    const data = Buffer.concat([readFileSync(path.join(modules, source)), Buffer.from(suffix)])
+    let current: Buffer | null = null
+    try {
+      current = readFileSync(path.join(vendor, target))
+    } catch {}
+    if (current?.equals(data)) continue
+    changed += 1
+    console.log(`${check ? '差异' : '更新'} ${target}`)
+    if (!check) {
+      mkdirSync(vendor, { recursive: true })
+      writeFileSync(path.join(vendor, target), data)
+    }
   }
+  console.log(changed === 0 ? `${files.length} 个文件与上游一致` : `${changed} 个文件${check ? '有差异' : '已更新'}`)
+  if (check && changed > 0) process.exitCode = 1
 }
-console.log(changed === 0 ? `${files.length} 个文件与上游一致` : `${changed} 个文件${check ? '有差异' : '已更新'}`)
-if (check && changed > 0) process.exitCode = 1
+
+if (import.meta.main) main()

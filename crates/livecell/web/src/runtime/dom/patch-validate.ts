@@ -33,23 +33,23 @@ function createValidationState(): FrameValidationState {
   }
 }
 
-function isIllegalSimulatedFileValue(el: Element, lowerAttrName: string, value: string, state: FrameValidationState): boolean {
+function isIllegalSimulatedFileValue(el: Element, lowerAttrName: string, value: string, state: FrameValidationState) {
   if (lowerAttrName !== 'value' || el.tagName !== 'INPUT' || value === '') return false
   const effectiveType = state.simulatedInputTypes.get(el) ?? (el as HTMLInputElement).type
   return effectiveType === 'file'
 }
 
-export function listKeyToString(key: WireListKey): string {
+export function listKeyToString(key: WireListKey) {
   if ('Str' in key) return key.Str
   if ('UInt' in key) return String(key.UInt)
   return String(key.Int)
 }
 
-function isTextTarget(node: Node): boolean {
+function isTextTarget(node: Node) {
   return node.nodeType === TEXT_NODE || (node.nodeType === ELEMENT_NODE && (node as Element).tagName === 'TEXTAREA')
 }
 
-function createSimHost(contextParent: Node | null): Element {
+function createSimHost(contextParent: Node | null) {
   if (contextParent?.nodeType === ELEMENT_NODE) {
     const parentEl = contextParent as Element
     const ns = parentEl.namespaceURI
@@ -74,7 +74,7 @@ function simulateBlockHtml(id: string, html: string, contextParent: Node | null)
   return { root: host, block, templateHosts: simTemplateHosts }
 }
 
-function simulateKeyedEntry(id: string, key: string, html: string, contextParent: Node | null): { root: Element; entry: KeyedEntry; templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement> } | null {
+function simulateKeyedEntry(id: string, key: string, html: string, contextParent: Node | null) {
   const host = createSimHost(contextParent)
   const start = document.createComment('kx:b:' + id)
   const end = document.createComment('/kx:b:' + id)
@@ -87,7 +87,7 @@ function simulateKeyedEntry(id: string, key: string, html: string, contextParent
   return { root: host, entry, templateHosts: simTemplateHosts }
 }
 
-function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyedPatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state: FrameValidationState): boolean {
+function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyedPatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state: FrameValidationState) {
   if (!isLiveBlockInRoot(root, block, templateHosts)) return false
   let overlay = state.keyedOverlays.get(block)
   if (!overlay) {
@@ -95,7 +95,7 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
     state.keyedOverlays.set(block, overlay)
   }
 
-  const hasKey = (key: string): boolean => {
+  const hasKey = (key: string) => {
     if (overlay.added?.has(key)) return true
     if (overlay.removed?.has(key)) return false
     return block.keys.has(key)
@@ -147,7 +147,7 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
   return true
 }
 
-export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: WirePatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state: FrameValidationState = createValidationState()): boolean {
+export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: WirePatchOp[], templateHosts: WeakMap<DocumentFragment, HTMLTemplateElement>, state = createValidationState()) {
   for (const op of ops) {
     if ('SetText' in op) {
       const range = scope.textRanges.get(op.SetText.slot)

@@ -4,7 +4,7 @@ const FORM_EXPLICIT_ID_ATTRS = ['id', 'data-livecell-form', 'name']
 const FORM_IDENTITY_ATTRS = ['action', 'data-livecell-record', 'data-livecell-params', 'data-livecell-metadata', 'data-livecell-submit']
 const ROW_IDENTITY_ATTRS = ['data-kx-key', 'data-livecell-key', 'data-livecell-record']
 
-export function formIdentityChanged(from: Element, to: Element): boolean {
+export function formIdentityChanged(from: Element, to: Element) {
   if (from.tagName !== 'FORM' || to.tagName !== 'FORM') return false
   for (const attr of FORM_EXPLICIT_ID_ATTRS) {
     if ((from.getAttribute(attr) ?? '') !== (to.getAttribute(attr) ?? '')) return true
@@ -15,16 +15,16 @@ export function formIdentityChanged(from: Element, to: Element): boolean {
   return false
 }
 
-function formBaseIdentity(form: Element): string {
+function formBaseIdentity(form: Element) {
   return FORM_IDENTITY_ATTRS.map((attr) => `${attr}=${form.getAttribute(attr) ?? ''}`).join('|')
 }
 
-function formExplicitIdentity(form: Element): string {
+function formExplicitIdentity(form: Element) {
   const parts = FORM_EXPLICIT_ID_ATTRS.map((attr) => form.getAttribute(attr) ?? '')
   return parts.some(Boolean) ? parts.join('\x1f') : ''
 }
 
-function anonymousFormOrdinal(form: Element, base: string, contextRoot?: ParentNode): number {
+function anonymousFormOrdinal(form: Element, base: string, contextRoot?: ParentNode) {
   const searchRoot = contextRoot && typeof (contextRoot as Element).contains === 'function' && (contextRoot as Element).contains(form) ? contextRoot : form.ownerDocument || contextRoot
   if (!searchRoot || typeof (searchRoot as Element).querySelectorAll !== 'function') return -1
   let index = 0
@@ -37,7 +37,7 @@ function anonymousFormOrdinal(form: Element, base: string, contextRoot?: ParentN
   return -1
 }
 
-export function formIdentityKey(control: Element, contextRoot?: ParentNode): string {
+export function formIdentityKey(control: Element, contextRoot?: ParentNode) {
   const form = typeof control.closest === 'function' ? control.closest('form') : null
   if (!form) return ''
   const base = formBaseIdentity(form)
@@ -46,7 +46,7 @@ export function formIdentityKey(control: Element, contextRoot?: ParentNode): str
   return `pos:${anonymousFormOrdinal(form, base, contextRoot)}|${base}`
 }
 
-function enclosingKeyComment(node: Node): string | null {
+function enclosingKeyComment(node: Node) {
   let depth = 0
   for (let prev = node.previousSibling; prev; prev = prev.previousSibling) {
     if (prev.nodeType !== COMMENT_NODE) continue
@@ -62,7 +62,7 @@ function enclosingKeyComment(node: Node): string | null {
   return null
 }
 
-export function rowIdentityKey(control: Element, contextRoot?: ParentNode): string {
+export function rowIdentityKey(control: Element, contextRoot?: ParentNode) {
   const parts: string[] = []
   let cur: Element | null = control
   while (cur && cur !== contextRoot) {
@@ -79,7 +79,7 @@ export function rowIdentityKey(control: Element, contextRoot?: ParentNode): stri
   return parts.join('\x1f')
 }
 
-export function controlMatchKey(formIdentity: string, rowIdentity: string, path: string, tagName: string, inputType: string, optionValue: string): string {
+export function controlMatchKey(formIdentity: string, rowIdentity: string, path: string, tagName: string, inputType: string, optionValue: string) {
   const discriminator = inputType === 'radio' || inputType === 'checkbox' ? optionValue : ''
   return `${formIdentity}\0${rowIdentity}\0${path}\0${tagName}\0${inputType}\0${discriminator}`
 }

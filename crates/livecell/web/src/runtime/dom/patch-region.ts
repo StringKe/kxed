@@ -2,17 +2,17 @@ import type { WirePatchOp } from '#runtime/protocol/index'
 import { patchDomTree } from './dom-tree-patch'
 import { atomicMoveNode, parseHtmlFragment } from './patch-guards'
 
-function escapeAttrValue(value: string): string {
+function escapeAttrValue(value: string) {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-function matchesRef(el: Element, kind: 'id' | 'key', value: string): boolean {
+function matchesRef(el: Element, kind: 'id' | 'key', value: string) {
   if (kind === 'id') return el.id === value
   return el.getAttribute('data-livecell-key') === value || el.getAttribute('data-kx-key') === value
 }
 
 // 严格按页内唯一稳定标识查找目标元素：找不到或匹配超过 1 个一律返回 null（触发 desynced 恢复，绝不猜测）。
-export function findUniqueRegion(root: Element, ref: string): Element | null {
+export function findUniqueRegion(root: Element, ref: string) {
   let kind: 'id' | 'key'
   let value: string
   if (ref.startsWith('id:')) {
@@ -40,7 +40,7 @@ export function isRegionOp(op: WirePatchOp): boolean {
   return 'RegionPatch' in op || 'RegionInsert' in op || 'RegionRemove' in op || 'RegionMove' in op
 }
 
-export function validateRegionOp(root: Element, op: WirePatchOp): boolean {
+export function validateRegionOp(root: Element, op: WirePatchOp) {
   if ('RegionPatch' in op) {
     return findUniqueRegion(root, op.RegionPatch.target) !== null
   }
@@ -70,7 +70,7 @@ export function validateRegionOp(root: Element, op: WirePatchOp): boolean {
   return false
 }
 
-export function applyRegionOp(root: Element, op: WirePatchOp): Element | null {
+export function applyRegionOp(root: Element, op: WirePatchOp) {
   if ('RegionPatch' in op) {
     const el = findUniqueRegion(root, op.RegionPatch.target)
     if (!el) return null

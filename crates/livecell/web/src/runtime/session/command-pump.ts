@@ -25,7 +25,7 @@ export class CommandPump {
   #paused: false | 'remount' | 'fatal' = false
   readonly connection: ConnectHandshake
 
-  constructor(hooks: KxedHooks, transports: TransportManager, state: LivecellPageState, envelope: Envelope, onFailed: (command: Command, error: unknown) => void = () => {}, attach: () => Promise<boolean> = () => Promise.resolve(false)) {
+  constructor(hooks: KxedHooks, transports: TransportManager, state: LivecellPageState, envelope: Envelope, onFailed: (command: Command, error: unknown) => void = () => {}, attach = () => Promise.resolve(false)) {
     this.#hooks = hooks
     this.#transports = transports
     this.#state = state
@@ -36,7 +36,7 @@ export class CommandPump {
   }
 
   // 可缓存首屏在读者第一次交互时才有服务端 page：先挂载，再用新 page 重新排队这条命令。
-  async #afterAttach(command: Command): Promise<KxedResult> {
+  async #afterAttach(command: Command) {
     const detached = this.#state.page
     if (!(await this.#attach())) throw new Error('Livecell page could not be mounted')
     return this.enqueue(command.scope === detached ? { ...command, scope: this.#state.page } : command)
@@ -181,7 +181,7 @@ export class CommandPump {
   // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
   // 重试用尽，或剩余命令预算容不下退避加服务端再等一轮页锁时返回 false，由调用方按命令错误结算，不等计时器到期弃掉连接。
   // 命令已以同一 event_id 改走 POST 时这条回执作废，结果由 POST 结算。
-  retryBusy(id: string | undefined) {
+  retryBusy(id?: string) {
     const active = this.#commands.active()
     if (active?.eventId !== id) return false
     if (!active) throw new TypeError("Cannot read properties of null (reading 'transport')")

@@ -6,7 +6,7 @@ export interface ComposedClientOptions {
   command?: ClientSlot<CommandTransportClient | BidirectionalClient>
   push?: ClientSlot<PushStreamClient>
   realtime?: ClientSlot<BidirectionalClient | DatagramClient | BaseClient>
-  extras?: Record<string, ClientSlot<BaseClient>>
+  extras?: Record<string, ClientSlot>
 }
 
 interface SlotRecord {
@@ -14,7 +14,7 @@ interface SlotRecord {
   handle: PooledClientHandle | null
 }
 
-function toSlotRecord(slot?: ClientSlot<BaseClient>): SlotRecord | null {
+function toSlotRecord(slot?: ClientSlot): SlotRecord | null {
   if (!slot) return null
   if (isPooledHandle(slot)) return { client: slot.client, handle: slot }
   return { client: slot, handle: null }
@@ -37,7 +37,7 @@ export class ComposedClient {
     }
   }
 
-  #attachPushListeners(client: PushStreamClient): void {
+  #attachPushListeners(client: PushStreamClient) {
     this.#unsubPushMessage = client.onMessage((message) => {
       for (const listener of this.#pushListeners) listener(message)
     })
@@ -48,14 +48,14 @@ export class ComposedClient {
     }
   }
 
-  #detachPushListeners(): void {
+  #detachPushListeners() {
     this.#unsubPushMessage?.()
     this.#unsubPushMessage = null
     this.#unsubPushError?.()
     this.#unsubPushError = null
   }
 
-  #releaseIfUnused(record: SlotRecord): void {
+  #releaseIfUnused(record: SlotRecord) {
     if (record.handle) {
       for (const active of this.#slots.values()) {
         if (active.handle === record.handle) return
@@ -69,29 +69,29 @@ export class ComposedClient {
     void record.client.close()
   }
 
-  get command(): (CommandTransportClient | BidirectionalClient) | undefined {
+  get command() {
     return this.#slots.get('command')?.client as (CommandTransportClient | BidirectionalClient) | undefined
   }
 
-  get push(): PushStreamClient | undefined {
+  get push() {
     return this.#slots.get('push')?.client as PushStreamClient | undefined
   }
 
   get realtime(): (BidirectionalClient | DatagramClient | BaseClient) | undefined {
-    return this.#slots.get('realtime')?.client as (BidirectionalClient | DatagramClient | BaseClient) | undefined
+    return this.#slots.get('realtime')?.client
   }
 
-  slot<T extends BaseClient = BaseClient>(name: string): T | undefined {
+  slot<T extends BaseClient = BaseClient>(name: string) {
     return this.#slots.get(name)?.client as T | undefined
   }
 
-  protocols(): Record<string, string> {
+  protocols() {
     const out: Record<string, string> = {}
     for (const [name, record] of this.#slots.entries()) out[name] = record.client.protocol
     return out
   }
 
-  async send<TReq = unknown, TRes = unknown>(payload: TReq, options?: CommandRequestOptions): Promise<TRes> {
+  async send<TReq = unknown, TRes = unknown>(payload: TReq, options?: CommandRequestOptions) {
     const target = this.command
     if (!target) throw new Error('ComposedClient has no command client configured')
     const result = await (target as CommandTransportClient).send<TReq, TRes>(payload, options)
@@ -113,19 +113,19 @@ export class ComposedClient {
     }
   }
 
-  setCommand(next?: ClientSlot<CommandTransportClient | BidirectionalClient>): void {
+  setCommand(next?: ClientSlot<CommandTransportClient | BidirectionalClient>) {
     this.setSlot('command', next)
   }
 
-  setPush(next?: ClientSlot<PushStreamClient>): void {
+  setPush(next?: ClientSlot<PushStreamClient>) {
     this.setSlot('push', next)
   }
 
-  setRealtime(next?: ClientSlot<BidirectionalClient | DatagramClient | BaseClient>): void {
+  setRealtime(next?: ClientSlot<BidirectionalClient | DatagramClient | BaseClient>) {
     this.setSlot('realtime', next)
   }
 
-  setSlot(name: string, next?: ClientSlot<BaseClient>): void {
+  setSlot(name: string, next?: ClientSlot) {
     if (this.#closed) throw new Error('ComposedClient is closed')
     const previous = this.#slots.get(name) ?? null
     const incoming = toSlotRecord(next)
@@ -138,7 +138,7 @@ export class ComposedClient {
     if (previous) this.#releaseIfUnused(previous)
   }
 
-  close(): void {
+  close() {
     if (this.#closed) return
     this.#closed = true
     this.#detachPushListeners()
@@ -160,6 +160,6 @@ export class ComposedClient {
   }
 }
 
-export function composeClient(options: ComposedClientOptions = {}): ComposedClient {
+export function composeClient(options: ComposedClientOptions = {}) {
   return new ComposedClient(options)
 }

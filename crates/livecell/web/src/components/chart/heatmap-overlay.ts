@@ -61,7 +61,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
   let activeDragCleanup: (() => void) | null = null
   let disposed = false
 
-  function applyOpacity() {
+  const applyOpacity = () => {
     const percent = clamp(opacity, 10, 100)
     const ratio = ((percent - 10) / 90) * 100
     opacityTrack.setAttribute('aria-valuenow', String(percent))
@@ -71,7 +71,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     canvas.style.opacity = toggleInput.checked ? String(percent / 100) : '0'
   }
 
-  function setOpacityFromClientX(clientX: number) {
+  const setOpacityFromClientX = (clientX: number) => {
     const rect = opacityTrack.getBoundingClientRect()
     if (!rect.width) return
     const offset = isRtl(opacityTrack) ? rect.right - clientX : clientX - rect.left
@@ -81,7 +81,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
 
   const stageSize = () => ({ width: Math.max(1, Number(payload.viewportWidth) || 1280), height: Math.max(1, Number(payload.viewportHeight) || 720) })
 
-  function fit() {
+  const fit = () => {
     const { width, height } = stageSize()
     scale = (viewport.clientWidth || width) / width
     stage.style.width = `${width}px`
@@ -90,7 +90,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     sizer.style.height = `${Math.round(height * scale)}px`
   }
 
-  function syncBackdrop() {
+  const syncBackdrop = () => {
     const backdrop = payload.backdrop ?? { kind: 'blank' }
     const key = JSON.stringify(backdrop)
     if (key === backdropKey) return
@@ -105,7 +105,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     }
   }
 
-  function render() {
+  const render = () => {
     const { width, height } = stageSize()
     const reach = payload.mode === 'reach'
     const segments = Array.isArray(payload.segments) ? payload.segments : []
@@ -135,7 +135,7 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
     fit()
   }
 
-  function stageCoords(event: MouseEvent) {
+  const stageCoords = (event: MouseEvent) => {
     const rect = viewport.getBoundingClientRect()
     const localX = event.clientX - rect.left
     const localY = event.clientY - rect.top

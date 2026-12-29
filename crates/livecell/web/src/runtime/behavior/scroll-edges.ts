@@ -12,7 +12,7 @@ export function edgeState(scrollLeft: number, clientWidth: number, scrollWidth: 
 }
 
 // 点箭头每次滚过可见宽度的四分之三，留下一段上下文；从右到左时起点在右侧，方向取反。
-export function arrowStep(side: 'start' | 'end', rtl: boolean, clientWidth: number): number {
+export function arrowStep(side: 'start' | 'end', rtl: boolean, clientWidth: number) {
   const sign = (side === 'end' ? 1 : -1) * (rtl ? -1 : 1)
   return sign * Math.max(1, Math.round(clientWidth * 0.75))
 }
@@ -24,7 +24,7 @@ export interface ScrollEdges {
 }
 
 // 横向滚动条的溢出提示：host 上的 data-kxed-edge-start 与 data-kxed-edge-end 表示两端还有被裁掉的内容，host 里 data-kxed-scroll 标出的按钮点一下向该侧滚动一段。内容变化后由调用方再调 sync。
-export function scrollEdges(host: HTMLElement, scroller: HTMLElement, enabled: () => boolean = () => true): ScrollEdges {
+export function scrollEdges(host: HTMLElement, scroller: HTMLElement, enabled = () => true): ScrollEdges {
   const set = (name: string, on: boolean) => {
     if (on) host.setAttribute(name, 'true')
     else host.removeAttribute(name)

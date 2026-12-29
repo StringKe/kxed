@@ -1,12 +1,12 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // Transfer 的勾选只在浏览器里：这里维护全选半选、计数与移动按钮，移动时读根节点上服务端渲染的 data-kxed-value 算出完整新数组，经 $field.select 整组写回，服务端规则再校验每个 id。
-export function transferNext(current: string[], picked: string[], direction: string): string[] {
+export function transferNext(current: string[], picked: string[], direction: string) {
   if (direction === 'target') return current.concat(picked.filter((id, index) => !current.includes(id) && picked.indexOf(id) === index))
   return current.filter((id) => !picked.includes(id))
 }
 
-function items(panel: Element): HTMLInputElement[] {
+function items(panel: Element) {
   return Array.from(panel.querySelectorAll<HTMLInputElement>('input[data-kxed-transfer-item]')).filter((input) => {
     const row = input.closest('li')
     return !input.disabled && !(row instanceof HTMLElement && row.style.display === 'none')
@@ -35,7 +35,7 @@ function syncRoot(root: HTMLElement) {
   for (const panel of Array.from(root.querySelectorAll<HTMLElement>('[data-kxed-side]'))) sync(root, panel)
 }
 
-function currentValue(root: HTMLElement): string[] {
+function currentValue(root: HTMLElement) {
   try {
     const value: unknown = JSON.parse(root.dataset.kxedValue ?? '[]')
     return Array.isArray(value) ? value.map(String) : []

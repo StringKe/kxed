@@ -46,7 +46,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     this.#clearIntervalFn = options.clearInterval ?? globalThis.clearInterval.bind(globalThis)
   }
 
-  #openSocket(): void {
+  #openSocket() {
     if (this.#manualClosed) return
     this.#setState(this.#attempt === 0 ? 'connecting' : 'reconnecting')
     const WsCtor = this.#options.WebSocket ?? globalThis.WebSocket
@@ -78,7 +78,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
 
     candidate.addEventListener('message', (event) => {
       if (this.#socket !== candidate) return
-      const payload = this.#decodePayload((event as MessageEvent).data)
+      const payload = this.#decodePayload(event.data)
       for (const listener of this.#messageListeners) listener(payload)
     })
 
@@ -99,7 +99,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     })
   }
 
-  #decodePayload(data: unknown): TIn {
+  #decodePayload(data: unknown) {
     if (!this.#parseJson || typeof data !== 'string') return data as TIn
     try {
       return JSON.parse(data) as TIn
@@ -108,7 +108,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     }
   }
 
-  #startHeartbeat(): void {
+  #startHeartbeat() {
     this.#stopHeartbeat()
     const interval = this.#options.heartbeatMs
     if (!interval || interval <= 0) return
@@ -119,14 +119,14 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     }, interval)
   }
 
-  #stopHeartbeat(): void {
+  #stopHeartbeat() {
     if (this.#heartbeatTimer !== null) {
       this.#clearIntervalFn(this.#heartbeatTimer)
       this.#heartbeatTimer = null
     }
   }
 
-  #scheduleReconnect(error: unknown): void {
+  #scheduleReconnect(error: unknown) {
     if (this.#manualClosed || this.#reconnectTimer !== null) return
     const policy = this.#options.retry
     const maxAttempts = policy?.maxAttempts ?? Number.POSITIVE_INFINITY
@@ -143,24 +143,24 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     }, delay)
   }
 
-  #clearReconnectTimer(): void {
+  #clearReconnectTimer() {
     if (this.#reconnectTimer !== null) {
       this.#clearTimer(this.#reconnectTimer)
       this.#reconnectTimer = null
     }
   }
 
-  #setState(next: ClientState): void {
+  #setState(next: ClientState) {
     if (this.#currentState === next) return
     this.#currentState = next
     for (const listener of this.#stateListeners) listener(next)
   }
 
-  #emitError(error: unknown): void {
+  #emitError(error: unknown) {
     for (const listener of this.#errorListeners) listener(error)
   }
 
-  state(): ClientState {
+  state() {
     return this.#currentState
   }
 
@@ -192,7 +192,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     }
   }
 
-  connect(): void {
+  connect() {
     if (this.#currentState === 'connecting' || this.#currentState === 'open') return
     this.#manualClosed = false
     this.#clearReconnectTimer()
@@ -200,7 +200,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     this.#openSocket()
   }
 
-  send(payload: TOut): boolean {
+  send(payload: TOut) {
     if (this.#currentState !== 'open' || this.#socket?.readyState !== 1) return false
     const frame = typeof payload === 'string' || payload instanceof ArrayBuffer || ArrayBuffer.isView(payload) || (typeof Blob !== 'undefined' && payload instanceof Blob) ? payload : JSON.stringify(payload)
     try {
@@ -212,7 +212,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     }
   }
 
-  async rebind(headers: HeaderMap): Promise<void> {
+  async rebind(headers: HeaderMap) {
     this.#lastRebindHeaders = { ...headers }
     if (this.#currentState !== 'open') return
     if (this.#options.rebindHandler) {
@@ -222,7 +222,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
     this.send({ type: 'rebind', headers: this.#lastRebindHeaders } as unknown as TOut)
   }
 
-  close(code?: number, reason?: string): void {
+  close(code?: number, reason?: string) {
     if (this.#currentState === 'closed') return
     this.#manualClosed = true
     this.#clearReconnectTimer()
@@ -237,7 +237,7 @@ export class WsClient<TOut = unknown, TIn = unknown> implements BidirectionalCli
   }
 }
 
-function resolveWsUrl(raw: string): string {
+function resolveWsUrl(raw: string) {
   if (/^wss?:\/\//i.test(raw)) return raw
   const base = typeof globalThis.location?.href === 'string' ? globalThis.location.href : undefined
   if (!base) return raw
@@ -246,6 +246,6 @@ function resolveWsUrl(raw: string): string {
   return url.toString()
 }
 
-export function createWsClient<TOut = unknown, TIn = unknown>(options: WsClientOptions): WsClient<TOut, TIn> {
+export function createWsClient<TOut = unknown, TIn = unknown>(options: WsClientOptions) {
   return new WsClient<TOut, TIn>(options)
 }

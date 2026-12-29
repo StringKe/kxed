@@ -39,11 +39,11 @@ function markAround(node: Node) {
   for (let panel = start?.closest(PANEL) ?? null; panel; panel = panel.parentElement?.closest(PANEL) ?? null) markErrors(panel)
 }
 
-function vertical(list: Element): boolean {
+function vertical(list: Element) {
   return list.getAttribute('aria-orientation') === 'vertical'
 }
 
-function tabsOf(list: Element): HTMLElement[] {
+function tabsOf(list: Element) {
   return Array.from(list.querySelectorAll<HTMLElement>(TAB))
 }
 

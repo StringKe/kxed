@@ -5,24 +5,24 @@ export interface LinkNavigateHost {
   navigate(url: string, loading?: HTMLElement, source?: HTMLAnchorElement): Promise<KxedResult>
 }
 
-export function multiSortUrl(link: HTMLAnchorElement): string | null {
+export function multiSortUrl(link: HTMLAnchorElement) {
   return link.dataset?.kxedMultiSortUrl ?? link.getAttribute?.('data-kxed-multi-sort-url') ?? null
 }
 
-export function isSameWindowLink(link: HTMLAnchorElement): boolean {
+export function isSameWindowLink(link: HTMLAnchorElement) {
   return !link.download && (!link.target || link.target.toLowerCase() === '_self')
 }
 
-export function isShiftMultiSort(link: HTMLAnchorElement, event: { shiftKey?: boolean }): boolean {
+export function isShiftMultiSort(link: HTMLAnchorElement, event: { shiftKey?: boolean }) {
   return Boolean(event.shiftKey && multiSortUrl(link))
 }
 
-export function canNavigateClick(link: HTMLAnchorElement, event: MouseEvent): boolean {
+export function canNavigateClick(link: HTMLAnchorElement, event: MouseEvent) {
   const allowShift = isShiftMultiSort(link, event)
   return !event.defaultPrevented && isSameWindowLink(link) && !event.metaKey && !event.ctrlKey && (!event.shiftKey || allowShift) && !event.altKey && event.button === 0
 }
 
-export function canNavigateKeydown(link: HTMLAnchorElement, event: KeyboardEvent): boolean {
+export function canNavigateKeydown(link: HTMLAnchorElement, event: KeyboardEvent) {
   return !event.defaultPrevented && isSameWindowLink(link) && event.key === 'Enter' && isShiftMultiSort(link, event) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat
 }
 

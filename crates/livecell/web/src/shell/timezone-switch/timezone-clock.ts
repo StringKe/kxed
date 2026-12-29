@@ -23,7 +23,7 @@ export const timezoneClockPlugin: KxedPlugin = {
   },
 }
 
-function detectBrowserTimeZone(override?: string): string | undefined {
+function detectBrowserTimeZone(override?: string) {
   if (override !== undefined) return normalizeTimeZone(override)
   try {
     return normalizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -32,7 +32,7 @@ function detectBrowserTimeZone(override?: string): string | undefined {
   }
 }
 
-function resolveLocalZoneLabel(root: Element | null, localTz: string): string {
+function resolveLocalZoneLabel(root: Element | null, localTz: string) {
   if (root) {
     for (const opt of root.querySelectorAll<HTMLElement>('[data-kxed-timezone-option]')) {
       const iana = normalizeTimeZone(opt.getAttribute('data-kxed-timezone-option') ?? '')

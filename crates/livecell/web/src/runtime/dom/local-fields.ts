@@ -4,7 +4,7 @@ let cachedScript: Element | null = null
 let cachedText: string | null = null
 let cachedPaths = new Set<string>()
 
-function readLocalPaths(anchor: Element | null): Set<string> {
+function readLocalPaths(anchor: Element | null) {
   const root = anchor?.closest?.('[data-livecell-page]') ?? (typeof document !== 'undefined' ? document.querySelector?.('[data-livecell-page]') : null)
   const script = root?.querySelector?.('script[type="application/json"][data-livecell-local]') ?? null
   if (!script) {
@@ -26,7 +26,7 @@ function readLocalPaths(anchor: Element | null): Set<string> {
   return cachedPaths
 }
 
-export function isLocalChoiceField(anchor: Element | null, path: string): boolean {
+export function isLocalChoiceField(anchor: Element | null, path: string) {
   if (!path) return false
   return readLocalPaths(anchor).has(path)
 }
@@ -46,7 +46,7 @@ export function tryLocalFieldClick(
   note: (el: EventTarget | null) => void,
   stage: (marker: string) => void,
   prefix: string,
-): boolean {
+) {
   hideClosingToast(action, target)
   const fieldPath = typeof params[0] === 'string' ? params[0] : ''
   if (!optimisticField || !fieldPath || !isLocalChoiceField(action, fieldPath)) return false
@@ -62,7 +62,7 @@ export function parseJsonArg(value: string | undefined, fallback: unknown) {
 }
 
 // 表格密度纯本地当帧切换，同时用 history.replaceState 同步网址参数（保留链接分享能力），不发服务端请求。
-export function handleLocalDensityChange(target: EventTarget | null): boolean {
+export function handleLocalDensityChange(target: EventTarget | null) {
   const input = target as HTMLInputElement | null
   const param = input?.dataset?.kxedDensitySelect
   if (!param) return false
