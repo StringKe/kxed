@@ -84,7 +84,7 @@ function syncTimeUi(root: HTMLElement, raw: string) {
     }
   }
   for (const chip of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-time-preset]'))) {
-    chip.setAttribute('aria-selected', chip.dataset.kxedTimePreset === raw ? 'true' : 'false')
+    chip.setAttribute('aria-pressed', chip.dataset.kxedTimePreset === raw ? 'true' : 'false')
   }
   roveTimeColumns(root)
 }
@@ -152,7 +152,7 @@ function dateEvent(root: HTMLElement, event: Event) {
   if (!picked) return
   const value = root.dataset.kxedTimeMode === 'datetime' ? `${picked}T${input.value.split('T')[1] || '00:00'}` : picked
   for (const peer of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-date]'))) {
-    peer.setAttribute('aria-selected', peer === day ? 'true' : 'false')
+    peer.parentElement?.setAttribute('aria-selected', peer === day ? 'true' : 'false')
     peer.tabIndex = peer === day ? 0 : -1
   }
   commitTemporal(root, input, value)

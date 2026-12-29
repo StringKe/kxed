@@ -1,5 +1,6 @@
 //! 图表岛屿渲染器：将 ECharts 选项载荷挂入 `JsIsland`，按需附带 `vendor/echarts.min.js`、`echarts-driver.js` 与 `chart.css`。
 
+use super::data_table::{self, Drill};
 use super::option::{self, BuiltOption};
 use super::{ChartRenderer, ChartTheme, ChartWidget};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -34,6 +35,8 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
         events_map.insert("legendChange".to_string(), json!(legend_change));
         allowed_events.push(legend_change.clone());
     }
+    let table = data_table::from_option(&built.option, &built.meta, chart.on_click.is_some());
+    let summary = table.summary(ctx);
     let payload = json!({
         "option": built.option,
         "meta": built.meta,
@@ -42,18 +45,29 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
         "ariaLabel": aria_label,
         "events": events_map,
     });
+    let mut wrapper = vec![("role", "img"), ("aria-label", aria_label.as_str())];
+    if let Some(summary) = &summary {
+        wrapper.push(("aria-description", summary.as_str()));
+    }
     render_echarts_island(
-        id,
+        id.clone(),
         payload,
         (
             chart.height.as_deref().unwrap_or(DEFAULT_CHART_HEIGHT),
             chart.min_height.as_deref(),
         ),
         &allowed_events,
-        &[("role", "img"), ("aria-label", &aria_label)],
+        &wrapper,
         ctx,
         sink,
     );
+    // 表放在 `role=img` 容器外面，容器里的内容读屏读不到。
+    let drill = chart.on_click.as_deref().map(|action| Drill {
+        action,
+        island: &id,
+        kind: ECHARTS_ISLAND_KIND,
+    });
+    table.render(&aria_label, drill.as_ref(), ctx, sink);
 }
 
 /// 供 `ChartWidget` 与 `GaugeChart` 共用的 ECharts `JsIsland` 渲染入口。

@@ -33,6 +33,8 @@ cargo run -- ai page plan --kind resource --goal "运营在订单页核对状态
 
 起步写法见 [Fly 页面配方](../../../crates/livecell/docs/FLY-DESIGN.md#页面配方)。完整接口见[界面参考](../../references/livecell.md)、[Fly 手册](../../../crates/livecell/docs/FLY.md)与[表单手册](../../../crates/livecell/docs/SDUI-FORMS.md)。
 
+键盘、读屏与应用要补的名称见[无障碍手册](../../../crates/livecell/docs/SDUI-ACCESSIBILITY.md)。
+
 ## 硬规则
 
 - 自定义渲染闭包（`TextColumn::html_with`、`TableWidgetColumn::format_html`、`view!`）里渲染组件。

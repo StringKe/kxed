@@ -243,10 +243,7 @@ pub(crate) fn render_confirm_modal(
     view: &FormConfirmView<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    crate::sdui::bundles::push_sdui_components(sink);
-    crate::sdui::bundles::push_ui_extras(sink);
     let eval_ctx = crate::sdui::resource::closure_ctx(ctx).with_render_ctx(ctx);
-    let close_label = eval_ctx.sdui("sdui-close");
     let cancel_label = view
         .confirm
         .cancel_label
@@ -266,6 +263,46 @@ pub(crate) fn render_confirm_modal(
         .color(view.confirm.color)
         .action(view.confirm_action.clone());
 
+    let details = &view.confirm.details;
+    let body = crate::view! {
+        @if !details.is_empty() {
+            <div class="kxed-modal-body">
+                <ul class="kxed-form-confirm-details">
+                    @for item in details {
+                        <li>{item.as_str()}</li>
+                    }
+                </ul>
+            </div>
+        }
+    };
+    let footer_actions = crate::sdui::Lazy::new(|s: &mut RenderSink<'_>| {
+        s.render(ctx.render_ref(&cancel_btn));
+        s.render(ctx.render_ref(&confirm_btn));
+    });
+    render_confirm_shell(
+        ctx,
+        view.confirm.title.as_str(),
+        view.confirm.description.as_deref(),
+        body,
+        footer_actions,
+        sink,
+    );
+}
+
+/// 受控确认弹窗的外壳。`footer` 里的取消按钮要带 `x-ref="formConfirmCancel"`，Escape、关闭键与点遮罩都点它。
+pub(crate) fn render_confirm_shell(
+    ctx: &RenderCtx<'_>,
+    title: &str,
+    description: Option<&str>,
+    body: impl RenderSsr,
+    footer: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    crate::sdui::bundles::push_sdui_components(sink);
+    crate::sdui::bundles::push_ui_extras(sink);
+    let close_label = crate::sdui::resource::closure_ctx(ctx)
+        .with_render_ctx(ctx)
+        .sdui("sdui-close");
     let heading_id = "kxed-form-confirm-heading";
     let description_id = "kxed-form-confirm-description";
     let mut panel_attrs = AttrBag::new()
@@ -274,18 +311,9 @@ pub(crate) fn render_confirm_modal(
         .aria("modal", "true")
         .aria("labelledby", heading_id)
         .tabindex(-1);
-    if view.confirm.description.is_some() {
+    if description.is_some() {
         panel_attrs = panel_attrs.aria("describedby", description_id);
     }
-
-    let title = view.confirm.title.as_str();
-    let description = view.confirm.description.as_deref();
-    let details = &view.confirm.details;
-    let footer_actions = crate::sdui::Lazy::new(|s: &mut RenderSink<'_>| {
-        s.render(ctx.render_ref(&cancel_btn));
-        s.render(ctx.render_ref(&confirm_btn));
-    });
-
     crate::view! {
         <div
             class="kxed-modal"
@@ -311,17 +339,9 @@ pub(crate) fn render_confirm_modal(
                 @if let Some(description) = description {
                     <p id={description_id} class="kxed-modal-description">{description}</p>
                 }
-                @if !details.is_empty() {
-                    <div class="kxed-modal-body">
-                        <ul class="kxed-form-confirm-details">
-                            @for item in details {
-                                <li>{item.as_str()}</li>
-                            }
-                        </ul>
-                    </div>
-                }
+                {body}
                 <div class={ElementKind::MODAL_FOOTER.default_classes()}>
-                    {footer_actions}
+                    {footer}
                 </div>
             </div>
         </div>

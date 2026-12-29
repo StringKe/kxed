@@ -59,6 +59,7 @@
 
   .kxed-richtext-tab:focus-visible,
   .kxed-richtext-button:focus-visible,
+  .kxed-richtext-image-alt:focus-visible,
   .kxed-richtext-status:focus-visible {
     outline: var(--kxed-focus-outline);
     outline-offset: var(--kxed-focus-offset-inset);
@@ -200,6 +201,19 @@
     .kxed-richtext-image[data-state="failed"] & {
       color: var(--kxed-danger-text);
     }
+  }
+
+  /* 独占一行，排在文件名与按钮下面。 */
+  .kxed-richtext-image-alt {
+    flex: 1 1 100%;
+    min-width: 0;
+    min-height: var(--kxed-control-height-sm);
+    padding: 0 var(--kxed-space-3);
+    border: 1px solid var(--kxed-control-border);
+    border-radius: var(--kxed-radius);
+    background: var(--kxed-input-bg, var(--kxed-surface));
+    color: inherit;
+    font-size: var(--kxed-font-size-sm);
   }
 
   .kxed-richtext-count {

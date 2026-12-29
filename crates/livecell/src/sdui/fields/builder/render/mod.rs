@@ -39,10 +39,9 @@ impl Builder {
         if !self.field.visible.get(&prepared.ctx()) {
             if crate::sdui::schema::nested::collecting_hidden(ctx) {
                 let ctx = prepared.ctx();
-                let locked = !self.field.is_interactive(&ctx);
                 for (index, block) in blocks.iter().enumerate() {
                     let scope = format!("{}.{}", prepared.name, index);
-                    let block_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    let block_ctx = self.field.lock_items(&ctx, ctx.for_scope(&scope));
                     block.schema.get(&block_ctx).render(&block_ctx, sink);
                 }
             } else {
@@ -146,7 +145,7 @@ impl Builder {
     ) {
         let (key, kind) = identity;
         let scope = format!("{}.{}", prepared.name, index);
-        let block_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
+        let block_ctx = self.field.lock_items(ctx, ctx.for_scope(&scope));
         let mut shell_attrs = AttrBag::new()
             .class(ElementKind::BUILDER_BLOCK.default_classes())
             .data("livecell-key", format!("builder:{}:{key}", prepared.name))

@@ -1,4 +1,4 @@
-//! List 的批量操作条：只在选中非空时出现，数量走 `aria-live`，清除选择经 store 往返后集合为空，批量动作按选中数禁用或先弹确认。
+//! List 的批量操作条：只在选中非空时出现，数量交给读屏播报，清除选择经 store 往返后集合为空，批量动作按选中数禁用或先弹确认。
 
 use super::{loaded, people, people_list, render_with};
 use crate::sdui::list::ListState;
@@ -39,7 +39,7 @@ async fn the_bar_announces_the_count_and_offers_select_all_until_complete() {
         &json!({"$list": {"people": {"selected": ["1", "3"]}}}),
     );
     let count = tag_around(&html, "kxed-action-bar-count");
-    assert!(count.contains("aria-live=\"polite\""));
+    assert!(count.contains("data-kxed-say=\"\""));
     assert!(html.contains("><!--kx:t-->2 selected<!--/kx:t--></span>"));
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"group\""));
     assert!(html.contains("aria-label=\"Bulk actions\""));

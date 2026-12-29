@@ -130,6 +130,7 @@ impl<R: ResourceContract> ListPage<R> {
         let mut table = self
             .resource
             .table_for(&self.table)
+            .default_name(self.page.current_heading())
             .stacked_on_narrow()
             .pagination_mode(R::pagination_mode())
             .filters_layout_or(PanelDefaults::current().current_filters_layout())

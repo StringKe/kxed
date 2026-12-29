@@ -21,7 +21,7 @@ cargo xtask release --list
 | --- | --- |
 | 只删除引用 | 直接返回 |
 | 所有更新均从已知基线快进到当前 `HEAD`，每次变更仅涉及普通、不可执行的 `*.md` 或 `docs/design/` 下的 `*.pen` | `cargo xtask docs-check --strict-prose` |
-| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh)。包含 `crates/livecell/web/` 时，编译前先在该目录运行 `vp check`。最后运行 `cargo xtask code-shape` |
+| 其他更新 | [按 edition 检查改动的 Rust 文件](../../.githooks/rustfmt.sh)，再[检查直接改动的包](../../.githooks/check-crates.sh)。包含 `crates/livecell/web/` 时，编译前先在该目录运行 `vp check` 和 axe 与焦点用例（`vp test run` 按文件名筛选，需要本机有 Chrome）。最后运行 `cargo xtask code-shape` |
 
 例如只改 `crates/core/src/lib.rs`，钩子只选择 `kxed-core`。要单独复现这次编译检查，运行以下命令。
 

@@ -186,4 +186,19 @@
       transform: translateX(calc(-100% * var(--kxed-dir)));
     }
   }
+
+  @media (forced-colors: active) {
+    .kxed-slider-track::before {
+      background: CanvasText;
+    }
+
+    .kxed-slider-bar,
+    .kxed-slider-mark[data-kxed-filled="true"] {
+      background: Highlight;
+    }
+
+    .kxed-slider-root[data-disabled="true"] .kxed-slider-bar {
+      background: GrayText;
+    }
+  }
 }

@@ -61,8 +61,12 @@ impl DateRangeFilter {
             .attr("x-on:click.outside", "close()")
             .attr("x-on:keydown.escape", "escape($event)");
 
+        let trigger_id = format!("{panel_id}-trigger");
+        let text_id = format!("{panel_id}-text");
         let mut panel_attrs = calendar_popover_motion(AttrBag::new())
             .id(&panel_id)
+            .role("dialog")
+            .aria("label", self.label(ctx))
             .class("kxed-calendar kxed-range-calendar")
             .data("kxed-calendar-view", "day")
             .attr("x-show", "open")
@@ -74,7 +78,9 @@ impl DateRangeFilter {
         let trigger_attrs = trigger_base(
             AttrBag::new()
                 .class(ElementKind::INPUT.default_classes())
-                .aria("label", self.label(ctx)),
+                .id(&trigger_id)
+                .aria("label", self.label(ctx))
+                .aria("labelledby", format!("{trigger_id} {text_id}")),
             &panel_id,
             true,
         );
@@ -95,7 +101,7 @@ impl DateRangeFilter {
         let trigger_view = Lazy::new(|s: &mut RenderSink<'_>| {
             render_trigger(
                 &trigger_attrs,
-                |s| render_range_text(&from, &sep_text, &to, s),
+                |s| render_range_text(&text_id, &from, &sep_text, &to, s),
                 s,
             );
         });

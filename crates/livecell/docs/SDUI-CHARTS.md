@@ -161,6 +161,7 @@ fn summary(trend: &[f64]) -> Widgets {
 - **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。
 - **图表选项** `option_patch` 深合并配置。`renderer` 选 Canvas 或 SVG，`theme` 选 Auto、Light 或 Dark。用 `without_legend` 隐藏图例。
 - **图表事件** `on_click` 与 `on_legend_change` 把点击和图例变更传给服务端。
+- **等价数据表** `ChartWidget` 与 `HeatmapOverlay` 在图形下方带一张折叠的数据表，最多列 500 行。配了 `on_click` / `on_point_click` 时，项目列是按钮，回传参数与点击图形一致。原始选项只读取 `series[].data` 与桑基 `links`。
 - **单卡状态与时效** 支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）。宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
 
 ### 饼图、仪表盘与半圆进度

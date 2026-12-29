@@ -81,7 +81,7 @@ impl Calendar {
             })
             .collect();
         sink.render(view! {
-            <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
+            <table role="grid" class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
                 <thead>
                     <tr>
                         @for (col, weekday) in &columns key=*col {
@@ -145,10 +145,9 @@ impl Calendar {
         let mut button = tabindex(AttrBag::new(), stop == Some(date))
             .attr("type", "button")
             .class(ElementKind::CALENDAR_DAY.default_classes())
-            .data("kxed-day", &iso)
-            .aria("selected", if selected { "true" } else { "false" });
+            .data("kxed-day", &iso);
         if date == civil::today() {
-            button = button.data("today", "true");
+            button = button.data("today", "true").aria("current", "date");
         }
         if date.is_weekend() {
             button = button.data("weekend", "true");
@@ -176,7 +175,7 @@ impl Calendar {
         }
         let day_text = date.day.to_string();
         sink.render(view! {
-            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+            <td class={ElementKind::CALENDAR_CELL.default_classes()} aria-selected={if selected { "true" } else { "false" }}>
                 <button ..button>{&day_text}</button>
             </td>
         });

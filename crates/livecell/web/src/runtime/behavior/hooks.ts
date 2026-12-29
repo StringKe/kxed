@@ -6,6 +6,7 @@ import type { KxedViewPatchOp } from '#runtime/dom/patch-apply'
 import { createViewPatcher, type KxedViewPatcher } from '#runtime/dom/view-patcher'
 import type { WirePatchFrame } from '#runtime/protocol/index'
 import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedPlugin } from './contract'
+import { rememberFocus } from './focus-keeper'
 import { KxedFrameScheduler } from './frame-scheduler'
 import { holdLeaving } from '#runtime/ui/leaving'
 import { isStreamPair, mergeStreamChildren } from '#runtime/dom/stream'
@@ -98,6 +99,12 @@ export class KxedHooks {
     }
   }
 
+  // 弹窗先回到页面里的原位再记焦点：弹窗随它所在的行一起消失时，按行的位置找接替者。
+  #beforeUpdate() {
+    modalStack.suspendPortals()
+    rememberFocus()
+  }
+
   eventId() {
     return randomToken() + '-' + (++this.#sequence).toString(36)
   }
@@ -146,7 +153,7 @@ export class KxedHooks {
       this.#patchers.set(element, patcher)
     }
     this.emit('morph.updating', { target, element, ops })
-    modalStack.suspendPortals()
+    this.#beforeUpdate()
     let applied = false
     try {
       const result = patcher.applyBatch(ops, seq)
@@ -180,7 +187,7 @@ export class KxedHooks {
       this.#patchers.set(element, patcher)
     }
     this.emit('morph.updating', { target, element, frame })
-    modalStack.suspendPortals()
+    this.#beforeUpdate()
     let applied = false
     let scope = element
     try {
@@ -197,7 +204,7 @@ export class KxedHooks {
 
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
-    modalStack.suspendPortals()
+    this.#beforeUpdate()
     const restore = holdLeaving(target, element, html)
     const streams: Array<[Element, Element]> = []
     let updated = element

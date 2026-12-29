@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
-import { launch, openRowDelete, signIn } from './support'
+import { expectAccessible, launch, openRowDelete, signIn } from './support'
 
 // 订单回收站挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 每个用例新建一张自己的订单，引用号带时间戳，重复运行不撞唯一约束。
@@ -23,6 +23,7 @@ async function deleteFromList(page: Page, reference: string) {
   await openRowDelete(page, row)
   const confirm = page.getByRole('dialog')
   await confirm.getByText('You can restore it from the trash.').waitFor()
+  await expectAccessible(page)
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
   await row.waitFor({ state: 'detached' })
 }
@@ -45,6 +46,7 @@ describe('fly-tenant 订单回收站', () => {
       await deleteFromList(page, reference)
       await Promise.all([page.waitForURL('**/t/acme/orders?trashed=1'), page.getByRole('link', { name: 'Trash', exact: true }).click()])
       await page.getByRole('heading', { name: 'Deleted Orders' }).waitFor()
+      await expectAccessible(page)
       expect(await page.getByRole('link', { name: 'New Order' }).count(), '回收站没有新建入口').toBe(0)
       const row = page.getByRole('row').filter({ hasText: reference })
       expect(await row.getByRole('link').count(), '已删除的订单没有可打开的详情页').toBe(0)

@@ -89,7 +89,7 @@ it('点击复制按钮后用通知、短暂的已复制状态与 polite 实时�
       expect(await toast(page)).toStrictEqual([['success', 'Copied']])
       expect(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied'))).toBe('true')
       expect(await page.textContent('#copy')).toBe('Copied!')
-      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent)).toBe('Copied')
+      expect(await page.evaluate(() => document.querySelector('#kxed-announce-polite[role="log"][aria-live="polite"]')?.textContent)).toBe('Copied')
       await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
       expect(await page.textContent('#copy')).toBe('copy')
       await page.waitForFunction(() => !document.querySelector('.kxed-notification'), undefined, { timeout: 8000 })
@@ -103,7 +103,7 @@ it('点击复制按钮后用通知、短暂的已复制状态与 polite 实时�
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="danger"]'))
       expect((await toast(page))[0][1]).toMatch(/Could not copy/)
       expect(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied'))).toBe('false')
-      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent ?? '')).toMatch(/Could not copy/)
+      expect(await page.evaluate(() => document.querySelector('#kxed-announce-polite')?.textContent ?? '')).toMatch(/Could not copy/)
     },
     { init: denied },
   )

@@ -271,3 +271,50 @@
     --kxed-option-font-size: var(--kxed-font-size-xl);
   }
 }
+
+/* 强制色模式抹掉阴影、把作者的底色换成页面底色：焦点、选中、分隔线与拖拽落点改用系统色。放在最高层，盖过组件里的 outline: none。 */
+@layer shell {
+  @media (forced-colors: active) {
+    :focus-visible:not([data-kxed-pointer-focus], .kxed-tree-item) {
+      outline: var(--kxed-focus-width) solid CanvasText;
+    }
+
+    :is([aria-selected="true"], [aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-kxed-active="true"], [role="menuitemradio"][aria-checked="true"], [role="radio"][aria-checked="true"], .kxed-fly-app-current, .kxed-tenant-switcher-current):not(.kxed-tree-item, :focus-visible),
+    .kxed-tree-item[aria-selected="true"] > .kxed-tree-row,
+    :is(.kxed-segmented input, .kxed-toggle-button input):checked:not(:focus-visible) + * {
+      outline: var(--kxed-focus-width) solid Highlight;
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
+
+    :is(.kxed-divider-line, .kxed-divider-vertical, .kxed-menu-divider, .kxed-account-nav-divider, .kxed-topbar-divider),
+    :is(.kxed-timeline-rail, .kxed-version-rail, .kxed-select-group-label)::after,
+    .kxed-segmented label + label::before {
+      background: CanvasText;
+    }
+
+    :is([data-kxed-drop-position="before"] > :is(td, th), [data-kxed-drop="before"] > .kxed-tree-row, :is(.kxed-repeater-item, .kxed-repeater-simple-item)[data-kxed-drop-position="before"]) {
+      border-block-start: var(--kxed-focus-width) solid Highlight;
+    }
+
+    :is([data-kxed-drop-position="after"] > :is(td, th), [data-kxed-drop="after"] > .kxed-tree-row, :is(.kxed-repeater-item, .kxed-repeater-simple-item)[data-kxed-drop-position="after"]) {
+      border-block-end: var(--kxed-focus-width) solid Highlight;
+    }
+
+    .kxed-close-button {
+      border: 1px solid ButtonText;
+    }
+
+    .kxed-stat-meter {
+      outline: 1px solid CanvasText;
+
+      > span {
+        background: Highlight;
+      }
+    }
+
+    /* 这几块的底色就是内容本身。 */
+    :is(.kxed-color-swatch, .kxed-color-saturation, .kxed-color-hue, .kxed-color-swatch-item) {
+      forced-color-adjust: none;
+    }
+  }
+}

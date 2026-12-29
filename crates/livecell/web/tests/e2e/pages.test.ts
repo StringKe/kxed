@@ -28,3 +28,16 @@ for (const mode of MODES) {
     })
   }
 }
+
+const NARROW = { ...MODES[0], name: '320', viewport: { width: 320, height: 800 } }
+
+for (const path of PAGES) {
+  it.concurrent(`${path} 在 320px 宽下没有横向溢出`, async () => {
+    const opened = await open(browser, path, NARROW)
+    try {
+      expect(await horizontalOverflow(opened.page), path).toBeLessThanOrEqual(0)
+    } finally {
+      await opened.close()
+    }
+  })
+}

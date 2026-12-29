@@ -44,6 +44,16 @@
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
+  .kxed-tree-row > .kxed-menu {
+    margin-inline-start: auto;
+  }
+
+  .kxed-tree-moved,
+  .kxed-tree-move-reason {
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+  }
+
   .kxed-tree-item {
     position: relative;
     outline: none;

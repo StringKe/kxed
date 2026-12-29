@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { MODES, launch, open, within } from './support'
+import { MODES, expectAccessible, launch, open, within } from './support'
 
 // 可清除 Select 的清除键：点击要冒泡到 document 由 runtime 发出 FIELD_SELECT，服务端清空值后重渲染也保持为空；清除键与箭头并排。
 const [LIGHT] = MODES
@@ -27,6 +27,7 @@ it('可搜索 Select 在触发输入框里过滤，方向键移到选项后按 E
     await dropdown.waitFor()
     expect(await dropdown.locator('.kxed-options-search').count(), '浮层里没有第二个搜索框').toBe(0)
     expect(await input.evaluate((el) => el === document.activeElement), '焦点留在触发输入框').toBe(true)
+    await expectAccessible(page)
 
     await input.pressSequentially('zz')
     await field.locator('.kxed-select-empty').waitFor()

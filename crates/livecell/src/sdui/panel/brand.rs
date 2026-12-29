@@ -101,21 +101,13 @@ impl Brand {
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let name = self.name.get(ctx);
         let hidden = self.hidden_name.get(ctx) || self.wordmark.is_some();
-        let frame = Frame {
-            name: &name,
-            hidden,
-            wordmark: self.wordmark.is_some(),
-        };
         let url = self.url.as_ref().map(|u| u.get(ctx));
         let is_link = url.as_deref().is_some_and(crate::sdui::url::is_safe_href);
         let mut attrs = AttrBag::new().class(ElementKind::BRAND.default_classes());
         if let Some(href) = url.as_deref().filter(|_| is_link) {
             attrs = attrs.attr("href", href).data("livecell-navigate", "");
         }
-        if frame.hidden {
-            attrs = attrs.aria("label", frame.name);
-        }
-        if frame.wordmark {
+        if self.wordmark.is_some() {
             attrs = attrs.data("kxed-wordmark", "");
         }
         let attrs_ref = &attrs;
@@ -127,17 +119,21 @@ impl Brand {
         let logo_ref = logo_val.as_ref();
         let wordmark_val = self.wordmark.as_ref().map(|w| w.get(ctx));
         let wordmark_ref = wordmark_val.as_ref();
+        // 名称藏起来时 logo 里可能有看得见的产品名，它要一起进可访问名，语音控制才能照着念。
+        let logo_hidden = (!hidden).then_some("true");
         let render_body = Lazy::new(|s: &mut RenderSink<'_>| {
             view! {
                 @if let Some(logo) = logo_ref {
-                    <span class={logo_class} aria-hidden="true">{logo}</span>
+                    <span class={logo_class} aria-hidden={logo_hidden}>{logo}</span>
                 } else {
                     {Lazy::new(|inner| render_initial(name_ref, inner))}
                 }
                 @if let Some(wordmark) = wordmark_ref {
                     <span class={wordmark_class} aria-hidden="true">{wordmark}</span>
                 }
-                @if !hidden {
+                @if hidden {
+                    <span class="kxed-sr-only">{name_ref}</span>
+                } else {
                     <span class={name_class}>{name_ref}</span>
                 }
             }
@@ -156,12 +152,6 @@ impl Brand {
         }
         push_style(sink, crate::sdui::style!(file: "assets/panel-brand.css"));
     }
-}
-
-struct Frame<'a> {
-    name: &'a str,
-    hidden: bool,
-    wordmark: bool,
 }
 
 /// 一张或明暗两张图片；明暗由 panel-brand.css 按当前配色显示其中一张。地址与正文图片走同一道白名单，被拒的那张不渲染。

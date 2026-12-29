@@ -272,7 +272,11 @@ async fn a_burst_of_signals_is_counted_once_per_window() {
     assert!(shows(&merged, "6"), "{merged}");
     assert_eq!(orders.calls("alice"), counted + 1);
     let alerts = pushed(&mut connected);
-    assert_eq!(alerts.matches(" new, ").count(), 1, "{alerts}");
+    assert_eq!(
+        alerts.matches("data-notification-id=").count(),
+        1,
+        "{alerts}"
+    );
     assert!(alerts.contains("Orders: 5 new, 6 in total"), "{alerts}");
 
     orders.set("alice", 7);

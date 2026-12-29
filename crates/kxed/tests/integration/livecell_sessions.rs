@@ -79,13 +79,9 @@ async fn browser_cookie_mounts_multiple_pages_in_one_livecell_session() {
         .unwrap();
     let second_message = message(&mut second_socket).await;
     assert_eq!(second_message["event_id"], "notify-second");
-    assert_eq!(
-        second_message
-            .to_string()
-            .matches("page notification")
-            .count(),
-        1
-    );
+    let second_message = second_message.to_string();
+    assert!(second_message.contains("page notification"));
+    assert_eq!(second_message.matches("data-notification-id=").count(), 1);
 
     first_socket.close(None).await.unwrap();
     second_socket.close(None).await.unwrap();

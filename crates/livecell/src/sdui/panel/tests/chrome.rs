@@ -128,7 +128,7 @@ fn brand_renders_both_themed_images_and_a_wordmark_stands_in_for_the_name() {
     assert!(html.contains("class=\"kxed-brand-wordmark\""), "{html}");
     assert!(html.contains("data-kxed-wordmark"), "{html}");
     assert!(
-        html.contains("aria-label=\"Kxed\""),
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Kxed<!--/kx:t--></span>"),
         "名称只剩可访问名：{html}"
     );
     assert!(!html.contains("kxed-brand-name"), "{html}");

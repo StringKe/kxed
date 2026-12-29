@@ -19,7 +19,7 @@ const root = (
   flags: string,
   inner: string,
 ) => `<div id="${id}" class="kxed-file-upload" data-upload-entry="${entry}" ${flags} x-data="kxedUploadStatus({field:'field:${id}',preview:true})" x-bind:data-uploading="uploading" x-bind:data-failed="failed" data-failed-label="上传失败" data-too-large-label="文件过大" ${events}>${inner}
-  <div class="kxed-upload-error" id="${id}-error" x-show="failed" x-cloak role="alert"><span x-text="errorMessage"></span><button type="button" id="${id}-retry" x-on:click="retry()" x-show="retryable">重试</button><button type="button" id="${id}-dismiss" x-on:click="dismiss()">移除</button></div></div>`
+  <div class="kxed-upload-error" id="${id}-error" x-show="failed" x-cloak><span x-text="errorMessage"></span><button type="button" id="${id}-retry" x-on:click="retry()" x-show="retryable">重试</button><button type="button" id="${id}-dismiss" x-on:click="dismiss()">移除</button></div></div>`
 const input = (id: string, attrs: string) => `<input data-livecell-upload="field:${id}" id="${id}-input" type="file" name="${id}" ${attrs}>`
 const hint = '<span class="kxed-upload-hint"><span>支持 JPEG, PNG</span><span>单个不超过 5.0 MB</span><span>建议 1200 × 675 px</span><span>比例 16:9</span></span>'
 const progress = '<div class="kxed-image-tile-progress" x-show="uploading" x-cloak><progress max="100" x-bind:value="progress"></progress><span x-text="progress + \'%\'"></span></div>'

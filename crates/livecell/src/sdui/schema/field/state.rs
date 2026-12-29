@@ -145,7 +145,7 @@ impl Field {
             return Vec::new();
         }
         // 取值不进提交面的字段以锁定状态求规则，准入规则据此放过用户改不了的存量取值。
-        let ctx = ctx.locked_if(!self.is_saved(&ctx));
+        let ctx = ctx.locked_by(!self.is_saved(&ctx), false);
         let mut messages = Vec::new();
         if self.required.get(&ctx) && is_empty_value(value.as_ref()) {
             push_unique(&mut messages, self.required_text(&ctx));

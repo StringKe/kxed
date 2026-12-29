@@ -105,7 +105,11 @@ async fn notification_renderers_can_reenter_the_same_lane_at_every_entry() {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(html.matches("nested").count(), 1, "{entry}");
+        assert_eq!(
+            html.matches("aria-label=\"nested\"").count(),
+            1,
+            "{entry}: {html}"
+        );
     }
 }
 

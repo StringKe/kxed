@@ -191,7 +191,7 @@ impl Builder {
 /// 一次渲染里每块能出现哪些按钮，以及块体是表单还是预览。
 pub(super) struct BlockPlan {
     pub count: usize,
-    /// 字段禁用或只读时为假：不出排序、复制、删除与 block picker，块里的子字段按禁用渲染。
+    /// 字段禁用或只读时为假：不出排序、复制、删除与 block picker，块里的子字段随外层按禁用或只读渲染。
     pub interactive: bool,
     pub cloneable: bool,
     pub addable: bool,

@@ -1,6 +1,7 @@
 //! 扇区图、漏斗图、热力图、仪表盘与高级分析图谱（桑基、箱线、散点、自定义 ECharts）合同测试。
 
 mod advanced;
+mod data_table;
 mod funnel;
 mod gauge;
 mod geometry;

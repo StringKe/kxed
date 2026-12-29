@@ -84,10 +84,10 @@ export function isFormControl(node?: Node | null): node is HTMLInputElement | HT
   return node?.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName)
 }
 
-/** 表格的列设置与筛选面板。写成 `:is()`，调用方后接的 `[open]` 才对两种面板都生效。 */
-export const CLIENT_DETAILS = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)'
+/** 表格的列设置与筛选面板、图表的数据表。写成 `:is()`，调用方后接的 `[open]` 才对每一种都生效。 */
+export const CLIENT_DETAILS = ':is(details.kxed-table-column-toggle, details.kxed-table-filter-panel, details.kxed-chart-data)'
 
-// 列设置与筛选面板的开合只存在于浏览器：服务端从不渲染 open，勾选后的重绘不能把用户刚展开的面板收起。
+// 这几种折叠的开合只存在于浏览器：服务端从不渲染 open，勾选或下钻后的重绘不能把用户刚展开的内容收起。
 export function isClientOpenState(el: Element, attrName: string) {
   return attrName === 'open' && el.matches(CLIENT_DETAILS)
 }
@@ -105,6 +105,13 @@ const CLIENT_OWNED_ATTRS = new Set(['data-kxed-range-phase', 'data-kxed-range-mo
 
 export function isClientOwnedAttr(attrName: string) {
   return CLIENT_OWNED_ATTRS.has(attrName)
+}
+
+/** 换页或焦点丢失后由 runtime 聚焦的标题与区域：tabindex 是浏览器补的，morph 照服务端摘掉它，焦点又会丢到 body。 */
+export const FOCUS_ANCHOR = 'data-kxed-focus-anchor'
+
+export function isClientFocusAnchor(el: Element, attrName: string) {
+  return attrName === FOCUS_ANCHOR || (attrName === 'tabindex' && el.hasAttribute(FOCUS_ANCHOR))
 }
 
 // Alpine 初始化后去掉 x-cloak，服务端 HTML 却每次都带着。morph 补回去会让元素整块隐藏到 Alpine 下一个微任务再清掉为止，期间一次强制排版就让文档变矮、滚动位置被收回顶部。不在文档里的节点（template 内容）还没初始化，照常保留。

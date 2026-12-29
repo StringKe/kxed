@@ -3,7 +3,9 @@ use crate::sdui::fields::autocomplete::listbox::{
     ROOT, TAG_LIST, render_combobox_chevron, tag_list_id,
 };
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size, field::FieldChrome};
-use crate::sdui::tree::{TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode, render_tree};
+use crate::sdui::tree::{
+    MoveLabels, TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode, render_tree,
+};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 impl TreeSelect {
@@ -73,6 +75,7 @@ impl TreeSelect {
                     close_on_select: binding.mode == ValueMode::Single,
                     empty_message: self.empty_message.get(&ctx),
                     no_match_message: self.no_match_message.get(&ctx),
+                    move_labels: MoveLabels::new(&ctx),
                 };
                 (search_label, placeholder, searchable, search_text, markup)
             });
@@ -129,7 +132,7 @@ impl TreeSelect {
             .merge(trigger_state);
         if self.field.is_disabled(ctx) {
             trigger = trigger.aria("disabled", "true").tabindex(-1);
-        } else if self.field.readonly.get(ctx) {
+        } else if self.field.is_readonly(ctx) {
             trigger = trigger.aria("readonly", "true").tabindex(0);
         } else {
             trigger = trigger

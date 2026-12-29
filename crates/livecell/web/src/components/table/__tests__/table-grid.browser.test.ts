@@ -285,7 +285,7 @@ it('单元格焦点支持方向键移动与 Ctrl+C 复制，有文本选区时�
       const feedback = await page.evaluate(() => ({
         copiedAttr: document.getElementById('c00')?.getAttribute('data-kxed-copied'),
         toast: document.querySelector('.kxed-notification[data-level="success"]')?.textContent?.trim() ?? '',
-        live: document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent ?? '',
+        live: document.querySelector('#kxed-announce-polite[role="log"][aria-live="polite"]')?.textContent ?? '',
       }))
       expect(feedback.copiedAttr).toBe('true')
       expect(feedback.toast).toMatch(/Copied/)

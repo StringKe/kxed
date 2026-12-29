@@ -13,6 +13,8 @@ type Capabilities = Awaited<ReturnType<KxedRequestHost['capabilities']>>
 
 const createUploadTransport = (deadlines: () => UploadDeadlines) => new UploadTransport(deadlines)
 
+vi.mock('#runtime/ui/announce', () => ({ announce: () => {} }))
+
 afterEach(() => {
   vi.useRealTimers()
 })

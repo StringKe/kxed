@@ -128,6 +128,11 @@ async fn reorder_and_expand_buttons_name_their_row() {
             "{name}: {html}"
         );
     }
+    // 点下后念出的新位置：第一行下移到 2，第二行上移到 1；走不通的方向不带。
+    for position in [1, 2] {
+        let mark = format!("data-livecell-moved=\"{position}\"");
+        assert_eq!(html.matches(&mark).count(), 1, "{mark}: {html}");
+    }
 }
 
 #[tokio::test]

@@ -196,6 +196,16 @@ async fn rollback_requires_reason_confirms_and_detects_optimistic_lock_conflict(
     assert!(dialog_html.contains("data-rollback-dialog=\"true\""));
     assert!(dialog_html.contains("回滚到这个版本？"));
     assert!(dialog_html.contains("回滚影响预览"));
+    // 用表单确认弹窗：对话框有名称，焦点与 Escape 由 kxedFormConfirm 管，取消键是它点的那一个。
+    for part in [
+        "x-data=\"kxedFormConfirm()\"",
+        "role=\"dialog\"",
+        "aria-labelledby=\"kxed-form-confirm-heading\"",
+        "x-ref=\"formConfirmCancel\"",
+        "确认回滚",
+    ] {
+        assert!(dialog_html.contains(part), "{part}: {dialog_html}");
+    }
 
     // 未填原因提交被拦截。
     page.call(ACTION_VERSION_CONFIRM_ROLLBACK, [])

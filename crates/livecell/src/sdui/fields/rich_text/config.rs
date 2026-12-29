@@ -14,6 +14,7 @@ const TEXT: &[(&str, &str, Option<&str>)] = &[
     ("phoneWidth", "sdui-richtext-phone-width", None),
     ("desktopWidth", "sdui-richtext-desktop-width", None),
     ("images", "sdui-richtext-images", None),
+    ("imageAlt", "sdui-richtext-image-alt", None),
     ("line", "sdui-richtext-line", Some("line")),
     ("imageReady", "sdui-richtext-image-ready", None),
     ("imagePending", "sdui-richtext-image-pending", None),

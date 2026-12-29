@@ -48,8 +48,9 @@ function markAround(node: Node) {
   for (let panel = start?.closest(PANEL) ?? null; panel; panel = panel.parentElement?.closest(PANEL) ?? null) markErrors(panel)
 }
 
+// 有可关闭页签时 role="tablist" 不在页签条上，方向改写在 data-kxed-orientation。
 function vertical(list: Element) {
-  return list.getAttribute('aria-orientation') === 'vertical'
+  return list.matches('[aria-orientation="vertical"],[data-kxed-orientation="vertical"]')
 }
 
 function tabsOf(list: Element) {

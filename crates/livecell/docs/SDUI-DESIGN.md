@@ -224,7 +224,7 @@
 | active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级。其余可点控件与条目行见尺寸表说明 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 输入框类边框不变，换 `--kxed-disabled` 底色与 `--kxed-disabled-color` 字色，整体 opacity 0.6，`cursor: not-allowed`。勾选与开关另用 disabled 边框，不用透明度。按钮与图标按钮亮色没有边框，暗色下底色与卡片相同，用 `--kxed-disabled-border` 描边。分页键保留底色与描边，整体 opacity 0.4，暗色描边换 `--kxed-border-hover` |
-| readonly | 输入框类外观与可编辑相同，只隐藏插入光标，仍可聚焦复制；要让锁定字段看得出来，改用 disabled。选择类控件渲染为 `disabled` 加 `data-kxed-readonly="true"`，未选中项换 `--kxed-readonly` 底色 |
+| readonly | 输入框类外观与可编辑相同，只隐藏插入光标，仍可聚焦复制；要让锁定字段看得出来，改用 disabled。选择类控件带 `data-kxed-readonly="true"`，仍可聚焦、不带 `disabled`，未选中项换 `--kxed-readonly` 底色 |
 | busy | `aria-busy` 加 `aria-disabled`（不设原生 `disabled`），往返超 `--kxed-delay-busy` 才显示忙碌态 |
 | selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 600。分页当前页是主色 filled。下拉选项另见下一行 |
 | 下拉选项 | 已选中不换底色与字重，文字保持正文色：单选、自动补全、树形选择与级联末级在行尾画勾，多选在行首画复选框。悬停浅灰底（亮色 gray-0，暗色 dark-7），键盘当前项主色实心白字，级联已展开的上级是浅灰底（亮色 gray-1，暗色 dark-6）。适用于 `Select`、`Autocomplete`、`Cascader`、`TreeSelect`、表格筛选与分页条数下拉。`TagsInput` 的候选是浏览器原生 datalist，不受这组样式控制 |
@@ -233,7 +233,8 @@
 | empty、filtered-empty、error、forbidden | 分开渲染：没有记录给说明与引导动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 
 - **选择类只读**
-  - `choice_control_attributes(ChoiceControlKind)` 输出 `disabled` 与 `data-kxed-readonly="true"`（见 [LIVECELL-COMPONENT 3.4](LIVECELL-COMPONENT.md#34-控件属性与-wrap)）。
+  - `choice_control_attributes(ChoiceControlKind)` 输出 `data-kxed-readonly="true"`（见 [LIVECELL-COMPONENT 3.4](LIVECELL-COMPONENT.md#34-控件属性与-wrap)）。浏览器不认这些控件的 `readonly`，改值动作由首屏脚本 `theme.js` 取消。
+  - 单选组在 `radiogroup` 上挂 `aria-readonly`。
   - `Cascader`/`TreeSelect`/`RichText` 挂 `aria-readonly`。
 
 ## 新组件检查清单

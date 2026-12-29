@@ -2,7 +2,7 @@ import type { KxedBrowser } from '#runtime/behavior/contract'
 import { validateUploadFiles } from '#components/upload'
 import type { RichTextConfig } from './config'
 import { KEY } from './media'
-import { anchorAt, insertImage, removeUrl, replaceUrl, type Anchor } from './mutate'
+import { anchorAt, describeUrl, insertImage, removeUrl, replaceUrl, type Anchor } from './mutate'
 import { imageRefs, type ImageRef } from './references'
 import type { Surface } from './surface'
 
@@ -17,6 +17,7 @@ export interface ImageRow {
   line: number
   error: string
   thumbnail: string
+  alt: string | null
 }
 
 interface Job {
@@ -230,14 +231,22 @@ export class Images {
     this.#changed()
   }
 
+  describe(url: string, alt: string) {
+    this.#surface.whenIdle(() => {
+      describeUrl(this.#surface, url, alt)
+      this.refresh()
+      this.#changed()
+    })
+  }
+
   rows() {
     const listed = this.#refs.map((ref): ImageRow => {
       const job = this.#jobs.get(ref.url)
       const local = ref.kind === 'local'
-      return { key: ref.url, name: ref.kind === 'data' ? 'data:' : ref.url, line: ref.line, state: job?.state ?? (this.#unresolved(ref) ? 'pending' : 'ready'), error: job?.error ?? '', thumbnail: local ? ref.url : '' }
+      return { key: ref.url, name: ref.kind === 'data' ? 'data:' : ref.url, line: ref.line, state: job?.state ?? (this.#unresolved(ref) ? 'pending' : 'ready'), error: job?.error ?? '', thumbnail: local ? ref.url : '', alt: ref.alt }
     })
     const extra = Array.from(this.#jobs).filter(([key]) => !this.#refs.some((ref) => ref.url === key))
-    return [...listed, ...extra.map(([key, job]) => ({ key, name: job.name, line: 0, state: job.state, error: job.error, thumbnail: '' }))]
+    return [...listed, ...extra.map(([key, job]) => ({ key, name: job.name, line: 0, state: job.state, error: job.error, thumbnail: '', alt: null }))]
   }
 
   abort() {

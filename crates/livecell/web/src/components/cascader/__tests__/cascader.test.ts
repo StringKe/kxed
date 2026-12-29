@@ -54,13 +54,18 @@ it('点击选项时插件按该选项组装批量请求并发送', async () => {
       request: { batch: async (request: KxedMutationRequest) => batches.push(request) },
     }),
   )
-  const handler = (element: FakeElement, event: { target: FakeElement }) => handle(fake<HTMLElement>(element), fake<Event>(event), '')
+  const handler = (element: FakeElement, event: { type?: string; target: FakeElement }) => handle(fake<HTMLElement>(element), fake<Event>(event), '')
   handler(root, { target: label })
   await Promise.resolve()
   expect(batches).toStrictEqual([{ updates: [], calls: [{ method: '$field.select', params: ['region', ['zj', 'hz']] }] }])
 
+  // 右方向键发来的 kxed-expand 只展开，不带选中。
+  handler(root, { type: 'kxed-expand', target: option })
+  await Promise.resolve()
+  expect(batches.at(-1)).toStrictEqual({ updates: [{ path: 'field:region:active', value: ['zj', 'hz'] }], calls: [] })
+
   option.attributes['aria-disabled'] = 'true'
   handler(root, { target: label })
   await Promise.resolve()
-  expect(batches.length).toBe(1)
+  expect(batches.length).toBe(2)
 })

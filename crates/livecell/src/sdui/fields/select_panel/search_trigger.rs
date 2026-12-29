@@ -3,7 +3,7 @@
 
 use super::trigger::render_clear_button;
 use super::{ComboboxState, SELECT_TRIGGER, search_attrs};
-use crate::sdui::fields::autocomplete::listbox::{list_id, render_combobox_chevron};
+use crate::sdui::fields::autocomplete::listbox::render_combobox_chevron;
 use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
@@ -40,11 +40,6 @@ pub(super) fn render_search_trigger(
         .class("kxed-select-search-input")
         .attr("type", "text")
         .attr("autocomplete", "off")
-        .role("combobox")
-        .aria("haspopup", "listbox")
-        .aria("autocomplete", "list")
-        .aria("controls", list_id(state.name))
-        .attr("x-bind:aria-expanded", "open")
         .attr(
             "placeholder",
             selected.as_deref().unwrap_or(&state.placeholder),
@@ -54,6 +49,7 @@ pub(super) fn render_search_trigger(
         .attr("x-on:keyup.tab", "show()")
         .attr("x-on:input", "show()")
         .attr("x-on:keydown.arrow-down", "show()")
+        .attr("x-on:keydown.arrow-up", "show()")
         .attr("x-on:keydown.tab", "close()");
     if selected.is_some() {
         input = input.data("kxed-has-value", "");

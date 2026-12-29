@@ -25,4 +25,58 @@
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
   }
+
+  /* 图表下方折叠的等价数据表。 */
+  .kxed-chart-data {
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+
+    > summary {
+      cursor: pointer;
+      color: var(--kxed-muted);
+    }
+
+    :is(summary, button, .kxed-chart-data-scroll):focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+  }
+
+  .kxed-chart-data-scroll {
+    max-height: calc(var(--kxed-row-height-default) * 8);
+    overflow: auto;
+  }
+
+  .kxed-chart-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: start;
+
+    :is(th, td) {
+      border-bottom: 1px solid var(--kxed-divider);
+      padding: var(--kxed-space-1) var(--kxed-space-2);
+      text-align: start;
+      font-weight: inherit;
+    }
+
+    thead th {
+      color: var(--kxed-muted);
+    }
+  }
+
+  .kxed-chart-drill {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--kxed-primary-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .kxed-chart-data-note {
+    color: var(--kxed-muted);
+  }
 }

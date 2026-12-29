@@ -106,10 +106,19 @@ pub(super) fn render(
         let text = kind.display_text(&display);
         // 日期时间选日的乐观文字要带上当前时刻，由浏览器按载体值重画，不按渲染时刻覆盖。
         let label_path = (kind == TemporalKind::Date).then(|| ctx.item_path(&prepared.name));
+        let text_id = picker_input::text_id(&prepared);
         let render_input = |s: &mut RenderSink<'_>| {
             picker_input::render_trigger(
                 &trigger,
-                |s| picker_input::render_text(&text, &placeholder, label_path.as_deref(), s),
+                |s| {
+                    picker_input::render_text(
+                        &text_id,
+                        &text,
+                        &placeholder,
+                        label_path.as_deref(),
+                        s,
+                    );
+                },
                 s,
             );
             picker_input::render_carrier(&prepared, &display, s);

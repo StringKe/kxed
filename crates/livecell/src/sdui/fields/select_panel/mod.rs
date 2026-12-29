@@ -8,7 +8,7 @@ mod trigger;
 use self::options::render_options;
 use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
-use super::autocomplete::listbox::{ROOT, list_id, picker_style};
+use super::autocomplete::listbox::{ROOT, combobox, list_id, picker_style};
 use super::select::{Select, SelectOption};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, nested::register_rendered};
 use crate::sdui::store::rendered::RenderedCollection;
@@ -65,6 +65,10 @@ pub(super) fn render_combobox(
     if state.multiple {
         list_attrs = list_attrs.aria("multiselectable", "true");
     }
+    if state.searchable {
+        // 焦点留在搜索框：点选项不抢焦点，可滚动的列表也不占 Tab 停靠点。
+        list_attrs = list_attrs.tabindex(-1).attr("x-on:mousedown.prevent", "");
+    }
     // 多选值以逗号拼接进 hidden input；随动作提交与恢复期回放时浏览器按 array 形状拆分，不加标记会把 "a,b" 当成单个字符串写回 store。
     let mut hidden_control = state
         .control
@@ -99,6 +103,10 @@ pub(super) fn render_combobox(
         .attr("x-show", "open")
         .attr("x-cloak", "");
     let has_options = !state.configured_options.is_empty();
+    // 远程搜索的结果随服务端更新念条数；没有选项时由下面的提示念。
+    if state.remote_search && has_options {
+        list_attrs = list_attrs.data("kxed-results", "");
+    }
     let local_empty = (has_options && state.searchable && !state.remote_search)
         .then(|| ctx.sdui("sdui-no-matching-options"));
     let no_options = !has_options && !state.has_more && !field.loading.get(ctx);
@@ -126,11 +134,14 @@ pub(super) fn render_combobox(
                 }
                 <div ..list_attrs>
                     {Lazy::new(|s| render_options(ctx, state_ref, s))}
+                    // 焦点留在搜索框时方向键只在列表里走，「加载更多」作为末项才够得着。
+                    @if state_ref.has_more && state_ref.searchable {
+                        {Lazy::new(|s| render_load_more_button(field, ctx, state_ref, s))}
+                    }
                 </div>
                 {local_empty.as_ref().map(|msg| view! {
                     <p
                         class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())}
-                        role="status"
                         x-show="noMatch()"
                         x-cloak=""
                     >
@@ -139,20 +150,20 @@ pub(super) fn render_combobox(
                 })}
                 @if no_options {
                     @if let Some(ref msg) = empty_options_msg {
-                        <p class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())} role="status">
+                        <p class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())} data-kxed-say="">
                             {msg}
                         </p>
                     } else {
-                        <div class="kxed-select-empty" role="status">
+                        <div class="kxed-select-empty" data-kxed-say="">
                             {Lazy::new(|s| EmptyState::make().simple().render_schema(ctx, s))}
                         </div>
                     }
                 }
                 {loading_msg.as_deref().map(|msg| view! {
-                    <p class={ElementKind::SELECT_STATUS.default_classes()} role="status">{msg}</p>
+                    <p class={ElementKind::SELECT_STATUS.default_classes()} data-kxed-say="">{msg}</p>
                 })}
-                @if state_ref.has_more {
-                    {Lazy::new(|s| render_load_more_button(field, ctx, state_ref.name, state_ref.search_value, s))}
+                @if state_ref.has_more && !state_ref.searchable {
+                    {Lazy::new(|s| render_load_more_button(field, ctx, state_ref, s))}
                 }
             </div>
         </div>
@@ -192,14 +203,20 @@ fn render_search_input(
     let search = search_attrs(field, ctx, state)
         .attr("type", "search")
         .attr("placeholder", field.search_placeholder.get(ctx))
-        .aria("label", &state.search_label);
+        .aria("label", &state.search_label)
+        // 往回离开时先把焦点交还触发器，下一步才落到触发器之前；往后离开由失焦收起。
+        .attr("x-on:keydown.shift.tab", "close()");
     sink.render(view! { <input ..search> });
 }
 
-/// 搜索框的绑定：本地过滤读 Alpine 的 `search`，远程搜索再把词经 livecell model 回传。浮层里的搜索框与可搜索单选的触发输入框共用。
+/// 搜索框的 combobox 接线与绑定：焦点始终留在它上面，本地过滤读 Alpine 的 `search`，远程搜索再把词经 livecell model 回传。浮层里的搜索框与可搜索单选的触发输入框共用。
 fn search_attrs(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> AttrBag {
-    let mut search = AttrBag::new()
-        .class(ElementKind::OPTIONS_SEARCH.default_classes())
+    let list_id = list_id(state.name);
+    let search = AttrBag::new().class(ElementKind::OPTIONS_SEARCH.default_classes());
+    let mut search = combobox(search, &list_id)
+        // 局部更新后靠 id 恢复这个输入框上的当前项。
+        .id(format!("{list_id}-input"))
+        .aria("autocomplete", "list")
         .attr("value", state.search_value)
         .attr("x-model", "search");
     if state.remote_search {
@@ -222,8 +239,7 @@ fn search_attrs(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>)
 fn render_load_more_button(
     field: &Select,
     ctx: &ClosureCtx<'_>,
-    name: &str,
-    search_value: &str,
+    state: &ComboboxState<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     let action = field
@@ -232,23 +248,25 @@ fn render_load_more_button(
         .map(|action| action.get(ctx))
         .unwrap_or_else(|| crate::sdui::FIELD_LOAD_MORE.to_string());
     let name = if action.starts_with("$field.") {
-        ctx.item_path(name)
+        ctx.item_path(state.name)
     } else {
-        name.to_string()
+        state.name.to_string()
     };
-    let params = serde_json::to_string(&[name.as_str(), search_value])
+    let params = serde_json::to_string(&[name.as_str(), state.search_value])
         .expect("select load more params serialize");
     let label = field.load_more_label.get(ctx);
-    sink.render(view! {
-        <button
-            class={ElementKind::SELECT_MORE.default_classes()}
-            type="button"
-            data-livecell-click={&action}
-            data-livecell-params={&params}
-        >
-            {&label}
-        </button>
-    });
+    let mut button = AttrBag::new()
+        .class(ElementKind::SELECT_MORE.default_classes())
+        .attr("type", "button")
+        .data("livecell-click", action)
+        .data("livecell-params", params);
+    if state.searchable {
+        button = button
+            .id(format!("{}-more", list_id(state.name)))
+            .role("option")
+            .tabindex(-1);
+    }
+    sink.render(view! { <button ..button>{&label}</button> });
 }
 
 #[cfg(test)]

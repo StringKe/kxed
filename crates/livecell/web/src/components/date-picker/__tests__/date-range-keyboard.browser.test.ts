@@ -14,7 +14,7 @@ const day = (date: number) => {
   const iso = `2026-02-${date}`
   return `<td><button type="button" class="kxed-calendar-day" data-kxed-range-date="${iso}" data-kxed-day="${iso}" aria-selected="false" tabindex="${date === 10 ? 0 : -1}">${date}</button></td>`
 }
-const body = `<div class="kxed-date-picker" data-livecell-date-range data-kxed-range-month="2026-02">
+const body = `<div lang="en" class="kxed-date-picker" data-livecell-date-range data-kxed-range-month="2026-02">
   <input type="text" hidden data-kxed-range-part="start"><input type="text" hidden data-kxed-range-part="end"><input type="text" hidden data-kxed-carrier>
   <div class="kxed-calendar kxed-range-calendar" data-kxed-calendar-view="day">
     <table class="kxed-calendar-grid"><tbody data-kxed-range-body><tr>${[10, 11, 12].map(day).join('')}</tr></tbody></table>
@@ -26,7 +26,8 @@ it('键盘选区间：选完起点有状态提示，预览跟随焦点，选完�
   const opened = await openPage(browser, body)
   try {
     const { page } = opened
-    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const weekdays: Record<string, string> = { '11': 'Wednesday', '12': 'Thursday' }
+    const button = (date: string) => page.getByRole('button', { name: `${weekdays[date]}, February ${date}, 2026`, exact: true })
     const status = page.getByRole('status')
     expect(await status.textContent()).toBe('')
 

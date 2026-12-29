@@ -96,6 +96,7 @@ pub(super) fn render_picker(
     }
     let prefix = prepared.field().prefix.as_ref().map(|p| p.get(ctx));
     let suffix = prepared.field().suffix.as_ref().map(|s| s.get(ctx));
+    let dialog = prepared.labelled(AttrBag::new().id(panel_id).role("dialog"));
     sink.render(view! {
         <div ..root>
             <div class={ElementKind::INPUT_WRAP.default_classes()}>
@@ -107,7 +108,7 @@ pub(super) fn render_picker(
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                 })}
             </div>
-            {Lazy::new(|s| calendar.render_panel(ctx, temporal, kind, display, interactive, panel_id, s))}
+            {Lazy::new(|s| calendar.render_panel(ctx, temporal, kind, display, interactive, &dialog, s))}
         </div>
     });
 }
@@ -177,7 +178,7 @@ impl Calendar {
         kind: TemporalKind,
         display: &str,
         interactive: bool,
-        panel_id: &str,
+        dialog: &AttrBag,
         sink: &mut RenderSink<'_>,
     ) {
         let options = &temporal.calendar;
@@ -191,8 +192,7 @@ impl Calendar {
             PanelView::Months(_) => "month",
             PanelView::Years(_) => "year",
         };
-        let mut panel_attrs = popover_motion(AttrBag::new())
-            .id(panel_id)
+        let mut panel_attrs = popover_motion(dialog.clone())
             .class(ElementKind::CALENDAR.default_classes())
             .data("kxed-calendar-view", view)
             .attr("x-show", "open")
@@ -223,7 +223,7 @@ impl Calendar {
                 })}
                 @if kind == TemporalKind::DateTime {
                     {Lazy::new(|s| {
-                        time_panel::render_datetime_section(display, step_ref, interactive, s);
+                        time_panel::render_datetime_section(ctx, display, step_ref, interactive, s);
                     })}
                 }
             </div>
@@ -266,14 +266,12 @@ impl Calendar {
         &self,
         kind: ElementKind,
         value: &str,
-        selected: bool,
         blocked: bool,
         stop: bool,
     ) -> AttrBag {
         let mut button = super::picker_input::tabindex(AttrBag::new(), stop)
             .attr("type", "button")
-            .class(kind.default_classes())
-            .aria("selected", if selected { "true" } else { "false" });
+            .class(kind.default_classes());
         if blocked {
             return button.boolean("disabled", true);
         }

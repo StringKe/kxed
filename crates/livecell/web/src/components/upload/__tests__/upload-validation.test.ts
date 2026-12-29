@@ -8,6 +8,8 @@ import { FakeXhr } from './fake-xhr'
 
 const event = (type: string, detail: object) => fake<CustomEvent>({ type, detail })
 
+vi.mock('#runtime/ui/announce', () => ({ announce: () => {} }))
+
 it('dragFailure 按 MIME 与文件个数判断拖拽，accept 里列了扩展名时留给落下后再校验', () => {
   const png = { kind: 'file', type: 'image/png' }
   const pdf = { kind: 'file', type: 'application/pdf' }

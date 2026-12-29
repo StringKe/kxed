@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { MODES, launch, open, sentMessage, within } from './support'
+import { MODES, expectAccessible, launch, open, sentMessage, within } from './support'
 
 // / 页上的 Modal（Save profile）与 ActionGroup 渲染出的 Menu（Record actions）：开合走 x-transition 的阶段 class，Modal 的层级取 --kxed-z-overlay，锚点浮层在浏览器顶层；within 在每条用例末尾断言整页没有脚本错误与 CSP 违规。
 const [LIGHT] = MODES
@@ -80,6 +80,7 @@ it('ActionGroup 菜单打开在页面之上，从菜单项打开的弹窗盖在�
       return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
     })
     expect(hit, '从菜单项打开的弹窗没有被菜单盖住或裁切').toBe(true)
+    await expectAccessible(page)
   })
 })
 
@@ -260,6 +261,7 @@ it('从固定格打开的删除确认气泡完整盖在其他固定格之上', a
     expect(await cellOf(trigger).getAttribute('class')).toMatch(/kxed-table-fixed-end/)
     expect(await inTopLayer(confirmation)).toBe(true)
     expect((await wholeOutside(confirmation, 'td', 'bottom')).inside).toBe(true)
+    await expectAccessible(page)
   })
 })
 
@@ -284,6 +286,7 @@ it('抽屉底部的建议浮层滚动后可达，不被页脚盖住', async () =
     const dialog = page.getByRole('dialog', { name: 'Edit shipment' })
     await dialog.waitFor()
     await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
+    await expectAccessible(page)
     const input = dialog.getByRole('combobox', { name: 'Carrier' })
     await input.focus()
     await input.press('ArrowDown')

@@ -158,7 +158,7 @@
         color var(--kxed-duration-fast) var(--kxed-ease-out);
     }
 
-    &:hover input:not(:checked):not(:disabled) + span {
+    &:hover input:not(:checked):not(:disabled, [data-kxed-readonly="true"]) + span {
       background: var(--kxed-default-hover);
     }
 
@@ -167,7 +167,7 @@
       outline-offset: var(--kxed-focus-offset);
     }
 
-    /* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的按钮换 --kxed-readonly 底色，光标不显示为可点。 */
+    /* 只读带 data-kxed-readonly：保留选中外观，未选中的按钮换 --kxed-readonly 底色，光标不显示为可点。 */
     &:has(input[data-kxed-readonly="true"]) {
       cursor: default;
     }

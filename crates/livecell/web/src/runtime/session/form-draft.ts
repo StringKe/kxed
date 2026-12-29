@@ -44,7 +44,7 @@ export function isTransientControl(element: Element) {
 }
 
 export function isTrackableHiddenInput(control: HTMLInputElement) {
-  if (control.type !== 'hidden' || control.disabled || control.readOnly) return false
+  if (control.type !== 'hidden' || control.disabled || control.readOnly || control.dataset?.kxedReadonly) return false
   if (control.name && SKIP_NAMES.has(control.name)) return false
   if (control.hasAttribute('data-livecell-model') || control.hasAttribute('data-livecell-bind') || control.hasAttribute('data-kxed-select-input')) return true
   return typeof control.closest === 'function' && control.closest(CUSTOM_HIDDEN_HOST) !== null
@@ -209,7 +209,7 @@ export function restoreFormDraft(root = document) {
 
   const byKey = new Map<string, HTMLElement[]>()
   for (const control of Array.from(body.querySelectorAll<HTMLElement>('input, textarea, select'))) {
-    if (isSearchControl(control)) continue
+    if (isSearchControl(control) || control.dataset?.kxedReadonly) continue
     const k = controlKey(control)
     if (!k) continue
     const list = byKey.get(k) ?? []

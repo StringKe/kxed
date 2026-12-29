@@ -13,6 +13,7 @@ export interface InputContext {
 }
 
 const hasFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []).includes('Files')
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 
 function takeFiles(context: InputContext, event: Event, data: DataTransfer | null, range?: Range) {
   const files = event.type === 'paste' ? pastedFiles(data) : Array.from(data?.files ?? [])
@@ -47,6 +48,18 @@ export function bindInput(context: InputContext) {
   }
   // 焦点陷阱只在自己把焦点送进正文时挂转发，鼠标点进来的要在这里挂。冒泡阶段，Jodit 先处理列表缩进与表格换格。
   if (doc !== document) doc.addEventListener('keydown', forwardTab)
+  // 表格换格与列表缩进一直占着 Tab：Esc 之后的下一个 Tab 不交给 Jodit，由浏览器移走焦点。Esc 本身照常往下传。
+  let released = false
+  jodit.e.on(
+    'keydown',
+    (event: KeyboardEvent) => {
+      if (MODIFIERS.has(event.key)) return
+      if (released && event.key === 'Tab') jodit.e.stopPropagation('keydown')
+      released = event.key === 'Escape'
+    },
+    { top: true },
+  )
+  for (const type of ['mousedown', 'blur']) jodit.editor.addEventListener(type, () => (released = false))
   // Jodit 禁用时只去掉 contenteditable，正文仍在 Tab 顺序里。只读的正文留着，键盘可以进去选中复制。
   jodit.e.on('disabled', (disabled: boolean) => (jodit.iframe ?? jodit.editor).setAttribute('tabindex', disabled ? '-1' : String(jodit.o.tabIndex)))
 

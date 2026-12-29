@@ -76,6 +76,18 @@ function moveFocusByArrow(current: HTMLTableCellElement, key: string) {
   return true
 }
 
+// 展开键上按行尾方向键展开、行首方向键收起。
+function toggleByArrow(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof Element)) return false
+  const toggle = event.target.closest<HTMLButtonElement>('button.kxed-table-tree-toggle')
+  if (!toggle) return false
+  const [open, close] = isRtl(toggle) ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']
+  if (event.key !== open && event.key !== close) return false
+  event.preventDefault()
+  if ((toggle.getAttribute('aria-expanded') === 'true') === (event.key === close)) toggle.click()
+  return true
+}
+
 // 表格网格交互引擎：多列固定偏移、表头列宽拖拽与双击自适应、单元格方向键导航与复制、选中行即时汇总。
 export const tableGridPlugin: KxedPlugin = {
   name: 'kxed:table-grid',
@@ -267,6 +279,7 @@ export const tableGridPlugin: KxedPlugin = {
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
       if (event.target instanceof Element && event.target.closest(EDITABLE)) return
+      if (toggleByArrow(event)) return
       const resizer = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-kxed-col-resize]') : null
       if (resizer && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         const table = resizer.closest('table')

@@ -1,4 +1,5 @@
 import { enterTopLayer, leaveTopLayer } from '#runtime/dom/top-layer'
+import { markStack, releaseFocus } from './notice-focus'
 
 // 服务端删掉的带 key 通知先播放离场再移出 DOM。morph 会直接摘掉不在新 HTML 里的节点，所以在 morph 前写 data-state="leaving" 并记下位置，morph 后放回原处，离场动画的 animationend 后再移除。
 // 通知只经 engine 的 livecell-notifications 目标投递，其他 morph 目标不扫描。
@@ -37,8 +38,10 @@ function anchor(node: Element, kept: ReadonlySet<string | null>, held: Set<Eleme
 
 // 有通知的栈每次变动都重新进顶层，新通知才盖得住已打开的浮层。空栈留在普通流里：没打开的 popover 不显示，读屏听不到里面的播报区。
 function syncStack(stack: HTMLElement) {
-  if (stack.querySelector(NOTIFICATION)) enterTopLayer(stack)
+  const filled = Boolean(stack.querySelector(NOTIFICATION))
+  if (filled) enterTopLayer(stack)
   else leaveTopLayer(stack)
+  markStack(stack, filled)
 }
 
 function syncStacks() {
@@ -100,6 +103,9 @@ export function holdLeaving(target: string, element: Element, html: string) {
     holding.add(node)
     held.push({ node, parent, after, elapsed })
   }
+  // 全部标记离场之后再交接焦点，免得交给同一批里要走的另一条。
+  for (const node of candidates) if (node.dataset.state === 'leaving') releaseFocus(node)
+  const focused = typeof document === 'undefined' ? null : document.activeElement
   return () => {
     for (const { node, parent, after, elapsed } of held) {
       if (!node.isConnected && parent.isConnected) parent.insertBefore(node, after?.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
@@ -111,6 +117,8 @@ export function holdLeaving(target: string, element: Element, html: string) {
       for (const { node, elapsed } of detached) resumeLeaving(node, elapsed)
     }
     syncStacks()
+    // runtime 自建的通知被 morph 摘下再放回时丢了焦点，补回去。
+    if (focused && focused instanceof HTMLElement && detached.some(({ node }) => node.contains(focused))) focused.focus()
   }
 }
 
@@ -144,5 +152,7 @@ export function replaceNotification(id: string) {
 
 /** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */
 export function dismissNotification(node: HTMLElement) {
-  if (!startLeaving(node)) removeItem(node)
+  const animated = startLeaving(node)
+  releaseFocus(node)
+  if (!animated) removeItem(node)
 }

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch, signIn } from './support'
+import { expectAccessible, launch, signIn } from './support'
 
 // 订单的导出与导入挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 引用号带时间戳，重复运行不撞唯一约束。
@@ -16,6 +16,7 @@ const toolbarExport = (page: Page) => page.locator('.kxed-table-toolbar-options'
 async function upload(page: Page, name: string, text: string) {
   await page.goto(`${BASE}/t/acme/orders/import`)
   await page.getByRole('heading', { name: 'Import Orders' }).waitFor()
+  await expectAccessible(page)
   await page.locator('input[type="file"][name="file"]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) })
   await Promise.all([page.waitForURL('**/t/acme/orders/import'), page.getByRole('button', { name: 'Import', exact: true }).click()])
 }
@@ -37,6 +38,7 @@ describe('fly-tenant 订单导出与导入', () => {
       const csv = ['reference,title,amount,notes', `IMP-${stamp}-1,Imported one,10,ignored`, `IMP-${stamp}-2,,20,x`, `IMP-${stamp}-3,Imported three,abc,x`, `IMP-${stamp}-4,Imported four,40,x`].join('\n')
       await upload(page, 'orders.csv', csv)
       await page.getByText('2 records imported').waitFor()
+      await expectAccessible(page)
       await page.getByText('2 rows were not imported').waitFor()
       await page.getByText(/^Row 3: /).waitFor()
       await page.getByText(/^Row 4: /).waitFor()

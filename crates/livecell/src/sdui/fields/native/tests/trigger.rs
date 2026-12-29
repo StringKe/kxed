@@ -207,6 +207,47 @@ fn the_calendar_marks_today_once_and_leaves_the_zone_to_the_browser() {
 }
 
 #[test]
+fn triggers_are_named_by_label_and_value_and_open_named_dialogs() {
+    for (html, name) in [
+        (render(json!({}), DatePicker::make("born")), "born"),
+        (render(json!({}), DateTimePicker::make("born")), "born"),
+        (render(json!({}), TimePicker::make("born")), "born"),
+        (render(json!({}), RangePicker::make("born")), "born"),
+    ] {
+        let button = trigger(&html);
+        let labelled = format!("aria-labelledby=\"{name}-label {name}-text\"");
+        assert!(button.contains(&labelled), "{button}");
+        assert!(button.contains(&format!("id=\"{name}-text\"")), "{button}");
+        let dialog = tag(&html, "role=\"dialog\"");
+        assert!(
+            dialog.contains(&format!("aria-labelledby=\"{name}-label\"")),
+            "{dialog}"
+        );
+    }
+}
+
+#[test]
+fn calendar_cells_carry_selection_and_time_columns_are_named_listboxes() {
+    let days = render(json!({"born": "2026-02-11"}), DatePicker::make("born"));
+    assert!(tag(&days, "role=\"grid\"").starts_with("<table"), "{days}");
+    assert!(
+        tag(&days, "aria-selected=\"true\"").starts_with("<td"),
+        "{days}"
+    );
+    assert_eq!(days.matches("aria-selected=\"true\"").count(), 1, "{days}");
+    let time = render(
+        json!({"t": "09:30:15"}),
+        TimePicker::make("t").with_seconds(),
+    );
+    for label in ["Hours", "Minutes", "Seconds"] {
+        let column = tag(&time, &format!("aria-label=\"{label}\""));
+        assert!(column.contains("role=\"listbox\""), "{column}");
+    }
+    let hour = tag(&time, "data-kxed-time-value=\"09\"");
+    assert!(hour.contains("role=\"option\""), "{hour}");
+}
+
+#[test]
 fn the_tab_stop_prefers_selected_then_today_then_the_first_available_cell() {
     let cells = [(1, true), (2, false), (3, false), (4, true)];
     assert_eq!(tab_stop(cells, Some(3), Some(2)), Some(3));

@@ -13,6 +13,7 @@ import { fragment } from './references'
 import { Surface, type Mode } from './surface'
 import { targetControl } from './targets'
 import { tidy } from './tidy'
+import { roveToolbar } from './toolbar'
 import { View } from './view'
 import { translateAce, translateTablePicker } from './wording'
 
@@ -190,6 +191,7 @@ export function richtext(kxed: KxedBrowser) {
     jodit.ed.documentElement.lang = config.lang
     jodit.editor.dir = config.dir
     faceInterface(jodit, host)
+    roveToolbar(jodit)
     scrollWhenCapped(jodit)
     translateTablePicker(jodit, config.language)
     surface = new Surface(jodit, mapping, {
@@ -259,6 +261,7 @@ export function richtext(kxed: KxedBrowser) {
       retry: (key) => images?.retry(key),
       replace: (key) => view.pick(config.accept ?? 'image/*', (target, file) => images?.replace(target, file), key),
       remove: (key) => images?.remove(key),
+      describe: (key, alt) => images?.describe(key, alt),
     })
     // 被挡下的保存把焦点带到状态行：这时把没处理的图片处理掉。
     view.status.addEventListener('focus', () => images?.process(true))

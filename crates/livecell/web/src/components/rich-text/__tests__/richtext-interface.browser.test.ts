@@ -88,11 +88,11 @@ it('从右到左的空字段，占位文字从右边缘开始', async () => {
   })
 })
 
-// 编辑器界面里看得见或读屏读得到、却没有译成中文的文字；字体名、代码与单位本来就是英文。
+// 编辑器界面里看得见或读屏读得到、却没有译成中文的文字；字体名、代码、单位与路径栏里的标签名本来就是英文。
 const untranslated = (page: Page) =>
   page.evaluate(() => {
     const found = new Set<string>()
-    const plain = /^(?:https?:\/\/|HTML|HEX|Id|#[0-9A-F]{6}|\d+px|Arial|Courier New|Georgia|Lucida Sans Unicode|Tahoma|Times New Roman|Trebuchet MS|Helvetica|Impact|Verdana)$/
+    const plain = /^(?:https?:\/\/|HTML|HEX|Id|hr|#[0-9A-F]{6}|\d+px|Arial|Courier New|Georgia|Lucida Sans Unicode|Tahoma|Times New Roman|Trebuchet MS|Helvetica|Impact|Verdana)$/
     const check = (text: string | null, element: Element) => {
       const value = text?.trim()
       if (value && /[A-Za-z]{2}/.test(value) && !/[一-鿿]/.test(value) && !plain.test(value) && !/^X+$/.test(value)) found.add(`${value} @ ${element.className || element.tagName}`)

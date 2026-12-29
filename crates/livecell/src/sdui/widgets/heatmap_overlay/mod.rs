@@ -1,14 +1,16 @@
 //! 页面热力图叠加层组件：基于零第三方依赖的原生 Canvas 2D 与 `JsIsland`，在页面原始坐标系上绘制点击径向热力图或滚动触达热力带，并随容器宽度等比缩放。
 
+mod table;
 #[cfg(test)]
 mod tests;
 mod types;
 
 pub use types::{HeatmapBackdrop, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, ReachSegment};
 
-use crate::sdui::RenderSink;
 use crate::sdui::schema::ClosureCtx;
+use crate::sdui::widgets::chart::data_table::Drill;
 use crate::sdui::widgets::{JsIsland, Widget, WidgetChrome};
+use crate::sdui::{RenderSink, push_style};
 use types::OverlayPayload;
 
 pub(crate) const HEATMAP_OVERLAY_ISLAND_KIND: &str = "kxed.heatmap-overlay";
@@ -142,6 +144,8 @@ impl Widget for HeatmapOverlay {
             .filter(|s| s.is_valid())
             .cloned()
             .collect();
+        let table = table::build(self.mode, &points, &segments);
+        let summary = table.summary(ctx);
         let payload = OverlayPayload {
             mode: self.mode,
             viewport_width: self.viewport_width,
@@ -163,7 +167,25 @@ impl Widget for HeatmapOverlay {
         if let Some(action) = &self.on_point_click {
             island = island.on_event(action);
         }
-        island.body(ctx, sink);
+        let name = ctx.sdui("sdui-chart-overlay");
+        let name = name.as_str();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| island.body(ctx, s));
+        sink.render(crate::view! {
+            <div class="kxed-chart" role="group" aria-label={name} aria-description={summary.as_deref()}>
+                {&body}
+            </div>
+        });
+        push_style(sink, crate::sdui::style!(file: "assets/chart.css"));
+        let drill = self
+            .on_point_click
+            .as_deref()
+            .filter(|_| self.mode == HeatmapOverlayMode::Click)
+            .map(|action| Drill {
+                action,
+                island: &self.id,
+                kind: HEATMAP_OVERLAY_ISLAND_KIND,
+            });
+        table.render(name, drill.as_ref(), ctx, sink);
     }
 }
 

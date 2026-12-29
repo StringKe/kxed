@@ -124,7 +124,7 @@ impl<'a> PreparedField<'a> {
     /// 登记该路径不可由浏览器改写，服务端初始值与 `EventCtx::write_field` 不受影响。
     pub(crate) fn lock(&self) {
         let ctx = self.ctx();
-        if !ctx.is_locked() {
+        if ctx.lock().is_none() {
             super::nested::register_locked(&ctx, &self.base.item_path(&self.name));
         }
     }
@@ -163,7 +163,7 @@ impl<'a> PreparedField<'a> {
         let ctx = self.ctx();
         let visible = self.field.visible.get(&ctx);
         // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。不可见字段与禁用、只读字段同样禁止浏览器写入。
-        if (!visible || !self.field.is_interactive(&ctx)) && !ctx.is_locked() {
+        if (!visible || !self.field.is_interactive(&ctx)) && ctx.lock().is_none() {
             super::nested::register_locked(&ctx, &self.base.item_path(&self.name));
         }
         if !visible {

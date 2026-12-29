@@ -270,7 +270,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 ### 内置提示的文案
 
-运行时自建的七组系统提示在首次挂载（`MountReason::Initial`）时按页面 locale 解析为 `data-livecell-<组>-<项>` 属性写入 page root（FTL 键名为 `livecell-<组>-<项>`）。
+运行时自建的系统提示与读屏播报在首次挂载（`MountReason::Initial`）时按页面 locale 解析为 `data-livecell-<组>-<项>` 属性写入 page root（FTL 键名为 `livecell-<组>-<项>`）。
 
 | 组 | 提示场景 | 包含的文案项 |
 | --- | --- | --- |
@@ -280,6 +280,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `command-failed` / `command-waiting` | 命令无结论失败通知 / 超首段期限等待提示 | `title`、`message`、`retry`、`dismiss` / `title`、`message` |
 | `command-unsent` | 页面重挂期间排队的命令没有发出 | `title`、`message` |
 | `copy` | 剪贴板复制结果通知 | `done`、`failed`、`dismiss` |
+| `announce` | 只给读屏的结果播报，`%s` 换成数字或列名 | `results`、`result`、`empty`、`page`、`sorted-ascending`、`sorted-descending`、`moved`、`transferred`、`transferred-one`、`errors`、`error` |
 
 - `builtin_text` 先查应用当前语言的同名键，再查内置语言目录，最后回退到内置英文。通知关闭按钮遵循同一顺序。
 - 除 `expired` 外，浏览器从触发元素向上查找最近的同名属性，可在局部容器上覆写单项。

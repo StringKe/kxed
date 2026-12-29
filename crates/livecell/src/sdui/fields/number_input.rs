@@ -89,7 +89,7 @@ impl NumberInput {
         }
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
-        let readonly = prepared.field().readonly.get(&ctx);
+        let readonly = prepared.field().is_readonly(&ctx);
         let authored_step = self.step.as_ref().map(|step| step.get(&ctx));
         let effective_step = authored_step
             .clone()

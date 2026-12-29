@@ -43,7 +43,7 @@
       background: var(--kxed-disabled);
     }
 
-    /* 只读渲染为 disabled 加 data-kxed-readonly：底槽换 --kxed-readonly，保留选中指示块与文字色，光标不显示为可点。 */
+    /* 只读带 data-kxed-readonly：底槽换 --kxed-readonly，保留选中指示块与文字色，光标不显示为可点。 */
     &:has(input[data-kxed-readonly="true"]) {
       background: var(--kxed-readonly);
     }
@@ -99,7 +99,7 @@
       box-shadow var(--kxed-duration-mid) ease,
       transform var(--kxed-duration-fast) var(--kxed-ease-out);
 
-    .kxed-segmented input:not(:checked):not(:disabled) + &:hover {
+    .kxed-segmented input:not(:checked):not(:disabled, [data-kxed-readonly="true"]) + &:hover {
       color: var(--kxed-bright);
     }
 

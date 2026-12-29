@@ -100,10 +100,6 @@ pub(super) struct Ids {
 }
 
 impl Ids {
-    pub(super) fn close(&self) -> String {
-        format!("{}-close", self.tab)
-    }
-
     pub(super) fn all(strip: &TabStrip<'_>) -> Vec<Self> {
         let mut ids = Vec::new();
         for (group, range) in strip.groups.runs() {

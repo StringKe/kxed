@@ -283,11 +283,12 @@ fn pickers() {
 - **多选高度** 多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。
 - **只读** 只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。
 - **取色器** `ColorPicker::make(name)` 的取值是 `#rrggbb`。文本框用正文字体，旁边的圆形色块显示当前颜色，取色在自定义色板浮层里进行。色块边长 xs 到 xl 为 16/18/22/28/36px，取色区宽为 180/200/240/280/320px。
-- **搜索** `searchable()` 默认关闭，选项多时由调用方打开。本地搜索词随下拉收起清空。可搜索多选在浮层顶部放搜索框，可搜索单选的触发器本身就是 `role="combobox"` 输入框，行为如下。
-  - 点击或按 Tab 进入即展开，脚本放回的焦点不展开。
+- **搜索** `searchable()` 默认关闭，选项多时由调用方打开。本地搜索词随下拉收起清空。可搜索多选在浮层顶部放搜索框，可搜索单选的触发器本身就是 `role="combobox"` 输入框。展开期间焦点一直留在搜索框，当前项由 `aria-activedescendant` 指向，选项不占 Tab 停靠点，「加载更多」是列表末项。
+  - 单选点击或按 Tab 进入即展开，脚本放回的焦点不展开。
   - 打字即在本地过滤，远程搜索照旧回传搜索词。浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。
-  - 上下键移到选项，回车选中高亮项，没有高亮项时回车不选任何项，Esc 收起。
-  - 已选项标签写在输入框的占位上。失焦或选中后搜索词清空，输入框回到已选项标签。
+  - 上下键移动当前项，回车选中它，没有当前项时回车不选任何项。Tab 与 Shift+Tab 离开控件并收起，不选中当前项。
+  - Esc 收起。单选的远程搜索词收起后仍在，再按一次 Esc 清掉，已选值不变。
+  - 单选的已选项标签写在输入框的占位上。失焦或选中后搜索词清空，输入框回到已选项标签。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
@@ -516,7 +517,8 @@ fn dates(value: String) {
   - 按钮右侧没有默认图标，需要时用 `suffix`。
 - **显示格式** 显示文字由服务端按时间显示规则生成：`DateTimePicker` 显示 `2026-09-05 14:30`（`T` 换成空格，`Z` 显示为 `UTC`），`DatePicker` 与 `TimePicker` 原样显示值，`RangePicker` 显示「开始 至 结束」，空的一端显示 `start_placeholder`/`end_placeholder`。浏览器本地选值时用同一规则改写文字。
 - **禁用与只读** 禁用的按钮带 `disabled`，套字段外壳的禁用外观。只读的按钮带 `data-kxed-readonly="true"`，外观不变、光标恢复默认，点击不打开浮层。
-- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。Esc 关闭浮层，焦点回到按钮。
+- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。Esc 关闭浮层，值还原成打开前的值，焦点回到按钮。区间只选了起点就收起也还原。
+- **读屏** 按钮名称是字段名接当前值，浮层是同名对话框。日历是 `grid`，选中态在单元格上，日期按钮的名称是带星期的完整日期，今天带 `aria-current="date"`。时、分、秒列是有名称的 `listbox`。
   - 每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天、第一个可用的顺序取。时间列没有「今天」这一档。
   - 「今天」按页面设置的查看者时区算。页面没设时，服务端先按 UTC 标，浏览器再按本地时区改标日面板和区间月历。
   - 方向键、Home、End 在组内移动焦点并带走停靠格，跳过禁用格。日历的 PageUp/PageDown 翻月。
@@ -776,4 +778,5 @@ regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 - **保存拖动结果** `$move` 先经 `validate_move` 复核，再返回 `TreeEvent::Move(TreeMove)`，此时树还没变。应用落库后调 `apply_move` 与 `sync(ctx)`。
 - **键盘与 ARIA** 树用 `role="tree"`、`role="treeitem"` 与 `role="group"`，同一时刻只有一个节点是 `tabindex="0"`。`kxed:tree` 扩展处理方向键与 Home/End，Enter 选择，Space 勾选。
 - **拖拽落点** 落在目标行上方四分之一是 `before`，下方四分之一是 `after`，中间二分之一是 `inside`。
+- **移动菜单** 可拖拽的树在每个可用节点行尾有「移动」按钮：上移、下移、移到上一级、移入前一个同级之下，发同一个 `$move`。走不通的项禁用并写明原因。当前节点按 Tab 到按钮，移动后焦点回到该节点，行内写出是否生效。
 - **连接线** `TreeSelect` 默认绘制连接线，`with_lines_if(false)` 关掉。`Tree` 默认不画。

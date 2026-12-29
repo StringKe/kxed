@@ -186,4 +186,18 @@
       clip-path: inset(0 0 0 50%);
     }
   }
+
+  /* 强制色模式把两种星色压成同一个，选中与未选靠系统色区分。 */
+  @media (forced-colors: active) {
+    .kxed-rating-star,
+    .kxed-rating-display {
+      color: GrayText;
+    }
+
+    .kxed-rating-input:checked + .kxed-rating-star,
+    .kxed-rating-star:has(~ .kxed-rating-input:checked),
+    .kxed-rating-display-star[data-filled] {
+      color: Highlight;
+    }
+  }
 }

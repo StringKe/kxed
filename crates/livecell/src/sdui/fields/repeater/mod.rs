@@ -328,7 +328,6 @@ impl Repeater {
         let cloneable = interactive && !simple && self.cloneable.get(ctx);
         ItemPlan {
             count,
-            interactive,
             reorderable: interactive && self.reorderable.get(ctx),
             deletable: interactive && count > self.min_items.unwrap_or(0),
             cloneable,

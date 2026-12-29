@@ -158,7 +158,7 @@ impl Words {
     }
 
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        kxed_livecell::fly::i18n::builtin().text_with(&self.language, key, args)
+        kxed_livecell::fly::i18n::text(&self.language, key, args)
     }
 
     /// 优先取 FTL 词典，返回仍等于 key 本身时按语言回退。

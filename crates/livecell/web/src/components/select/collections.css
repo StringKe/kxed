@@ -37,8 +37,16 @@
     }
   }
 
-  /* 下拉选项的状态照 Mantine Combobox 与 Cascader：已选中不换底色与字重，只靠勾；键盘当前项主色实心，级联已展开的上级浅灰。Select 一类是真实焦点，picker 一类由 combobox 插件写 data-kxed-active。 */
-  .kxed-select-option:hover:not(:disabled, :focus-visible),
+  /* 可搜索 Select 的「加载更多」是列表末项，与选项对齐。 */
+  .kxed-select-more[role="option"] {
+    justify-self: stretch;
+    border-radius: var(--kxed-radius);
+    padding-inline: var(--kxed-option-px);
+    text-align: start;
+  }
+
+  /* 下拉选项的状态照 Mantine Combobox 与 Cascader：已选中不换底色与字重，只靠勾；键盘当前项主色实心，级联已展开的上级浅灰。不可搜索的 Select 是真实焦点，可搜索的与 picker 一类由 combobox 插件写 data-kxed-active。 */
+  .kxed-select-option:hover:not(:disabled, :focus-visible, [data-kxed-active]),
   .kxed-picker-option:hover:not([aria-disabled="true"], [data-kxed-active]) {
     background: var(--kxed-default-hover);
   }
@@ -48,7 +56,8 @@
   }
 
   /* 透明描边在强制色模式下仍会画出来，底色被替换时高亮项还认得出。 */
-  .kxed-select-option:focus-visible,
+  .kxed-select-option:is(:focus-visible, [data-kxed-active]),
+  .kxed-select-more[data-kxed-active],
   .kxed-picker-option[data-kxed-active],
   .kxed-select-check:has(> input:focus-visible) {
     outline: var(--kxed-focus-width) solid transparent;
@@ -62,12 +71,12 @@
   }
 
   .kxed-picker-option[data-kxed-active] > .kxed-cascader-chevron,
-  .kxed-select-option:focus-visible .kxed-option-description {
+  .kxed-select-option:is(:focus-visible, [data-kxed-active]) .kxed-option-description {
     color: inherit;
   }
 
   /* 主色底上已勾选的框与底同色，换白边分开。 */
-  .kxed-select-option:focus-visible > .kxed-select-option-check[data-checked="true"],
+  .kxed-select-option:is(:focus-visible, [data-kxed-active]) > .kxed-select-option-check[data-checked="true"],
   .kxed-picker-option[data-kxed-active] > .kxed-cascader-check:is([data-kxed-mark="true"], [data-kxed-mark="mixed"]),
   .kxed-select-check > input:checked:focus-visible {
     border-color: var(--kxed-primary-fg);

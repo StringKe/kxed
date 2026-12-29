@@ -265,6 +265,13 @@
       min-height: var(--kxed-control-height-sm);
     }
   }
+  /* 排序箭头是蒙版加底色画的，强制色模式下要给系统色。 */
+  @media (forced-colors: active) {
+    .kxed-table-sort::after,
+    .kxed-table-header-cell[aria-sort] .kxed-table-sort::after {
+      background-color: CanvasText;
+    }
+  }
 
   /* 行标题格是 th：撤掉浏览器给 th 的加粗与居中。:where 不加特异度，列对齐与卡片标题字重照常盖过它。 */
   :where(.kxed-table-cell[scope="row"]) {

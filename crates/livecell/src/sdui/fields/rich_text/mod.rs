@@ -115,7 +115,7 @@ impl RichText {
             .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
                 let length = value.and_then(Value::as_str).map_or(0, str::len);
                 // 用户改不了的取值不拦，否则整张表单都保存不了。
-                if length > limit && !ctx.is_locked() {
+                if length > limit && ctx.lock().is_none() {
                     return Err(ctx.sdui("sdui-rule-richtext-too-long"));
                 }
                 Ok(())
@@ -199,7 +199,7 @@ impl RichText {
         let locked = if self.field.is_disabled(&ctx) {
             Some("disabled")
         } else {
-            self.field.readonly.get(&ctx).then_some("readonly")
+            self.field.is_readonly(&ctx).then_some("readonly")
         };
         if locked.is_none() && self.field.visible.get(&ctx) {
             register_long_value(&ctx, &prepared.name, self.max_bytes);

@@ -18,7 +18,7 @@ pub use state::{DropPosition, TreeEvent, TreeMove, TreeState};
 
 pub(crate) use check::{conduct_index, strategy_values, toggle_check};
 pub(crate) use index::TreeIndex;
-pub(crate) use render::{TreeMarkup, render_tree, search_input};
+pub(crate) use render::{MoveLabels, TreeMarkup, render_tree, search_input};
 pub(crate) use state::{TreeView, ValueBinding, ValueMode, value_ids};
 
 use crate::sdui::{ElementKind, Style};

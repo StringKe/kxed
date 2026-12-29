@@ -173,10 +173,10 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
     ));
     // 关闭按钮不进 Tab 顺序，但读屏必须找得到它。
     assert!(html.contains("aria-label=\"Close tab Notes\" tabindex=\"-1\" data-livecell-click"));
-    // tablist 只允许页签：关闭按钮经 aria-owns 挪到 tablist 外。
-    assert!(html.contains("id=\"docs-tab-1-close\""), "{html}");
+    // tablist 只允许页签：它单独成一个元素，经 aria-owns 领走页签，关闭按钮留在外面。
+    assert_eq!(html.matches("role=\"tablist\"").count(), 1, "{html}");
     assert!(
-        html.contains("<span class=\"kxed-sr-only\" role=\"group\" aria-owns=\"docs-tab-1-close\""),
+        html.contains("<span class=\"kxed-sr-only\" role=\"tablist\" aria-owns=\"docs-tab-0 docs-tab-1 docs-tab-2\""),
         "{html}"
     );
     assert!(html.contains("data-kxed-errors-label=\"Errors\""), "{html}");

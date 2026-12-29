@@ -98,8 +98,8 @@ it('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox/l
       <div class="kxed-select-panel" x-data="kxedPicker({search:''})">
         <button id="open-sel" type="button" class="kxed-select-trigger" aria-expanded="false" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="show()">选状态</button>
         <div class="kxed-select-dropdown" x-show="open" x-cloak>
-          <input id="opt-search" type="search" class="kxed-options-search">
-          <button id="opt-1" type="button" class="kxed-select-option">启用</button>
+          <input id="opt-search" type="search" class="kxed-options-search" role="combobox" x-bind:aria-expanded="open ? 'true' : 'false'" data-livecell-combobox="opt-list">
+          <div id="opt-list" role="listbox"><button id="opt-1" type="button" role="option" tabindex="-1" class="kxed-select-option">启用</button></div>
         </div>
       </div>
       <button id="submit" type="button" data-kxed-filter-submit>查询</button>

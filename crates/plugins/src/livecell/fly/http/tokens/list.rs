@@ -100,10 +100,15 @@ pub(super) fn token_list(
                                         {render_timestamp_in_tz(token.expires_at, tz)}
                                     </td>
                                     <td class="kxed-fly-pat-actions-cell">
+                                        @let revoke_item = words.t_with(
+                                            "fly-api-tokens-revoke-item",
+                                            &[("item", token.name.as_str().into())],
+                                        );
                                         <details class="kxed-fly-pat-details">
                                             <summary
                                                 class="kxed-button kxed-button-outline kxed-color-danger"
                                                 data-kxed-size="sm"
+                                                aria-label={&revoke_item}
                                             >
                                                 {revoke_label_str}
                                             </summary>
@@ -234,6 +239,12 @@ mod tests {
         );
         assert!(
             list_html.contains(r#"class="kxed-fly-pat-table-wrap" tabindex="0""#),
+            "{list_html}"
+        );
+        assert!(
+            list_html.contains(
+                r#"aria-label="吊销 very-long-continuous-token-name-without-spaces-for-truncation""#
+            ),
             "{list_html}"
         );
         assert!(

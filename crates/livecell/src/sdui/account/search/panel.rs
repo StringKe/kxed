@@ -33,6 +33,10 @@ pub(super) fn render_to(
     for (name, value) in DROPDOWN_TRANSITION {
         panel = panel.attr(name, value);
     }
+    // 有结果时念条数；空结果与「继续输入」由那一行自己念。
+    if state.is_searchable() && !state.results().is_empty() {
+        panel = panel.data("kxed-results", "");
+    }
     view! {
         <div ..&panel>
             {Lazy::new(|s| {
@@ -151,7 +155,7 @@ fn render_alert_line(message: &str, sink: &mut RenderSink<'_>) {
 fn render_status_line(message: &str, sink: &mut RenderSink<'_>) {
     let class = ElementKind::GLOBAL_SEARCH_STATUS.default_classes();
     view! {
-        <p class={class} role="status">{message}</p>
+        <p class={class} data-kxed-say="">{message}</p>
     }
     .render_to(sink);
 }
@@ -159,7 +163,7 @@ fn render_status_line(message: &str, sink: &mut RenderSink<'_>) {
 fn render_empty_line(message: &str, sink: &mut RenderSink<'_>) {
     let class = ElementKind::GLOBAL_SEARCH_EMPTY.default_classes();
     view! {
-        <p class={class}>{message}</p>
+        <p class={class} data-kxed-say="">{message}</p>
     }
     .render_to(sink);
 }

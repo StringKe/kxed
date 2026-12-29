@@ -162,8 +162,7 @@ impl Slider {
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
         let disabled = prepared.field().is_disabled(&ctx);
-        let readonly = !disabled && prepared.field().readonly.get(&ctx);
-        let interactive = !disabled && !readonly;
+        let readonly = !disabled && prepared.field().is_readonly(&ctx);
         let marks = self.marks(&ctx, &min, &max, &step);
         let fill_pct = fill(&value, &min, &max);
         let current_num = value.trim().parse::<f64>().ok();
@@ -180,7 +179,7 @@ impl Slider {
             .data("livecell-invalid-for", ctx.item_path(&prepared.name))
             .class(SLIDER_THUMB.default_classes())
             .role("slider")
-            .attr("tabindex", if interactive { "0" } else { "-1" })
+            .attr("tabindex", if disabled { "-1" } else { "0" })
             .aria("valuemin", &min)
             .aria("valuemax", &max)
             .aria("valuenow", &value);

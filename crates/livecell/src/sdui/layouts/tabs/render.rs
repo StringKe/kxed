@@ -141,16 +141,31 @@ impl Tabs {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        let mut attrs = AttrBag::new()
-            .class(ElementKind::TAB_LIST.default_classes())
-            .role("tablist")
-            .data("livecell-tabs", "");
-        if let Some(id) = label_id {
-            attrs = attrs.aria("labelledby", id);
-        }
-        if self.placement.vertical() {
-            attrs = attrs.aria("orientation", "vertical");
-        }
+        // tablist 只允许页签作子节点，关闭按钮却要与页签相邻才排得出版面：有可关闭页签时 tablist 另放一个元素，经 aria-owns 领走页签。
+        let detached = visible
+            .iter()
+            .any(|(_, tab)| self.close_action_of(tab, ctx).is_some());
+        let vertical = self.placement.vertical();
+        let named = |mut attrs: AttrBag| {
+            if let Some(id) = label_id {
+                attrs = attrs.aria("labelledby", id);
+            }
+            if vertical {
+                attrs = attrs.aria("orientation", "vertical");
+            }
+            attrs
+        };
+        let mut attrs = AttrBag::new().class(ElementKind::TAB_LIST.default_classes());
+        attrs = if detached {
+            let attrs = attrs.data("livecell-tabs", "");
+            if vertical {
+                attrs.data("kxed-orientation", "vertical")
+            } else {
+                attrs
+            }
+        } else {
+            named(attrs.role("tablist").data("livecell-tabs", ""))
+        };
         if let Some(size) = self.size.get(ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
@@ -174,17 +189,11 @@ impl Tabs {
             <div ..attrs>{items}</div>
         }
         .render_to(sink);
-        // tablist 只允许页签作子节点。关闭按钮要与页签相邻才排得出版面，读屏树里经 aria-owns 挪到外面。
-        let closers: Vec<String> = visible
-            .iter()
-            .zip(ids)
-            .filter(|((_, tab), _)| self.close_action_of(tab, ctx).is_some())
-            .map(|(_, ids)| ids.close())
-            .collect();
-        if !closers.is_empty() {
-            let closers = closers.join(" ");
-            crate::view! { <span class="kxed-sr-only" role="group" aria-owns={closers.as_str()}></span> }
-                .render_to(sink);
+        if detached {
+            let owned: Vec<&str> = ids.iter().map(|ids| ids.tab.as_str()).collect();
+            let list = named(AttrBag::new().class("kxed-sr-only").role("tablist"))
+                .aria("owns", owned.join(" "));
+            crate::view! { <span ..list></span> }.render_to(sink);
         }
     }
 

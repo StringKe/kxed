@@ -1,6 +1,7 @@
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
 import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, trapTab, component, type AlpineMagics } from '#runtime/behavior/alpine'
+import { focusPlace, type FocusPlace } from '#runtime/behavior/focus-keeper'
 
 // 懒渲染弹窗承载开合的隐藏 input 的 x-ref 名，与 sdui modal 渲染一致。
 const STATE = 'kxedModalState'
@@ -42,7 +43,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   let panelEl: HTMLElement | null = null
   let modalRoot: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
-  let returnFocus: HTMLElement | null = null
+  let returnPlace: FocusPlace | null = null
   let floating: FloatingHandle | null = null
   let pendingFocus: string | null = null
   const path = options.path
@@ -99,7 +100,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   const restoreTarget = () => {
     const menuTrigger = self.$el.closest('[data-livecell-menu]')?.querySelector<HTMLElement>(':scope > [aria-haspopup="menu"]')
     if (menuTrigger?.getAttribute('aria-expanded') === 'false') return menuTrigger
-    return self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+    return self.$refs[trigger] ?? returnPlace?.()
   }
   const resolveFocus = (focus: string) => {
     const el = resolvePanel()
@@ -141,7 +142,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       else self.show(focus)
     },
     show(focus?: string) {
-      returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
+      returnPlace = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? focusPlace(document.activeElement) : null
       self.open = true
       // $watch 的回调晚于下面的微任务：上次离场还没结束就重开时弹窗仍可见，要先搬进 body，否则焦点落下后又因搬动丢失。
       enterStack()
@@ -157,13 +158,13 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     },
     close() {
       self.open = false
-      returnFocus = null
+      returnPlace = null
     },
     dismiss() {
       self.open = false
       leaveStack(true)
       restoreTarget()?.focus()
-      returnFocus = null
+      returnPlace = null
     },
     escape(event: Event) {
       if (!self.open) return
@@ -179,7 +180,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       leaveStack(true)
       const active = document.activeElement
       const target = restoreTarget()
-      returnFocus = null
+      returnPlace = null
       if (!active || active === document.body || resolvePanel()?.contains(active)) target?.focus()
     },
     focusOut(event: FocusEvent) {

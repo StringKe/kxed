@@ -135,6 +135,10 @@ for range in "${ranges[@]}"; do
     [[ "$root" == "$PWD" ]] || ln -s "$PWD/$web/node_modules" "$root/$web/node_modules"
     echo "pre-push: 在 $web 运行 vp check"
     (cd "$root/$web" && ./node_modules/.bin/vp check < /dev/null)
+    # axe 与焦点用例按文件名筛选：名字带 a11y、focus、keyboard 的自动纳入，其余逐个列出。
+    echo "pre-push: 在 $web 运行 axe 与焦点用例"
+    (cd "$root/$web" && ./node_modules/.bin/vp test run a11y focus keyboard \
+      select-combobox select-keys action-bar color-picker.browser cascader.browser page-landing < /dev/null)
   fi
   bash "$hooks/check-crates.sh" "$root" "$work/changes"
   if [[ -d "$root/tools/xtask/src/code_shape" ]]; then

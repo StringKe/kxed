@@ -1,6 +1,9 @@
 //! `Tree` 组件与共用的树渲染。render 只读 `TreeState` 与 store 的合并视图，不取数；只输出已展开节点的子树，大数据量时 DOM 规模跟着展开范围走。
 
 mod item;
+mod move_menu;
+
+pub(crate) use move_menu::MoveLabels;
 
 use super::index::TreeIndex;
 use super::search::TreeFilter;
@@ -22,6 +25,7 @@ pub(crate) struct TreeMarkup<'a> {
     pub close_on_select: bool,
     pub empty_message: String,
     pub no_match_message: String,
+    pub move_labels: MoveLabels,
 }
 
 /// 通用树组件。数据与交互状态在 `TreeState`，这里只放展示选项。
@@ -116,6 +120,7 @@ impl SchemaComponent for Tree {
             close_on_select: false,
             empty_message: self.empty_message.get(ctx),
             no_match_message: self.no_match_message.get(ctx),
+            move_labels: MoveLabels::new(ctx),
         };
         let mut tree_class = ElementKind::TREE.default_classes().to_string();
         if markup.show_line {
@@ -182,7 +187,7 @@ pub(crate) fn search_input(
     .render_to(sink);
 }
 
-/// `role="tree"` 列表本体。没有节点或搜索没有命中时换成 `role="status"` 的提示。
+/// `role="tree"` 列表本体。没有节点或搜索没有命中时换成一句提示，由 runtime 念出。
 pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
     crate::sdui::bundles::push_ui_extras(sink);
     let index = TreeIndex::new(markup.state.nodes());
@@ -215,6 +220,10 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
         (markup.state.is_multiple() || markup.state.is_checkable()).then_some("true");
     let aria_disabled = (!markup.interactive).then_some("true");
     let draggable = (markup.interactive && markup.state.is_draggable()).then_some("true");
+    if draggable.is_some() {
+        crate::sdui::bundles::push_sdui_components(sink);
+        push_style(sink, crate::sdui::menu::menu_style());
+    }
     let walk_ref = &walk;
     view! {
         <ul
@@ -226,7 +235,7 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
             aria-disabled={aria_disabled}
             data-kxed-tree-draggable={draggable}
         >
-            {Lazy::new(|s| walk_ref.nodes(markup.state.nodes(), 1, false, s))}
+            {Lazy::new(|s| walk_ref.nodes(markup.state.nodes(), None, 1, false, s))}
         </ul>
     }
     .render_to(sink);
@@ -235,7 +244,7 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
 fn render_status(message: &str, sink: &mut RenderSink<'_>) {
     let status_class = ElementKind::TREE_STATUS.default_classes();
     view! {
-        <p class={status_class} role="status">{message}</p>
+        <p class={status_class} data-kxed-say="">{message}</p>
     }
     .render_to(sink);
 }

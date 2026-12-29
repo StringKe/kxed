@@ -299,4 +299,17 @@
       }
     }
   }
+
+  @media (forced-colors: active) {
+    .kxed-wizard-step:not(:last-child)::after,
+    .kxed-wizard-step-dot {
+      background: CanvasText;
+    }
+
+    .kxed-wizard-step-finish:not(:last-child)::after,
+    .kxed-wizard-step-process .kxed-wizard-step-dot,
+    .kxed-wizard-step-finish .kxed-wizard-step-dot {
+      background: Highlight;
+    }
+  }
 }

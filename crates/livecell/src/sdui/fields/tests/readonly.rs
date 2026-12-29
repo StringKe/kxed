@@ -1,4 +1,4 @@
-//! 选择类原生控件不认 HTML `readonly`：只读时渲染为 `disabled` 加 `data-kxed-readonly`，ARIA 允许时再带 `aria-readonly`，不出 bind 与 restore；纯禁用不带只读标记，可编辑时照常绑定。
+//! 选择类原生控件不认 HTML `readonly`：只读时仍可聚焦，带 `data-kxed-readonly`，ARIA 允许时再带 `aria-readonly`，不出 bind 与 restore；纯禁用不带只读标记，可编辑时照常绑定。
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
@@ -63,10 +63,10 @@ fn announces(tag: &str) -> bool {
 }
 
 #[test]
-fn readonly_choice_controls_render_disabled_with_aria_readonly_and_no_binding() {
+fn readonly_choice_controls_stay_focusable_with_aria_readonly_and_no_binding() {
     for html in choices!(readonly) {
         for tag in controls(&html) {
-            assert!(tag.contains(" disabled"), "{tag}");
+            assert!(!tag.contains(" disabled"), "{tag}");
             assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
             assert_eq!(
                 tag.contains("aria-readonly=\"true\""),
@@ -97,6 +97,32 @@ fn disabled_choice_controls_carry_no_aria_readonly_and_editable_ones_stay_bound(
             assert!(!tag.contains("readonly"), "{tag}");
             assert!(tag.contains("data-livecell-bind"), "{tag}");
         }
+    }
+}
+
+/// 只读的空勾选用户改不了，带原生 `required` 会让浏览器一直拦着表单提交。
+#[test]
+fn a_readonly_required_checkbox_is_announced_as_required_but_never_blocks_submit() {
+    let tag = |field: Checkbox| controls(&render(field.required()))[0].to_owned();
+    let readonly = tag(Checkbox::make("pick").readonly());
+    assert!(readonly.contains("aria-required=\"true\""), "{readonly}");
+    assert!(!readonly.contains(" required "), "{readonly}");
+    let editable = tag(Checkbox::make("pick"));
+    assert!(editable.contains(" required "), "{editable}");
+}
+
+#[test]
+fn a_readonly_radio_group_announces_readonly_on_the_group() {
+    let group = |html: &str| {
+        let at = html.find("role=\"radiogroup\"").expect("radiogroup");
+        let start = html[..at].rfind('<').unwrap();
+        html[start..at + html[at..].find('>').unwrap()].to_string()
+    };
+    let radio = || Radio::make("pick").options([RadioOption::new("a", "A")]);
+    let readonly = group(&render(radio().readonly()));
+    assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
+    for html in [render(radio()), render(radio().disabled())] {
+        assert!(!group(&html).contains("aria-readonly"), "{html}");
     }
 }
 
@@ -169,7 +195,7 @@ fn per_key_choice_controls_lock_when_readonly_and_bind_their_own_key_when_editab
     let locked = controls(&locked);
     assert_eq!(locked.len(), 2, "{locked:?}");
     for tag in locked {
-        assert!(tag.contains(" disabled"), "{tag}");
+        assert!(!tag.contains(" disabled"), "{tag}");
         assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
         assert!(tag.contains("aria-readonly=\"true\""), "{tag}");
         assert!(!tag.contains(" readonly"), "{tag}");
@@ -187,7 +213,7 @@ fn per_key_choice_controls_lock_when_readonly_and_bind_their_own_key_when_editab
 #[test]
 fn a_custom_choice_field_gets_the_builtin_readonly_attributes() {
     for tag in controls(&render(PlanCard::new(true))) {
-        assert!(tag.contains(" disabled"), "{tag}");
+        assert!(!tag.contains(" disabled"), "{tag}");
         assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
         assert!(!tag.contains(" readonly"), "{tag}");
         assert!(!tag.contains("aria-readonly"), "{tag}");

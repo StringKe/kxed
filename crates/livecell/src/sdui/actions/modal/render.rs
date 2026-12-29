@@ -65,6 +65,8 @@ pub(super) fn render(
     }
     if modal.close_on_escape.get(ctx) {
         root_attrs = root_attrs.attr("x-on:keydown.escape.window", "escape($event)");
+    } else {
+        root_attrs = root_attrs.data("kxed-escape-close", "false");
     }
 
     let mut backdrop_attrs = AttrBag::new()

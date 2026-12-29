@@ -1,20 +1,21 @@
 import { expect, it } from 'vite-plus/test'
+import { expectAccessible } from '#tests/axe'
 import { useBrowser } from '#tests/within'
 
 const within = useBrowser()
 
-// 与 SDUI Tabs 的输出同构：可关闭页签是「页签 + 兄弟关闭按钮」，关闭按钮经 aria-owns 归到 tablist 外。
+// 与 SDUI Tabs 的输出同构：可关闭页签是「页签 + 兄弟关闭按钮」，tablist 是页签条之后的元素，经 aria-owns 领走页签。
 const body = `
   <div class="kxed-tabs" x-data="{active:0}">
-    <div class="kxed-tab-list" role="tablist" data-livecell-tabs data-kxed-errors-label="错误数">
+    <div class="kxed-tab-list" data-livecell-tabs data-kxed-errors-label="错误数">
       <button id="t-0" class="kxed-tab" type="button" role="tab" aria-controls="p-0" tabindex="0">基本信息</button>
       <span class="kxed-tab-item" role="presentation">
         <button id="t-1" class="kxed-tab" type="button" role="tab" aria-controls="p-1" tabindex="-1" aria-keyshortcuts="Delete">Notes</button>
         <button id="close" class="kxed-close-button kxed-tab-close" type="button" aria-label="关闭 Notes" tabindex="-1">x</button>
       </span>
     </div>
-    <span class="kxed-sr-only" role="group" aria-owns="close"></span>
-    <div id="p-0" role="tabpanel" aria-labelledby="t-0"><div data-livecell-field><input id="name" aria-invalid="true"></div></div>
+    <span class="kxed-sr-only" role="tablist" aria-owns="t-0 t-1"></span>
+    <div id="p-0" role="tabpanel" aria-labelledby="t-0"><div data-livecell-field><input id="name" aria-label="名称" aria-invalid="true"></div></div>
     <div id="p-1" role="tabpanel" aria-labelledby="t-1"></div>
   </div>`
 
@@ -39,6 +40,7 @@ it('读屏树里 tablist 只含页签，关闭按钮仍在', async () => {
     const list = nodes.find((node) => node.role?.value === 'tablist')
     expect(roles(list?.nodeId ?? '').filter((role) => role === 'tab' || role === 'button')).toStrictEqual(['tab', 'tab'])
     await page.getByRole('button', { name: '关闭 Notes' }).waitFor()
+    await expectAccessible(page, '.kxed-tabs')
   })
 })
 

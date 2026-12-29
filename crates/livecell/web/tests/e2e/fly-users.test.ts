@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch, login, openFlyPage, signIn } from './support'
+import { expectAccessible, launch, login, openFlyPage, signIn } from './support'
 
 // 成员页与用户管理页挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；
 // 单独运行时先 migrate up、db seed 并启动它，再设这两个变量运行本文件。缺变量时失败，不跳过，免得注入失效被计为通过。
@@ -27,6 +27,7 @@ async function rowAction(page: Page, username: string, action: string) {
   }
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()
+  await expectAccessible(page)
   return dialog
 }
 
@@ -40,6 +41,7 @@ async function setUpTenant(page: Page, tenant: string, username: string) {
   await page.getByRole('link', { name: 'New Tenant', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/t/ops/tenants/create')
   expect(await page.getByLabel(/First member/).getAttribute('id')).toBe('username')
+  await expectAccessible(page)
   await page.locator('#id').fill(tenant)
   await page.locator('#name').fill('E2E Tenant')
   await page.locator('#username').fill(username)
@@ -65,6 +67,7 @@ describe('fly-tenant 用户页与成员页', () => {
       await page.goto(`${BASE}/t/acme/members`)
       await page.getByRole('heading', { name: 'Members' }).waitFor()
       await page.getByText('alice (you)').waitFor()
+      await expectAccessible(page)
       const row = page.getByRole('row').filter({ hasText: 'bob' })
       await row.getByLabel('Role: Member').click()
       const promote = page.getByRole('menuitem', { name: 'Administrator', exact: true })
@@ -90,10 +93,12 @@ describe('fly-tenant 用户页与成员页', () => {
       await page.goto(`${BASE}/t/ops/users`)
       await page.getByRole('heading', { name: 'Users' }).waitFor()
       await page.getByText('olivia (you)').waitFor()
+      await expectAccessible(page)
       const disable = await rowAction(page, 'bob', 'Disable')
       await field(disable, 'input', 'current_password').fill('not the password')
       await disable.getByRole('button', { name: 'Disable', exact: true }).click()
       await disable.getByText('The password is incorrect').waitFor()
+      await expectAccessible(page)
       await disable.getByRole('button', { name: 'Cancel', exact: true }).click()
       const row = page.getByRole('row').filter({ hasText: 'bob' })
       expect(await row.getByText('Disabled', { exact: true }).count()).toBe(0)

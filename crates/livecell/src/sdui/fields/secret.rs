@@ -146,7 +146,7 @@ impl SecretInput {
         }
         if self.revealable.get(&ctx) {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
-            if !prepared.field().is_disabled(&ctx) {
+            if !prepared.field().is_disabled(&ctx) && ctx.lock().is_none() {
                 let button = reveal_button(&prepared);
                 prepared.set_suffix_if_absent(Closure::value(button));
             }

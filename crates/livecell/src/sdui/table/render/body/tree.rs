@@ -11,7 +11,27 @@ use serde_json::Value;
 const MAX_DEPTH: usize = 32;
 
 pub(super) fn render(frame: &Frame<'_>, record: &Record, index: usize, sink: &mut RenderSink<'_>) {
-    push(frame, record, Some(index), 0, sink);
+    push(
+        frame,
+        record,
+        Some(index),
+        0,
+        root_position(frame, index),
+        sink,
+    );
+}
+
+/// 根行在全部根记录里的 `aria-posinset` 与 `aria-setsize`；总数未知时按 ARIA 写 -1。
+fn root_position(frame: &Frame<'_>, index: usize) -> (u64, Option<u64>) {
+    let query = frame.state.query();
+    let local = index as u64 + 1;
+    match frame.state.snapshot().total() {
+        Some(total) => {
+            let before = u64::from(query.page().saturating_sub(1)) * u64::from(query.per_page());
+            (before + local, Some(total.max(before + local)))
+        }
+        None => (local, None),
+    }
 }
 
 fn push(
@@ -19,18 +39,21 @@ fn push(
     record: &Record,
     index: Option<usize>,
     depth: usize,
+    position: (u64, Option<u64>),
     sink: &mut RenderSink<'_>,
 ) {
     let expanded = frame.tree && record.has_children() && frame.state.is_record_expanded(record);
-    row::render(frame, record, index, depth, expanded, sink);
+    row::render(frame, record, index, depth, position, expanded, sink);
     if frame.state.is_detail_open(record.key()) {
         detail_row(frame, record, sink);
     }
     if depth >= MAX_DEPTH || !expanded {
         return;
     }
-    for child in record.children().unwrap_or_default() {
-        push(frame, child, None, depth + 1, sink);
+    let children = record.children().unwrap_or_default();
+    let size = Some(children.len() as u64);
+    for (position, child) in (1..).zip(children) {
+        push(frame, child, None, depth + 1, (position, size), sink);
     }
 }
 

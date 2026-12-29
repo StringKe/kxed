@@ -70,15 +70,33 @@ pub(super) fn trigger_attributes(
 ) -> AttrBag {
     let visible = carrier::visible_attributes(prepared);
     let attrs = carrier::without_attrs(&visible, &INPUT_ONLY);
-    let mut attrs = carrier::without_attrs(
+    let attrs = carrier::without_attrs(
         &attrs,
         &["data-livecell-on-input", "data-livecell-on-change"],
     )
     .id(&prepared.name);
-    if !interactive && prepared.field().readonly.get(ctx) && !prepared.field().is_disabled(ctx) {
+    let mut attrs = named_by_value(prepared, attrs);
+    if !interactive && prepared.field().is_readonly(ctx) && !prepared.field().is_disabled(ctx) {
         attrs = attrs.data("kxed-readonly", "true");
     }
     trigger_base(attrs, panel_id, interactive)
+}
+
+/// 按钮里值文字的元素 id。
+pub(super) fn text_id(prepared: &PreparedField<'_>) -> String {
+    format!("{}-text", prepared.name)
+}
+
+/// 名称是字段名接当前值：只靠 `<label for>` 时按钮里的文字读不出来。没有 label 元素时引用按钮自己，取它的 `aria-label`。
+fn named_by_value(prepared: &PreparedField<'_>, attrs: AttrBag) -> AttrBag {
+    let attrs = prepared.labelled(attrs);
+    let label = attrs
+        .entries()
+        .iter()
+        .find(|(name, _)| *name == "aria-labelledby")
+        .and_then(|(_, value)| value.as_ref())
+        .map_or_else(|| prepared.name.clone(), ToString::to_string);
+    attrs.aria("labelledby", format!("{label} {}", text_id(prepared)))
 }
 
 pub(crate) fn render_trigger(
@@ -95,12 +113,14 @@ pub(crate) fn render_trigger(
 
 /// 单值的可见文字；`label_path` 给出时乐观写值会直接换掉这段文字。
 pub(super) fn render_text(
+    id: &str,
     text: &str,
     placeholder: &str,
     label_path: Option<&str>,
     sink: &mut RenderSink<'_>,
 ) {
     let mut attrs = AttrBag::new()
+        .id(id)
         .class(DATE_INPUT_TEXT.default_classes())
         .data("kxed-date-text", "");
     if let Some(path) = label_path {

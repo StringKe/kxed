@@ -45,6 +45,7 @@ pub(crate) struct TableView {
     pub skeleton_rows: u32,
     pub loading_label: Closure<String>,
     pub forbidden_heading: Closure<String>,
+    pub default_name: Option<String>,
 }
 
 impl TableView {
@@ -103,6 +104,7 @@ impl TableView {
             skeleton_rows: 5,
             loading_label: LOADING.clone(),
             forbidden_heading: FORBIDDEN.clone(),
+            default_name: None,
         }
     }
 }
@@ -272,6 +274,12 @@ impl Table {
     /// 无权限态的标题，说明文字取自 `RecordError::forbidden` 的文案。
     pub fn forbidden_heading(mut self, heading: impl IntoClosure<String>) -> Self {
         self.view.forbidden_heading = heading.into_closure();
+        self
+    }
+
+    /// 没有 `caption` 时表格与滚动区的可访问名称，资源列表页传页头标题。
+    pub(crate) fn default_name(mut self, name: impl Into<String>) -> Self {
+        self.view.default_name = Some(name.into());
         self
     }
 }

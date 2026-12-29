@@ -145,6 +145,15 @@ fn live_regions_announce_only_what_was_added() {
 }
 
 #[test]
+fn a_notification_is_a_focusable_group_named_by_its_title() {
+    let html = render_one(&Notification::success("Saved").body("The profile is up to date."));
+    assert!(
+        html.contains("role=\"group\" aria-label=\"Saved\" tabindex=\"-1\""),
+        "{html}"
+    );
+}
+
+#[test]
 fn a_persistent_notification_never_starts_a_timer() {
     let html = render_one(&Notification::warning("Deploy delayed").persistent());
     assert!(!html.contains("x-data="));

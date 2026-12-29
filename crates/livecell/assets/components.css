@@ -126,7 +126,7 @@
     cursor: not-allowed;
   }
 
-  /* 只读的勾选与开关渲染为 disabled 加 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，未勾选的方框与关闭的 Switch 轨道换 --kxed-readonly 底色，光标不显示为可点。 */
+  /* 只读的勾选与开关带 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，未勾选的方框与关闭的 Switch 轨道换 --kxed-readonly 底色，光标不显示为可点。 */
   :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-color-input)[data-kxed-readonly="true"] {
     cursor: default;
   }
@@ -311,5 +311,38 @@
   :is(.kxed-radio-group, .kxed-checkbox-list) label:has(input:disabled:not([data-kxed-readonly="true"])) {
     color: var(--kxed-disabled-color);
     cursor: not-allowed;
+  }
+
+  /* 强制色模式下单选圆点与开关滑块只有底色，改用系统色。 */
+  @media (forced-colors: active) {
+    input.kxed-radio::before,
+    input.kxed-toggle::after {
+      background: CanvasText;
+    }
+
+    input.kxed-toggle:checked {
+      background: Highlight;
+
+      &::after {
+        background: HighlightText;
+      }
+    }
+
+    input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before,
+    input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
+      background: GrayText;
+    }
+
+    input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
+      border-color: GrayText;
+    }
+
+    input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) {
+      background: GrayText;
+
+      &::after {
+        background: HighlightText;
+      }
+    }
   }
 }

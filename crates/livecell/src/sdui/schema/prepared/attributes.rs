@@ -4,7 +4,7 @@ use super::{PreparedField, apply_attrs, resolved};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{AttrBag, AttrBagExt};
 
-/// 选择类控件的种类。浏览器不认这些控件的 `readonly`，只读时改出 `disabled`；ARIA 只允许 checkbox、switch、select 与 slider 带 `aria-readonly`，由种类决定带不带。
+/// 选择类控件的种类。浏览器不认这些控件的 `readonly`，只读时仍可聚焦，改带 `data-kxed-readonly`；ARIA 只允许 checkbox、switch、select 与 slider 带 `aria-readonly`，由种类决定带不带。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceControlKind {
     Checkbox,
@@ -24,16 +24,16 @@ impl ChoiceControlKind {
     }
 }
 
-/// 字段只读时控件怎样表达：文本类原生控件认 HTML `readonly`，选择类控件不认，改用 `disabled`。
+/// 字段只读时控件怎样表达：文本类原生控件认 HTML `readonly`，选择类控件只打标记，由首屏脚本取消改值动作。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Readonly {
     Attribute,
-    Disabled { announce: bool },
+    Marked { announce: bool },
 }
 
 impl From<ChoiceControlKind> for Readonly {
     fn from(kind: ChoiceControlKind) -> Self {
-        Self::Disabled {
+        Self::Marked {
             announce: kind.allows_aria_readonly(),
         }
     }
@@ -47,7 +47,7 @@ impl PreparedField<'_> {
         self.client_rules(attributes)
     }
 
-    /// 选择类原生控件（checkbox、radio、select、range、color）的属性：只读时改为 `disabled` 加样式钩子 `data-kxed-readonly`，不出 bind 与 restore，`aria-readonly` 按 `kind` 决定。
+    /// 选择类原生控件（checkbox、radio、select、range、color）的属性：只读时带 `data-kxed-readonly` 且仍可聚焦，不出 bind 与 restore，`aria-readonly` 按 `kind` 决定。
     pub fn choice_control_attributes(&self, kind: ChoiceControlKind) -> AttrBag {
         let attributes = self.control_attributes_at(self.wire_target(&self.name), kind.into());
         self.client_rules(attributes)
@@ -97,21 +97,21 @@ impl PreparedField<'_> {
             attributes = attributes.class(class.get(&ctx));
         }
         attributes = self.rule_attributes(attributes);
+        let readonly = self.field.is_readonly(&ctx);
+        let disabled = self.field.is_disabled(&ctx);
         if self.field.is_required(&ctx) {
-            attributes = attributes
-                .aria("required", "true")
-                .boolean("required", true);
+            attributes = attributes.aria("required", "true");
+            // 浏览器校验会因用户改不了的空勾选拦下提交；禁用与文本类只读控件本来就不参与校验。
+            if disabled || !readonly || as_readonly == Readonly::Attribute {
+                attributes = attributes.boolean("required", true);
+            }
         }
-        let readonly = self.field.readonly.get(&ctx);
-        let disabled_by_field = self.field.is_disabled(&ctx);
-        let as_disabled = readonly && !disabled_by_field && as_readonly != Readonly::Attribute;
-        let disabled = disabled_by_field || as_disabled;
         if disabled {
             attributes = attributes.boolean("disabled", true);
         }
         match as_readonly {
             Readonly::Attribute if readonly => attributes = attributes.boolean("readonly", true),
-            Readonly::Disabled { announce } if as_disabled => {
+            Readonly::Marked { announce } if readonly && !disabled => {
                 attributes = attributes.data("kxed-readonly", "true");
                 if announce {
                     attributes = attributes.aria("readonly", "true");
@@ -126,7 +126,10 @@ impl PreparedField<'_> {
             attributes = attributes.attr("placeholder", placeholder);
         }
         attributes = self.accessibility(attributes, &ctx);
-        attributes = self.wire(attributes, &ctx, disabled, target);
+        // 只读的选择类控件与只读集合里的子字段同禁用一样，不给浏览器写入面。
+        let inert =
+            disabled || (readonly && (as_readonly != Readonly::Attribute || ctx.lock().is_some()));
+        attributes = self.wire(attributes, &ctx, inert, target);
         for (directive, expression) in &self.field.alpine {
             attributes = attributes.attr(directive.get(&ctx), expression.get(&ctx));
         }
@@ -182,7 +185,7 @@ impl PreparedField<'_> {
         &self,
         mut attributes: AttrBag,
         ctx: &ClosureCtx<'_>,
-        disabled: bool,
+        inert: bool,
         target: String,
     ) -> AttrBag {
         if let Some(live) = &self.field.live {
@@ -206,7 +209,7 @@ impl PreparedField<'_> {
                     },
                 );
             }
-        } else if !disabled {
+        } else if !inert {
             // 非 live 字段的值随下一次动作批次送达，与 recovery 无关；敏感字段同样要提交，所以排在敏感分支之前。
             attributes = attributes.data("livecell-bind", target.clone());
         }
@@ -215,7 +218,7 @@ impl PreparedField<'_> {
             return attributes;
         }
         // disabled 控件在 devtools 里可以被改回可编辑，带 restore 标记等于把它变成写入面；服务端一侧由 `Field::dehydrated` 同时把它挡在提交面之外。
-        if ctx.is_recovery_enabled() && !disabled {
+        if ctx.is_recovery_enabled() && !inert {
             attributes = attributes.data("livecell-restore", target);
         }
         attributes

@@ -1,5 +1,6 @@
 import { clamp } from '#runtime/dom/decimal'
 import { setFieldValue } from '#runtime/dom/field-write'
+import { roveFocus, stepIndex } from '#runtime/dom/roving'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 自定义取色器（HSV <-> HEX 双向同步），替代浏览器原生 color 弹窗。
@@ -77,16 +78,44 @@ function paintColor(root: HTMLElement, hsv: HsvColor, hex: string) {
     sat.style.setProperty('--kxed-color-hue', h)
     sat.style.setProperty('--kxed-color-x', `${hsv.s.toFixed(2)}%`)
     sat.style.setProperty('--kxed-color-y', `${(100 - hsv.v).toFixed(2)}%`)
+    const s = String(Math.round(hsv.s))
+    sat.setAttribute('aria-valuenow', s)
+    const template = sat.dataset.kxedValuetext
+    if (template) sat.setAttribute('aria-valuetext', template.replace('{s}', s).replace('{v}', String(Math.round(hsv.v))))
   }
   const hue = root.querySelector<HTMLElement>('[data-kxed-color-hue]')
   if (hue) {
     hue.style.setProperty('--kxed-color-hue', h)
     hue.style.setProperty('--kxed-color-hue-pct', `${((hsv.h / 360) * 100).toFixed(2)}%`)
     hue.setAttribute('aria-valuenow', h)
+    hue.setAttribute('aria-valuetext', `${h}°`)
   }
-  for (const item of Array.from(root.querySelectorAll<HTMLButtonElement>('[data-kxed-color-swatch]'))) {
-    item.setAttribute('aria-pressed', (item.dataset.kxedColorSwatch ?? '').toLowerCase() === hex.toLowerCase() ? 'true' : 'false')
+  const swatches = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-kxed-color-swatch]'))
+  const selected = swatches.find((item) => (item.dataset.kxedColorSwatch ?? '').toLowerCase() === hex.toLowerCase())
+  for (const item of swatches) {
+    item.setAttribute('aria-selected', String(item === selected))
+    // 没有对应色块时 Tab 停靠点留在原处。
+    if (selected) item.tabIndex = item === selected ? 0 : -1
   }
+}
+
+// 与 color-input.css 色块网格的列数一致。
+const SWATCH_COLUMNS = 7
+
+// 方向键只移动焦点，Enter 与空格走按钮原生点击来选中。
+function swatchKeydown(root: HTMLElement, swatch: HTMLElement, ke: KeyboardEvent) {
+  const swatches = Array.from(root.querySelectorAll<HTMLElement>('[data-kxed-color-swatch]'))
+  const index = swatches.indexOf(swatch)
+  let next = index
+  if (ke.key === 'ArrowUp') next = index - SWATCH_COLUMNS
+  else if (ke.key === 'ArrowDown') next = index + SWATCH_COLUMNS
+  else if (ke.key === 'ArrowLeft') next = stepIndex(index, swatches.length, 'ArrowUp')
+  else if (ke.key === 'ArrowRight') next = stepIndex(index, swatches.length, 'ArrowDown')
+  else if (ke.key === 'Home' || ke.key === 'End') next = stepIndex(index, swatches.length, ke.key)
+  else return
+  ke.preventDefault()
+  const target = swatches.at(next)
+  if (next >= 0 && target) roveFocus(swatches, target)
 }
 
 const colorDrags = new WeakMap<HTMLElement, { kind: 'sat' | 'hue'; pointerId: number }>()
@@ -110,6 +139,8 @@ function applyColorPoint(root: HTMLElement, kind: 'sat' | 'hue', target: HTMLEle
 }
 
 function colorKeydown(root: HTMLElement, input: HTMLInputElement, target: Element, ke: KeyboardEvent) {
+  const swatch = target.closest<HTMLElement>('[data-kxed-color-swatch]')
+  if (swatch) return swatchKeydown(root, swatch, ke)
   const sat = target.closest<HTMLElement>('[data-kxed-color-sat]')
   const hue = target.closest<HTMLElement>('[data-kxed-color-hue]')
   if (!sat && !hue) return

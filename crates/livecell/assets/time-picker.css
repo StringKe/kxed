@@ -42,12 +42,12 @@
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
-    &:hover:not(:disabled):not([aria-selected="true"]) {
+    &:hover:not(:disabled):not([aria-selected="true"], [aria-pressed="true"]) {
       background: var(--kxed-subtle);
       color: var(--kxed-bright);
     }
 
-    &[aria-selected="true"] {
+    &:is([aria-selected="true"], [aria-pressed="true"]) {
       background: var(--kxed-primary);
       color: var(--kxed-primary-fg);
     }

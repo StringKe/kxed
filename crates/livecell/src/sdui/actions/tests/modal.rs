@@ -174,6 +174,7 @@ fn close_button_and_escape_are_independently_switchable() {
     );
     assert!(!bare.contains("kxed-modal-close"));
     assert!(!bare.contains("x-on:keydown.escape.window="));
+    assert!(bare.contains("data-kxed-escape-close=\"false\""));
     assert!(bare.contains("kxed-modal-header"));
 }
 

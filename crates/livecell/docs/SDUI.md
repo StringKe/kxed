@@ -14,6 +14,7 @@
 | 导航、弹窗、提示与错误处理 | [导航与反馈](SDUI-LAYOUT.md) |
 | 调整语言、颜色与控件尺寸 | [语言](#界面语言) · [设计系统](SDUI-DESIGN.md) · [样式与资产](#样式与资产) |
 | 编写自有控件 | [组件扩展指南](LIVECELL-COMPONENT.md) |
+| 让键盘与读屏可用 | [无障碍](SDUI-ACCESSIBILITY.md) |
 | 联动多个输入框 | [本地显隐](SDUI-FORMS.md#本地联动-visible_when) · [服务端回调](SDUI-FORMS.md#服务端字段变化回调) · [校验范围](SDUI-FORMS.md#校验与提交面) |
 | 在列表里改状态 | [动作列与编辑列](SDUI-TABLES.md#动作驱动列与行内编辑) · [Fly 的动作位置](FLY.md#列表动作列自动桥接与折叠布局) |
 | 管理大列表 | [三种分页](SDUI-TABLES.md#数据源和分页) · [筛选器](SDUI-TABLES.md#筛选器) · [刷新失败与重试](SDUI-TABLES.md#加载和错误状态) |

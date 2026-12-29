@@ -3,6 +3,10 @@ import { fake } from '#tests/fake'
 import type { KxedBrowser, KxedDirectiveHandler } from '#runtime/behavior/contract'
 import { reorderPlugin } from '../reorder'
 
+const said = vi.hoisted((): string[] => [])
+vi.mock('#runtime/ui/announce', () => ({ announce: (message: string) => said.push(message) }))
+vi.mock('#runtime/ui/announce-results', () => ({ movedText: (position: number) => `moved ${position}` }))
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -65,6 +69,7 @@ function mountReorder() {
   reorderPlugin.setup(
     fake<KxedBrowser>({
       directive(name: string, events: string[], callback: KxedDirectiveHandler) {
+        if (name === 'moved') return () => {}
         expect(name).toBe('reorder')
         expect(events).toStrictEqual(['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'])
         handler = callback
@@ -92,6 +97,14 @@ it('放下时用拖动行下标、落点下标与键调用声明的动作', () =
   fire('drop', rows[2])
   fire('drop', rows[2])
   expect(calls).toStrictEqual([['$table.reorder', [0, 2, 'a']]])
+})
+
+it('拖动重排后念出新位置', async () => {
+  const { fire, rows } = mountReorder()
+  said.length = 0
+  fire('dragstart', rows[0])
+  fire('drop', rows[2])
+  await vi.waitFor(() => expect(said).toStrictEqual(['moved 3']))
 })
 
 it('拖动时标记被拖行与将要落下的一侧', () => {

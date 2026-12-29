@@ -319,4 +319,42 @@
   .kxed-action-select-badge {
     cursor: default;
   }
+
+  @media (forced-colors: active) {
+    .kxed-action-toggle-switch::after {
+      background: CanvasText;
+    }
+
+    .kxed-action-toggle-switch[aria-checked="true"] {
+      background: Highlight;
+
+      &::after {
+        background: HighlightText;
+      }
+    }
+
+    .kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"]) {
+      border-color: GrayText;
+
+      &::after {
+        background: GrayText;
+      }
+    }
+
+    .kxed-action-toggle-switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"]) {
+      background: GrayText;
+
+      &::after {
+        background: HighlightText;
+      }
+    }
+
+    .kxed-table-progress {
+      outline: 1px solid CanvasText;
+    }
+
+    .kxed-table-progress-bar {
+      background: Highlight;
+    }
+  }
 }

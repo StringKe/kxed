@@ -11,6 +11,16 @@ export interface ViewActions {
   retry(key: string): void
   replace(key: string): void
   remove(key: string): void
+  describe(key: string, alt: string): void
+}
+
+interface Item {
+  element: HTMLLIElement
+  name: HTMLSpanElement
+  state: HTMLSpanElement
+  alt: HTMLInputElement
+  actions: HTMLSpanElement
+  retry: HTMLButtonElement
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, content = '') {
@@ -45,6 +55,7 @@ export class View {
   readonly #actions: ViewActions
   #listed = ''
   #picking = ''
+  readonly #items = new Map<string, Item>()
   readonly root = node('div', 'kxed-richtext')
   readonly body = node('div', 'kxed-richtext-body')
   readonly status = node('div', 'kxed-richtext-status')
@@ -100,6 +111,34 @@ export class View {
     this.setWidth('phone')
   }
 
+  #item({ key, thumbnail }: ImageRow): Item {
+    const element = node('li', 'kxed-richtext-image')
+    const picture = node(thumbnail ? 'img' : 'span', 'kxed-richtext-thumbnail')
+    if (thumbnail) picture.setAttribute('src', thumbnail)
+    picture.setAttribute('alt', '')
+    const name = node('span', 'kxed-richtext-image-name')
+    const state = node('span', 'kxed-richtext-image-state')
+    const alt = node('input', 'kxed-richtext-image-alt')
+    alt.type = 'text'
+    alt.placeholder = this.#text.imageAlt
+    const describe = (event: Event) => {
+      event.stopPropagation()
+      if (!(event instanceof InputEvent && event.isComposing)) this.#actions.describe(key, alt.value)
+    }
+    for (const type of ['input', 'change', 'compositionend']) alt.addEventListener(type, describe)
+    // 回车不提交外层表单。
+    alt.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.preventDefault()
+    })
+    const actions = node('span', 'kxed-richtext-image-actions')
+    actions.append(
+      button(this.#text.replace, () => this.#actions.replace(key)),
+      button(this.#text.remove, () => this.#actions.remove(key)),
+    )
+    element.append(picture, name, state, actions, alt)
+    return { element, name, state, alt, actions, retry: button(this.#text.retry, () => this.#actions.retry(key)) }
+  }
+
   setMode(mode: Mode) {
     this.root.dataset.mode = mode
     this.#tidy.hidden = mode !== 'html'
@@ -146,29 +185,32 @@ export class View {
     this.picker.click()
   }
 
+  // 按键复用条目：整表重建会让正在填替代文字的输入框丢焦点。
   setImages(rows: ImageRow[]) {
     const signature = JSON.stringify(rows)
     if (signature === this.#listed) return
     this.#listed = signature
     this.#list.setAttribute('aria-label', this.#text.images)
-    this.#list.replaceChildren(
-      ...rows.map((row, index) => {
-        const item = node('li', 'kxed-richtext-image')
-        item.dataset.state = row.state
-        const thumbnail = node(row.thumbnail ? 'img' : 'span', 'kxed-richtext-thumbnail')
-        if (row.thumbnail) thumbnail.setAttribute('src', row.thumbnail)
-        thumbnail.setAttribute('alt', '')
-        const name = node('span', 'kxed-richtext-image-name', `${index + 1}. ${row.name}`)
-        const state = node('span', 'kxed-richtext-image-state', [this.#text[STATE_TEXT[row.state]], row.line ? fill(this.#text.line, { line: row.line }) : '', row.error].filter(Boolean).join(' · '))
-        const actions = node('span', 'kxed-richtext-image-actions')
-        if (row.state === 'failed') actions.append(button(this.#text.retry, () => this.#actions.retry(row.key)))
-        actions.append(
-          button(this.#text.replace, () => this.#actions.replace(row.key)),
-          button(this.#text.remove, () => this.#actions.remove(row.key)),
-        )
-        item.append(thumbnail, name, state, actions)
-        return item
-      }),
-    )
+    const elements = rows.map((row, index) => {
+      const item = this.#items.get(row.key) ?? this.#item(row)
+      this.#items.set(row.key, item)
+      item.element.dataset.state = row.state
+      item.name.textContent = `${index + 1}. ${row.name}`
+      item.state.textContent = [this.#text[STATE_TEXT[row.state]], row.line ? fill(this.#text.line, { line: row.line }) : '', row.error].filter(Boolean).join(' · ')
+      item.alt.hidden = row.alt === null
+      item.alt.setAttribute('aria-label', `${this.#text.imageAlt} ${index + 1}`)
+      if (document.activeElement !== item.alt) item.alt.value = row.alt ?? ''
+      if (row.state !== 'failed') item.retry.remove()
+      else if (!item.retry.isConnected) item.actions.prepend(item.retry)
+      return item.element
+    })
+    for (const [key, item] of this.#items) {
+      if (elements.includes(item.element)) continue
+      item.element.remove()
+      this.#items.delete(key)
+    }
+    elements.forEach((element, index) => {
+      if (this.#list.children[index] !== element) this.#list.insertBefore(element, this.#list.children[index] ?? null)
+    })
   }
 }

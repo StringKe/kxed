@@ -257,14 +257,9 @@
     min-width: 0;
   }
 
-  .kxed-version-rollback-dialog {
+  .kxed-version-rollback-body {
     display: grid;
     gap: var(--kxed-space-3);
-    padding: var(--kxed-space-4);
-    border: 1px solid var(--kxed-danger);
-    border-radius: var(--kxed-radius);
-    background: var(--kxed-surface);
-    box-shadow: var(--kxed-shadow-md);
   }
 
   .kxed-version-rollback-textarea {

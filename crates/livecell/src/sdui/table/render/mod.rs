@@ -137,6 +137,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         wrap_attrs = wrap_attrs.data("livecell-reorder", frame.state.reorder_action());
     }
     wrap_attrs = toolbar::query_wrap_attrs(&frame, wrap_attrs);
+    wrap_attrs = pagination::announced_attrs(&frame, wrap_attrs);
 
     let wrap_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         toolbar::write_query_wrap_state(&frame, s);
@@ -212,10 +213,11 @@ fn collect_fields(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>
 /// 横向滚动与固定表头都在这个区域里发生。能横向滚动时 Alpine 按滚动位置标出两侧阴影，固定列只有在确实被内容压住的那一侧才显示阴影。
 fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let view = &frame.table.view;
-    let label = frame.table.caption.as_ref().map_or_else(
-        || frame.ctx.sdui("sdui-table"),
-        |caption| caption.get(&frame.ctx),
-    );
+    let label = frame
+        .table
+        .caption
+        .as_ref()
+        .map_or_else(|| fallback_name(frame), |caption| caption.get(&frame.ctx));
     let mut region = AttrBag::new()
         .class("kxed-table-scroll")
         .role("region")
@@ -252,9 +254,18 @@ fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     });
 }
 
+fn fallback_name(frame: &Frame<'_>) -> String {
+    frame
+        .table
+        .view
+        .default_name
+        .clone()
+        .unwrap_or_else(|| frame.ctx.sdui("sdui-table"))
+}
+
 fn selection_stats(sink: &mut RenderSink<'_>) {
     sink.render(crate::view! {
-        <div class="kxed-selection-stats" aria-live="polite" data-kxed-selection-stats=""></div>
+        <div class="kxed-selection-stats" data-kxed-selection-stats=""></div>
     });
 }
 
@@ -295,8 +306,18 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     if !style.is_empty() {
         attrs = attrs.attr("style", style.join(";"));
     }
+    if frame.tree {
+        // 行上的层级属性只在 treegrid 里有效。
+        attrs = attrs.role("treegrid");
+        if frame.table.rows.selectable {
+            attrs = attrs.aria("multiselectable", "true");
+        }
+    }
     let caption_text = frame.table.caption.as_ref().map(|c| c.get(&frame.ctx));
     let caption_ref = caption_text.as_deref();
+    if caption_ref.is_none() && (frame.tree || frame.table.view.default_name.is_some()) {
+        attrs = attrs.aria("label", fallback_name(frame));
+    }
     let sections = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         head::render(frame, s);
         body::render(frame, s);

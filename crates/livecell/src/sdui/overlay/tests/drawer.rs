@@ -222,6 +222,7 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     assert!(!html.contains("kxed-drawer-backdrop"));
     assert!(!html.contains("x-on:keydown.tab="));
     assert!(!html.contains("x-on:keydown.escape"));
+    assert!(html.contains("data-kxed-escape-close=\"false\""));
     assert!(!html.contains("kxed-drawer-close"));
     let fixed = edit_drawer("pinned")
         .without_close_on_backdrop()

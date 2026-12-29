@@ -339,14 +339,8 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
 }
 
 #[test]
-fn upload_ships_an_empty_live_region_for_start_and_completion() {
+fn upload_ships_the_copy_it_announces_at_start_and_completion() {
     let html = render(json!({}), upload("docs"));
-    assert!(
-        html.contains(
-            "<span class=\"kxed-sr-only\" role=\"status\" x-text=\"announcement\"></span>"
-        ),
-        "{html}"
-    );
     assert!(html.contains("data-started-label=\"Uploading\""), "{html}");
     assert!(
         html.contains("data-completed-label=\"Upload complete\""),

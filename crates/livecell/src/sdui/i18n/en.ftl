@@ -19,6 +19,17 @@ sdui-download = Download
 sdui-no-data = No data
 sdui-no-records = No records
 sdui-no-items = No items
+sdui-tree-move = Move
+sdui-tree-outdent = Move out one level
+sdui-tree-indent = Move into previous sibling
+sdui-tree-at-first = Already first
+sdui-tree-at-last = Already last
+sdui-tree-at-root = Already at the top level
+sdui-tree-no-previous = No previous sibling
+sdui-tree-previous-leaf = Previous sibling cannot contain items
+sdui-tree-previous-unloaded = Expand the previous sibling first
+sdui-tree-moved = Moved
+sdui-tree-move-failed = Not moved
 sdui-no-matching-items = No matching items
 sdui-no-matching-options = No matching options
 sdui-no-matching-results = No matching results
@@ -162,6 +173,9 @@ sdui-month-pick = Select month
 sdui-year-pick = Select year
 sdui-datetime-pick = Select date and time
 sdui-time-pick = Select time
+sdui-time-hour = Hours
+sdui-time-minute = Minutes
+sdui-time-second = Seconds
 
 ## Feedback
 
@@ -268,10 +282,23 @@ sdui-secret-existing-placeholder = •••••••• (leave blank to keep
 sdui-number-increase = Increase
 sdui-number-decrease = Decrease
 sdui-color-saturation = Saturation and brightness
+sdui-color-saturation-value = Saturation { $saturation }%, brightness { $brightness }%
+sdui-color-swatches = Preset colors
 sdui-color-hue = Hue
 sdui-table-filter-tabs = Filter tabs
 sdui-chart-distribution = Distribution
 sdui-chart-outlier = Outlier
+sdui-chart-data = View data
+sdui-chart-item = Item
+sdui-chart-series = Series
+sdui-chart-position = Position
+sdui-chart-value = Value
+sdui-chart-overlay = Page heatmap
+sdui-chart-data-summary = { $count ->
+        [one] { $count } data point, listed in the table below the chart
+       *[other] { $count } data points, listed in the table below the chart
+    }
+sdui-chart-data-truncated = Only the first { $count } rows are listed
 sdui-rating-clear = Clear rating
 sdui-upload-failed = Upload failed
 sdui-file-invalid = File is no longer available; upload it again
@@ -328,6 +355,7 @@ sdui-richtext-tidy = Format HTML
 sdui-richtext-phone-width = Phone width
 sdui-richtext-desktop-width = Desktop width
 sdui-richtext-images = Images in this content
+sdui-richtext-image-alt = Alternative text
 sdui-richtext-line = Line { $line }
 sdui-richtext-image-ready = Ready
 sdui-richtext-image-pending = Waiting to import

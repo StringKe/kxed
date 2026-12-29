@@ -100,6 +100,15 @@ impl Layout {
             .attribute("id", "lc-livecell-notifications")
             .attribute("data-livecell-id", "livecell-notifications")
             .attribute("aria-live", "polite");
+        // 播报区放在页面根之外且先于内容存在：局部更新换不掉它，读屏只念已有区域里新增的文字。
+        let announcer = |level: &str| {
+            Slot::new(format!("announce-{level}"), "div", "")
+                .attribute("id", format!("kxed-announce-{level}"))
+                .attribute("class", "kxed-sr-only")
+                .attribute("role", "log")
+                .attribute("aria-live", level)
+                .attribute("aria-relevant", "additions")
+        };
         // Layout 的 with_html 在其后执行，显式改写 lang 或 dir 时以它为准。
         let mut html_attributes = BTreeMap::new();
         html_attributes.insert("lang".to_owned(), mounted.locale.as_str().to_owned());
@@ -190,7 +199,12 @@ impl Layout {
                 tags
             },
             body_attributes: Default::default(),
-            body: vec![main, notifications],
+            body: vec![
+                main,
+                notifications,
+                announcer("polite"),
+                announcer("assertive"),
+            ],
             hooks,
         };
         for transform in &self.html_transforms {

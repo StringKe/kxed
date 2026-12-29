@@ -95,12 +95,30 @@ impl ColorPicker {
         let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
         let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
 
+        // 浏览器改色后按同一模板填 `{s}` 与 `{v}`。
+        let value_text = ctx.sdui_with(
+            "sdui-color-saturation-value",
+            &[
+                ("saturation", "{s}".to_string().into()),
+                ("brightness", "{v}".to_string().into()),
+            ],
+        );
         let saturation = AttrBag::new()
             .class(COLOR_SATURATION.default_classes())
             .data("kxed-color-sat", "")
-            .role("application")
+            .data("kxed-valuetext", &value_text)
+            .role("slider")
             .attr("tabindex", if interactive { "0" } else { "-1" })
             .aria("label", ctx.sdui("sdui-color-saturation"))
+            .aria("valuemin", "0")
+            .aria("valuemax", "100")
+            .aria("valuenow", format!("{sat:.0}"))
+            .aria(
+                "valuetext",
+                value_text
+                    .replace("{s}", &format!("{sat:.0}"))
+                    .replace("{v}", &format!("{val:.0}")),
+            )
             .attr(
                 "style",
                 format!(
@@ -118,6 +136,7 @@ impl ColorPicker {
             .aria("valuemin", "0")
             .aria("valuemax", "360")
             .aria("valuenow", format!("{hue:.0}"))
+            .aria("valuetext", format!("{hue:.0}°"))
             .attr(
                 "style",
                 format!(
@@ -143,16 +162,27 @@ impl ColorPicker {
             .attr("x-on:click.outside", "close()")
             .attr("x-on:keydown.escape", "escape($event)");
 
+        let swatches_label = ctx.sdui("sdui-color-swatches");
+        // 色块组只占一个 Tab 停靠点：当前色所在的色块，没有时是第一块。
+        let current_swatch = normalized.and_then(|current| {
+            PRESET_SWATCHES
+                .iter()
+                .position(|hex| current.eq_ignore_ascii_case(hex))
+        });
         let swatch_items: Vec<(&'static str, AttrBag)> = PRESET_SWATCHES
             .iter()
-            .map(|&hex| {
-                let pressed = normalized.is_some_and(|current| current.eq_ignore_ascii_case(hex));
+            .enumerate()
+            .map(|(index, &hex)| {
+                let selected = current_swatch == Some(index);
+                let stop = index == current_swatch.unwrap_or(0);
                 let mut item = AttrBag::new()
                     .attr("type", "button")
                     .class(COLOR_SWATCH_ITEM.default_classes())
                     .data("kxed-color-swatch", hex)
+                    .role("option")
+                    .attr("tabindex", if stop { "0" } else { "-1" })
                     .aria("label", hex)
-                    .aria("pressed", if pressed { "true" } else { "false" })
+                    .aria("selected", selected.to_string())
                     .attr("style", format!("background-color:{hex}"));
                 if !interactive {
                     item = item.boolean("disabled", true);
@@ -184,7 +214,7 @@ impl ColorPicker {
                     <div ..hue_slider>
                         <div class={COLOR_HUE_THUMB.default_classes()}></div>
                     </div>
-                    <div class={COLOR_SWATCHES.default_classes()}>
+                    <div class={COLOR_SWATCHES.default_classes()} role="listbox" aria-label=swatches_label.as_str()>
                         @for (hex, item) in &swatch_items key=*hex {
                             <button ..item></button>
                         }

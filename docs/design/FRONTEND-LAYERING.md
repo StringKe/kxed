@@ -485,7 +485,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 | 文件 | 分块 |
 | --- | --- |
-| `livecell.css` | 重置与尺寸档进 `foundation`，`[x-cloak]` 在层外 |
+| `livecell.css` | 重置与尺寸档进 `foundation`，强制色模式的焦点、选中与分隔线进 `shell`，`[x-cloak]` 在层外 |
 | `color.css` | `color-scheme` 进 `foundation`，其余进 `components` |
 | `route-skeleton.css` | 跳转中的链接光标与占位出现时收起原内容的规则进 `shell`，其余进 `components` |
 | `widget.css` | 后台页面里的卡片留白与字号进 `shell`，其余进 `components` |
@@ -601,7 +601,7 @@ layout  slots  table-tools  fly-table-ux
 | 任务入口 | `vp run` | `bundle` 依次打包和复制，不缓存，因为产物写在工程目录之外 | 不变 |
 | 开发预览 | `vp dev` | 未用 | 待验证，见 6.5 |
 
-推送改动包含 `web/` 时，钩子运行 `vp check`。远端 CI 再加上 `vp test run` 和重新打包比对，完整门禁另跑启动真实服务的测试。
+推送改动包含 `web/` 时，钩子运行 `vp check` 和 axe 与焦点用例（按文件名筛选）。远端 CI 再加上 `vp test run` 和重新打包比对，完整门禁另跑启动真实服务的测试。
 
 不交给它们的工作：
 

@@ -228,11 +228,11 @@ it('点击委托处理的 [data-kxed-copy] 时复制文本、切换已复制状�
       await page.waitForFunction(() => document.getElementById('copy-btn')?.getAttribute('data-kxed-copied') === 'true')
       expect(await page.evaluate(() => (window as ProbeWindow).__copied)).toStrictEqual(['INV-2026-0001'])
       expect(await page.textContent('#copy-btn')).toBe('已复制')
-      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent)).toBe('Copied')
+      expect(await page.evaluate(() => document.querySelector('#kxed-announce-polite[role="log"][aria-live="polite"]')?.textContent)).toBe('Copied')
 
       await page.click('#copy-fail')
       await page.waitForFunction(() => document.getElementById('copy-fail')?.getAttribute('data-kxed-copied') === 'false')
-      expect(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent ?? '')).toMatch(/Could not copy/)
+      expect(await page.evaluate(() => document.querySelector('#kxed-announce-polite')?.textContent ?? '')).toMatch(/Could not copy/)
     },
     { init },
   )

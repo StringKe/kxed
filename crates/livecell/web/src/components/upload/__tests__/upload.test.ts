@@ -10,6 +10,8 @@ type DispatchRequest = Parameters<KxedRequestHost['dispatch']>[0]
 
 const createUploadTransport = (deadlines: () => UploadDeadlines) => new UploadTransport(deadlines)
 
+vi.mock('#runtime/ui/announce', () => ({ announce: () => {} }))
+
 it('上传带上页面凭据与文件字节，并报告进度', async () => {
   const root = {
     dataset: {

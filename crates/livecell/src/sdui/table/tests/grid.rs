@@ -291,9 +291,8 @@ async fn selection_stats_footer_hook_renders_for_selectable_tables() {
             .selectable(),
     );
     assert!(
-        selectable.contains(
-            "<div class=\"kxed-selection-stats\" aria-live=\"polite\" data-kxed-selection-stats=\"\"></div>"
-        ),
+        selectable
+            .contains("<div class=\"kxed-selection-stats\" data-kxed-selection-stats=\"\"></div>"),
         "{selectable}"
     );
 

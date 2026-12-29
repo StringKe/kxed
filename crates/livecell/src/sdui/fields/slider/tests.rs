@@ -109,7 +109,7 @@ fn plain_disabled_and_readonly_sliders_set_state_attributes() {
     let readonly = Slider::make("volume").readonly().render_to_string();
     assert!(readonly.contains("data-readonly=\"true\""), "{readonly}");
     assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
-    assert!(readonly.contains("tabindex=\"-1\""), "{readonly}");
+    assert!(readonly.contains("tabindex=\"0\""), "{readonly}");
 }
 
 #[test]

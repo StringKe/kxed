@@ -1,6 +1,7 @@
 //! 图表卡片：以 Apache ECharts 6.1.0 + `JsIsland` 统一驱动全部交互图表（折线、柱状、面积、饼/环、漏斗、二维热力图、桑基、箱线、散点与原始 ECharts 选项），零业务端打包且按需加载同源脚本。
 
 mod advanced_types;
+pub(super) mod data_table;
 pub mod gauge;
 mod option;
 mod render;

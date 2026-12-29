@@ -197,7 +197,7 @@
       transform: scale(1.1);
     }
 
-    &[aria-pressed="true"] {
+    &[aria-selected="true"] {
       outline: var(--kxed-focus-outline);
       outline-offset: 1px;
     }

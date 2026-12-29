@@ -1,4 +1,4 @@
-//! Autocomplete、Mentions 与 Cascader 共用的弹出列表件。
+//! Autocomplete、Mentions、Cascader 与可搜索 Select 共用的弹出列表件。
 //! 焦点始终留在 combobox 控件上，选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -110,7 +110,7 @@ pub(in crate::sdui::fields) fn listbox(
     let body = std::cell::Cell::new(Some(body));
     let class = LIST.default_classes();
     sink.render(view! {
-        <ul id=id class=class role="listbox" aria-label=label>
+        <ul id=id class=class role="listbox" aria-label=label data-kxed-results="">
             {Lazy::new(|s: &mut RenderSink<'_>| {
                 if let Some(f) = body.take() {
                     f(s);
@@ -120,10 +120,10 @@ pub(in crate::sdui::fields) fn listbox(
     });
 }
 
-/// 加载中与空结果的提示。两者都是 live region，屏幕阅读器在服务端重渲染后读出变化。
+/// 加载中与空结果的提示，服务端重渲染后由 runtime 念出。
 pub(in crate::sdui::fields) fn status(text: &str, sink: &mut RenderSink<'_>) {
     let class = STATUS.default_classes();
-    sink.render(view! { <p class=class role="status">{text}</p> });
+    sink.render(view! { <p class=class data-kxed-say="">{text}</p> });
 }
 
 pub(in crate::sdui::fields) fn store_text(ctx: &ClosureCtx<'_>, path: &str) -> String {

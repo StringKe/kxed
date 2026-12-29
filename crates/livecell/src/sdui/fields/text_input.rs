@@ -190,7 +190,8 @@ impl TextInput {
             .collect::<Vec<_>>();
         if revealable {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
-            if !prepared.field().is_disabled(&ctx) {
+            // 锁定集合里的子字段不出任何按钮，单独只读的字段仍可查看。
+            if !prepared.field().is_disabled(&ctx) && ctx.lock().is_none() {
                 let button = reveal_button(&prepared);
                 prepared.set_suffix_if_absent(Closure::value(button));
             }

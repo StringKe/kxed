@@ -133,7 +133,7 @@
 
   .kxed-input,
   .kxed-textarea {
-    /* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
+    /* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时带 data-kxed-readonly，外观按可编辑算。 */
     &[readonly] {
       caret-color: transparent;
     }

@@ -187,10 +187,6 @@ pub(super) fn render_upload(
                 if pickable {
                     status::render_error(status_config_ref, ctx_ref, s2);
                 }
-                // 跟着 interactive 而不是 pickable：追加到数量上限后这次完成仍要播报。
-                if interactive {
-                    status::render_announcer(s2);
-                }
             })}
         </div>
     };

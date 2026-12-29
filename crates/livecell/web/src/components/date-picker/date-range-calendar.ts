@@ -1,4 +1,4 @@
-import { calendarToday } from './calendar-today'
+import { calendarToday, dayNames, markDay } from './calendar-today'
 
 // RangePicker 与日期区间筛选的区间月历绘制：纯前端翻月、区间高亮、唯一 Tab 停靠点与触发按钮里的起止文字。
 const DEFAULT_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -44,30 +44,30 @@ function parseMonthNames(root: HTMLElement) {
   return DEFAULT_MONTHS
 }
 
-function paintDayButton(button: HTMLButtonElement, iso: string, start: string, end: string, min: string, max: string, locked: boolean, today: string) {
+function paintDayButton(button: HTMLButtonElement, iso: string, start: string, end: string, min: string, max: string, locked: boolean, today: string, names: Intl.DateTimeFormat) {
   const isStart = Boolean(start) && iso === start
   const isEnd = Boolean(end) && iso === end
   const inRange = Boolean(start && end) && iso > start && iso < end
   const blocked = locked || (Boolean(min) && iso < min) || (Boolean(max) && iso > max)
   button.disabled = blocked
-  button.setAttribute('aria-selected', isStart || isEnd ? 'true' : 'false')
+  button.parentElement?.setAttribute('aria-selected', isStart || isEnd ? 'true' : 'false')
   if (isStart && isEnd) button.dataset.kxedRangeEdge = 'both'
   else if (isStart) button.dataset.kxedRangeEdge = 'start'
   else if (isEnd) button.dataset.kxedRangeEdge = 'end'
   else delete button.dataset.kxedRangeEdge
   if (inRange) button.dataset.kxedInRange = 'true'
   else delete button.dataset.kxedInRange
-  if (iso === today) button.dataset.today = 'true'
-  else delete button.dataset.today
+  markDay(button, iso, today, names)
 }
 
 export function refreshHighlights(root: HTMLElement, start: string, end: string, locked: boolean) {
   const min = root.dataset.kxedRangeMin ?? ''
   const max = root.dataset.kxedRangeMax ?? ''
   const today = calendarToday(root)
+  const names = dayNames(root)
   for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))) {
     const iso = button.dataset.kxedRangeDate ?? ''
-    if (iso) paintDayButton(button, iso, start, end, min, max, locked, today)
+    if (iso) paintDayButton(button, iso, start, end, min, max, locked, today, names)
   }
 }
 
@@ -76,7 +76,7 @@ function roveRange(root: HTMLElement) {
   const cells = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))
   const enabled = cells.filter((cell) => !cell.disabled && !cell.dataset.kxedOutside)
   const today = calendarToday(root)
-  const stop = enabled.find((cell) => cell.getAttribute('aria-selected') === 'true') ?? enabled.find((cell) => cell.dataset.kxedRangeDate === today) ?? enabled[0]
+  const stop = enabled.find((cell) => cell.parentElement?.getAttribute('aria-selected') === 'true') ?? enabled.find((cell) => cell.dataset.kxedRangeDate === today) ?? enabled[0]
   for (const cell of cells) cell.tabIndex = cell === stop ? 0 : -1
 }
 
@@ -120,6 +120,7 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
   const max = root.dataset.kxedRangeMax ?? ''
   const cells = monthDays(year, month, firstColumn)
   const today = calendarToday(root)
+  const names = dayNames(root)
   body.textContent = ''
   for (let rowStart = 0; rowStart < cells.length; rowStart += 7) {
     const tr = document.createElement('tr')
@@ -136,8 +137,8 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
         if (isWeekend(iso)) button.dataset.weekend = 'true'
         if (!iso.startsWith(key)) button.dataset.kxedOutside = 'true'
         button.textContent = String(Number(iso.slice(8, 10)))
-        paintDayButton(button, iso, start, end, min, max, locked, today)
         td.append(button)
+        paintDayButton(button, iso, start, end, min, max, locked, today, names)
       }
       tr.append(td)
     }

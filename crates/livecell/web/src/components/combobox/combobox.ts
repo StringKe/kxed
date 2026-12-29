@@ -5,23 +5,27 @@ import type { KxedPlugin } from '#runtime/behavior/contract'
 const ACTIVE = 'data-kxed-active'
 
 export function isNavigable(option: HTMLElement) {
-  return option.getAttribute('aria-disabled') !== 'true' && !option.hidden && option.style.display !== 'none'
+  // 按钮选项等服务端回应时也带 aria-disabled，它仍是当前项，不能当禁用项跳过。
+  const disabled = option.hasAttribute('disabled') || (option.getAttribute('aria-disabled') === 'true' && option.dataset.kxedBusy !== 'true')
+  // 过滤时整组先收起，组内选项晚一帧才各自收起。
+  return !disabled && !option.hidden && option.style.display !== 'none' && option.closest<HTMLElement>('[role="group"]')?.style.display !== 'none'
 }
 
-function textEntry(element: HTMLElement) {
+function textEntry(element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement {
   return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
 }
 
-function popupOpen(popup: HTMLElement) {
-  return !popup.hidden && popup.style.display !== 'none'
+// x-show 多半挂在 listbox 外面的浮层上，收起与否以控件的 aria-expanded 为准。
+function popupOpen(control: HTMLElement, popup: HTMLElement) {
+  return control.getAttribute('aria-expanded') !== 'false' && !popup.hidden && popup.style.display !== 'none'
 }
 
 function options(scope: Element) {
   return Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')).filter(isNavigable)
 }
 
-// 选项 id 按下标生成，恢复高亮时靠 key 认出同一项。
-type Remembered = Map<string, { id: string; key: string | undefined }>
+// 选项 id 按下标生成，恢复高亮时靠 key 认出同一项。enter：这一项的下一列渲染出来后移进去。
+type Remembered = Map<string, { id: string; key: string | undefined; enter?: boolean }>
 
 function unmark(popup: HTMLElement) {
   for (const other of Array.from(popup.querySelectorAll('[' + ACTIVE + ']'))) other.removeAttribute(ACTIVE)
@@ -53,20 +57,16 @@ function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Remembe
   const key = event.key
   if (key === 'Escape') return clear(control, remembered)
   if (key === 'Enter' || (key === ' ' && !textEntry(control))) {
-    if (!current || !popupOpen(popup)) return
+    if (!current || !popupOpen(control, popup)) return
     event.preventDefault()
     const check = key === ' ' ? current.querySelector<HTMLElement>('[data-kxed-check]') : null
     ;(check ?? current).click()
     return
   }
-  if (key === 'ArrowRight' && !textEntry(control)) {
-    if (current?.hasAttribute('data-kxed-expand')) {
-      event.preventDefault()
-      current.click()
-    }
-    return
-  }
-  if (key === 'ArrowLeft' && !textEntry(control)) return stepBack(control, popup, current, remembered, event)
+  // 搜索框里有字时左右键归光标。
+  const caret = textEntry(control) && control.value !== ''
+  if (key === 'ArrowRight' && !caret) return stepInto(control, popup, current, remembered, event)
+  if (key === 'ArrowLeft' && !caret) return stepBack(control, popup, current, remembered, event)
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key) || ((key === 'Home' || key === 'End') && textEntry(control))) return
   const scope = current?.closest('[role="listbox"]') ?? popup.querySelector('[role="listbox"]') ?? popup
   const list = options(scope)
@@ -74,6 +74,26 @@ function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Remembe
   if (next < 0) return
   event.preventDefault()
   activate(control, popup, list[next], remembered)
+}
+
+// 已展开项的下级在右边紧邻的一列。
+function firstChild(popup: HTMLElement, option: HTMLElement) {
+  if (!option.hasAttribute('data-kxed-expanded')) return undefined
+  const lists = Array.from(popup.querySelectorAll('[role="listbox"]'))
+  const next = lists[lists.findIndex((list) => list.contains(option)) + 1]
+  return next ? options(next).at(0) : undefined
+}
+
+// Cascader 的多列：右方向键进入下一列，还没展开就先展开，渲染出来后由 restore 移进去。
+function stepInto(control: HTMLElement, popup: HTMLElement, current: HTMLElement | null, remembered: Remembered, event: KeyboardEvent) {
+  if (!current?.hasAttribute('data-kxed-expand')) return
+  event.preventDefault()
+  const child = firstChild(popup, current)
+  if (child) return activate(control, popup, child, remembered)
+  const entry = remembered.get(control.id)
+  if (entry) entry.enter = true
+  // 不用 click：change_on_select 下点击会连带选中。
+  if (!current.hasAttribute('data-kxed-expanded')) current.dispatchEvent(new CustomEvent('kxed-expand', { bubbles: true }))
 }
 
 // Cascader 的多列：左方向键回到上一列里已展开的那一项。
@@ -89,12 +109,17 @@ function stepBack(control: HTMLElement, popup: HTMLElement, current: HTMLElement
 
 // morph 会清掉服务端不渲染的 aria-activedescendant，选项还在时按 id 恢复，已不存在时清除。
 function restore(remembered: Remembered) {
-  for (const [controlId, { id, key }] of Array.from(remembered)) {
+  for (const [controlId, { id, key, enter }] of Array.from(remembered)) {
     const control = document.getElementById(controlId)
     const option = document.getElementById(id)
     const popup = control ? document.getElementById(control.dataset.livecellCombobox ?? '') : null
-    if (control && option && popup && popup.contains(option) && popupOpen(popup) && isNavigable(option) && option.dataset.livecellKey === key) activate(control, popup, option, remembered)
-    else if (control) clear(control, remembered)
+    if (control && option && popup && popup.contains(option) && popupOpen(control, popup) && isNavigable(option) && option.dataset.livecellKey === key) {
+      const child = enter ? firstChild(popup, option) : undefined
+      activate(control, popup, child ?? option, remembered)
+      const entry = remembered.get(controlId)
+      // 懒加载的下级分两次到达，没出现前继续等。
+      if (entry && !child) entry.enter = enter
+    } else if (control) clear(control, remembered)
     else remembered.delete(controlId)
   }
 }

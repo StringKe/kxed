@@ -1,9 +1,11 @@
 import { nextFrame } from '#runtime/dom/frame'
+import { announceResultsSoon } from '#runtime/ui/announce-results'
 import { FIELD_TOGGLE, nextFieldValue } from '#runtime/dom/optimistic-value'
 import type { KxedBrowser } from '#runtime/behavior/contract'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
+import { rememberPicker } from './picker-restore'
 import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from './select-sync'
-import { finishLeaveIfStalled, component, type AlpineMagics } from '#runtime/behavior/alpine'
+import { finishLeaveIfStalled, component, emitInput, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface PickerOptions {
   search?: string
@@ -58,6 +60,9 @@ function valueSignature(value: unknown) {
   return `v:${String(value as string | number | boolean)}`
 }
 
+// Tab 移出控件不触发 click.outside：可搜索 Select 与收起才提交的筛选靠失焦收起。
+const CLOSES_ON_LEAVE = '[data-kxed-commit-on-close],.kxed-select-panel .kxed-options-search[data-livecell-combobox]'
+
 const CHOSEN = 'input[role="option"]:checked,button[role="option"][aria-selected="true"]'
 
 // 非草稿的多选筛选：打开期间勾选只改本地，收起时整组一次提交。逐项提交会换页，下拉随之关闭，连勾的选项丢失。
@@ -75,14 +80,7 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
     event.preventDefault()
     syncSelectPanelUi(root, next.value)
   }
-  // Tab 走出控件不会触发 click.outside，不收起就一直不提交。
-  // 按下选项文字时浏览器把焦点交给最近的可聚焦祖先（如 `<main tabindex="-1">`），那不是离开控件。
-  const onLeave = (event: FocusEvent) => {
-    const next = event.relatedTarget
-    if (scope.open && path() && next instanceof Node && !root.contains(next) && !next.contains(root)) scope.open = false
-  }
   root.addEventListener?.('click', onToggle, { capture: true, signal })
-  root.addEventListener?.('focusout', onLeave, { signal })
   return {
     toggled(open: boolean) {
       const target = path()
@@ -98,12 +96,17 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
   }
 }
 
+let lists = 0
+
 export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
+  const listId = `kxed-listbox-${++lists}`
   let self: ReturnType<typeof picker> & AlpineMagics
   let floating: FloatingHandle | null = null
   let stopEffect: (() => void) | null = null
   let lifetime: AbortController | undefined
   let commit: ReturnType<typeof commitOnClose> | null = null
+  let restore: (() => void) | null = null
+  let cancelled = false
   const anyMatches = (scope: HTMLElement) => {
     void self.optionsRevision
     const search = self.search
@@ -130,6 +133,11 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
           root.addEventListener('input', onHiddenChange, { signal })
           root.addEventListener('change', onHiddenChange, { signal })
         }
+        // 本地过滤停下来后念出剩几项；远程搜索的结果由服务端更新念。
+        self.$watch('search', () => {
+          if (!self.open || root.querySelector('input:not([type="hidden"])[data-livecell-model]')) return
+          announceResultsSoon(() => Array.from(root.querySelectorAll<HTMLElement>(OPTIONS)).filter((option) => labelMatches(option, self.search)).length, root)
+        })
         // 本地过滤读选项节点上的标签，Alpine 跟踪不到节点：服务端补丁增删或改名选项后靠版本号重算。
         const changes = new MutationObserver(() => {
           self.optionsRevision += 1
@@ -159,10 +167,21 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
         }
       }
       commit = kxed ? commitOnClose(root, self, kxed, signal) : null
+      let leaving = false
+      const onBlur = (event: FocusEvent) => {
+        // 按下选项文字时浏览器把焦点交给最近的可聚焦祖先（如 `<main tabindex="-1">`），那不是离开控件。
+        const next = event.relatedTarget
+        if (!self.open || !root.querySelector(CLOSES_ON_LEAVE) || !(next instanceof Node) || root.contains(next) || next.contains(root)) return
+        leaving = true
+        self.open = false
+      }
+      root.addEventListener?.('blur', onBlur, { capture: true, signal })
       self.$watch('open', (value) => {
         commit?.toggled(Boolean(value))
         const popup = root.querySelector<HTMLElement>(POPUPS)
         if (value) {
+          cancelled = false
+          restore = root.classList.contains('kxed-date-picker') ? rememberPicker(root, kxed) : null
           floating?.stop(true)
           floating = attachFloating(findAnchor(root), popup)
           const enterPopup = (panel: HTMLElement) => {
@@ -186,6 +205,11 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
             if (panel.classList.contains('kxed-calendar')) {
               panel.querySelector<HTMLElement>('.kxed-calendar-day[tabindex="0"]:not(:disabled)')?.focus({ preventScroll: true })
             }
+            if (panel.classList.contains('kxed-time-panel')) {
+              const cell = panel.querySelector<HTMLElement>('.kxed-time-cell[tabindex="0"]:not(:disabled)') ?? panel.querySelector<HTMLElement>('.kxed-time-preset:not(:disabled)')
+              cell?.focus({ preventScroll: true })
+              if (typeof cell?.scrollIntoView === 'function') cell.scrollIntoView({ block: 'nearest' })
+            }
           }
           queueMicrotask(() => {
             whenPopupShown(popup, enterPopup)
@@ -201,9 +225,15 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
         for (const control of Array.from(root.querySelectorAll('[aria-activedescendant]'))) control.removeAttribute('aria-activedescendant')
         for (const item of Array.from(root.querySelectorAll('[data-kxed-active]'))) item.removeAttribute('data-kxed-active')
         const active = document.activeElement
-        if (!active || active === document.body || popup?.contains(active)) {
+        // 因失焦收起时 activeElement 是 body，新焦点还没落定；这时聚焦触发器会把用户困在控件里。
+        const left = leaving
+        leaving = false
+        if (!left && (!active || active === document.body || popup?.contains(active))) {
           ;(root.querySelector<HTMLElement>('.kxed-select-search-input') ?? root.querySelector<HTMLElement>(TRIGGERS))?.focus()
         }
+        // 区间只选了起点就收起也算取消。放在归还焦点之后：重画月历会移除当前聚焦的日格。
+        if (restore && (cancelled || root.dataset.kxedRangePhase === 'picking')) restore()
+        restore = null
         finishLeaveIfStalled(popup)
       })
     },
@@ -216,10 +246,24 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
       commit = null
     },
     escape(event: KeyboardEvent) {
-      if (!self.open) return
+      if (!self.open) {
+        // 收起后触发输入框里只会剩远程搜索词：再按一次清掉它，没有词时才留给外层弹窗。
+        const input = event.target
+        if (!(input instanceof HTMLInputElement) || !input.classList.contains('kxed-select-search-input') || input.value === '') return
+        event.stopPropagation()
+        input.value = ''
+        emitInput(input)
+        // 输入事件会展开浮层。
+        self.open = false
+        return
+      }
       event.stopPropagation()
       if (event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
+      cancelled = true
       self.open = false
+    },
+    listId() {
+      return listId
     },
     show() {
       self.open = true

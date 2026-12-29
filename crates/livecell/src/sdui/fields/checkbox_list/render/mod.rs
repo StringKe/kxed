@@ -19,7 +19,7 @@ impl CheckboxList {
         let prepared = prepared.shaped(Leaf::Area);
         let ctx = prepared.ctx();
         let searchable = self.searchable.get(&ctx);
-        let bulk = self.bulk_toggleable.get(&ctx);
+        let bulk = self.bulk_toggleable.get(&ctx) && prepared.field().is_interactive(&ctx);
         let select_all_label = self.select_all_label.get(&ctx);
         let deselect_all_label = self.deselect_all_label.get(&ctx);
 

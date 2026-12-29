@@ -2,6 +2,7 @@
 //! 通过 `data-livecell-custom-select` 交由浏览器扩展同步隐藏输入与派发 `input`/`change`，服务端协议与原生 `<select>` 保持一致。
 
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
+use crate::sdui::directive::Directive;
 use crate::sdui::fields::autocomplete::listbox::{ROOT, picker_style, render_combobox_chevron};
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style, view};
@@ -154,7 +155,8 @@ impl SimpleSelect {
         trigger = trigger
             .aria("expanded", "false")
             .aria("haspopup", "listbox")
-            .aria("label", &self.aria_label);
+            .aria("label", &self.aria_label)
+            .directive("x-bind:aria-controls", "listId()");
         trigger = if self.disabled {
             trigger.aria("disabled", "true").tabindex(-1)
         } else {
@@ -167,6 +169,9 @@ impl SimpleSelect {
                 .attr("x-on:keydown.arrow-down.prevent", "show()")
         };
 
+        // 同一筛选会在工具条与抽屉里各渲染一份，页面上还可能有几张表，服务端拼不出不重复的 id，由浏览器组件生成。
+        // 列表因此带固定的 data-livecell-key，否则局部更新拿客户端 id 当键，对不上服务端那份会整块换掉。
+        let list_id = AttrBag::new().directive("x-bind:id", "listId()");
         let dropdown_attrs = AttrBag::new()
             .class(SELECT_DROPDOWN.default_classes())
             .attr("x-show", "open")
@@ -223,6 +228,8 @@ impl SimpleSelect {
                         class={ElementKind::SELECT_LIST.default_classes()}
                         role="listbox"
                         aria-label={&self.aria_label}
+                        data-livecell-key="listbox"
+                        ..list_id
                     >
                         @for (idx, button, label) in &option_buttons key=*idx {
                             <button ..button>{*label}</button>

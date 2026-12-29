@@ -1,7 +1,25 @@
 import { keepsClientOpen } from './deferred-fields'
 import { clearDirtyFields, ensureFormDirtyTracking, isControlUnconfirmed } from './form-dirty'
 import { formIdentityChanged } from './form-identity'
-import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClearedCloak, isClientFloatingState, isClientOpenState, isClientOwnedAttr, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE, withLiveTransitionClasses } from './patch-guards'
+import {
+  atomicMoveNode,
+  COMMENT_NODE,
+  ELEMENT_NODE,
+  ensureGlobalImeTracking,
+  isClearedCloak,
+  isClientFloatingState,
+  isClientFocusAnchor,
+  isClientOpenState,
+  isClientOwnedAttr,
+  isFormControl,
+  isIllegalFileInputValue,
+  isSafeAttrName,
+  isSafeUrl,
+  isUrlAttr,
+  parseHtmlFragment,
+  TEXT_NODE,
+  withLiveTransitionClasses,
+} from './patch-guards'
 
 export interface DomPatchOptions {
   key?: (element: Element) => string | null
@@ -38,7 +56,7 @@ function syncAttributes(from: Element, to: Element) {
   const formProtected = isProtectedLiveControl(from)
   for (const name of from.getAttributeNames()) {
     if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
-    if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(from, name) || isClientOwnedAttr(name)) continue
+    if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(from, name) || isClientOwnedAttr(name) || isClientFocusAnchor(from, name)) continue
     if (!toNames.has(name) && !alpineManaged?.has(name)) from.removeAttribute(name)
   }
   for (const name of toNames) {

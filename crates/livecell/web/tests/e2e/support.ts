@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import type axeCore from 'axe-core'
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Cookie, type Locator, type Page, type ViewportSize } from 'playwright-core'
 import { expect, inject } from 'vite-plus/test'
 import { defined } from '#tests/defined'
@@ -9,7 +6,6 @@ import { installPageHelpers } from '#tests/page-helpers'
 declare global {
   interface Window {
     __kxedE2e: { errors: string[]; violations: string[]; connected: Promise<boolean> }
-    axe: typeof axeCore
   }
 }
 
@@ -32,8 +28,7 @@ export interface Mode {
 
 export type OpenedPage = Awaited<ReturnType<typeof open>>
 
-const require = createRequire(import.meta.url)
-const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
+export { axe, expectAccessible } from '#tests/axe'
 
 // 与 kxed_livecell::REQUIRED_CSP 逐字一致：foundation 示例经 SecurityPlugin 下发它，页面在这条策略下不得有任何违规。
 export const REQUIRED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
@@ -157,15 +152,6 @@ export async function sentMessage(opened: OpenedPage, predicate: (message: strin
     if (Date.now() > deadline) throw new Error(`no matching Livecell message among ${opened.sent.length} sent`)
     await opened.page.waitForTimeout(50)
   }
-}
-
-// `scope` 是可选的 CSS 选择器，只检查它选中的子树，例如一条刚改成已读的通知。
-// 配色以主题取值为准，不另设对比度下限，所以关掉 color-contrast；其余 WCAG A/AA 规则照常检查。
-export async function axe(page: Page, scope: string | null = null) {
-  // addScriptTag 会插入内联 <script>，被页面的 script-src 'self' 拦下；evaluate 经 DevTools 协议执行，不受页面 CSP 约束。
-  await page.evaluate(AXE)
-  const result = await page.evaluate((selector) => window.axe.run(selector ? { include: [selector] } : document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, rules: { 'color-contrast': { enabled: false } }, resultTypes: ['violations'] }), scope)
-  return result.violations.map((violation) => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.map((node) => ({ target: node.target.join(' '), html: node.html.slice(0, 160), data: node.any[0]?.data ?? null, summary: node.failureSummary })) }))
 }
 
 export async function horizontalOverflow(page: Page) {

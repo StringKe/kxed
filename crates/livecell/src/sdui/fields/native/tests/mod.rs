@@ -309,4 +309,15 @@ fn color_picker_renders_custom_popover_without_native_color_input() {
     );
     assert!(html.contains("value=\"#228be6\""), "{html}");
     assert!(html.contains("background-color:#228be6"), "{html}");
+    assert!(
+        html.contains("aria-valuetext=\"Saturation 85%, brightness 90%\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-kxed-valuetext=\"Saturation {s}%, brightness {v}%\""),
+        "{html}"
+    );
+    assert!(html.contains("aria-valuetext=\"208°\""), "{html}");
+    assert!(html.contains("role=\"listbox\""), "{html}");
+    assert_eq!(html.matches("aria-selected=\"true\"").count(), 1, "{html}");
 }

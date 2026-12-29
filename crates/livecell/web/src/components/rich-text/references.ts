@@ -4,6 +4,8 @@ export interface ImageRef {
   url: string
   line: number
   kind: ImageKind
+  // 只有 img 引用的地址能写替代文字；背景图与封面是 null。
+  alt: string | null
 }
 
 export const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)/gi
@@ -52,12 +54,15 @@ export function lineAt(text: string, index: number) {
 export function imageRefs(html: string, local: (url: string) => boolean) {
   const found = new Map<string, ImageRef>()
   for (const element of fragment(html).querySelectorAll('*')) {
+    const alt = element.localName === 'img' ? (element.getAttribute('alt') ?? '') : null
     for (const url of elementUrls(element)) {
       const kind = imageKind(url, local)
-      if (found.has(url) || kind === 'other') continue
+      const known = found.get(url)
+      if (known) known.alt ??= alt
+      if (known || kind === 'other') continue
       let index = html.indexOf(url)
       if (index < 0) index = html.indexOf(url.replaceAll('&', '&amp;'))
-      found.set(url, { url, kind, line: index < 0 ? 0 : lineAt(html, index) })
+      found.set(url, { url, kind, alt, line: index < 0 ? 0 : lineAt(html, index) })
     }
   }
   return [...found.values()]

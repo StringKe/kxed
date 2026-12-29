@@ -68,7 +68,7 @@
       --kxed-chip-cursor: not-allowed;
     }
 
-    /* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的药丸换 --kxed-readonly 底色，没有 hover 与可点光标。 */
+    /* 只读带 data-kxed-readonly：保留选中外观，未选中的药丸换 --kxed-readonly 底色，没有 hover 与可点光标。 */
     &:has(> input[data-kxed-readonly="true"]) {
       --kxed-chip-hover: var(--kxed-chip-bg);
       --kxed-chip-cursor: default;

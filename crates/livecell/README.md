@@ -15,7 +15,7 @@ cargo run --locked -p kxed-example-livecell-foundation
 | 任务 | 入口 |
 | --- | --- |
 | 跟踪一次交互 | [页面生命周期](docs/LIVECELL.md#7-页面和状态生命周期)、[请求和响应](docs/LIVECELL.md#5-wire-protocol)、[失败恢复](docs/LIVECELL.md#断线与失败恢复) |
-| 搭页面 | [表单](docs/SDUI-FORMS.md)、[字段](docs/SDUI-FIELDS.md)、[表格和分页](docs/SDUI-TABLES.md)、[布局](docs/SDUI-LAYOUT.md)、[展示](docs/SDUI-DISPLAY.md)、[图表](docs/SDUI-CHARTS.md)、[设计系统](docs/SDUI-DESIGN.md) |
+| 搭页面 | [表单](docs/SDUI-FORMS.md)、[字段](docs/SDUI-FIELDS.md)、[表格和分页](docs/SDUI-TABLES.md)、[布局](docs/SDUI-LAYOUT.md)、[展示](docs/SDUI-DISPLAY.md)、[图表](docs/SDUI-CHARTS.md)、[设计系统](docs/SDUI-DESIGN.md)、[无障碍](docs/SDUI-ACCESSIBILITY.md) |
 | 管账户和权限 | [登录与租户](docs/FLY-GUIDE-DATABASE.md#7-登录账户与租户)、[单点登录](../../docs/how-to/FLY-SSO.md)、[切换应用](docs/FLY.md#侧栏多应用切换器)、[批量过滤](docs/LIVECELL.md#批量检查与过滤候选项)、[失权处理](docs/FLY.md#授权复核与超时收紧) |
 | 搭业务后台 | [页面规范](docs/FLY-DESIGN.md)、[资源页](docs/FLY.md#resource-与页面)、[列动作](docs/FLY.md#列表动作列自动桥接与折叠布局)、[审计](docs/FLY.md#操作审计日志页) |
 | 处理异步任务 | [通知和推送](docs/LIVECELL.md#10-通知和-realtime)、[文件回收](docs/LIVECELL.md#上传失败时的文件回收)、[多进程部署](docs/LIVECELL.md#8-多进程与部署) |

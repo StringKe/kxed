@@ -99,12 +99,12 @@ impl Calendar {
         let content = &self.short_months[(month.month - 1) as usize];
         let attrs = if self.level == CalendarLevel::Month {
             let value = format!("{:04}-{:02}", month.year, month.month);
-            self.pick_button_attrs(CALENDAR_PERIOD, &value, selected, blocked, stop)
+            self.pick_button_attrs(CALENDAR_PERIOD, &value, blocked, stop)
         } else {
-            self.drill_attrs(Value::from(month.ordinal()), selected, blocked, stop)
+            self.drill_attrs(Value::from(month.ordinal()), blocked, stop)
         };
         sink.render(view! {
-            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+            <td class={ElementKind::CALENDAR_CELL.default_classes()} aria-selected={if selected { "true" } else { "false" }}>
                 <button ..attrs>{content}</button>
             </td>
         });
@@ -176,24 +176,19 @@ impl Calendar {
         let selected = self.selected.is_some_and(|date| date.year == year);
         let content = format!("{year:04}");
         let attrs = if self.level == CalendarLevel::Year {
-            self.pick_button_attrs(CALENDAR_PERIOD, &content, selected, blocked, stop)
+            self.pick_button_attrs(CALENDAR_PERIOD, &content, blocked, stop)
         } else {
-            self.drill_attrs(
-                Value::from(PanelView::months_value(year)),
-                selected,
-                blocked,
-                stop,
-            )
+            self.drill_attrs(Value::from(PanelView::months_value(year)), blocked, stop)
         };
         sink.render(view! {
-            <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+            <td class={ElementKind::CALENDAR_CELL.default_classes()} aria-selected={if selected { "true" } else { "false" }}>
                 <button ..attrs>{&content}</button>
             </td>
         });
     }
 
     /// 下钻按钮只改面板状态，不改字段值；越界的整月或整年同样不可进入。
-    fn drill_attrs(&self, value: Value, selected: bool, blocked: bool, stop: bool) -> AttrBag {
+    fn drill_attrs(&self, value: Value, blocked: bool, stop: bool) -> AttrBag {
         let attrs = if blocked {
             AttrBag::new()
                 .attr("type", "button")
@@ -202,7 +197,7 @@ impl Calendar {
         } else {
             self.view_button_attrs(CALENDAR_PERIOD, value)
         };
-        tabindex(attrs, stop).aria("selected", if selected { "true" } else { "false" })
+        tabindex(attrs, stop)
     }
 }
 
@@ -218,7 +213,7 @@ fn decade_label(start: i32) -> String {
 fn render_grid(label: &str, cells: &[String], sink: &mut RenderSink<'_>) {
     let rows: Vec<(usize, &[String])> = cells.chunks(3).enumerate().collect();
     sink.render(view! {
-        <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={label}>
+        <table role="grid" class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={label}>
             <tbody>
                 @for (row_idx, row) in &rows key=*row_idx {
                     <tr>

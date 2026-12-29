@@ -29,8 +29,13 @@ pub(super) fn required_group(
         return required_note(prepared, group.role("group"));
     }
     let mut group = group.role("radiogroup");
-    if prepared.field().is_required(&prepared.ctx()) {
+    let ctx = prepared.ctx();
+    if prepared.field().is_required(&ctx) {
         group = group.aria("required", "true");
+    }
+    // `radio` 角色不认 `aria-readonly`，单选的只读写在组上。
+    if prepared.field().is_readonly(&ctx) && !prepared.field().is_disabled(&ctx) {
+        group = group.aria("readonly", "true");
     }
     (group, String::new())
 }

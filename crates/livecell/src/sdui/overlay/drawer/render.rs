@@ -203,6 +203,8 @@ fn write_panel(
     }
     if drawer.close_on_escape.get(ctx) {
         panel_attrs = panel_attrs.attr("x-on:keydown.escape.window", "kxedEscape($event)");
+    } else {
+        panel_attrs = panel_attrs.data("kxed-escape-close", "false");
     }
     if description.is_some() {
         panel_attrs = panel_attrs.aria("describedby", &ids.description);

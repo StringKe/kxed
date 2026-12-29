@@ -1,6 +1,7 @@
 //! Select 面板的选项列表与分组渲染。相邻同名分组折进同一段带标题的 `role="group"`，本地过滤时整组跟随组内选项一起显隐。
 
 use super::ComboboxState;
+use crate::sdui::fields::autocomplete::listbox::{list_id, option_id};
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -29,7 +30,10 @@ pub(super) fn render_options(
     let options: Vec<PanelOption> = state
         .configured_options
         .iter()
-        .map(|option| panel_option(option, ctx, state, &target, &exclusive, filter))
+        .enumerate()
+        .map(|(index, option)| {
+            panel_option((index, option), ctx, state, &target, &exclusive, filter)
+        })
         .collect();
     let mut index = 0;
     while index < options.len() {
@@ -71,7 +75,7 @@ fn render_group_section(
 }
 
 fn panel_option(
-    option: &SelectOption,
+    (index, option): (usize, &SelectOption),
     ctx: &ClosureCtx<'_>,
     state: &ComboboxState<'_>,
     target: &str,
@@ -108,6 +112,12 @@ fn panel_option(
         .data("livecell-params", params)
         .data("livecell-label", &label)
         .data("livecell-key", format!("option:{}:{value}", state.name));
+    if state.searchable {
+        // 焦点留在搜索框，选项靠 id 被 aria-activedescendant 指向，不占 Tab 停靠点。
+        button = button
+            .id(option_id(&list_id(state.name), index))
+            .tabindex(-1);
+    }
     if filter {
         button = button.attr("x-show", "matches($el)");
     }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { horizontalOverflow, launch, signIn } from './support'
+import { expectAccessible, horizontalOverflow, launch, signIn } from './support'
 
 // 根路径的运维 Panel 挂在 examples/fly-tenant 上，变量由 `cargo xtask browser-regression` 注入；缺变量时失败，不跳过。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
@@ -29,9 +29,11 @@ describe('fly-tenant 运维面板', () => {
         await page.goto(`${BASE}/queues`)
         const toggle = page.locator('.kxed-table-body').getByRole('switch').first()
         await toggle.and(page.locator('[aria-checked="true"]')).waitFor()
+        await expectAccessible(page)
         await toggle.click()
         const confirm = page.getByRole('alertdialog')
         await confirm.waitFor()
+        await expectAccessible(page)
         await confirm.getByRole('button', { name: 'Pause', exact: true }).click()
         const toast = page.locator('.kxed-notification').first()
         await toast.waitFor()
@@ -59,11 +61,14 @@ describe('fly-tenant 运维面板', () => {
         await page.goto(`${BASE}/requests`)
         expect(await page.locator('.kxed-table-fixed-end').count(), '只读列表没有操作列').toBe(0)
         const row = page.locator('.kxed-table-body tr').first()
+        await row.waitFor()
+        await expectAccessible(page)
         const detail = await row.evaluate((tr) => tr.getAttribute('data-livecell-href') || tr.querySelector('a[href*="/requests/"]')?.getAttribute('href'))
         expect(detail ?? '').toMatch(/\/requests\/\d+/)
         await page.goto(new URL(defined(detail, '请求详情链接'), BASE).href)
         const code = page.locator('.kxed-infolist-code').first()
         await code.waitFor()
+        await expectAccessible(page)
         const scrolls = await code.evaluate((element) => element.scrollWidth > element.clientWidth)
         expect(viewport.width > 400 || scrolls, '窄屏详情里有一行代码宽于代码块').toBeTruthy()
         expect(await horizontalOverflow(page), JSON.stringify(viewport)).toBe(0)

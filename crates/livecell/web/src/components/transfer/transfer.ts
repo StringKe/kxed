@@ -1,4 +1,6 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
+import { announce } from '#runtime/ui/announce'
+import { transferredText } from '#runtime/ui/announce-results'
 
 // Transfer 的勾选只在浏览器里：这里维护全选半选、计数与移动按钮，移动时读根节点上服务端渲染的 data-kxed-value 算出完整新数组，经 $field.select 整组写回，服务端规则再校验每个 id。
 export function transferNext(current: string[], picked: string[], direction: string) {
@@ -67,7 +69,10 @@ export const transferPlugin: KxedPlugin = {
         : []
       if (picked.length === 0) return
       move.disabled = true
-      void kxed.request.call('$field.select', [root.dataset.livecellTransfer ?? '', transferNext(currentValue(root), picked, direction)]).catch(() => {})
+      void kxed.request.call('$field.select', [root.dataset.livecellTransfer ?? '', transferNext(currentValue(root), picked, direction)]).then(
+        () => announce(transferredText(picked.length, root)),
+        () => {},
+      )
     })
     const disposeMorph = kxed.hook('morph.updated', (detail) => {
       const element = (detail as { element?: Element } | undefined)?.element

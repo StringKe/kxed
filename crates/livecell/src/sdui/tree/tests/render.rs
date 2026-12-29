@@ -100,6 +100,36 @@ fn rows_carry_structured_actions_instead_of_new_values() {
 }
 
 #[test]
+fn draggable_rows_offer_a_move_menu_that_names_the_node_and_explains_dead_ends() {
+    let state = TreeState::new("files", nodes())
+        .draggable()
+        .default_expanded(["src"]);
+    let html = render_with(json!({}), Tree::make(&state));
+
+    assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 4, "{html}");
+    let src = item_tag(&html, "src");
+    assert!(src.contains("aria-label=\"Src\""), "{src}");
+    // src 上移放到 docs 之前，bin 移到上一级放到 src 之后，lib 移入 bin。
+    for (target, position) in [("docs", "before"), ("src", "after"), ("bin", "inside")] {
+        let choice =
+            format!("data-kxed-tree-target=\"{target}\" data-kxed-tree-position=\"{position}\"");
+        assert!(html.contains(&choice), "{choice}\n{html}");
+    }
+    for reason in [
+        "Already first",
+        "Already last",
+        "Already at the top level",
+        "No previous sibling",
+    ] {
+        assert!(html.contains(reason), "{reason}\n{html}");
+    }
+
+    let fixed = TreeState::new("files", nodes());
+    let html = render_with(json!({}), Tree::make(&fixed));
+    assert!(!html.contains("aria-haspopup=\"menu\""), "{html}");
+}
+
+#[test]
 fn checked_state_renders_aria_checked_with_mixed_parents() {
     let state = TreeState::new("files", nodes())
         .checkable()
@@ -176,7 +206,7 @@ fn search_keeps_matches_and_ancestors_and_highlights_the_hit() {
         json!({"$tree": {"files": {"search": "zzz"}}}),
         Tree::make(&state).no_match_message("Nothing"),
     );
-    assert!(none.contains("role=\"status\""), "{none}");
+    assert!(none.contains("data-kxed-say=\"\""), "{none}");
     assert!(
         none.contains("<!--kx:t-->Nothing<!--/kx:t--></p>"),
         "{none}"
@@ -232,7 +262,7 @@ fn lazy_nodes_render_collapsed_with_a_toggle_and_icons_go_into_their_slot() {
     );
     assert!(
         empty.contains("<!--kx:t-->Nothing here<!--/kx:t--></p>")
-            && empty.contains("role=\"status\""),
+            && empty.contains("data-kxed-say=\"\""),
         "{empty}"
     );
 }

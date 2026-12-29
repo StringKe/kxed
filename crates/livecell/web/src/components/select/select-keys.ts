@@ -16,19 +16,10 @@ function handleSelectPanel(target: HTMLElement, event: KeyboardEvent) {
   const panel = target.closest(checkbox ? '.kxed-select-dropdown[role="listbox"]' : '.kxed-select-panel')
   if (!panel) return false
   if (target.classList.contains('kxed-options-search')) {
-    if (event.key === 'Enter') {
-      // 搜索框上没有高亮项，回车不选任何选项；浮层打开时只挡住表单的隐式提交。
-      if (target.getAttribute('aria-expanded') !== 'false') event.preventDefault()
-      return true
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const items = visibleOptions(panel)
-      if (items.length === 0) return false
-      event.preventDefault()
-      focusOption(items[event.key === 'ArrowDown' ? 0 : items.length - 1])
-      return true
-    }
-    return false
+    // 当前项的移动与选中归 combobox；没有当前项时回车只挡住表单的隐式提交。
+    if (event.key !== 'Enter') return false
+    if (target.getAttribute('aria-expanded') !== 'false' && !target.hasAttribute('aria-activedescendant')) event.preventDefault()
+    return true
   }
   if (!(checkbox || target.classList.contains('kxed-select-option')) || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false
   const items = visibleOptions(panel)

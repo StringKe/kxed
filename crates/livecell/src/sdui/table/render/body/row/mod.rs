@@ -19,6 +19,7 @@ pub(super) fn render(
     record: &Record,
     index: Option<usize>,
     depth: usize,
+    (posinset, setsize): (u64, Option<u64>),
     expanded: bool,
     sink: &mut RenderSink<'_>,
 ) {
@@ -66,6 +67,23 @@ pub(super) fn render(
         buf.push_static(" aria-selected=\"true\"");
     }
     if frame.tree {
+        buf.push_static(" aria-level=\"");
+        buf.push_usize(depth + 1);
+        buf.push_static("\" aria-posinset=\"");
+        buf.push_usize(posinset as usize);
+        buf.push_static("\" aria-setsize=\"");
+        match setsize {
+            Some(size) => buf.push_usize(size as usize),
+            None => buf.push_static("-1"),
+        }
+        buf.push_static("\"");
+        if record.has_children() {
+            buf.push_static(if expanded {
+                " aria-expanded=\"true\""
+            } else {
+                " aria-expanded=\"false\""
+            });
+        }
         buf.push_static(" data-depth=\"");
         buf.push_usize(depth);
         buf.push_static("\"");

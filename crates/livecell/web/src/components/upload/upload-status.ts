@@ -1,4 +1,5 @@
 import { component, type AlpineMagics } from '#runtime/behavior/alpine'
+import { announce } from '#runtime/ui/announce'
 
 export interface UploadStatusOptions {
   field: string
@@ -46,9 +47,9 @@ export function uploadStatus(options: UploadStatusOptions) {
   let self: ReturnType<typeof uploadStatus> & AlpineMagics
   let seq = 0
   const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel' | 'startedLabel' | 'completedLabel') => options[key] || (self?.$el?.dataset?.[key] ?? '')
-  const announce = (key: 'startedLabel' | 'completedLabel', files: unknown) => {
+  const say = (key: 'startedLabel' | 'completedLabel', files: unknown) => {
     const names = Array.isArray(files) ? files.map((file: { name?: string } | null) => file?.name).filter(Boolean) : []
-    self.announcement = [label(key), names.join(', ')].filter(Boolean).join(' ')
+    announce([label(key), names.join(', ')].filter(Boolean).join(' '))
   }
   const resolveError = (detail: UploadDetail) => {
     if (detail.reason === 'too_large' && label('tooLargeLabel')) return label('tooLargeLabel')
@@ -80,7 +81,6 @@ export function uploadStatus(options: UploadStatusOptions) {
     retryable: false,
     progress: 0,
     errorMessage: options.failedLabel ?? '',
-    announcement: '',
     items: [] as PendingUpload[],
     hasItems: false,
     fresh,
@@ -123,7 +123,7 @@ export function uploadStatus(options: UploadStatusOptions) {
         Object.assign(self, { items, hasItems: items.length > 0, failed: false, retryable: false })
       } else if (event.type === 'kxed:upload.started') {
         Object.assign(self, { uploading: true, failed: false, retryable: false, progress: 0, errorMessage: options.failedLabel ?? '' })
-        announce('startedLabel', detail.files)
+        say('startedLabel', detail.files)
       } else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') {
         self.progress = detail.percent
       } else if (event.type === 'kxed:upload.completed') {
@@ -137,13 +137,15 @@ export function uploadStatus(options: UploadStatusOptions) {
           if (item.url) fresh[token] = item.url
         })
         Object.assign(self, { fresh, items: [], hasItems: false, uploading: false, failed: false, progress: 100 })
-        announce('completedLabel', uploaded)
+        say('completedLabel', uploaded)
       } else if (event.type === 'kxed:upload.failed') {
         // 选中即被拒（带 reason）的那批没有开始传；已经写进字段的那部分由服务端条目显示。两种情况下留着的行都不再对应，重试也没有意义。
         const settled = Boolean(detail.reason) || Boolean(detail.committed)
+        const names = self.fileNames()
+        const reason = resolveError(detail)
         if (settled) drop()
-        // 播报区清空：失败由 role=alert 念出，重试时开始那句才算变化。
-        Object.assign(self, { announcement: '', uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: resolveError(detail) })
+        Object.assign(self, { uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: reason })
+        announce([names, reason].filter(Boolean).join(' '), { assertive: true })
       }
     },
   })

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
+import { expectAccessible } from '#tests/axe'
 import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
@@ -30,6 +31,7 @@ it('出错字段用键盘聚焦时，下拉、日期与只读框都有焦点环'
   })
   try {
     const { page } = opened
+    await expectAccessible(page)
     const targets = [page.getByRole('combobox', { name: '角色' }), page.getByRole('button', { name: '2026-01-01' }), page.getByRole('textbox', { name: '编码' }), page.getByRole('combobox', { name: '类型' })]
     for (const target of targets) {
       await page.keyboard.press('Tab')

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import type { WireMessage } from '#runtime/protocol/index'
 import { defined } from '#tests/defined'
-import { MODES, launch, open, within } from './support'
+import { MODES, expectAccessible, launch, open, within } from './support'
 
 type ProbeWindow = typeof window & { __kxedE2e: { remounted: boolean | undefined } }
 
@@ -101,6 +101,7 @@ it('行内弹窗表单保留 live 输入、原地显示服务端校验，提交�
     const error = dialog.locator('[data-livecell-error-for$=".title"]:not([hidden]), .kxed-modal-error')
     await error.first().waitFor()
     expect(await dialog.isVisible(), '提交被拒时弹窗保持打开').toBe(true)
+    await expectAccessible(page)
     expect(await title.inputValue(), '被拒的输入保留').toBe('ab')
     const renamed = `Lazy ${id} ${Date.now()}`
     await title.fill(renamed)

@@ -112,6 +112,9 @@ impl Default for NotificationRenderer {
                             data-notification-id={notification.id.as_str()}
                             data-level={notification.level.as_str()}
                             data-read={if notification.read { "true" } else { "false" }}
+                            role="group"
+                            aria-label={notification.message.as_str()}
+                            tabindex="-1"
                             data-livecell-click="$notifications.read"
                             data-livecell-params={serde_json::json!([{ "id": notification.id }]).to_string()}
                         >

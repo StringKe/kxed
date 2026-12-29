@@ -146,6 +146,7 @@ pub(super) fn render_search_results(
             role="listbox"
             aria-label=aria_label.as_str()
             aria-multiselectable=multiselectable.as_str()
+            data-kxed-results=""
         >
             {Lazy::new(|s: &mut RenderSink<'_>| {
                 for (index, (path, nodes, label)) in matches_ref.iter().enumerate() {

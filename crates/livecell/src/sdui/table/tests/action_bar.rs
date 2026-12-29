@@ -62,7 +62,8 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
         json!({"$table": {"users": {"selected": ["1"]}}}),
     );
     assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"group\""));
-    assert!(tag_around(&html, "kxed-action-bar-count").contains("aria-live=\"polite\""));
+    assert!(tag_around(&html, "kxed-action-bar-count").contains("data-kxed-say=\"\""));
+    assert!(tag_around(&html, "kxed-table-wrap").contains("data-kxed-results="));
     assert!(html.contains("><!--kx:t-->1 of 2 chosen<!--/kx:t--></span>"));
     let bar = &html[html.find("class=\"kxed-action-bar").expect("bar")..];
     let target = "data-livecell-update=\"field:$table.users.selected\"";

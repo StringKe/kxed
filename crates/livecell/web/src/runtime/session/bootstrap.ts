@@ -6,6 +6,9 @@ import { patchDomTree } from '#runtime/dom/dom-tree-patch'
 import { createViewPatcher } from '#runtime/dom/view-patcher'
 import { KxedHooks } from '#runtime/behavior/hooks'
 import type { KxedComponentRegistrar } from '#runtime/behavior/globals'
+import { startFocusKeeper } from '#runtime/behavior/focus-keeper'
+import { landOnNavigation } from './page-landing'
+import { announceUpdates } from '#runtime/ui/announce-results'
 
 // 引导核心 runtime。可选控件扩展、Alpine SDUI 组件与 clients SDK 拆入按需脚本，经 window.Kxed 挂入当前 session。
 export function bootstrap(bundles: readonly ComponentBundleDeclaration[]) {
@@ -38,4 +41,7 @@ export function bootstrap(bundles: readonly ComponentBundleDeclaration[]) {
   session.start()
   document.addEventListener('alpine:init', () => deferMissingComponents(window.Alpine), { once: true })
   new KxedUiState(hooks).start()
+  startFocusKeeper()
+  landOnNavigation(hooks)
+  announceUpdates(hooks)
 }

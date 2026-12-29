@@ -270,7 +270,7 @@ impl Select {
                 prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
             }
             let disabled = self.field.is_disabled(&ctx);
-            let readonly = self.field.readonly.get(&ctx);
+            let readonly = self.field.is_readonly(&ctx);
             let placeholder = self.field.placeholder.as_ref().map_or_else(
                 || ctx.sdui("sdui-select-placeholder"),
                 |text| text.get(&ctx),

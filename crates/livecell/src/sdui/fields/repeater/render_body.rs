@@ -17,7 +17,7 @@ impl Repeater {
     ) {
         for (index, (item, key)) in items.iter().zip(keys).enumerate() {
             let scope = format!("{}.{}", prepared.name, index);
-            let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
+            let item_ctx = self.field.lock_items(ctx, ctx.for_scope(&scope));
             let ((content_html, content_assets), rendered) =
                 RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
                     crate::sdui::render_with_assets(|s| {
@@ -102,11 +102,11 @@ impl Repeater {
             return;
         };
         let scope = prepared.name.clone();
-        let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
+        let item_ctx = self.field.lock_items(ctx, ctx.for_scope(&scope));
         for (index, key) in keys.iter().enumerate() {
             let item_name = format!("{}.{index}", prepared.name);
             let item_name_ref = item_name.as_str();
-            let action_ctx = ctx.for_scope(item_name_ref).locked_if(!plan.interactive);
+            let action_ctx = self.field.lock_items(ctx, ctx.for_scope(item_name_ref));
             let actions =
                 self.build_item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
             let kind = ElementKind::REPEATER_SIMPLE_ITEM;

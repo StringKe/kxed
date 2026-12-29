@@ -20,7 +20,7 @@ export function notice({ title, message, extras = [], level, role, id, className
   const content = node('div', { className: 'kxed-command-notice-content' }, {}, node('p', { className: 'kxed-command-notice-title', textContent: title }))
   if (message !== undefined) content.append(node('p', { className: 'kxed-command-notice-message', textContent: message }))
   content.append(...extras)
-  const attributes: Record<string, string> = { 'data-level': level, 'data-livecell-runtime': '', role }
+  const attributes: Record<string, string> = { 'data-level': level, 'data-livecell-runtime': '', role, tabindex: '-1', 'aria-label': title }
   if (polite) attributes['aria-live'] = 'polite'
   return node('div', { ...(id && { id }), className: className ? `kxed-notification ${className}` : 'kxed-notification' }, attributes, content)
 }

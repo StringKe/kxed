@@ -41,8 +41,8 @@ pub struct ClosureCtx<'a> {
     shape: Option<shape::ShapeSink<'a>>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
-    /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
-    locked: bool,
+    /// 所在的组合字段锁住了条目：`Some(true)` 只读，`Some(false)` 禁用。
+    lock: Option<bool>,
     /// 外层单字段容器已提供字段级标题：子字段重复的 label 自动视觉隐藏。
     hide_child_labels: bool,
     /// 所在表单没有服务端变化回调，选择类字段可以提名为本地字段。
@@ -77,7 +77,7 @@ impl<'a> ClosureCtx<'a> {
             shape: None,
             locale: None,
             catalog: None,
-            locked: false,
+            lock: None,
             hide_child_labels: false,
             local_choices: false,
             item_paths: None,
@@ -140,13 +140,17 @@ impl<'a> ClosureCtx<'a> {
         ctx
     }
 
-    /// 组合字段禁用或只读时派生给条目的上下文，已锁定的外层不会被内层解开。
-    pub(crate) const fn locked_if(mut self, locked: bool) -> Self {
-        self.locked = self.locked || locked;
+    /// 组合字段禁用或只读时派生给条目的上下文，外层的禁用不会被内层的只读解开。
+    pub(crate) const fn locked_by(mut self, disabled: bool, readonly: bool) -> Self {
+        if disabled {
+            self.lock = Some(false);
+        } else if readonly && self.lock.is_none() {
+            self.lock = Some(true);
+        }
         self
     }
-    pub(crate) const fn is_locked(&self) -> bool {
-        self.locked
+    pub(crate) const fn lock(&self) -> Option<bool> {
+        self.lock
     }
 
     /// 外层单字段容器派生给子字段的上下文，自动隐藏子字段重复的 label。

@@ -131,15 +131,21 @@ fn render_trigger(
         &["placeholder", "required", "readonly"],
     );
     attributes = if interactive {
+        // 不带搜索框时焦点留在触发器上，下方向键要能传到 combobox 导航；带搜索框时焦点会移进浮层。
+        let open_key = if view.cascader.searchable.get(&view.ctx) {
+            "x-on:keydown.down.prevent"
+        } else {
+            "x-on:keydown.down"
+        };
         let attributes = listbox::combobox(attributes, &view.popup_id)
             .attr("x-on:click", "toggle()")
-            .attr("x-on:keydown.down.prevent", "show()");
+            .attr(open_key, "show()");
         match list_id {
             Some(list_id) => attributes.data("livecell-tag-remove", list_id),
             None => attributes,
         }
     } else {
-        let readonly = view.cascader.field.readonly.get(&view.ctx);
+        let readonly = view.cascader.field.is_readonly(&view.ctx);
         attributes
             .role("combobox")
             .aria("expanded", "false")
@@ -249,6 +255,8 @@ fn render_popup(view: &View<'_>, name: &str, target: &str, sink: &mut RenderSink
     let search_attrs = view.cascader.searchable.get(ctx).then(|| {
         let placeholder = view.cascader.texts.search_placeholder.get(ctx);
         listbox::combobox(AttrBag::new(), &view.popup_id)
+            // 局部更新后靠 id 恢复这个输入框上的当前项。
+            .id(format!("{}-input", view.popup_id))
             .class(ElementKind::OPTIONS_SEARCH.default_classes())
             .attr("type", "search")
             .attr("value", &search)

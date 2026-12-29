@@ -105,5 +105,10 @@
   .kxed-json-copy {
     justify-self: end;
     align-self: start;
+
+    /* 各行的复制键上下紧挨着，按钮取最小点击区，图标仍是 xs 的大小。 */
+    & > .kxed-action-icon[data-kxed-size] {
+      --kxed-action-icon-size: var(--kxed-hit-min);
+    }
   }
 }

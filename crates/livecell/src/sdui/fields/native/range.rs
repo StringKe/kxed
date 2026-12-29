@@ -152,7 +152,7 @@ impl RangePicker {
             let disable_end = self.disable_end.get(&ctx);
             let can_pick = editable && !(disable_start && disable_end);
             let field_disabled = prepared.field().is_disabled(&ctx);
-            let readonly = prepared.field().readonly.get(&ctx);
+            let readonly = prepared.field().is_readonly(&ctx);
             let start_placeholder = resolved(&self.start_placeholder, &ctx)
                 .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder"));
             let end_placeholder = resolved(&self.end_placeholder, &ctx)
@@ -235,7 +235,10 @@ impl RangePicker {
             let min_ref = min.as_deref();
             let max_ref = max.as_deref();
             let target_ref = target.as_str();
-            let panel_id_ref = panel_id.as_str();
+            let dialog = prepared.labelled(AttrBag::new().id(&panel_id).role("dialog"));
+            let text_id = picker_input::text_id(&prepared);
+            let dialog_ref = &dialog;
+            let text_id_ref = text_id.as_str();
             let ctx_ref = &ctx;
             let separator_ref = separator_text.as_str();
 
@@ -246,7 +249,7 @@ impl RangePicker {
                             <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
                         })}
                         {Lazy::new(|s| picker_input::render_trigger(&trigger, |s| {
-                            range_calendar::render_range_text(start_ref, separator_ref, end_ref, s);
+                            range_calendar::render_range_text(text_id_ref, start_ref, separator_ref, end_ref, s);
                         }, s))}
                         {clear_btn.as_ref()}
                         {Lazy::new(|s| start_ref.render_state(part_extra.clone(), s))}
@@ -259,7 +262,7 @@ impl RangePicker {
                     {Lazy::new(|s| {
                         range_calendar::render_panel(
                             ctx_ref,
-                            panel_id_ref,
+                            dialog_ref,
                             month,
                             range_ref,
                             min_ref,

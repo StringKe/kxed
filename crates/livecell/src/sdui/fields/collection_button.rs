@@ -122,7 +122,13 @@ pub(super) fn render_collection_step_button(
     } else {
         CollectionIcon::Down
     };
-    let button = wire(icon_button(label, icon, field_size), action, params);
+    let mut button = wire(icon_button(label, icon, field_size), action, params);
+    // 参数里的现下标：字段内置动作排在字段名之后，应用动作排在最前。点下后由 kxed:reorder 念出新位置。
+    let at = usize::from(action.starts_with("$field."));
+    if !disabled && let Some(index) = params[at].as_i64() {
+        let to = index + i64::from(direction) + 1;
+        button = button.alpine("data-livecell-moved", to.to_string());
+    }
     render_button(&button.disabled_if(disabled), sink);
 }
 

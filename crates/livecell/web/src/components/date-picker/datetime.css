@@ -220,7 +220,7 @@
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
-    &:hover:not(:disabled):not([aria-selected="true"]):not([data-kxed-in-range="true"]) {
+    &:hover:not(:disabled):not([aria-selected="true"] > *):not([data-kxed-in-range="true"]) {
       background: var(--kxed-default-hover);
     }
 
@@ -240,16 +240,16 @@
       opacity: 0.5;
     }
 
-    &[aria-selected="true"] {
+    [aria-selected="true"] > & {
       background: var(--kxed-primary);
       color: var(--kxed-primary-fg);
     }
 
-    &[aria-selected="true"]:hover:not(:disabled) {
+    [aria-selected="true"] > &:hover:not(:disabled) {
       background: var(--kxed-primary-hover);
     }
 
-    &[data-kxed-in-range="true"]:not([aria-selected="true"]) {
+    &[data-kxed-in-range="true"]:not([aria-selected="true"] > *) {
       border-radius: 0;
       background: var(--kxed-primary-light);
     }

@@ -187,6 +187,13 @@ impl NotificationTheme {
     }
 }
 
+fn accessible_name(payload: &NotificationPayload) -> &str {
+    match payload.body.as_deref() {
+        Some(body) if payload.title.is_empty() => body,
+        _ => &payload.title,
+    }
+}
+
 /// 两个子元素的顺序就是 `.kxed-notification` 两列网格的顺序：正文占第一列，关闭键占第二列。
 fn write_item(
     record: &NotificationRecord,
@@ -201,7 +208,11 @@ fn write_item(
         .data("livecell-key", format!("notification:{id}"))
         .data("notification-id", &record.id)
         .data("level", &record.level)
-        .data("read", record.read.to_string());
+        .data("read", record.read.to_string())
+        // F6 把焦点放在通知本身上，名称取标题，没有标题时取正文。
+        .role("group")
+        .aria("label", accessible_name(payload))
+        .attr("tabindex", "-1");
     if let Some(color) = &payload.color {
         attrs = attrs.class(color);
     }

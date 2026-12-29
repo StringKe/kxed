@@ -304,7 +304,7 @@ it('kxedHover 不传选项时读取悬停延时 token', async () => {
   expect(cssMilliseconds(style(''), '--kxed-delay-hover-open')).toBe(0)
 })
 
-it('kxedPicker 打开时聚焦搜索框、用方向键在选项间移动，对话框内按 Escape 只关自己并归还焦点', async () => {
+it('kxedPicker 打开时聚焦搜索框、方向键只移动当前项，对话框内按 Escape 只关自己并归还焦点', async () => {
   const body = `
     <div id="dialog" x-data="kxedDisclosure({open:true, trigger:'dt', panel:'dp'})" x-on:keydown.escape.window="escape($event)">
       <button id="dt" type="button" x-ref="dt">dialog</button>
@@ -312,11 +312,11 @@ it('kxedPicker 打开时聚焦搜索框、用方向键在选项间移动，对�
         <div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
           <div id="select-trigger" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">Pick</div>
           <div id="select-popup" class="kxed-select-dropdown" x-show="open">
-            <input id="select-search" type="search" class="kxed-options-search" x-model="search">
-            <div role="listbox">
-              <button id="opt-a" type="button" role="option" class="kxed-select-option">Alpha</button>
-              <button id="opt-b" type="button" role="option" class="kxed-select-option" disabled>Blocked</button>
-              <button id="opt-c" type="button" role="option" class="kxed-select-option" x-on:click="close()">Gamma</button>
+            <input id="select-search" type="search" class="kxed-options-search" role="combobox" x-bind:aria-expanded="open ? 'true' : 'false'" data-livecell-combobox="select-list" x-model="search">
+            <div id="select-list" role="listbox">
+              <button id="opt-a" type="button" role="option" tabindex="-1" class="kxed-select-option">Alpha</button>
+              <button id="opt-b" type="button" role="option" tabindex="-1" class="kxed-select-option" disabled>Blocked</button>
+              <button id="opt-c" type="button" role="option" tabindex="-1" class="kxed-select-option" x-on:click="close()">Gamma</button>
             </div>
           </div>
         </div>
@@ -325,14 +325,16 @@ it('kxedPicker 打开时聚焦搜索框、用方向键在选项间移动，对�
   await within(body, async (page) => {
     await page.click('#select-trigger')
     await expectFocused(page, 'select-search')
-    await page.keyboard.press('ArrowDown')
-    await expectFocused(page, 'opt-a')
-    await page.keyboard.press('ArrowDown')
-    await expectFocused(page, 'opt-c')
-    await page.keyboard.press('Home')
-    await expectFocused(page, 'opt-a')
-    await page.keyboard.press('End')
-    await expectFocused(page, 'opt-c')
+    for (const [key, active] of [
+      ['ArrowDown', 'opt-a'],
+      ['ArrowDown', 'opt-c'],
+      ['ArrowDown', 'opt-a'],
+      ['ArrowUp', 'opt-c'],
+    ]) {
+      await page.keyboard.press(key)
+      expect(await page.getAttribute('#select-search', 'aria-activedescendant')).toBe(active)
+      await expectFocused(page, 'select-search')
+    }
     await page.keyboard.press('Escape')
     await expectShown(page, '#select-popup', false)
     await expectShown(page, '#dp', true)
@@ -388,7 +390,6 @@ it('时间面板每列只有一个停靠点，用方向键、Home、End 移动',
     await page.focus('#time-btn')
     await page.keyboard.press('Enter')
     await expectShown(page, '#tp', true)
-    await page.keyboard.press('Tab')
     await expectFocused(page, 'h0')
     await page.keyboard.press('ArrowDown')
     await expectFocused(page, 'h1')

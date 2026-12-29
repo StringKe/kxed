@@ -1,5 +1,6 @@
 import { isRtl } from '#runtime/dom/direction'
 import type { KxedBrowser, KxedPlugin } from '#runtime/behavior/contract'
+import { announce } from '#runtime/ui/announce'
 import { dropPosition, treeKeyAction, type TreeItemInfo } from './tree-keys'
 import { holdCollapsedGroups, LEAVING_GROUP } from './tree-leaving'
 
@@ -12,7 +13,7 @@ interface Dragging {
   id: string
 }
 
-// 树根是服务端渲染的 `data-livecell-tree="<动作前缀>"`。键盘在 treeitem 之间移动焦点，展开与折叠、选择、勾选和拖拽落点都经 livecell call 交给服务端，由它在应用时复核；收起的子层在 morph 后放回播放离场。
+// 树根是服务端渲染的 `data-livecell-tree="<动作前缀>"`。键盘在 treeitem 之间移动焦点，展开与折叠、选择、勾选、拖拽落点和移动菜单都经 livecell call 交给服务端，由它在应用时复核；收起的子层在 morph 后放回播放离场。
 export const treePlugin: KxedPlugin = {
   name: 'kxed:tree',
   setup(kxed) {
@@ -27,9 +28,10 @@ export const treePlugin: KxedPlugin = {
       restore = null
       pending?.()
     })
-    const disposeDirective = kxed.directive('tree', ['keydown', 'dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (tree, event, prefix) => {
+    const disposeDirective = kxed.directive('tree', ['keydown', 'click', 'dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (tree, event, prefix) => {
       const item = ownItem(tree, event.target)
       if (event.type === 'keydown') return keydown(kxed, tree, item, event as KeyboardEvent, prefix)
+      if (event.type === 'click') return menuMove(kxed, tree, item, event.target, prefix)
       if (event.type === 'dragstart') return dragStart(tree, item, event as DragEvent, drag)
       if (event.type === 'dragend') return clearDrag(tree, drag)
       const dragging = drag.current
@@ -86,16 +88,60 @@ function keydown(kxed: KxedBrowser, tree: HTMLElement, item: HTMLElement | null,
   event.preventDefault()
   if (action.kind === 'focus') {
     const next = visible[action.index]
-    for (const other of visible) other.tabIndex = other === next ? 0 : -1
+    rove(visible, next)
     next.focus()
   } else if (action.kind === 'call') {
     void kxed.request.call(prefix + '.$' + action.operation, [action.id]).catch(() => {})
   } else {
-    const row = Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row'))
+    const row = rowOf(item)
     const checkbox = action.target === 'checkbox' ? row?.querySelector<HTMLElement>('.kxed-tree-checkbox[data-livecell-click]') : null
     const target = checkbox ?? row?.querySelector<HTMLElement>('.kxed-tree-label[data-livecell-click]')
     if (target) target.click()
   }
+}
+
+function rowOf(item: HTMLElement) {
+  return Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row'))
+}
+
+// treeitem 与它行里的移动按钮一起进出 Tab 序。
+function rove(all: HTMLElement[], next: HTMLElement) {
+  for (const item of all) {
+    const tabIndex = item === next ? 0 : -1
+    item.tabIndex = tabIndex
+    const trigger = rowOf(item)?.querySelector<HTMLElement>('.kxed-tree-move')
+    if (trigger) trigger.tabIndex = tabIndex
+  }
+}
+
+// 节点在页面上的位置：父节点加同级序号。
+function place(item: HTMLElement) {
+  return `${item.parentElement?.closest<HTMLElement>(ITEM)?.dataset.kxedTreeId ?? ''}/${item.getAttribute('aria-posinset')}`
+}
+
+// 移动菜单与拖拽发同一个 `$move`。应用可以不接受提议，结果按节点位置有没有变来写；焦点留给被移动的节点，用户已经走到树外时不抢。
+function menuMove(kxed: KxedBrowser, tree: HTMLElement, item: HTMLElement | null, origin: EventTarget | null, prefix: string) {
+  const choice = origin instanceof Element ? origin.closest<HTMLElement>('[data-kxed-tree-target]') : null
+  const target = choice?.dataset.kxedTreeTarget
+  const position = choice?.dataset.kxedTreePosition
+  if (!item || !target || !position) return
+  const id = item.dataset.kxedTreeId ?? ''
+  const before = place(item)
+  const settle = () => {
+    const visible = items(tree)
+    const moved = visible.find((other) => other.dataset.kxedTreeId === id)
+    if (!moved) return
+    for (const other of visible) {
+      const status = rowOf(other)?.querySelector<HTMLElement>('[data-kxed-tree-moved]')
+      if (!status) continue
+      status.textContent = other === moved ? ((place(moved) === before ? status.dataset.failed : status.dataset.moved) ?? '') : ''
+      if (other === moved) announce(`${rowOf(moved)?.querySelector('.kxed-tree-label')?.textContent ?? ''} ${status.textContent}`)
+    }
+    rove(visible, moved)
+    const active = tree.ownerDocument.activeElement
+    if (!active || active === tree.ownerDocument.body || tree.contains(active)) moved.focus()
+  }
+  void kxed.request.call(prefix + '.$move', [id, target, position]).then(settle, settle)
 }
 
 function dragStart(tree: HTMLElement, item: HTMLElement | null, event: DragEvent, drag: { current: Dragging | null }) {
@@ -110,7 +156,7 @@ function dragStart(tree: HTMLElement, item: HTMLElement | null, event: DragEvent
 }
 
 function hover(item: HTMLElement, event: DragEvent) {
-  const row = Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row')) ?? item
+  const row = rowOf(item) ?? item
   const rect = row.getBoundingClientRect()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   return dropPosition(event.clientY - rect.top, rect.height)

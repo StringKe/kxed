@@ -23,7 +23,7 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
     assert!(!remote.contains("<select"), "{remote}");
     assert!(remote.contains("data-livecell-model=\"field:country:search\""));
     assert!(remote.contains("data-livecell-click=\"loadCountries\""));
-    assert!(remote.contains("role=\"status\""));
+    assert!(remote.contains("data-kxed-say=\"\""), "{remote}");
     assert!(remote.contains("United Kingdom"));
     assert!(!remote.contains("x-show=\"matches"));
     assert!(!remote.contains("noMatch()"));

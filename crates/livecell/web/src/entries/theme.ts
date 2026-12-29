@@ -25,4 +25,13 @@ document.addEventListener('mousedown', (event) => {
   if (passwordToggle(event)) event.preventDefault()
 })
 
+// 只读的勾选、单选与开关保持可聚焦，浏览器不认它们的 readonly：在捕获阶段取消改值的默认动作，键盘与点标签也走这里。
+document.addEventListener(
+  'click',
+  (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.dataset.kxedReadonly) event.preventDefault()
+  },
+  true,
+)
+
 installSubmitGuard()

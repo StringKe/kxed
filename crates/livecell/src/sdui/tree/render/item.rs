@@ -1,6 +1,7 @@
-//! 单个 `role="treeitem"` 的渲染。展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call；键盘焦点只落在 treeitem 上，roving tabindex 由服务端给出初始落点。
+//! 单个 `role="treeitem"` 的渲染。展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call；roving tabindex 落在 treeitem 与它的移动按钮上，初始落点由服务端给出。
 
 use super::TreeMarkup;
+use super::move_menu::{self, Around};
 use crate::sdui::tree::index::TreeIndex;
 use crate::sdui::tree::node::TreeNode;
 use crate::sdui::tree::search::TreeFilter;
@@ -16,6 +17,7 @@ impl Walk<'_> {
     pub fn nodes(
         &self,
         nodes: &[TreeNode],
+        parent: Option<&str>,
         level: usize,
         under_match: bool,
         sink: &mut RenderSink<'_>,
@@ -27,21 +29,21 @@ impl Walk<'_> {
                     .is_none_or(|filter| filter.shows(&node.id, under_match))
             })
             .collect();
-        let size = shown.len();
-        for (position, node) in shown.into_iter().enumerate() {
-            self.item(node, level, position + 1, size, under_match, sink);
+        for index in 0..shown.len() {
+            self.item(&shown, index, parent, level, under_match, sink);
         }
     }
 
     fn item(
         &self,
-        node: &TreeNode,
+        siblings: &[&TreeNode],
+        index: usize,
+        parent: Option<&str>,
         level: usize,
-        position: usize,
-        size: usize,
         under_match: bool,
         sink: &mut RenderSink<'_>,
     ) {
+        let node = siblings[index];
         let markup = self.markup;
         let view = &markup.view;
         let state = markup.state;
@@ -51,8 +53,8 @@ impl Walk<'_> {
         let livecell_key = format!("tree:{}:{}", state.field_root(), node.id);
         let node_id = node.id.as_str();
         let level_s = level.to_string();
-        let size_s = size.to_string();
-        let pos_s = position.to_string();
+        let size_s = siblings.len().to_string();
+        let pos_s = (index + 1).to_string();
         let tabindex = if self.focus == Some(node.id.as_str()) {
             "0"
         } else {
@@ -72,6 +74,13 @@ impl Walk<'_> {
         let aria_disabled = node.disabled.then_some("true");
         let draggable =
             (!node.disabled && markup.interactive && state.is_draggable()).then_some("true");
+        let around = draggable.map(|_| Around {
+            parent,
+            previous: index.checked_sub(1).map(|previous| siblings[previous]),
+            next: siblings.get(index + 1).copied(),
+        });
+        // 行里多了移动按钮，节点名称固定成文案，不把按钮字样读进去。
+        let name = draggable.map(|_| node.label.as_str());
         let match_attr = matched.then_some("true");
         let error = state.error(&node.id);
         let error_class = ElementKind::TREE_ERROR.default_classes();
@@ -92,15 +101,16 @@ impl Walk<'_> {
                 aria-checked={aria_checked}
                 aria-disabled={aria_disabled}
                 draggable={draggable}
+                aria-label={name}
                 data-kxed-tree-match={match_attr}
             >
-                {Lazy::new(|s| self.row(node, open, s))}
+                {Lazy::new(|s| self.row(node, open, tabindex, around, s))}
                 @if let Some(error) = error {
                     <p class={error_class} role="alert">{error}</p>
                 }
                 @if open {
                     <ul class={group_class} role="group">
-                        {Lazy::new(|s| self.nodes(children, level + 1, under_match || matched, s))}
+                        {Lazy::new(|s| self.nodes(children, Some(node_id), level + 1, under_match || matched, s))}
                     </ul>
                 }
             </li>
@@ -108,9 +118,18 @@ impl Walk<'_> {
         .render_to(sink);
     }
 
-    fn row(&self, node: &TreeNode, open: bool, sink: &mut RenderSink<'_>) {
+    fn row(
+        &self,
+        node: &TreeNode,
+        open: bool,
+        tabindex: &str,
+        around: Option<Around<'_>>,
+        sink: &mut RenderSink<'_>,
+    ) {
         let markup = self.markup;
         let state = markup.state;
+        let menu_id = around.map(|_| move_menu::menu_id(&state.field_root(), &node.id));
+        let label_id = menu_id.as_ref().map(|id| format!("{id}-label"));
         let enabled = markup.interactive && !node.disabled;
         let params = serde_json::to_string(&[node.id.as_str()]).expect("tree node id serializes");
         let params_ref = params.as_str();
@@ -170,6 +189,7 @@ impl Walk<'_> {
                     <span class={icon_class}>{icon}</span>
                 }
                 <span
+                    id={label_id.as_deref()}
                     class={label_class}
                     data-livecell-click={label_click.as_deref()}
                     data-livecell-params={label_params}
@@ -180,6 +200,11 @@ impl Walk<'_> {
                         None => s.buf.push_escaped(&node.label),
                     })}
                 </span>
+                {Lazy::new(|s| {
+                    if let (Some(around), Some(id)) = (around, menu_id.as_deref()) {
+                        move_menu::render(&markup.move_labels, id, tabindex, around, s);
+                    }
+                })}
             </div>
         }
         .render_to(sink);

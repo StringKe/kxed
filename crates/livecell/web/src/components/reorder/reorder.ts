@@ -1,4 +1,6 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
+import { announce } from '#runtime/ui/announce'
+import { movedText } from '#runtime/ui/announce-results'
 
 const ROW = '[data-livecell-reorder-index]'
 const CONTAINER = '[data-livecell-reorder]'
@@ -28,7 +30,9 @@ export const reorderPlugin: KxedPlugin = {
       }
       dragging = null
     }
-    return kxed.directive('reorder', ['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (container, event, action) => {
+    // 上移下移键：新位置由服务端写在按钮上。
+    const disposeSteps = kxed.directive('moved', ['click'], (button, _, position) => announce(movedText(Number(position), button)))
+    const disposeDrag = kxed.directive('reorder', ['dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (container, event, action) => {
       if (event.type === 'dragend') return clear()
       if (!(event.target instanceof Element)) return
       if (event.type === 'dragstart') {
@@ -65,9 +69,18 @@ export const reorderPlugin: KxedPlugin = {
       const drag = dragging
       const to = index(row)
       clear()
-      if (!drag.handle) void kxed.request.call(drag.action, [drag.index, to, drag.key]).catch(() => {})
-      else if (to !== drag.index) move(drag.handle, drag.action, to - drag.index)
+      const moved = () => announce(movedText(to + 1, drag.container))
+      if (!drag.handle) void kxed.request.call(drag.action, [drag.index, to, drag.key]).then(moved, () => {})
+      else if (to !== drag.index) {
+        move(drag.handle, drag.action, to - drag.index)
+        // 放到下一个任务里念：同一次拖放的 DOM 处理先做完。
+        setTimeout(moved)
+      }
     })
+    return () => {
+      disposeSteps()
+      disposeDrag()
+    }
   },
 }
 

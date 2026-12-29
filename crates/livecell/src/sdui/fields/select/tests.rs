@@ -38,6 +38,52 @@ fn required_state_error_and_descriptions_reach_the_focusable_trigger() {
     }
 }
 
+/// 可搜索时焦点留在搜索框：选项、列表与「加载更多」不占 Tab 停靠点，靠 id 被指向；不可搜索的选项仍是真实焦点。
+#[test]
+fn searchable_select_points_at_options_instead_of_focusing_them() {
+    let field = || {
+        Select::make("role")
+            .options([
+                SelectOption::new("admin", "Admin"),
+                SelectOption::new("guest", "Guest"),
+            ])
+            .has_more(true)
+    };
+    let tag = |html: &str, needle: &str| -> String {
+        html.split('<')
+            .find(|tag| tag.contains(needle))
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+            .to_owned()
+    };
+    for select in [field().searchable(), field().searchable().multiple()] {
+        let html = select.render_to_string();
+        let search = tag(&html, "x-model=\"search\"");
+        for needle in [
+            "id=\"role-listbox-input\"",
+            "role=\"combobox\"",
+            "aria-controls=\"role-listbox\"",
+            "data-livecell-combobox=\"role-listbox\"",
+            "x-bind:aria-expanded=",
+        ] {
+            assert!(search.contains(needle), "{needle}: {search}");
+        }
+        for id in [
+            "role-listbox",
+            "role-listbox-0",
+            "role-listbox-1",
+            "role-listbox-more",
+        ] {
+            let target = tag(&html, &format!(" id=\"{id}\""));
+            assert!(target.contains("tabindex=\"-1\""), "{target}");
+        }
+        assert_eq!(html.matches("role=\"option\"").count(), 3, "{html}");
+    }
+    let plain = field().render_to_string();
+    assert!(!plain.contains("data-livecell-combobox"), "{plain}");
+    assert!(!plain.contains("role-listbox-0"), "{plain}");
+    assert!(!plain.contains("role-listbox-more"), "{plain}");
+}
+
 #[test]
 fn resolved_options_deduplicates_by_value_preserving_order_and_latest_label() {
     let select = Select::make("role")

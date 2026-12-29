@@ -207,7 +207,7 @@ fn trigger_is_a_combobox_and_columns_follow_the_active_path() {
     assert!(navigated.contains("aria-disabled=\"true\""), "{navigated}");
 
     let pending = render_with(&region(), json!({"region:active": ["sh"]}));
-    assert!(pending.contains("role=\"status\""), "{pending}");
+    assert!(pending.contains("data-kxed-say=\"\""), "{pending}");
 }
 
 #[test]
@@ -306,6 +306,10 @@ fn search_matches_the_full_path_label() {
         "{html}"
     );
     assert!(html.contains("aria-autocomplete=\"list\""), "{html}");
+    assert!(html.contains("id=\"region-popup-input\""), "{html}");
+    assert!(html.contains("x-on:keydown.down.prevent="), "{html}");
+    let plain = render_with(&region(), json!({}));
+    assert!(plain.contains("x-on:keydown.down="), "{plain}");
     assert!(html.contains("aria-label=\"Search Region\""), "{html}");
     let none = render_with(&field, json!({"region:search": "nowhere"}));
     assert!(none.contains("No options"), "{none}");

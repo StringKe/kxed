@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { deleteRow, horizontalOverflow, launch, signIn } from './support'
+import { deleteRow, expectAccessible, horizontalOverflow, launch, signIn } from './support'
 
 // fly-tenant 上的失败页面：请求无效结果页、关联写入失败与根路径无权出口。`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // 每条用例在桌面 1440 宽与手机 375 宽下各走一遍，结果页不横向溢出。
@@ -17,6 +17,7 @@ async function result(page: Page) {
   const view = page.locator('.kxed-result')
   await view.waitFor()
   expect((await horizontalOverflow(page)) <= 0, `${page.url()} 横向滚动`).toBeTruthy()
+  await expectAccessible(page)
   return view
 }
 
@@ -99,6 +100,7 @@ describe('fly-tenant 结果页', () => {
         expect(response?.status()).toBe(403)
         const panel = page.locator('.kxed-simple-page-panel')
         await panel.waitFor()
+        await expectAccessible(page)
         const box = defined(await panel.boundingBox(), '403 面板')
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         expect(overflow <= 0 && box.x >= 0 && box.x + box.width <= viewport.width, JSON.stringify({ viewport, box, overflow })).toBeTruthy()

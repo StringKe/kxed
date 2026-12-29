@@ -155,8 +155,7 @@ impl Tabs {
                 .class("kxed-tab-close")
                 .attr("tabindex", "-1")
                 .data("livecell-click", action.as_str())
-                .data("livecell-params", params)
-                .id(ids.close()),
+                .data("livecell-params", params),
         );
         crate::view! {
             <span class="kxed-tab-item" role="presentation">

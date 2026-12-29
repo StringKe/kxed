@@ -38,7 +38,7 @@ pub(crate) fn msg_with(
 }
 
 /// render、mount 与事件里的文案都按 `page` 取，规则见 `Builtin::text`。
-pub(crate) fn text(page: &impl PageLanguage, key: &str, args: &[(&str, MessageArg)]) -> String {
+pub fn text(page: &impl PageLanguage, key: &str, args: &[(&str, MessageArg)]) -> String {
     let gaps = gap_args(args);
     let mut all: Vec<(&str, MessageArg)> = args.to_vec();
     all.extend(gaps.iter().map(|(name, gap)| (name.as_str(), gap.clone())));

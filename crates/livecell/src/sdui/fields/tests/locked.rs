@@ -1,4 +1,4 @@
-//! 组合字段的 disabled 与 readonly 整体传递：不出增删、排序、复制、上传后移除这些集合按钮，条目里的子字段按禁用渲染。
+//! 组合字段的 disabled 与 readonly 整体传递：不出增删、排序、复制、上传后移除这些集合按钮，条目里的子字段随外层按禁用或只读渲染。
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
@@ -57,16 +57,20 @@ fn assert_no_collection_buttons(html: &str) {
 }
 
 #[test]
-fn a_disabled_or_readonly_repeater_renders_no_item_buttons_and_disables_its_children() {
+fn a_disabled_or_readonly_repeater_renders_no_item_buttons_and_locks_its_children() {
     let editable = render(stored_lines(), lines());
     for button in ITEM_BUTTONS.iter().chain([&TAG_REMOVE]) {
         assert!(editable.contains(button), "{button} in {editable}");
     }
-    for locked in [lines().disabled(), lines().readonly()] {
+    for (locked, state, other) in [
+        (lines().disabled(), " disabled", " readonly"),
+        (lines().readonly(), " readonly", " disabled"),
+    ] {
         let html = render(stored_lines(), locked);
         assert_no_collection_buttons(&html);
         let qty = tag_with(&html, "name=\"lines.0.qty\"");
-        assert!(qty.contains(" disabled"), "子字段随外层禁用：{qty}");
+        assert!(qty.contains(state), "子字段随外层锁定：{qty}");
+        assert!(!qty.contains(other), "只读与禁用不混用：{qty}");
         assert!(!qty.contains("data-livecell-bind"), "{qty}");
     }
     let table = Repeater::make("lines")
@@ -224,11 +228,13 @@ fn locked_repeater_rows_keep_no_active_reveal_buttons() {
             for index in 0..rows {
                 for field in ["pin", "token"] {
                     let input = tag_with(&html, &format!("name=\"lines.{index}.{field}\""));
-                    assert_eq!(
-                        input.contains(" disabled"),
-                        lock != "editable",
-                        "{lock}, {input}"
-                    );
+                    for state in ["disabled", "readonly"] {
+                        assert_eq!(
+                            input.contains(&format!(" {state}")),
+                            lock == state,
+                            "{lock}, {input}"
+                        );
+                    }
                 }
             }
             let expected = if lock == "editable" { rows * 2 } else { 0 };

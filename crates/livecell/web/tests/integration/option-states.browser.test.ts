@@ -25,6 +25,7 @@ const body = `
     <button class="kxed-select-option" id="multi" aria-selected="true">${check}丙</button>
     <button class="kxed-select-option" id="described" aria-selected="false">庚<span class="kxed-option-description">说明</span></button>
     <button class="kxed-select-option" id="off" aria-selected="false" disabled>辛</button>
+    <button class="kxed-select-option" id="virtual" aria-selected="false" tabindex="-1" data-kxed-active="">癸</button>
   </div>
   <ul class="kxed-picker-list">
     <li class="kxed-picker-option" id="picked" aria-selected="true">丁</li>
@@ -80,9 +81,11 @@ it.each(Object.keys(schemes) as (keyof typeof schemes)[])('下拉选项（%s）�
       const { background, color } = await paint(selector)
       expect({ background, color }, selector).toStrictEqual(filled)
     }
-    await expectHighlighted('#current')
-    await page.hover('#current')
-    await expectHighlighted('#current')
+    for (const selector of ['#current', '#virtual']) {
+      await expectHighlighted(selector)
+      await page.hover(selector)
+      await expectHighlighted(selector)
+    }
     await page.locator('#plain').focus()
     await page.keyboard.press('Tab')
     await expectHighlighted('#single')

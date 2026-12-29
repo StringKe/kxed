@@ -102,6 +102,20 @@ it('kxedTabsBar 列出已存页面与当前页，关闭标签页时不离开当�
   }
 })
 
+it('用键盘关闭标签页后列表重建，焦点落在补位的标签上', async () => {
+  const opened = await openPage(browser, BAR, { init: SEEDED })
+  const { page } = opened
+  try {
+    await page.getByRole('button', { name: 'Close Orders' }).focus()
+    await page.keyboard.press('Enter')
+    const home = page.getByRole('link', { name: 'Home' })
+    await expect.poll(() => home.evaluate((node) => node === document.activeElement)).toBe(true)
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+})
+
 it('kxedTabsBar 把首页标签固定在第一个且不带关闭按钮', async () => {
   const bar = BAR.replace('data-kxed-tab-path="/" data-kxed-tab-title="Home"', 'data-kxed-tab-path="/orders" data-kxed-tab-title="Orders" data-kxed-tab-home="/" data-kxed-tab-home-title="Home"')
   const opened = await openPage(browser, bar, { init: SEEDED })

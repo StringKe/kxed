@@ -79,6 +79,9 @@ const AFTER_ALPINE_BUNDLES = [
 
 const vendor = (name: string) => readFileSync(ASSETS + 'vendor/' + name, 'utf8')
 
+/** 把打包好的样式放进 head。查点按尺寸的 axe 规则要看真实样式。 */
+export const styles = (...names: string[]) => `<style>${['tokens.css', 'tokens-components.css', 'livecell.css', ...names].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
+
 export async function launchBrowser() {
   const executablePath = process.env.KXED_BROWSER_CHROME
   if (executablePath) return chromium.launch({ executablePath })
@@ -110,7 +113,7 @@ export async function openPage(browser: Browser, body: string, { head = '', appl
   }
   const beforeTags = runtime ? ['<script defer src="/runtime.js"></script>', ...beforeAlpine.map(([p]) => `<script defer src="${p}"></script>`)].join('') : ''
   const afterTags = runtime ? AFTER_ALPINE_BUNDLES.map(([p]) => `<script defer src="${p}"></script>`).join('') : ''
-  const html = `<!doctype html><html><head><meta charset="utf-8">${head}${beforeTags}<script defer src="/alpine.js"></script>${afterTags}${application}</head><body>${body}</body></html>`
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">${head}<title>kxed fixture</title>${beforeTags}<script defer src="/alpine.js"></script>${afterTags}${application}</head><body>${body}</body></html>`
   await page.route(ORIGIN + '/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (scripts[path] !== undefined) return route.fulfill({ contentType: 'text/javascript', body: scripts[path] })

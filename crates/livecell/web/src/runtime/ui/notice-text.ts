@@ -36,6 +36,28 @@ export const NOTICE_DEFAULTS = {
     failed: 'Could not copy. Select the text and copy it by hand.',
     dismiss: 'Dismiss',
   },
+  // 通知栈地标的名称。
+  notifications: {
+    label: 'Notifications',
+  },
+  'escape-blocked': {
+    unsaved: 'Esc does not close this while you have unsaved changes. Use the close or cancel button.',
+    locked: 'Esc does not close this dialog. Use one of its buttons.',
+  },
+  // 只给读屏念的结果播报。
+  announce: {
+    results: '%s results',
+    result: '%s result',
+    empty: 'No results',
+    page: 'Page %s',
+    'sorted-ascending': 'Sorted by %s, ascending',
+    'sorted-descending': 'Sorted by %s, descending',
+    moved: 'Moved to position %s',
+    transferred: '%s items moved',
+    'transferred-one': '%s item moved',
+    errors: '%s fields need attention',
+    error: '%s field needs attention',
+  },
 }
 
 export type NoticeName = keyof typeof NOTICE_DEFAULTS

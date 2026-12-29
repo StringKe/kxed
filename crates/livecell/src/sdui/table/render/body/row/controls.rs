@@ -169,12 +169,13 @@ pub(super) fn reorder_cell(
     let last = frame.state.records().len().saturating_sub(1);
     let up = &frame.row_labels.move_up;
     let down = &frame.row_labels.move_down;
-    let moves = |to: usize| json!([index, to, key]);
+    let moves = |to: usize| (to, json!([index, to, key]));
     let attrs = frame.lead(lead, ElementKind::TABLE_REORDER_HANDLE);
     let body = Lazy::new(|s: &mut RenderSink<'_>| {
-        let (previous, next) = (index.saturating_sub(1), index.saturating_add(1));
-        step(frame, up, row_name, moves(previous), index > 0, s);
-        step(frame, down, row_name, moves(next), index < last, s);
+        let previous = (index > 0).then(|| moves(index - 1));
+        let next = (index < last).then(|| moves(index + 1));
+        step(frame, up, row_name, previous, s);
+        step(frame, down, row_name, next, s);
     });
     sink.render(crate::view! {
         <td ..&attrs>{&body}</td>
@@ -185,15 +186,16 @@ fn step(
     frame: &Frame<'_>,
     label: &str,
     row_name: &str,
-    params: Value,
-    enabled: bool,
+    target: Option<(usize, Value)>,
     sink: &mut RenderSink<'_>,
 ) {
     let attrs = inline_button_attrs().aria("label", control_name(frame, label, row_name));
-    let attrs = if enabled {
+    let attrs = if let Some((to, params)) = target {
         attrs
             .data("livecell-click", frame.state.reorder_action())
             .data("livecell-params", params.to_string())
+            // 点下后由 kxed:reorder 念出新位置，与拖放一样按本页内的次序数。
+            .data("livecell-moved", (to + 1).to_string())
     } else {
         attrs.boolean("disabled", true)
     };

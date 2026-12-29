@@ -229,7 +229,8 @@ fn livecell_web_changes_run_the_frontend_check_before_cargo() {
 test ! -e "$HOME/vp-fail""#,
     );
     let vp = "vp check in livecell/web";
-    let calls = format!("{vp}\n{CHECK} crates/livecell/Cargo.toml");
+    let cases = "vp test run a11y focus keyboard select-combobox select-keys action-bar color-picker.browser cascader.browser page-landing in livecell/web";
+    let calls = format!("{vp}\n{cases}\n{CHECK} crates/livecell/Cargo.toml");
     repo.check(&push, &calls);
     repo.write("crates/livecell/web/draft.ts", "uncommitted");
     repo.check(&push, &calls);

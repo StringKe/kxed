@@ -6,7 +6,7 @@ use crate::sdui::pagination::markup::{self, Step};
 use crate::sdui::pagination::{PageItem, page_items};
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::table::query::PaginationMode;
-use crate::sdui::{AttrBagExt, MessageArg, RenderSink, push_style};
+use crate::sdui::{AttrBag, AttrBagExt, MessageArg, RenderSink, push_style};
 
 /// 页码窗口与独立 `Pagination` 同一套折叠：首尾各留一页，当前页左右各留一页，其余写成省略号。
 const EDGE: u32 = 1;
@@ -76,6 +76,29 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         <nav ..&nav_attrs>{&body}</nav>
     });
     push_style(sink, markup::pagination_style());
+}
+
+/// 读屏播报的页码与条数：加载中与失败时不标，数据到了才念；数据源不数总数又能翻页时只写页码。
+pub(super) fn announced_attrs(frame: &Frame<'_>, mut attrs: AttrBag) -> AttrBag {
+    let status = frame.state.status();
+    if status.is_loading() || status.is_failed() {
+        return attrs;
+    }
+    let query = frame.state.query();
+    let paged = frame.state.has_previous_page() || frame.state.has_next_page();
+    if paged {
+        let page = if query.uses_cursor() {
+            query.cursor_page()
+        } else {
+            query.page()
+        };
+        attrs = attrs.data("kxed-page", page.to_string());
+    }
+    let shown = || (!paged).then(|| frame.state.records().len() as u64);
+    if let Some(total) = frame.state.total_records().or_else(shown) {
+        attrs = attrs.data("kxed-results", total.to_string());
+    }
+    attrs
 }
 
 /// 「第 a-b 条，共 n 条」：总数已知且当前页有记录时写在页码之前，读者不必翻到末页才知道有多少条。

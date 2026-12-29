@@ -1,5 +1,6 @@
 import { reportError } from '#runtime/protocol/errors'
 import { noticeText } from '#runtime/ui/notice-text'
+import { announce } from '#runtime/ui/announce'
 import { isFormControl } from '#runtime/dom/patch-guards'
 import { showCopyResult } from '#runtime/ui/toast'
 import type { KxedPlugin } from '#runtime/behavior/contract'
@@ -9,7 +10,6 @@ const LIVECELL_COPY_ATTR = 'data-livecell-copy'
 const COPY_TARGET_ATTR = 'data-kxed-copy-target'
 const COPY_DONE_ATTR = 'data-kxed-copy-done'
 const COPIED_ATTR = 'data-kxed-copied'
-const LIVE_ATTR = 'data-kxed-copy-live'
 const RESET_MS = 1000
 
 const feedbackTimers = new WeakMap<Element, number>()
@@ -47,24 +47,6 @@ export function resolveCopyText(element: Element) {
   return fallback && fallback.length > 0 ? fallback : null
 }
 
-function announceCopy(message: string) {
-  const body = document.body
-  if (!body) return
-  let region = body.querySelector<HTMLElement>(`[${LIVE_ATTR}]`)
-  if (!region) {
-    region = document.createElement('div')
-    region.className = 'kxed-sr-only'
-    region.setAttribute(LIVE_ATTR, '')
-    region.setAttribute('role', 'status')
-    region.setAttribute('aria-live', 'polite')
-    region.setAttribute('aria-atomic', 'true')
-    body.append(region)
-  }
-  // 清空后再写入，确保连续复制相同文案时读屏仍重新播报。
-  region.textContent = ''
-  region.textContent = message
-}
-
 // 统一 [data-kxed-copy] 与 [data-livecell-copy] 的复制反馈：按钮短暂成功/失败态（data-kxed-copied）、可选完成文案、无障碍状态播报与通知栈。
 export function applyCopyFeedback(element: Element, ok: boolean) {
   const prev = feedbackTimers.get(element)
@@ -78,7 +60,7 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
   }
   const copy = noticeText('copy', element)
   const done = !slot && doneLabel ? doneLabel : copy.done
-  announceCopy(ok ? done : copy.failed)
+  announce(ok ? done : copy.failed)
   showCopyResult(element, ok, done)
   const timer = window.setTimeout(() => {
     element.removeAttribute(COPIED_ATTR)

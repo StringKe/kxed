@@ -1,4 +1,4 @@
-//! ActionBar 的 DOM：`role="group"` 外壳，依次是 `aria-live` 数量、全选按钮、分隔线、批量动作区与清除选择的关闭键。
+//! ActionBar 的 DOM：`role="group"` 外壳，依次是读屏播报的数量、全选按钮、分隔线、批量动作区与清除选择的关闭键。
 
 use super::{
     ACTION_BAR, ACTION_BAR_ACTIONS, ACTION_BAR_COUNT, ACTION_BAR_DIVIDER, ActionBar,
@@ -67,7 +67,7 @@ pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
 
     crate::view! {
         <div ..attrs>
-            <span class={ACTION_BAR_COUNT.default_classes()} aria-live="polite" aria-atomic="true">
+            <span class={ACTION_BAR_COUNT.default_classes()} data-kxed-say="">
                 {selected_text}
             </span>
             {body}

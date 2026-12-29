@@ -8,6 +8,7 @@ use super::panel::{
 };
 use super::source::VersionHistorySource;
 use crate::fly::i18n;
+use crate::fly::parts::form::confirm::render_confirm_shell;
 use crate::sdui::versioning::{DiffViewer, FieldDiff, LineDiff, VersionCompareBar, VersionOption};
 use crate::sdui::{
     Alert, Button, Card, Code, Color, Lazy, MessageArg, PreEscaped, RenderCtx, RenderSink,
@@ -144,20 +145,8 @@ pub(super) fn render_rollback_dialog<S: VersionHistorySource>(
     let reason_placeholder = i18n::text(&ctx, "fly-versioning-rollback-reason-placeholder", &[]);
     let reason_model = format!("field:{}", panel.rollback_reason_field());
 
-    view! {
-        <div
-            class="kxed-version-rollback-dialog"
-            role="alertdialog"
-            aria-modal="true"
-            aria-label={&heading}
-            data-rollback-dialog="true"
-            data-rollback-conflict={if confirm.conflict { "true" } else { "false" }}
-        >
-            <p class="kxed-version-banner-heading">
-                {icons::alert_triangle()}
-                <span>{&heading}</span>
-            </p>
-            <p class="kxed-version-summary">{&description}</p>
+    let body = view! {
+        <div class="kxed-modal-body kxed-version-rollback-body">
             {Lazy::new(|s| {
                 if let Some(error) = &confirm.error {
                     ctx.render(Alert::error(error.clone())).render_to(s);
@@ -178,38 +167,46 @@ pub(super) fn render_rollback_dialog<S: VersionHistorySource>(
                     data-livecell-bind={&reason_model}
                 >{&confirm.reason}</textarea>
             </label>
-            <div class="kxed-version-actions">
-                {Lazy::new(|s| {
-                    ctx.render(
-                        Button::make(i18n::text(&ctx, "fly-versioning-rollback-cancel", &[]))
-                            .action(ACTION_VERSION_CANCEL_ROLLBACK)
-                            .variant(Variant::Default)
-                            .size(Size::Sm),
-                    )
-                    .render_to(s);
-                    if confirm.conflict {
-                        ctx.render(
-                            Button::make(i18n::text(&ctx, "fly-versioning-rollback-refresh", &[]))
-                                .action(ACTION_VERSION_REFRESH)
-                                .icon(icons::refresh())
-                                .variant(Variant::Outline)
-                                .size(Size::Sm),
-                        )
-                        .render_to(s);
-                    } else {
-                        ctx.render(
-                            Button::make(i18n::text(&ctx, "fly-versioning-rollback-confirm", &[]))
-                                .action(ACTION_VERSION_CONFIRM_ROLLBACK)
-                                .icon(icons::undo())
-                                .color(Color::Danger)
-                                .variant(Variant::Filled)
-                                .size(Size::Sm),
-                        )
-                        .render_to(s);
-                    }
-                })}
-            </div>
         </div>
-    }
-    .render_to(sink);
+    };
+    let footer = Lazy::new(|s: &mut RenderSink<'_>| {
+        ctx.render(
+            Button::make(i18n::text(&ctx, "fly-versioning-rollback-cancel", &[]))
+                .action(ACTION_VERSION_CANCEL_ROLLBACK)
+                .alpine("x-ref", "formConfirmCancel")
+                .variant(Variant::Default)
+                .size(Size::Sm),
+        )
+        .render_to(s);
+        if confirm.conflict {
+            ctx.render(
+                Button::make(i18n::text(&ctx, "fly-versioning-rollback-refresh", &[]))
+                    .action(ACTION_VERSION_REFRESH)
+                    .icon(icons::refresh())
+                    .variant(Variant::Outline)
+                    .size(Size::Sm),
+            )
+            .render_to(s);
+        } else {
+            ctx.render(
+                Button::make(i18n::text(&ctx, "fly-versioning-rollback-confirm", &[]))
+                    .action(ACTION_VERSION_CONFIRM_ROLLBACK)
+                    .icon(icons::undo())
+                    .color(Color::Danger)
+                    .variant(Variant::Filled)
+                    .size(Size::Sm),
+            )
+            .render_to(s);
+        }
+    });
+    let conflict = if confirm.conflict { "true" } else { "false" };
+    sink.render(view! {
+        <div data-rollback-dialog="true" data-rollback-conflict={conflict}>
+            {Lazy::new(|s| {
+                let body = Lazy::new(|s: &mut RenderSink<'_>| body.render_to(s));
+                let footer = Lazy::new(|s: &mut RenderSink<'_>| footer.render_to(s));
+                render_confirm_shell(&ctx, &heading, Some(&description), body, footer, s);
+            })}
+        </div>
+    });
 }

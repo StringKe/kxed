@@ -142,6 +142,7 @@ fn the_config_carries_content_css_link_targets_and_fillable_text() {
     assert_eq!(config["text"]["line"], "Line {line}");
     assert_eq!(config["text"]["characters"], "{count} characters");
     assert!(config["text"]["sourceKeys"].is_string());
+    assert!(config["text"]["imageAlt"].is_string());
     for (name, text) in config["text"].as_object().unwrap() {
         let text = text.as_str().unwrap();
         assert!(

@@ -114,7 +114,7 @@ impl Repeater {
         sink: &mut RenderSink<'_>,
     ) {
         let scope = format!("{}.{}", prepared.name, index);
-        let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
+        let item_ctx = self.field.lock_items(ctx, ctx.for_scope(&scope));
         let mut row = AttrBag::new()
             .class(ElementKind::REPEATER_ROW.default_classes())
             .data("livecell-key", format!("repeater:{}:{key}", prepared.name));

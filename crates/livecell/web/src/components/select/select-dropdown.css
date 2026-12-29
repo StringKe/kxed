@@ -37,8 +37,10 @@
       padding-block: var(--kxed-textarea-py);
     }
 
-    /* 清除键与箭头并排，紧贴箭头图标左缘；有值时右内边距照 Mantine clearSectionOffset，五档 41/50/60/72/89px。 */
+    /* 清除键与箭头并排，紧贴箭头图标左缘；有值时右内边距照 Mantine clearSectionOffset。xs、sm 两档的按钮放大到最小点击区，叉号大小不变。 */
     & > .kxed-select-clear {
+      --kxed-close-size: max(var(--kxed-close-tier-size), var(--kxed-hit-min));
+      --kxed-close-icon-size: calc(var(--kxed-close-tier-size) * 0.7);
       position: absolute;
       inset-block: 0;
       inset-inline-end: calc((var(--kxed-input-height) - 2px + var(--kxed-combobox-chevron-size)) / 2);
@@ -67,10 +69,10 @@
   :root,
   .kxed-field,
   :is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) {
-    --kxed-select-clear-size: var(--kxed-icon-button-sm);
+    --kxed-select-clear-size: var(--kxed-hit-min);
   }
   [data-kxed-size="xs"] {
-    --kxed-select-clear-size: var(--kxed-icon-button-xs);
+    --kxed-select-clear-size: var(--kxed-hit-min);
   }
   [data-kxed-size="md"] {
     --kxed-select-clear-size: var(--kxed-icon-button-md);

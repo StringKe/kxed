@@ -13,7 +13,7 @@ import { codeEditor, type CodeEditorOptions } from '#components/code-editor'
 import { fold } from '#components/collapse'
 import { colorPickerPlugin } from '#components/color-picker'
 import { countdown } from '#components/countdown'
-import { calendarKeysPlugin, dateRangePlugin, syncDateRanges, temporalPickerPlugin } from '#components/date-picker'
+import { calendarKeysPlugin, calendarTodayPlugin, dateRangePlugin, syncDateRanges, temporalPickerPlugin } from '#components/date-picker'
 import { drawer, type DrawerOptions } from '#components/drawer'
 import { alert } from '#components/feedback'
 import { reveal } from '#components/input'
@@ -65,7 +65,7 @@ function registerComponents(...[alpine, kxed, stack]: Parameters<KxedComponentRe
 }
 
 withKxed((api) => {
-  for (const plugin of [colorPickerPlugin, temporalPickerPlugin, customSelectPlugin, dateRangePlugin, selectKeysPlugin, calendarKeysPlugin, filterFormPlugin]) api.use?.(plugin)
+  for (const plugin of [colorPickerPlugin, temporalPickerPlugin, customSelectPlugin, dateRangePlugin, selectKeysPlugin, calendarKeysPlugin, calendarTodayPlugin, filterFormPlugin]) api.use?.(plugin)
   api.syncDateRanges = syncDateRanges
   api.registerComponents?.(registerComponents, 'sdui-components')
 })

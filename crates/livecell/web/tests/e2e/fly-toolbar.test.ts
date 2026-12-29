@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { launch, signIn } from './support'
+import { expectAccessible, launch, signIn } from './support'
 
 // 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置」和右侧按钮同一行；
 // 放不下时只退成两行，第一行搜索框和右侧按钮，第二行筛选栏铺满工具条，按钮紧跟最后一个字段。
@@ -52,6 +52,7 @@ describe('fly-tenant 带顶部筛选栏的列表工具条', () => {
     try {
       const boxes = await toolbarBoxes(page)
       expect(boxes.mode, JSON.stringify(boxes)).toBe(null)
+      await expectAccessible(page)
       for (const name of ['firstField', 'actions', 'options'] as const) expect(boxes[name].top, `${name} 与搜索框同一行: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
       expect(boxes.search.right <= boxes.firstField.left, JSON.stringify(boxes)).toBeTruthy()
       expect(boxes.lastField.right <= boxes.actions.left, JSON.stringify(boxes)).toBeTruthy()
@@ -114,8 +115,12 @@ describe('fly-tenant 带顶部筛选栏的列表工具条', () => {
       const drawer = page.locator('.kxed-bar-filter-drawer[role="dialog"]')
       await drawer.waitFor()
       await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden')
+      await expectAccessible(page)
       await drawer.getByRole('combobox').click()
-      await page.getByRole('option', { name: 'Shipped', exact: true }).click()
+      const shipped = page.getByRole('option', { name: 'Shipped', exact: true })
+      await shipped.waitFor()
+      await expectAccessible(page)
+      await shipped.click()
       expect(page.url(), '抽屉里的改动等点查询才生效').toBe(url)
       expect(await drawer.isVisible()).toBe(true)
 

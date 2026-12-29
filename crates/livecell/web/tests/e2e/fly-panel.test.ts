@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
+import { expectAccessible, horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
 
 type Box = Awaited<ReturnType<Locator['boundingBox']>>
 
@@ -78,16 +78,18 @@ describe('fly-tenant 面板顶栏', () => {
       await page.goto(`${BASE}/t/acme`)
       const box = searchBox(page)
       await box.fill('F')
-      await page.getByText('Keep typing to search').waitFor()
+      await page.locator('.kxed-global-search-empty').getByText('Keep typing to search').waitFor()
       await box.fill(reference)
       const results = page.getByRole('listbox')
       await results.getByText('Orders', { exact: true }).waitFor()
       const hit = results.getByRole('option', { name: reference })
       await hit.waitFor()
       expect(await results.getByRole('option').count()).toBe(1)
+      await expectAccessible(page)
       await box.press('ArrowDown')
       await Promise.all([page.waitForURL(/\/t\/acme\/orders\/\d+$/), box.press('Enter')])
       await page.getByRole('heading', { name: reference }).waitFor()
+      await expectAccessible(page)
     } finally {
       await close()
     }
@@ -123,6 +125,7 @@ describe('fly-tenant 面板顶栏', () => {
       const drawer = page.getByRole('dialog', { name: 'Notifications' })
       await drawer.getByText('Welcome to the order back office').waitFor()
       await drawer.getByText('Unread', { exact: true }).first().waitFor()
+      await expectAccessible(page)
       await drawer.getByRole('button', { name: 'Mark all as read' }).click()
       await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
       // 按钮留在原处变为不可用，焦点不会因为它被移除而落到 body；它的 aria-disabled 由 runtime 忙碌态在命令结束时复原，所以看 data-kxed-disabled。

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Browser, Page } from 'playwright-core'
+import { expectAccessible } from '#tests/axe'
 import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { bundle, expectReached, launchBrowser, openPage } from '#tests/real-browser'
@@ -44,6 +45,7 @@ it('只有操作条声明了 Escape 关闭且没有浮层打开时，Escape 才�
   for (const [attrs, popup, expected] of ESCAPES) {
     const opened = await open(bar(attrs) + popup)
     try {
+      await expectAccessible(opened.page)
       await opened.page.evaluate(countClicks)
       // 弹层自己在冒泡途中收起：操作条仍要按按键那一刻它还开着处理。
       await opened.page.evaluate(() => document.addEventListener('keydown', () => document.querySelector('[data-kxed-floating]')?.remove()))

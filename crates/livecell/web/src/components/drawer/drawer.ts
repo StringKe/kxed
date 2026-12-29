@@ -1,6 +1,7 @@
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import type { KxedBrowser } from '#runtime/behavior/contract'
 import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, trapTab, component, type AlpineMagics } from '#runtime/behavior/alpine'
+import { focusPlace, type FocusPlace } from '#runtime/behavior/focus-keeper'
 
 export interface DrawerOptions {
   path: string
@@ -21,6 +22,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
   let self: ReturnType<typeof drawer> & AlpineMagics
   let overlayEl: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
+  let returnPlace: FocusPlace | null = null
   const lifetime = new AbortController()
   // init 时 Alpine 还没走到子元素，$refs 里只有外层抽屉的同名元素，所以先在自己根下按属性找，嵌套抽屉里的不算。面板移进 Portal 后不在根下，再用 $refs。
   const part = (ref: string) => Array.from(self.$el.querySelectorAll<HTMLElement>(`[x-ref="${ref}"]`)).find((item) => item.closest(SCOPE) === self.$el) ?? self.$refs[ref]
@@ -73,7 +75,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       kxed.fields.set(options.path, value)
       if (options.live) emitInput(self.$refs[STATE])
     },
-    // 挂在 x-effect 上：开合转变时打开聚焦面板并记下来源，关闭时把焦点还给来源，来源已被 morph 摘掉时还给触发按钮。
+    // 挂在 x-effect 上：开合转变时打开聚焦面板并记下来源，关闭时把焦点还给来源，来源已被 morph 摘掉时还给触发按钮，没有触发按钮时交给接替来源的控件。
     kxedSync() {
       const now = self.kxedOpen()
       if (now === self.kxedShown) return
@@ -81,6 +83,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       if (now) {
         // 进栈会停用背景里的触发按钮，焦点随后丢到 body，来源要在这之前记下。
         self.kxedReturn = document.activeElement === document.body ? null : document.activeElement
+        returnPlace = self.kxedReturn instanceof HTMLElement ? focusPlace(self.kxedReturn) : null
         enterStack()
         queueMicrotask(() => focusWhenShown(() => entryTarget(resolvePanel())))
         return
@@ -88,8 +91,9 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       const root = resolveOverlay()
       finishLeaveIfStalled(root)
       leaveStack(true)
-      const back = self.kxedReturn?.isConnected ? (self.kxedReturn as HTMLElement) : self.$refs[TRIGGER]
+      const back = self.kxedReturn?.isConnected ? (self.kxedReturn as HTMLElement) : (self.$refs[TRIGGER] ?? returnPlace?.())
       self.kxedReturn = null
+      returnPlace = null
       back?.focus()
     },
     // 筛选弹窗与窄屏抽屉把 Escape 与 Tab 挂在 window 上：焦点丢到 body（点掉的控件被 morph 移除）后仍能关闭、仍被拉回面板。

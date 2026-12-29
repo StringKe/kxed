@@ -1,4 +1,6 @@
 import { CSS_URL, srcsetUrls } from './references'
+
+const showsImage = (element: Element, url: string) => element.getAttribute('src') === url || srcsetUrls(element.getAttribute('srcset') ?? '').includes(url)
 import { editSource, readSource } from './source'
 import type { Surface } from './surface'
 
@@ -104,6 +106,34 @@ export function replaceUrl(surface: Surface, from: string, to: string) {
     if (style?.includes('url(')) element.setAttribute('style', swapCss(style, from, to))
     if (element.localName === 'style') element.textContent = swapCss(element.textContent ?? '', from, to)
   }
+  jodit.setEditorValue()
+}
+
+// 按属性逐个匹配，别的属性值里出现的 alt= 不受影响。
+function withAlt(tag: string, alt: string) {
+  const attribute = `alt="${attributeText(alt)}"`
+  let found = false
+  const next = tag.replace(/(\s)([^\s=/>]+)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/g, (match, space, name) => {
+    if (name.toLowerCase() !== 'alt') return match
+    found = true
+    return space + attribute
+  })
+  return found ? next : next.replace(/^<img/i, (open) => `${open} ${attribute}`)
+}
+
+export function describeUrl(surface: Surface, url: string, alt: string) {
+  if (surface.mode === 'html') {
+    const view = surface.source()
+    if (!view) return
+    const tags = [...readSource(view).matchAll(/<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi)].filter((match) => occurrences(match[0], url, '').length > 0)
+    editSource(
+      view,
+      tags.map((match) => ({ from: match.index, to: match.index + match[0].length, text: withAlt(match[0], alt) })),
+    )
+    return surface.sourceChanged()
+  }
+  const { jodit } = surface
+  for (const image of Array.from<Element>(jodit.editor.querySelectorAll('img'))) if (showsImage(image, url)) image.setAttribute('alt', alt)
   jodit.setEditorValue()
 }
 

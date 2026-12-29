@@ -26,22 +26,17 @@ it('上传进度条以文件名为可访问名', async () => {
   })
 })
 
-it('开始与完成各播报一次文件名，进度不改写，失败清空', async () => {
-  const region = `
-    <div x-data="kxedUploadStatus({field: 'f'})" data-started-label="正在上传" data-completed-label="上传完成" x-on:kxed:upload-started.dot.window="receive($event)" x-on:kxed:upload-progress.dot.window="receive($event)" x-on:kxed:upload-completed.dot.window="receive($event)" x-on:kxed:upload-failed.dot.window="receive($event)">
-      <span id="status" role="status" x-text="announcement"></span>
-    </div>`
-  await within(region, async (page) => {
+it('开始与完成各播报一次文件名，进度不播报，失败念出原因', async () => {
+  const field = `<div x-data="kxedUploadStatus({field: 'f'})" data-started-label="正在上传" data-completed-label="上传完成" data-failed-label="上传失败" x-on:kxed:upload-started.dot.window="receive($event)" x-on:kxed:upload-progress.dot.window="receive($event)" x-on:kxed:upload-completed.dot.window="receive($event)" x-on:kxed:upload-failed.dot.window="receive($event)"></div>`
+  await within(field, async (page) => {
     const emit = (name: string, detail: object) => page.evaluate(([type, payload]) => window.dispatchEvent(new CustomEvent('kxed:upload.' + type, { detail: payload })), [name, detail] as const)
+    const lines = (level: string) => page.locator(`#kxed-announce-${level} > *`).allTextContents()
     const files = [{ name: '合同.pdf' }, { name: '照片.png' }]
-    expect(await page.textContent('#status')).toBe('')
     await emit('started', { field: 'f', files })
-    await page.getByRole('status').getByText('正在上传 合同.pdf, 照片.png', { exact: true }).waitFor()
     await emit('progress', { field: 'f', percent: 40 })
-    expect(await page.textContent('#status')).toBe('正在上传 合同.pdf, 照片.png')
     await emit('completed', { field: 'f', files })
-    await page.getByRole('status').getByText('上传完成 合同.pdf, 照片.png', { exact: true }).waitFor()
+    expect(await lines('polite')).toStrictEqual(['正在上传 合同.pdf, 照片.png', '上传完成 合同.pdf, 照片.png'])
     await emit('failed', { field: 'f' })
-    await expect.poll(() => page.textContent('#status')).toBe('')
+    expect(await lines('assertive')).toStrictEqual(['上传失败'])
   })
 })

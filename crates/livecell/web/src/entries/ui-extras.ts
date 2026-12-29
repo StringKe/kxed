@@ -2,7 +2,6 @@ import { actionBarPlugin } from '#patterns/action-bar'
 import { affordancesPlugin } from '#runtime/behavior/affordances'
 import { anchorPlugin } from '#components/anchor'
 import { backdropGuardPlugin } from '#components/modal'
-import { calendarTodayPlugin } from '#components/date-picker'
 import { collapsePlugin } from '#components/collapse'
 import { copyPlugin, performCopy } from '#components/copy'
 import { detailsFloatingPlugin, tableFocusPlugin } from '#components/table'
@@ -19,26 +18,7 @@ import { withKxed } from './register'
 
 withKxed((api) => {
   api.copy = performCopy
-  for (const plugin of [
-    actionBarPlugin,
-    affordancesPlugin,
-    patAbilitiesPlugin,
-    tableFocusPlugin,
-    anchorPlugin,
-    backdropGuardPlugin,
-    collapsePlugin,
-    copyPlugin,
-    detailsFloatingPlugin,
-    localTimePlugin,
-    timezoneClockPlugin,
-    calendarTodayPlugin,
-    menuPlugin,
-    reorderPlugin,
-    tabsPlugin,
-    tooltipPlugin,
-    treePlugin,
-    wizardPlugin,
-  ]) {
+  for (const plugin of [actionBarPlugin, affordancesPlugin, patAbilitiesPlugin, tableFocusPlugin, anchorPlugin, backdropGuardPlugin, collapsePlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, timezoneClockPlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin, wizardPlugin]) {
     api.use?.(plugin)
   }
 })

@@ -17,6 +17,13 @@ use serde_json::{Value, json};
 async fn an_empty_list_without_filters_keeps_the_table_and_header_create() {
     let html = mount(&Notes::with_rows(0), "/notes", None).await;
     assert!(html.contains("<table"), "{html}");
+    for class in ["class=\"kxed-table-scroll\"", "class=\"kxed-table\""] {
+        let tag = html.split('<').find(|tag| tag.contains(class));
+        assert!(
+            tag.is_some_and(|tag| tag.contains("aria-label=\"Notes\"")),
+            "没有 caption 时表格取页头标题作名称：{html}"
+        );
+    }
     assert!(html.contains("data-state=\"empty\""), "{html}");
     assert!(html.contains("Nothing here yet"), "{html}");
     assert!(

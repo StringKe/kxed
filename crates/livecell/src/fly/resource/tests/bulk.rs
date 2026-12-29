@@ -73,7 +73,7 @@ async fn selected_rows_show_bulk_actions_inside_the_action_bar() {
     let bar = html
         .find("class=\"kxed-action-bar-count\"")
         .expect("action bar");
-    assert!(html[bar..].contains("aria-live=\"polite\""), "{html}");
+    assert!(html[bar..].contains("data-kxed-say=\"\""), "{html}");
     assert!(html[bar..].contains(BULK), "{html}");
     assert!(!html[..bar].contains(BULK), "{html}");
 }

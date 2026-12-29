@@ -29,7 +29,7 @@ it('colorPickerPlugin 处理色块点击、饱和度面板与色相滑轨拖动�
   dirs['color-picker'].callback(root, { type: 'click', target: swatch }, '')
   expect(input.value).toBe('#228be6')
   expect(preview.style.backgroundColor).toBe('#228be6')
-  expect(swatch.getAttribute('aria-pressed')).toBe('true')
+  expect(swatch.getAttribute('aria-selected')).toBe('true')
   expect(input.events.slice(-2)).toStrictEqual(['input', 'change'])
 
   // 拖动色相滑轨到中点（180 度）再拖动色板到纯黑底部，冒泡的 input 事件不把色相重置为 0。

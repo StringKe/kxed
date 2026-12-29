@@ -361,7 +361,7 @@ crates/kxed/src/
 | 运行时终局故障自停机 | 注入 Fabric 内部任务异常后，进程无需外部信号即走停机路径并以非零码退出 | `cargo xtask fabric-failure-smoke` |
 | Event 多进程扇出与隔离 | 单/多发布者完整序号、慢订阅者背压隔离、panic 恢复、崩溃无重放与停机排空 | `kxed-event-orchestrator` |
 | 发布包外部消费者 | 打包 `.crate` 后在仓库外独立解析编译默认 facade、直接内核/插件组合与重命名宏展开 | `cargo xtask package` |
-| Livecell 浏览器构建与端到端 | `runtime.js` 产物逐字节可复现；亮暗主题与移动端无脚本错误、无 CSP 违规、通过 WCAG 2.1 AA 且满足体积与 morph 预算 | `browser-check`、`browser-bundle`、`browser-regression` |
+| Livecell 浏览器构建与端到端 | `runtime.js` 产物逐字节可复现；亮暗主题与移动端无脚本错误、无 CSP 违规、axe 的 WCAG A/AA 规则（`color-contrast` 除外）无违规且满足体积与 morph 预算 | `browser-check`、`browser-bundle`、`browser-regression` |
 | Release 性能与饱和门禁 | 固定负载下的吞吐、尾延迟、超限 60s 内存零泄漏与多节点扩展比（见 [BENCH](../../benchmark/docs/BENCH.md)） | `cargo xtask perf-smoke`、各 benchmark 二进制 |
 | 部署清单静态与运行时校验 | Compose、EC2、Kustomize 渲染、运维端口隔离、PSK 引用与 quorum 滚动不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh`、`k8s-runtime` |
 

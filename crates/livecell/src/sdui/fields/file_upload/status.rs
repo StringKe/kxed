@@ -45,11 +45,6 @@ pub(super) fn root_attrs(config: &StatusConfig<'_>, ctx: &ClosureCtx<'_>) -> Att
     attrs
 }
 
-/// 开始与完成的读屏播报区。首屏就在且为空，之后插进来的 live 区域读屏可能漏读。
-pub(super) fn render_announcer(sink: &mut RenderSink<'_>) {
-    sink.render(view! { <span class="kxed-sr-only" role="status" x-text="announcement"></span> });
-}
-
 /// 本次选中、还没写回字段的文件行：图标、文件名、大小与进度。上传成功后由服务端列表里的条目接替。
 pub(super) fn render_pending_rows(sink: &mut RenderSink<'_>) {
     sink.render(view! {
@@ -98,7 +93,7 @@ pub(super) fn render_error(
     );
     let dismiss = local_button_html(button(config.remove_label.to_string()), "dismiss()", &[]);
     sink.render(view! {
-        <div class="kxed-upload-error" x-show="failed" x-cloak="" role="alert">
+        <div class="kxed-upload-error" x-show="failed" x-cloak="">
             <span x-text="errorMessage">{failed_label.as_str()}</span>
             {PreEscaped(retry.as_str())}
             {PreEscaped(dismiss.as_str())}

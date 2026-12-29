@@ -10,6 +10,7 @@ use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, VersionedKey,
 };
 use kxed_core::plugin::PluginStopSignal;
+use kxed_core::testing::STORAGE_SETTLE;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +18,6 @@ use std::time::Duration;
 
 const NOW_MS: i64 = 1_700_000_000_000;
 const DAY_MS: i64 = 86_400_000;
-const MID_BATCH_STOP_DELAY: Duration = Duration::from_millis(25);
 
 fn outbox_row(event_id: &str, created_at_ms: i64) -> NewOutboxRecord {
     NewOutboxRecord {
@@ -289,7 +289,8 @@ async fn cleanup_resumes_remaining_rows_after_mid_batch_shutdown() {
         enabled: true,
         batch_size: 5,
         max_batches_per_round: 10,
-        batch_interval: Duration::from_millis(60),
+        // 批间隔长到第二批不会自己开始，只有停止信号能结束这一轮。
+        batch_interval: Duration::from_secs(3_600),
         outbox_retention: Some(Duration::from_secs(7 * 86_400)),
         ..Default::default()
     };
@@ -302,16 +303,26 @@ async fn cleanup_resumes_remaining_rows_after_mid_batch_shutdown() {
     let (signal, stop) = PluginStopSignal::new();
     let runner = Arc::clone(&cleanup);
     let task = tokio::spawn(async move { runner.run_once_at(NOW_MS, Some(&stop)).await.unwrap() });
-    tokio::time::sleep(MID_BATCH_STOP_DELAY).await;
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while count_rows(&db, "SELECT COUNT(*) FROM kxed_domain_outbox").await > 20 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the first batch is deleted");
     signal.cancel();
 
-    let first = task.await.unwrap();
+    let first = tokio::time::timeout(STORAGE_SETTLE, task)
+        .await
+        .expect("the stop signal ends the round between batches")
+        .unwrap();
     assert!(first.acquired_lease);
-    assert!(first.outbox_deleted >= 5 && first.outbox_deleted < 25);
+    assert_eq!(first.outbox_deleted, 5);
     assert!(first.has_more);
-
-    let remaining_after_stop = count_rows(&db, "SELECT COUNT(*) FROM kxed_domain_outbox").await;
-    assert_eq!(remaining_after_stop as u64, 25 - first.outbox_deleted);
+    assert_eq!(
+        count_rows(&db, "SELECT COUNT(*) FROM kxed_domain_outbox").await,
+        20
+    );
 
     let (_sig2, stop2) = PluginStopSignal::new();
     let second = DomainEventsCleanup::new(

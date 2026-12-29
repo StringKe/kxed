@@ -163,6 +163,27 @@ async fn expanding_a_node_loads_its_children_lazily_and_renders_them_indented() 
     assert!(!html(&state, &render).contains("child 11"));
 }
 
+#[tokio::test]
+async fn tree_rows_report_level_position_and_expanded_state_inside_a_named_treegrid() {
+    let mut state = tree(2, false).await;
+    let target = state.expanded_target();
+    state
+        .handle_event(&update(&target, json!({"$toggle": "1"})))
+        .await;
+    let page = html(&state, &Render::empty());
+
+    assert!(page.contains("role=\"treegrid\""), "{page}");
+    assert!(page.contains("aria-multiselectable=\"true\""), "{page}");
+    assert!(page.contains("aria-label=\"Table\""), "{page}");
+    for row in [
+        "aria-level=\"1\" aria-posinset=\"1\" aria-setsize=\"3\" aria-expanded=\"true\" data-depth=\"0\" data-livecell-key=\"row:1\"",
+        "aria-level=\"2\" aria-posinset=\"1\" aria-setsize=\"2\" aria-expanded=\"false\" data-depth=\"1\" data-livecell-key=\"row:11\"",
+        "aria-level=\"2\" aria-posinset=\"2\" aria-setsize=\"2\" data-depth=\"1\" data-livecell-key=\"row:12\"",
+    ] {
+        assert!(page.contains(row), "{row}: {page}");
+    }
+}
+
 /// 同一行里树节点展开按钮与确认气泡的触发键并存：前者常驻展开态，不是浮层触发器。
 #[tokio::test]
 async fn an_expanded_tree_toggle_in_a_fixed_cell_is_not_a_popup_trigger() {
@@ -180,7 +201,7 @@ async fn an_expanded_tree_toggle_in_a_fixed_cell_is_not_a_popup_trigger() {
             }))])
         .render_schema_to_string(&Render::empty().ctx());
     let toggle = page
-        .find("aria-expanded=\"true\"")
+        .find("type=\"button\" aria-expanded=\"true\"")
         .expect("expanded toggle");
     let cell = page[..toggle].rfind("<td").expect("toggle cell");
     assert!(

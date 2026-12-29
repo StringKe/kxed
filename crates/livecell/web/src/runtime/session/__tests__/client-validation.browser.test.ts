@@ -96,6 +96,7 @@ it('带校验的动作遇到错误时不发送，显示所有可见字段的错�
   await within(form(), async (page) => {
     await page.click('#save')
     expect(await calls(page)).toStrictEqual([])
+    await page.getByRole('log').getByText('2 fields need attention', { exact: true }).waitFor()
     expect((await error(page, 'name')).text).toBe('Name required')
     expect((await error(page, 'role')).text).toBe('Role required')
     expect(await page.evaluate(() => window.element('#later-error').hidden), '没有显示的字段跳过校验').toBe(true)

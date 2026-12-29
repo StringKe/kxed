@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page, ViewportSize } from 'playwright-core'
-import { horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
+import { expectAccessible, horizontalOverflow, launch, login, openFlyPage, signIn } from './support'
 
 // 模拟登录挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 // olivia 是运维租户 ops 的 operator，模拟 acme 的成员 bob；进入和退出模拟都会换掉会话，这些用例各自真实登录，不改业务数据。
@@ -83,8 +83,10 @@ describe('fly-tenant 模拟登录', () => {
     try {
       const back = await page.getByRole('link', { name: 'Back to panel', exact: true }).getAttribute('href')
       expect(back, '返回链接不指向 operator 租户首页').not.toBe('/t/ops/orders')
+      await expectAccessible(page)
       await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])
       await page.locator('.kxed-alert').filter({ hasText: 'You are acting as' }).waitFor()
+      await expectAccessible(page)
 
       await page.goto(`${BASE}/account/stop-impersonating`)
       await Promise.all([page.waitForURL('**/account/profile'), page.locator('form button[type="submit"]').click()])

@@ -54,6 +54,9 @@ class MiniElement {
   getAttribute(name: string) {
     return this.attributes[name] ?? null
   }
+  removeAttribute(name: string) {
+    delete this.attributes[name]
+  }
   matches(selector: string) {
     if (selector === '.kxed-calendar-grid') return this.className.split(/\s+/).includes('kxed-calendar-grid')
     const match = selector.match(/^(\w*)\[([\w-]+)(?:="([^"]*)")?\]$/)

@@ -63,12 +63,26 @@ fn document_transforms_html_head_and_named_slots() {
     assert!(html.contains("<html dir=\"rtl\" lang=\"ar\">"));
     assert!(html.contains("<title>A &amp; B</title>"));
     assert!(html.contains("name=\"plugin\""));
-    assert!(!html.contains("livecell-notifications"));
+    assert!(!html.contains("id=\"lc-livecell-notifications\""));
     assert!(html.contains("data-livecell-page=\"p&lt;\""));
     assert!(html.contains("data-livecell-guard=\"admin\""));
     assert!(!html.contains("cdn.jsdelivr.net"));
     assert!(html.contains("/_livecell/assets/"));
     assert!(html.contains("/runtime.js"));
+}
+
+/// 两个播报区在页面根之外、随首屏一起输出，局部更新换不掉它们。
+#[test]
+fn the_document_carries_one_empty_live_region_per_politeness_after_the_page_root() {
+    let html = Layout::new().document("t", &mounted()).to_html().unwrap();
+    let root_end = html.find("<div>body</div></div>").expect("page root end");
+    for level in ["polite", "assertive"] {
+        let region = format!(
+            "<div aria-live=\"{level}\" aria-relevant=\"additions\" class=\"kxed-sr-only\" id=\"kxed-announce-{level}\" role=\"log\"></div>"
+        );
+        assert_eq!(html.matches(&region).count(), 1, "{html}");
+        assert!(html.find(&region).unwrap() > root_end, "{html}");
+    }
 }
 
 /// 页面 CSP 是 `script-src 'self'`：head 里每个脚本都从同源 URL 加载；主题脚本同步执行，排在 Morph 之前，首次绘制前就把配色属性写好。
@@ -112,7 +126,7 @@ fn the_page_root_carries_the_mounted_notice_copy() {
         assert!(root.contains(&format!("{attribute}=\"{text}\"")), "{root}");
         written += 1;
     }
-    assert_eq!(written, 21, "{root}");
+    assert_eq!(written, 35, "{root}");
     assert!(
         root.contains("data-livecell-leave-stay=\"留在此页\""),
         "{root}"

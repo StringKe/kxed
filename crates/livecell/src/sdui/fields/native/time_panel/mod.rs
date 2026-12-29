@@ -82,8 +82,8 @@ pub(super) fn render_picker(
         .map(|v| v.get(ctx))
         .filter(|s| !s.is_empty());
     let spec = TimeStep::parse(step_raw.as_deref());
-    let panel_attrs = AttrBag::new()
-        .id(panel_id)
+    let panel_attrs = prepared
+        .labelled(AttrBag::new().id(panel_id).role("dialog"))
         .class(TIME_PANEL.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
@@ -137,6 +137,7 @@ pub(super) fn render_picker(
                 }))}
                 {Lazy::new(|s| {
                     render_columns(
+                        ctx,
                         display,
                         min_ref,
                         max_ref,
@@ -151,6 +152,7 @@ pub(super) fn render_picker(
 }
 
 pub(super) fn render_datetime_section(
+    ctx: &ClosureCtx<'_>,
     display: &str,
     step: Option<&str>,
     interactive: bool,
@@ -160,7 +162,7 @@ pub(super) fn render_datetime_section(
     let spec = TimeStep::parse(step);
     sink.render(view! {
         <div class={CALENDAR_TIME.default_classes()}>
-            {Lazy::new(|s| render_columns(time_part, None, None, spec, interactive, s))}
+            {Lazy::new(|s| render_columns(ctx, time_part, None, None, spec, interactive, s))}
         </div>
     });
 }

@@ -1,5 +1,6 @@
 import { isRtl } from '#runtime/dom/direction'
 import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
+import { announce } from '#runtime/ui/announce'
 
 export const MIN_COL_WIDTH = 72
 const MAX_AUTOFIT_WIDTH = 640
@@ -322,7 +323,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
     return
   }
   const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')
-  // 先写进离屏容器再比对：aria-live 区域内容没变就不动，读屏器不会重复播报。
+  // 先写进离屏容器再比对：内容没变就不动，也不重复播报。
   const next = document.createElement('div')
   for (const [colIdx, entry] of sums.entries()) {
     const sumSpan = document.createElement('span')
@@ -334,5 +335,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
     next.append(sumSpan)
   }
   target.setAttribute('data-selected-count', String(selectedRows.length))
-  if (target.innerHTML !== next.innerHTML) target.replaceChildren(...Array.from(next.childNodes))
+  if (target.innerHTML === next.innerHTML) return
+  target.replaceChildren(...Array.from(next.childNodes))
+  announce(Array.from(target.children, (sum) => sum.textContent).join(' '))
 }

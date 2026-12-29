@@ -47,6 +47,7 @@ export const TEXT_KEYS = [
   'phoneWidth',
   'desktopWidth',
   'images',
+  'imageAlt',
   'line',
   'imageReady',
   'imagePending',

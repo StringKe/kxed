@@ -15,6 +15,24 @@ pub(crate) const NOTICES: &[(&str, &[&str])] = &[
     ("command-unsent", &["title", "message"]),
     ("command-waiting", &["title", "message"]),
     ("copy", &["done", "failed", "dismiss"]),
+    ("notifications", &["label"]),
+    ("escape-blocked", &["unsaved", "locked"]),
+    (
+        "announce",
+        &[
+            "results",
+            "result",
+            "empty",
+            "page",
+            "sorted-ascending",
+            "sorted-descending",
+            "moved",
+            "transferred",
+            "transferred-one",
+            "errors",
+            "error",
+        ],
+    ),
 ];
 
 /// 一种语言下全部提示的文案，键是 `<提示>-<项>`，序列化为 JSON object。

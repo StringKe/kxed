@@ -30,13 +30,15 @@ function blockSubmit(search: Element, event: KeyboardEvent) {
 export const cascaderPlugin: KxedPlugin = {
   name: 'kxed:cascader',
   setup(kxed) {
-    return kxed.directive('cascader', ['click', 'keydown'], (root, event) => {
+    return kxed.directive('cascader', ['click', 'keydown', 'kxed-expand'], (root, event) => {
       if (!(event.target instanceof Element)) return
       if (event.type === 'keydown') return blockSubmit(event.target, event as KeyboardEvent)
       const option = event.target.closest<HTMLElement>('[data-kxed-path]')
       if (!option || !root.contains(option) || option.getAttribute('aria-disabled') === 'true') return
       const check = event.target.closest<HTMLElement>('[data-kxed-check]')
-      const request = cascaderRequest(root.dataset.livecellCascader ?? '', option.dataset, check?.dataset.kxedCheck)
+      // kxed-expand 是右方向键发来的只展开。
+      const data = event.type === 'kxed-expand' ? { kxedPath: option.dataset.kxedPath, kxedExpand: '' } : option.dataset
+      const request = cascaderRequest(root.dataset.livecellCascader ?? '', data, check?.dataset.kxedCheck)
       if (request) void kxed.request.batch(request).catch(() => {})
     })
   },

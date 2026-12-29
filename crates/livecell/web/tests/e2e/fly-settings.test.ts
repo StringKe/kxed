@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
 import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
-import { horizontalOverflow, launch, signIn } from './support'
+import { expectAccessible, horizontalOverflow, launch, signIn } from './support'
 
 type ProbeWindow = typeof window & { __settingsConnected: Promise<boolean> }
 
@@ -74,6 +74,7 @@ describe('fly-tenant 订单设置页', () => {
     const { page, close } = await signIn(browser, 'olivia', { viewport: VIEWPORTS[0] })
     try {
       await openSettings(page)
+      await expectAccessible(page)
       const value = `E2E-${Date.now()}`
       const on = !(await tax(page).isChecked())
       await prefix(page).fill(value)
@@ -107,6 +108,7 @@ describe('fly-tenant 订单设置页', () => {
         await field(page).fill(value)
         await save(page)
         await page.getByText('These values do not fit the settings').waitFor()
+        await expectAccessible(page)
       }
       await page.reload()
       await page.getByRole('heading', { name: 'Order settings', exact: true }).waitFor()

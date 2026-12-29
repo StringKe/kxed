@@ -1,6 +1,6 @@
 use super::TimeStep;
 use crate::sdui::fields::native::picker_input::tab_stop;
-use crate::sdui::schema::ElementKind;
+use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 const TIME_PRESETS: ElementKind = ElementKind::new("kxed-time-presets");
@@ -34,7 +34,7 @@ pub(crate) fn render_presets(
             let mut button = AttrBag::new()
                 .attr("type", "button")
                 .class(TIME_PRESET.default_classes())
-                .aria("selected", if option == display { "true" } else { "false" })
+                .aria("pressed", if option == display { "true" } else { "false" })
                 .data("kxed-time-preset", option)
                 .attr("x-on:click", "close()");
             if !interactive || out_of_bounds {
@@ -53,6 +53,7 @@ pub(crate) fn render_presets(
 }
 
 pub(super) fn render_columns(
+    ctx: &ClosureCtx<'_>,
     display_time: &str,
     min: Option<&str>,
     max: Option<&str>,
@@ -96,13 +97,15 @@ pub(super) fn render_columns(
             (second, !interactive || blocked)
         })
         .collect();
+    let [hour_label, minute_label, second_label] =
+        ["sdui-time-hour", "sdui-time-minute", "sdui-time-second"].map(|key| ctx.sdui(key));
     sink.render(view! {
         <div class={TIME_COLUMNS.default_classes()}>
             {Lazy::new(|s| {
-                render_column("hour", &hours, cur_h, s);
-                render_column("minute", &minutes, cur_m, s);
+                render_column("hour", &hour_label, &hours, cur_h, s);
+                render_column("minute", &minute_label, &minutes, cur_m, s);
                 if spec.seconds {
-                    render_column("second", &seconds, cur_s, s);
+                    render_column("second", &second_label, &seconds, cur_s, s);
                 }
             })}
         </div>
@@ -112,6 +115,7 @@ pub(super) fn render_columns(
 /// 每列各有一个 Tab 停靠点（已选或第一个可用），列内由方向键移动。
 fn render_column(
     part: &str,
+    label: &str,
     cells: &[(u32, bool)],
     current: Option<u32>,
     sink: &mut RenderSink<'_>,
@@ -119,7 +123,7 @@ fn render_column(
     let stop = tab_stop(cells.iter().copied(), current, None);
     sink.render(view! {
         <div class={TIME_COL.default_classes()}>
-            <div class={TIME_COL_LIST.default_classes()}>
+            <div role="listbox" aria-label={label} class={TIME_COL_LIST.default_classes()}>
                 {Lazy::new(|s| {
                     for (value, blocked) in cells {
                         let selected = current == Some(*value);
@@ -144,6 +148,7 @@ fn render_cell(
     sink.render(view! {
         <button
             type="button"
+            role="option"
             class={TIME_CELL.default_classes()}
             data-kxed-time-part={part}
             data-kxed-time-value={&text}

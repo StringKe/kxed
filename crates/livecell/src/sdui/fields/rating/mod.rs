@@ -89,7 +89,7 @@ impl Rating {
         let ctx = prepared.ctx();
         let count = self.count.get(&ctx).max(1);
         let selected = value.trim().parse::<f64>().unwrap_or(0.0);
-        if prepared.field().readonly.get(&ctx) {
+        if prepared.field().is_readonly(&ctx) {
             let color = self.color;
             prepared.wrap(
                 Lazy(|s: &mut crate::RenderSink<'_>| render_display(count, selected, color, s)),

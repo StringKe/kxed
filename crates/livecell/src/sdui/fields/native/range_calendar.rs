@@ -105,7 +105,7 @@ pub(crate) fn render_calendar_core(
             </span>
             {Lazy::new(|s| render_nav_button(1, &next_label, interactive, s))}
         </div>
-        <table class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
+        <table role="grid" aria-multiselectable="true" class={ElementKind::CALENDAR_GRID.default_classes()} aria-label={&title}>
             <thead>
                 <tr>
                     @for (col, weekday) in &columns key=*col {
@@ -139,7 +139,7 @@ pub(crate) fn render_calendar_core(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_panel(
     ctx: &ClosureCtx<'_>,
-    panel_id: &str,
+    dialog: &AttrBag,
     month: CivilMonth,
     range: &DateRange,
     min: Option<&str>,
@@ -148,8 +148,7 @@ pub(super) fn render_panel(
     presets: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
-    let mut panel_attrs = popover_motion(AttrBag::new())
-        .id(panel_id)
+    let mut panel_attrs = popover_motion(dialog.clone())
         .class(RANGE_CALENDAR.default_classes())
         .data("kxed-calendar-view", "day")
         .attr("x-show", "open")
@@ -211,8 +210,7 @@ fn render_cell(
         .attr("type", "button")
         .class(ElementKind::CALENDAR_DAY.default_classes())
         .data("kxed-range-date", &iso)
-        .data("kxed-day", &iso)
-        .aria("selected", if selected { "true" } else { "false" });
+        .data("kxed-day", &iso);
     if is_start && is_end {
         button = button.data("kxed-range-edge", "both");
     } else if is_start {
@@ -224,7 +222,7 @@ fn render_cell(
         button = button.data("kxed-in-range", "true");
     }
     if date == civil::today() {
-        button = button.data("today", "true");
+        button = button.data("today", "true").aria("current", "date");
     }
     if date.is_weekend() {
         button = button.data("weekend", "true");
@@ -237,7 +235,7 @@ fn render_cell(
     }
     let day_text = date.day.to_string();
     sink.render(view! {
-        <td class={ElementKind::CALENDAR_CELL.default_classes()}>
+        <td class={ElementKind::CALENDAR_CELL.default_classes()} aria-selected={if selected { "true" } else { "false" }}>
             <button ..button>{&day_text}</button>
         </td>
     });
@@ -289,15 +287,16 @@ impl Part<'_> {
 
 /// 触发按钮里的区间文字：日期按值原样显示，空的一端显示它的占位。
 pub(crate) fn render_range_text(
+    id: &str,
     start: &Part<'_>,
     separator: &str,
     end: &Part<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     sink.render(view! {
-        <span class={format!("{} kxed-date-range", DATE_INPUT_TEXT.default_classes())}>
+        <span id={id} class={format!("{} kxed-date-range", DATE_INPUT_TEXT.default_classes())}>
             {Lazy::new(|s| start.render_text(s))}
-            <span class="kxed-date-range-separator" aria-hidden="true">{separator}</span>
+            <span class="kxed-date-range-separator">{separator}</span>
             {Lazy::new(|s| end.render_text(s))}
         </span>
     });

@@ -2,6 +2,8 @@ import type { KxedHooks } from '#runtime/behavior/hooks'
 import { FIELD_PREFIX } from '#runtime/dom/field-path'
 import { fieldValue } from '#runtime/dom/field-value'
 import { isFormControl } from '#runtime/dom/patch-guards'
+import { announce } from '#runtime/ui/announce'
+import { errorsText } from '#runtime/ui/announce-results'
 import { failingMessage, parseRules } from './validation-rules'
 
 const RULES = '[data-livecell-rules]'
@@ -120,7 +122,10 @@ function focusFirstInvalid() {
   const toggled = new Set<HTMLElement>()
   const opened = new Set(candidates.filter((candidate) => reveal(candidate, toggled, true)))
   const first = candidates.find((candidate) => (opened.has(candidate) || visible(candidate)) && focusTarget(candidate)) ?? candidates.find((candidate) => reveal(candidate, toggled))
-  if (first) focusShown(first, candidates, 5)
+  if (!first) return
+  focusShown(first, candidates, 5)
+  // 同一字段的多个控件算一处错误。
+  announce(errorsText(new Set(candidates.map((candidate) => candidate.closest(FIELD) ?? candidate)).size, first))
 }
 
 function judge(carrier: HTMLElement) {
@@ -268,13 +273,17 @@ export class ClientValidation {
       const path = carrierPath(carrier)
       if (path && visible(carrier)) groups.set(path, [...(groups.get(path) ?? []), carrier])
     }
-    let first: HTMLElement | null = null
+    const failed: HTMLElement[] = []
     for (const [path, carriers] of groups) {
       const message = judge(carriers[0])
       this.#render(path, carriers, message)
-      if (message !== null && !first) first = carriers[0]
+      if (message !== null) failed.push(carriers[0])
     }
-    if (first) focusInvalid(focusTarget(first))
-    return first === null
+    const first = failed.at(0)
+    if (first) {
+      focusInvalid(focusTarget(first))
+      announce(errorsText(failed.length, first))
+    }
+    return !first
   }
 }

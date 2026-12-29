@@ -26,8 +26,6 @@ impl super::Repeater {
 /// 一次渲染里每条 item 能出现哪些按钮。条数上下限与 reorderable 都在这里定死，三种排布形态因此共用同一份判定。
 pub(super) struct ItemPlan {
     pub count: usize,
-    /// 字段禁用或只读时为假：不出任何集合按钮，条目里的子字段按禁用渲染。
-    pub interactive: bool,
     pub reorderable: bool,
     pub deletable: bool,
     pub cloneable: bool,

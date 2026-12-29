@@ -44,7 +44,8 @@ function mountHeatmapOverlay(el: HTMLElement, initialPayload: KxedHeatmapPayload
   const controls = node('div', { className: 'kxed-heatmap-controls' }, {}, node('div', { className: 'kxed-heatmap-control-group' }, {}, toggleLabel, opacityWrap), metaText)
 
   const backdropSlot = node('div', {})
-  const canvas = node('canvas', { className: 'kxed-heatmap-canvas' })
+  // 画布里的数据由服务端在叠加层下方输出成数据表。
+  const canvas = node('canvas', { className: 'kxed-heatmap-canvas' }, { 'aria-hidden': 'true' })
   const stage = node('div', { className: 'kxed-heatmap-stage' }, {}, backdropSlot, canvas)
   const sizer = node('div', { className: 'kxed-heatmap-sizer' }, {}, stage)
   const tooltip = node('div', { className: 'kxed-heatmap-tooltip', hidden: true })

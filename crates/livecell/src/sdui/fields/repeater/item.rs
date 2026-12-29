@@ -174,13 +174,12 @@ impl super::Repeater {
         sink: &mut crate::sdui::RenderSink<'_>,
     ) {
         let ctx = prepared.ctx();
-        let locked = !self.field.is_interactive(&ctx);
         match self.layout() {
             super::RepeaterLayout::Simple => {
                 let Some(build) = self.simple_item() else {
                     return;
                 };
-                let scope_ctx = ctx.for_scope(&prepared.name).locked_if(locked);
+                let scope_ctx = self.field.lock_items(&ctx, ctx.for_scope(&prepared.name));
                 for index in 0..items.len() {
                     let name = format!("{}.{index}", prepared.name);
                     build(&name).render_schema(&scope_ctx, sink);
@@ -189,7 +188,7 @@ impl super::Repeater {
             super::RepeaterLayout::Table => {
                 for index in 0..items.len() {
                     let scope = format!("{}.{index}", prepared.name);
-                    let item_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    let item_ctx = self.field.lock_items(&ctx, ctx.for_scope(&scope));
                     for column in &self.columns {
                         column.schema.get(&item_ctx).render(&item_ctx, sink);
                     }
@@ -198,7 +197,7 @@ impl super::Repeater {
             super::RepeaterLayout::Stacked => {
                 for (index, item) in items.iter().enumerate() {
                     let scope = format!("{}.{index}", prepared.name);
-                    let item_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    let item_ctx = self.field.lock_items(&ctx, ctx.for_scope(&scope));
                     item.schema.get(&item_ctx).render(&item_ctx, sink);
                 }
             }

@@ -1,4 +1,8 @@
 import { isTrackableHiddenInput, isTransientControl, markFormDirty } from '#runtime/session/form-draft'
+import { dismissNotification, notificationStack, replaceNotification } from '#runtime/ui/leaving'
+import { notice } from '#runtime/ui/notice'
+import { countdown, NOTICE_MS } from '#runtime/ui/notice-countdown'
+import { noticeText } from '#runtime/ui/notice-text'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 const BACKDROP = '.kxed-modal-backdrop, .kxed-drawer-backdrop'
@@ -12,6 +16,18 @@ const SHAKE_MS = 320
 // 由 runtime/dom/stack-manager 在弹窗与抽屉每次打开时、按 Escape 关闭前派发；守卫在另一个 bundle，只按事件名对接。
 const OPENED_EVENT = 'kxed:overlay-opened'
 const ESCAPE_EVENT = 'kxed:overlay-escape'
+const ESCAPE_CLOSE_OFF = '[data-kxed-escape-close="false"]'
+const ESCAPE_HINT_ID = 'lc-livecell-escape-blocked'
+
+// 抖动只有看得见的人知道，这条提示说明 Escape 为什么没关掉弹层。
+function escapeHint(overlay: Element, reason: 'unsaved' | 'locked') {
+  const stack = notificationStack()
+  if (!stack) return
+  replaceNotification(ESCAPE_HINT_ID)
+  const toast = notice({ id: ESCAPE_HINT_ID, title: noticeText('escape-blocked', overlay)[reason], level: 'info', role: 'status' })
+  stack.append(toast)
+  countdown(toast, NOTICE_MS, () => dismissNotification(toast))
+}
 
 function backdropCloseSetting(overlay: Element, backdrop: Element | null) {
   const panel = overlay.querySelector(PANEL)
@@ -124,6 +140,16 @@ export const backdropGuardPlugin: KxedPlugin = {
       if (!losesEdits(overlay, backdropCloseSetting(overlay, null))) return
       event.preventDefault()
       pulseBlocked(overlay)
+      escapeHint(overlay, 'unsaved')
+    }
+
+    // 不许按 Escape 关的弹层没挂按键监听，按键冒泡到这里；里面的浮层自己收起时已经停掉或取消了事件。
+    const onLockedEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !(event.target instanceof Element)) return
+      const overlay = event.target.closest(ESCAPE_CLOSE_OFF)?.closest<HTMLElement>(OVERLAY)
+      if (!overlay) return
+      pulseBlocked(overlay)
+      escapeHint(overlay, 'locked')
     }
 
     // 提交成功、取消都会收起弹窗，下次打开重新记快照，上一轮的改动不再算脏。
@@ -141,6 +167,7 @@ export const backdropGuardPlugin: KxedPlugin = {
     document.addEventListener('click', onClickCapture, capture)
     document.addEventListener(OPENED_EVENT, onOpened, capture)
     document.addEventListener(ESCAPE_EVENT, onEscape, capture)
+    document.addEventListener('keydown', onLockedEscape, { signal: lifetime.signal })
 
     return () => lifetime.abort()
   },

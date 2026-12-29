@@ -245,4 +245,16 @@
   .kxed-loading-overlay > .kxed-spin {
     position: relative;
   }
+
+  @media (forced-colors: active) {
+    .kxed-progress-track:not(.kxed-progress-steps),
+    .kxed-progress-step {
+      outline: 1px solid CanvasText;
+    }
+
+    .kxed-progress-bar,
+    .kxed-progress-step[data-filled] {
+      background: Highlight;
+    }
+  }
 }

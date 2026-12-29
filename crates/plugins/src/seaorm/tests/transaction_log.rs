@@ -1,4 +1,4 @@
-#![cfg(any(feature = "seaorm-sqlite", feature = "seaorm-mysql"))]
+#![cfg(feature = "seaorm-sqlite")]
 
 use super::log::{Entry, Logs};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
@@ -26,7 +26,6 @@ fn assert_redacted(entries: &[Entry], secrets: &[&str]) {
     }
 }
 
-#[cfg(feature = "seaorm-sqlite")]
 mod sqlite {
     use super::*;
     use crate::seaorm::{begin_transaction, transaction, transaction_for};

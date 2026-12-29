@@ -8,6 +8,7 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
+| 样式或测试按 `:disabled` 匹配只读的勾选框、单选、开关、下拉、滑块或颜色，或按 `alertdialog`、`.kxed-version-rollback-dialog` 匹配回滚确认 | 只读控件不再带 `disabled`，改带 `aria-readonly` 或 `data-kxed-readonly`，原生提交会带上它的值；只读的 `Repeater`/`Builder` 子字段同样渲染为只读。回滚确认改用表单确认弹窗 | [选择类只读](crates/livecell/docs/SDUI-DESIGN.md) |
 | 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING-PAGES.md#livecell--sdui--fly-统一组合与契约升级) |
 | 插件表前缀、Identity 存储、Notify 批量、DomainEvents 订阅、事务或前端 SSR 脱水 | 统一走 `AppStorageDefaults` 与 `_` 表前缀；`IdentityPlugin::default()` 跟随 `identity.backend`；`Notify` 自定义后端须显式实现原子批量；`DomainEvents` 默认逐条投递（按实体水位须显式 `.latest_per_entity()`）；非 SQL 句柄写前拒绝 SQL 事务 | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 表单、动作弹窗与抽屉没有写列数 | 默认变成宽屏两列、窄屏一列。要单列时写 `Schema::columns(1)`，长说明的 `Placeholder` 加 `.column_span_full()`。按单列位置做的截图和走查要重做 | [表单列数](crates/livecell/docs/SDUI-FORMS.md#表单列数) |
@@ -57,6 +58,14 @@
 
 ### 新增
 
+- **页面带常驻的读屏播报区（`kxed-livecell`：`page`、`web`）**。页面根之后输出 `#kxed-announce-polite` 与 `#kxed-announce-assertive`，内置组件经 `announce()` 播报；改写 `body` 插槽的应用保留 `announce-polite` 与 `announce-assertive`。
+- **无障碍手册页（`kxed-livecell`：`sdui`、`fly`）**。按组件列出角色、名称来源、按键、焦点与播报，以及应用要补的内容和已知例外。见[无障碍](crates/livecell/docs/SDUI-ACCESSIBILITY.md)。
+- **推送钩子运行 axe 与焦点用例（仓库开发：`livecell`、`web`）**。改动 `crates/livecell/web/` 时，`vp check` 之后运行名字带 `a11y`、`focus`、`keyboard` 的前端用例和钩子里列出的几个文件，需要本机有 Chrome；真实服务页面的 axe（含 WCAG 2.2 AA 规则）与 320px 溢出用例仍在 `browser-regression`。
+- **强制色（高对比）模式适配（`kxed-livecell`：`web`）**。焦点环、选中与当前项、开关、单选、滑块、进度、星级、排序箭头、分隔线和关闭键改用系统颜色，正常模式外观不变。
+- **通知区是有名称的地标，F6 跳到最新一条通知（`kxed-livecell`：`sdui`、`web`）**。焦点在通知里时按 F6 回到原处；键盘关闭后焦点交给另一条，没有时回到原处。通知元素带 `role="group"`、`aria-label` 与 `tabindex="-1"`。
+- **可拖拽的树多一个键盘可达的「移动」菜单（`kxed-livecell`：`sdui`、`web`）**。节点可上移、下移、移到上一级或移入前一个同级之下，发同一个 `$move`；树节点的可访问名称固定为节点文案。
+- **图表与页面热力图下方带等价数据表（`kxed-livecell`：`sdui`、`web`）**。表格默认折叠；配了 `on_click` / `on_point_click` 时，每个数据点是一个走同一动作的按钮，可用键盘下钻。
+- **树形表格带层级语义，展开键支持左右方向键（`kxed-livecell`：`sdui`、`web`）**。树形表格改为 `role="treegrid"`，行带 `aria-level`、`aria-posinset`、`aria-setsize` 与 `aria-expanded`；`kxed_livecell::fly::i18n::text` 公开。
 - **详情页明细表与总览卡片表可以指定整行链接落在哪一列（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry` 的子条目（`compact_table()` 里写在 `RepeatableColumn` 内的条目上）与 `TableWidgetColumn` 支持 `record_title()`，没有指定时仍取首列；明细表的窄屏卡片标题跟着主列走。为了整行链接调过列顺序的应用可以改回原顺序。
 
 - **详情页明细表与总览卡片表支持整行链接（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry::record_url`（`table()` 与 `compact_table()`）和 `TableWidget::record_url` 的写法与 `Table::record_url` 相同，链接落在 `record_title()` 指定的列，没指定时取首列。见[行点击的写法](crates/livecell/docs/SDUI-TABLES.md#行点击的写法)。
@@ -934,7 +943,7 @@
 
 - **`StatWidget` 在仪表盘里默认占满整行（`kxed-livecell`：`sdui`、`fly`）**。原来默认占 1 列。单指标卡要并排时写 `.column_span(1u8)`，为统计卡组手写的 `.column_span(12)` 可以删掉。`stat_fn` 生成的卡片仍占 1 列。
 
-- **读屏辅助带来的新增文案键（`kxed-livecell`：`sdui`、`fly`）**。自带整套语言文件的应用要补上：`sdui-tabs-errors`、`sdui-item-position`、`sdui-move-up-item`、`sdui-move-down-item`、`sdui-clone-item`、`sdui-download-item`、`sdui-table-row-control`、`sdui-upload-started`、`sdui-upload-completed`、`sdui-code-editor-leave-hint`、`sdui-richtext-source-keys`、`fly-api-tokens-revoke-item`。
+- **读屏辅助带来的新增文案键（`kxed-livecell`：`sdui`、`fly`）**。自带整套语言文件的应用要补上：`sdui-tabs-errors`、`sdui-item-position`、`sdui-move-up-item`、`sdui-move-down-item`、`sdui-clone-item`、`sdui-download-item`、`sdui-table-row-control`、`sdui-upload-started`、`sdui-upload-completed`、`sdui-code-editor-leave-hint`、`sdui-richtext-source-keys`、`fly-api-tokens-revoke-item`、`sdui-time-hour`、`sdui-time-minute`、`sdui-time-second`。
 
 - **整行可点的表格，主列外观与点行行为改了（`kxed-livecell`：`web`）**。应用无需改代码；按旧外观做的截图、走查和点行用例要重做。
   - `record_url`、`record_action` 所在的主列由链接色改为单元格文字色、中等字重（`--kxed-font-weight-medium`），悬停该行或键盘焦点在行内时出下划线。列的 `url` 仍是链接色。
@@ -1660,6 +1669,14 @@
 - **恢复账号时逐条检查再注册策略（`kxed-plugins`：`identity`）**。同一标识先后在几个 Realm 删除过时，`reopen_erased_account` 此前只看第一条记录。现在任一被删账号的策略是 `Forbid` 就返回 `identity_retired`。
 - **近期验证记录过期后释放内存（`kxed-plugins`：`identity`）**。此前每个确认过的会话都留下一条记录，直到进程退出。
 - **恢复码与动态码在账户退避期内不再核对（`kxed-plugins`：`identity`）**。`verify_totp_or_recovery_for_user` 此前只记失败、不查退避，近期验证、停用两步验证和两步验证登录可以不限次试码。现在限次期间返回 429。开了两步验证的账号，密码验对不再清零失败数，动态码或恢复码验对才清零，重新登录也不能多试。
+- **焦点所在的元素被更新换掉、删掉或停用后，焦点不再丢失（`kxed-livecell`：`web`）**。焦点交给接替的控件、相邻条目的同一控件或所在区域的标题；行内动作的弹窗与抽屉关闭时同样处理。
+- **站内换页后焦点移到新页面标题并播报页面标题（`kxed-livecell`：`web`）**。只改查询串的排序、翻页与筛选留在原处。依赖换页后焦点仍在导航链接上的用例要改。
+- **只读字段可聚焦、读屏读得到值（`kxed-livecell`：`sdui`、`web`）**。只读不再用 `disabled` 表达，键盘与点击改不了值；只读时 `CheckboxList` 的全选键隐藏。只读的必填勾选框、单选与开关只带 `aria-required`，不带原生 `required`，浏览器不会因为用户改不了的空值拦下提交。
+- **品牌位、可关闭页签与小按钮的读屏名称和点击区（`kxed-livecell`：`sdui`、`web`）**。`Brand` 的名称隐藏时改用隐藏文字，不再写 `aria-label`，logo 里的文字计入可访问名。有可关闭页签的 `Tabs`，`role="tablist"` 移到页签条之后的 `.kxed-sr-only` 元素上；`.kxed-tab-list` 不再带这个角色，按它查找的样式或测试要改。`Select` 清除键（`xs`、`sm`）与 `JsonView` 复制键放大到 24px，图标大小不变。
+- **按 Esc 关不掉弹窗或抽屉时给出提示（`kxed-livecell`：`sdui`、`web`）**。有未保存改动或设了不许 Esc 关闭时，通知区显示原因；自带语言文件的应用补 `livecell-escape-blocked-unsaved`、`livecell-escape-blocked-locked`。
+- **版本回滚确认改用表单确认弹窗（`kxed-livecell`：`fly`）**。对话框与确认键有名称，打开后焦点进弹窗，Esc 或取消后归还。
+- **日期、时间与区间选择器能用读屏和键盘完成（`kxed-livecell`：`sdui`、`web`）**。触发按钮读出字段名与当前值，浮层是有名称的对话框，日历是 `grid` 且日期名称完整，时间列是有名称的 `listbox` 并在打开时获得焦点，Esc 还原打开前的值。样式或测试按日期按钮的 `aria-selected` 匹配的，改匹配单元格。
+- **资源列表的表格有了名称，账户页令牌吊销键带令牌名（`kxed-livecell`：`sdui`、`fly`，`kxed-plugins`）**。没有 `caption` 时表格与滚动区取页头标题。
 - **近期验证输错密码计入账户退避（`kxed-plugins`：`identity`）**。`POST /api/auth/recent-auth/confirm` 原先不计失败次数，现在与改密入口一致，触发限次时返回 429。
 - **账户登录退避告警可以触发（`kxed-plugins`：`identity`）**。新增指标 `kxed_identity_login_limit_saturation_total{limit="account"}`；查询无人导出指标的 `KxedFlyLoginLimitSaturated` 改为 `KxedIdentityLoginLimitSaturated`，按告警名配置的路由与静默要同步改。
 - **旧 Fly 账户用默认选项迁移后可以按用户名登录（`kxed-plugins`：`identity`）**。`LegacyFlyMigrateOptions::default()` 的 `scope_key` 由 `default` 改为默认用户名规则的 `global`；用户名规则固定为 `default` 范围的应用要显式写 `scope_key`。
@@ -1678,6 +1695,8 @@
 - **全局搜索结果面板在焦点用 Tab 移出搜索框后收起（`kxed-livecell`：`web`）**。
 - **点击页内目录 `Anchor` 后焦点移到目标章节（`kxed-livecell`：`web`）**。不可聚焦的目标会补 `tabindex="-1"`。
 - **下拉与输入法的键盘问题（`kxed-livecell`：`web`、`sdui`）**。
+  - 可搜索的 `Select`（含多选与可搜索筛选）展开后焦点一直留在搜索框，方向键只移动当前项，选项不再占 Tab 停靠点；Tab 离开即收起，Esc 先收起、再清掉留下的远程搜索词。「加载更多」移进列表成为末项。用例里断言选项获得焦点、按 `searchbox` 角色找多选搜索框的要改。
+  - 收起才提交的多选筛选与 `Autocomplete` 用 Tab 或点击离开时，焦点不再被拉回控件。
   - `Autocomplete`、`Cascader`、`Mentions` 继续打字时清除高亮，服务端换掉选项后不沿用旧高亮。
   - 输入法组字期间的回车不再选中下拉选项或生成标签，Safari 结束组字的那次回车也一样。
   - `Cascader` 的读屏名称能分辨哪项有下级、哪项已展开，子列以上级选项命名。
@@ -1693,10 +1712,13 @@
 - **上传与通知的读屏播报（`kxed-livecell`：`web`、`sdui`）**。
   - 上传在开始与完成时播报文件名，进度条以文件名为可访问名，图片方块的百分比不再反复播报。
   - 新增通知时读屏不再重念已有的通知。
+- **结果变化统一播报（`kxed-livecell`：`web`、`sdui`）**。表格排序、条数与翻页，下拉与全局搜索的结果条数和无结果，已选条数，重排与树节点移动的结果，`Transfer` 移动的条数，上传开始、完成与失败，提交校验的错误条数都经同一个播报区念出；组件各自的 `aria-live` 与 `role="status"` 已撤掉，按这些属性或 `data-kxed-copy-live` 查找的测试要改。自带整套语言文件的应用要补 `livecell-announce-*`。
   - 连续回滚时，离场中的旧提示不再让重复提示残留。
+- **级联选择与取色器可以只用键盘操作（`kxed-livecell`：`web`、`sdui`）**。`Cascader` 左右键换层级（右键只展开不选中），上下键在列内移动。`ColorPicker` 的饱和度面板改为带当前值的滑块，预设色块改为一个 Tab 停靠点的列表框、用方向键移动，按 `aria-pressed` 查找色块的用例改用 `aria-selected`。
 - **代码编辑器与富文本源码模式可以用键盘离开（`kxed-livecell`：`web`、`sdui`）**。
   - `RichText` 的 HTML 源码模式里，Tab 停在代码框上，Enter 进入编辑，Esc 退出后 Tab 离开。按旧按键顺序写的用例要改。
   - `CodeEditor` 在弹窗里第一次按 Esc 只放行下一次 Tab，不再关掉弹窗；有缩进的行上 Esc 后 Shift+Tab 也能离开；只读时不拦截 Tab。
+  - `RichText` 的工具栏整体占一个 Tab 停靠点，方向键与 Home、End 在内部移动；正文里按 Esc 后下一次 Tab 离开编辑器；图片清单可以填替代文字（新增文案键 `sdui-richtext-image-alt`）。按旧按键顺序写的用例要改。
   - 可编辑的 `CodeEditor` 在控件下方显示离开方式（`.kxed-code-editor-hint`），截图基线要更新。
 - **弹窗或抽屉里的富文本只切到 HTML 源码模式、内容没改时，按 Esc 或点遮罩直接关闭（`kxed-livecell`：`web`）**。
 
