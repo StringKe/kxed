@@ -291,13 +291,13 @@ impl<'a> EventCtx<'a> {
             message: message.into(),
         });
     }
-
     pub fn redirect(&mut self, url: impl Into<String>) {
         self.effect(Effect::Redirect { url: url.into() });
     }
     pub fn navigate(&mut self, url: impl Into<String>) {
         self.navigation = Some(DeferredNavigation { url: url.into() });
     }
+    #[cfg(feature = "sdui")]
     pub(crate) fn push_url(&mut self, url: impl Into<String>) {
         self.effects.push(Effect::Navigate { url: url.into() });
     }

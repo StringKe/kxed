@@ -247,10 +247,13 @@ impl ListClient {
             .effects
             .iter()
             .any(|effect| matches!(effect, Effect::Navigate { url } if url.contains(&expected)));
-        let rendered = response
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("ORD-")));
+        let rendered = response.effects.iter().any(|effect| match effect {
+            Effect::Morph { html, .. } => html.contains("ORD-"),
+            Effect::Patch { .. } => {
+                std::str::from_utf8(&encoded).is_ok_and(|body| body.contains("ORD-"))
+            }
+            _ => false,
+        });
         if !navigated || !rendered {
             return Err(format!(
                 "{} event did not navigate to {expected} with rendered rows: {}",

@@ -208,6 +208,7 @@ impl TableState {
     }
 
     /// 原地同步浏览器地址栏并刷新本表记录的 `location_query`，避免后续 `matches_location()` 误判。
+    #[cfg(feature = "fly")]
     pub(crate) fn sync_url_in_place(&mut self, ctx: &mut EventCtx<'_>) {
         if self.has_missing_filter_ref() {
             return;
