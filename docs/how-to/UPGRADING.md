@@ -205,6 +205,137 @@ let app = kxed::App::new().http_router(routes);
 | 生产 `all` 拓扑声明与注入内存存储守卫 | 生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，不再静默回退 `server.multi_process = false`；显式注入的内存或本机目录后端同样参与 `ProcessTopology` 本地数据面检查 | 单实例生产 `all` 显式写入 `server.multi_process = false`（多实例写 `true`）；多进程部署下注入的后端切换为共享实现或写入 `fabric.allow_process_local` |
 | `Collapse` 默认行为与外观 | 缺省同一时刻只展开一个面板，缺省外观是没有外框的 `Surface::Plain`，`accordion()` 已删除，新增 `Surface::Separated` | 删除 `.accordion()`；要同时展开多个写 `.multiple()`；要保留原来的外框写 `.surface(Surface::Auto)`；对 `Surface` 穷尽匹配处补 `Separated`；按类名写的样式与脚本把箭头改为 `.kxed-collapse-chevron`，删掉针对单开修饰类的选择器 |
 
+## 统一身份的配置与钩子
+
+用了 `IdentityPlugin` 的应用按下面四项自查。
+
+**删掉没有作用的配置键。** `[identity]` 下的 `anti_enumeration`，以及 `identity.policy.realms.<realm>` 下的 `default_locale`、`default_timezone`、`allowed_redirect_origins` 已删除。配置里还给它们赋值时，启动报 `unknown typed field` 并指出键名。
+
+- 自查：在配置文件和部署环境里搜这四个键名，环境变量形如 `KXED__IDENTITY__ANTI_ENUMERATION`。在 Rust 代码里搜对 `IdentityConfig`、`RealmConfig` 这几个字段的赋值。
+- 修改：直接删除，写成空数组的行也删掉。OAuth provider 的 `allowed_redirect_origins`、`fly.default_timezone` 和 `i18n.default_locale` 是另外的键，保留。
+
+**删掉 `totp.required_for_roles`。** 按角色强制两步验证没有实现，以前配了也不拦任何登录。现在非空即启动失败。
+
+- 自查：搜 `required_for_roles`。
+- 修改：删除该配置。要对所有账号的密码登录强制 TOTP，用热开关 `require_mfa_all`。只对部分角色强制时，由应用自己在登录后检查。
+
+**改掉建号与注销的事务钩子。** `IdentityHooks::on_user_created_in_tx` 和 `on_user_erased_in_tx` 从来没有被调用，现在已删除，覆写它们的实现会编译失败。原来写在里面的逻辑一直没有执行，升级时要核对业务档案表是否缺行、已注销账号的个人资料是否还在。
+
+- 自查：搜 `on_user_created_in_tx` 和 `on_user_erased_in_tx`。
+- 修改：用 `handle.events().subscribe(..)` 订阅事件，或在插件事件总线上按 `IdentityEvent::event_name()` 返回的名字订阅。注册（含后台开户、导入、OAuth 与验证码自动建号）发 `IdentityEvent::UserCreated`。匿名化注销发 `UserErased`，软删发 `UserDeleted`。建游客账号不发 `UserCreated`，转正时发 `GuestUpgraded`。
+- 限制：事件在账号写入之后发出，不在同一事务里，回调失败不会回滚，进程退出时可能丢。必须同事务写档案时，用 `SqlIdentityStore` 的 `*_in_tx` 方法放进应用自己的事务。注销前要拦截的校验仍用 `before_erase_user`。
+
+**核对 Realm 级 `re_registration`。** 以前写在 `identity.policy.realms.<realm>.identity_rules` 各类型规则里的 `re_registration` 不生效，删号后再注册只看全局规则。现在依次取被删账号所属 Realm 的规则、全局规则、`erasure.default_re_registration`，取第一个写了的值。Realm 规则没写这个字段时沿用全局值。
+
+- 自查：搜配置里 `realms.` 下的 `re_registration`，以及代码里写进 `RealmConfig::identity_rules` 的规则。用 `IdentityRule::username_default()` 构造的规则自带 `Forbid`。
+- 修改：值不是想要的行为时删掉或改掉。升级前已经删除的账号也按新策略判定，库里已有的再注册锁不会回填。升级前按全局 `Forbid` 软删的账号仍占着原标识。
+- 代码里直接调用 `IdentityPolicy::re_registration_policy_for` 的，在最前面补上被删账号的 `realm_id`。
+
+## 紧急吊销与游客清理按 Realm 生效
+
+**紧急吊销会一并吊销 API key。** `emergency_revoke_realm` 以前只下线会话，该 Realm 用户名下的 API key 还能用。现在有效的 key 在同一事务里置为已吊销，不能恢复。其他 Realm 不受影响。改密码、重置两步验证仍不影响 key。
+
+- 自查：在代码和应急手册里搜 `emergency_revoke_realm`、`revoke_realm_all_before`，列出该 Realm 里用 API key 的脚本与机器账号。
+- 修改：应急步骤里补上「重新签发 key 并更新调用方」。原来在后面逐个调 `revoke_api_key` 的代码可以删掉。返回值仍是受影响的用户数，不含 key 的数量。
+- 自己调用 `issue_api_key` 的，单独处理 `IdentityError::Conflict`：签发途中账号被停用、改密或吊销时，刚建的 key 会被吊销并返回这个错误，重试即可。
+
+**过期游客按各 Realm 自己的天数清理。** 以前的清理任务用 `default_realm` 的 `expire_cleanup_days` 删除全部 Realm 的游客。现在任务遍历 `identity.policy.realms` 里的每个 Realm 和 `default_realm`，各用各的天数，写 `0` 的不清理。Realm 没有自己的 `sessions` 配置时，沿用 `identity.policy.sessions` 的天数。
+
+- 自查：对 `<前缀>_users` 执行 `SELECT realm_id, COUNT(*) FROM <前缀>_users WHERE kind = 'guest' GROUP BY realm_id`，与 `identity.policy.realms` 的键和 `identity.default_realm` 对照。库里有、配置里没有的 Realm 不再被清理，游客会一直累积。
+- 修改：要继续清理的 Realm 写进 `identity.policy.realms`，或由应用定时调用 `purge_expired_guests(realm, batch_size)`。
+- 逐个核对每个 Realm 的 `expire_cleanup_days`，缺省是 30 天。以前 `default_realm` 写 `0` 时，所有 Realm 都不清理；升级后其他 Realm 按自己的天数开始物理删除，要保留的写成 `0`。为了迁就别的 Realm 而调长的 `default_realm` 天数可以改回来。
+
+**自己实现了 `IdentityStore` 的应用要改方法签名。** 不改会编译失败。
+
+- 自查：搜 `impl IdentityStore for` 和 `purge_expired_guests`，包括测试替身。
+- 修改：`purge_expired_guests` 的第一个参数加 `realm_id: &'a str`，转发给内层存储的照传。自己写查询的加上 `realm_id` 条件，不能删到其他 Realm 的游客。直接调用 `SqlIdentityStore::purge_expired_guests_in_tx` 的，在 `tx` 后面补上 Realm。
+- `revoke_realm_all_before` 签名没变，但自己写的实现要在同一事务里把该 Realm 的有效 API key 置为 `revoked`、写 `revoked_at`、清空 `lookup_hash`。这一条编译器不会提醒。
+
+## 路由授权声明在启动时检查
+
+`Router::require_route_auth_decls()` 以前不会让应用启动失败，也看不到组和域名组里的路由。现在有路由缺声明时，应用启动失败，[配置预检](../reference/CONFIGURATION.md#配置预检)也不通过。没有调用它的应用，只看下面表格的后三行。
+
+**先列出缺声明的路由。** 下面的步骤不启动服务，也不连数据库。旧版本列不全，要在升级分支上做。
+
+1. 搜一遍应用，确认有没有开严格检查：
+
+   ```bash
+   rg -n 'require_route_auth_decls' --glob '*.rs'
+   ```
+
+2. 新建分支，把 `kxed` 升到新版本并编译。`group` 等闭包里写的 `require_route_auth_decls()` 会编译失败，移到 `App::routes` 闭包的顶层。
+
+3. 列出全部缺声明的路由。没有输出表示这一项通过：
+
+   ```bash
+   cargo run --locked -- config check --json |
+     jq -r '.errors[] | split("; ")[] | select(contains("HTTP route"))'
+   ```
+
+4. 本机没有完整配置时，预检会先停在配置错误上。把登记路由的代码提成一个函数，用测试列出，不需要配置：
+
+   <!-- 不编译：register_routes 是应用自己登记路由的函数，App::routes(register_routes) 用的是同一个 -->
+   ```rust,ignore
+   #[test]
+   fn every_route_declares_its_authorization() {
+       let mut router = kxed::http::Router::new();
+       register_routes(&mut router);
+       if let Err(errors) = router.validate_route_auth_decls() {
+           panic!("{}", errors.join("\n"));
+       }
+   }
+   ```
+
+   这条测试看不到 `App::http_router` 另外挂进来的路由，那部分以第 3 步为准。
+
+**再按报错和搜索结果修改。**
+
+| 搜什么 | 现在的行为 | 修改 |
+| --- | --- | --- |
+| 报错里的路径。带 `host "..."`、`hosts [..]`、`host_from_config(..)`、`host_pattern "..."` 前缀的在对应的域名组里 | 组内、嵌套组和域名组的路由都要声明 | 在闭包里那条路由后面写 `.action(..)`、`.action_id(..)` 或 `.public("理由")` |
+| `nest_http(`、`merge_http(`、`map_http(` | 挂进来的每个路径都要声明，报错里方法显示为 `*` | 在这次调用后面紧跟一条声明，它覆盖挂进来的全部路径。子树里要求不同时拆成几次挂载 |
+| `http_router(`，参数是 `CoreRouter` | 同上，但它后面写不了声明 | 改成 `.routes(\|router\| { router.merge_http(core.reset_fallback()).action_id("..."); })`。`GrpcRoutes` 不用改 |
+| 紧跟在 `group`、`host`、`ws`、`fallback`、`nest_http`、`merge_http`、`map_http` 后面的 `.public(`、`.action(`、`.action_id(`、`.with_auth_decl(` | 以前会悄悄标到更早的一条路由上。现在前四个报启动错误，后三个标记挂进来的路径 | 把声明移到它该标记的路由后面，再核对那条更早的路由自己的声明对不对 |
+| `route_auth_decls()` | 清单多出组、域名组和挂载的路由，域名组的路径不以 `/` 开头 | 导出权限表的代码要接受这些行。按行数断言的测试要改 |
+| `.resource(` 后面的声明 | 以前只标记最后一个动作，现在标记这次登记的全部动作 | 各动作要求不同时，改用 `route` 逐条登记 |
+
+声明只用于检查和导出，不拦请求。补 `.public(..)` 之前先确认这条路由真的可以匿名访问。清单不包含哪些入口见[声明授权意图](../reference/HTTP.md#声明授权意图)。
+
+## 删号、签发 key 与改 PIN 要求近期验证
+
+挂载了统一身份标准路由的应用要改前端。用 `without_routes()` 且没有自己构建 `IdentityRoutes` 的应用，只看后三项。
+
+**三个路由先要近期验证。** `POST /api/auth/account/delete`、`POST /api/auth/api-keys`，以及账号已有 PIN 时的 `POST /api/auth/pin/set`，在当前会话没有近期验证时返回 403，错误码 `recent_auth_required`。有效期取 `identity.policy.sessions.recent_auth_ttl_secs`，缺省 600 秒。首次设置 PIN 不受影响，没有绑定已验证手机或邮箱的游客也可以直接删除账号。游客签发 API key 也会被拒，要先转正。
+
+- 自查：在前端、客户端和接口测试里搜 `account/delete`、`api-keys`、`pin/set`。
+- 修改：收到 `recent_auth_required` 时弹出确认框，调用 `POST /api/auth/recent-auth/confirm`，成功后重发原请求。设过密码的传 `password`，开了两步验证的传 `totp_code`。
+- 两样都没有的账号传 `otp_code` 和 `identity_id`。验证码由应用投递：在自己的发码接口里接受 `recent_auth` 用途，调用 `send_otp(OtpPurpose::RecentAuth, ..)`，把返回的 `code` 发到用户绑定的手机或邮箱。`identity_id` 取自 `GET /api/auth/me`，只能选 `verified` 为 `true` 的。
+- 有用户只绑定了第三方账号、没有已验证的手机和邮箱时，见[近期验证的做法](../../crates/plugins/docs/IDENTITY.md#改密两步验证和近期验证)。
+- 多实例部署时，确认请求和随后的操作要落到同一实例。
+- 在代码里直接调用 `delete_or_erase_account`、`issue_api_key`、`set_withdrawal_pin` 的不受影响，由应用自己决定何时检查。
+
+**添加登录手段也要近期验证。** `POST /api/auth/totp/begin`、`POST /api/auth/passkey/register`（发起与完成两步），以及开了 `allow_self_service_identities()` 时的 `/identities/bind`、`/identities/unbind`、`/identities/primary`，在账号有密码、两步验证或已验证的手机、邮箱时，同样返回 403 `recent_auth_required`。一样都没有的账号可以直接调用。
+
+- 自查：在前端、客户端和接口测试里搜 `totp/begin`、`passkey/register`、`identities/`。
+- 修改：处理方式与上一项相同。只用验证码登录的用户，要先有能投递 `recent_auth` 验证码的接口，才能开两步验证。
+
+**未验证的手机和邮箱不能重置密码。** `POST /api/auth/password/reset` 遇到没有验证过的标识返回 404，与账号不存在相同。标准注册路由建出的邮箱标识是未验证的，它本来也不能用于密码登录。
+
+- 自查：搜 `password/reset`，并在 `<前缀>_user_identities` 里查 `verified_at` 为空的手机与邮箱。
+- 修改：确认归属后，调用 `bind_identity` 并传 `verified: true`，原来那一行会改成已验证。
+
+**来源会话失效后，换票作废。** `exchange_session_ticket` 与 `POST /api/auth/session/exchange` 现在核对签发票据的会话。它已登出、过期或被吊销时，返回 `InvalidChallenge`，路由返回 401。
+
+- 自查：搜 `issue_session_ticket`、`session/ticket`。
+- 修改：先换票再登出来源会话。
+
+**提现 PIN 连续输错会等待。** `verify_withdrawal_pin` 以前不限次，现在连续输错 `credentials.withdrawal_pin.max_failures` 次（缺省 5）后返回 `IdentityError::RateLimited`，路由返回 429 并带 `Retry-After`。
+
+- 自查：搜 `verify_withdrawal_pin`、`pin/verify` 和 `max_failures`。
+- 修改：调用方单独处理 `RateLimited`，不要当成 PIN 错误，也不要当成服务故障。`max_failures` 写成 `0` 会启动失败，改为 1 以上。应用自己做的限次可以删掉。多实例下可试次数按实例数放大，要严格限次的保留应用那一层。
+
+**试动态码和恢复码也受账户退避限制。** `verify_totp_or_recovery_for_user`、`complete_totp_challenge` 在退避期内返回 `RateLimited`，对应 `/recent-auth/confirm`、`/totp/disable`、`/mfa/verify` 和 `/required-action/complete` 返回 429。前端在这几处按 `Retry-After` 提示稍后再试。开了两步验证的账号，密码验对不再清零失败数，要等动态码或恢复码验对。
+
 ## 旧 Fly 账户表迁到统一身份表
 
 旧版 Fly 账户把用户名和密码哈希直接存在 `<前缀>_users`。当前版本改用[统一身份](../../crates/plugins/docs/IDENTITY.md)的表，新版本启动时不会自动搬数据。用过旧版账户表的部署，要在启动新版本服务之前运行一次 `migrate_legacy_fly`。

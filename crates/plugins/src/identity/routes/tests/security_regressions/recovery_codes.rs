@@ -1,4 +1,4 @@
-use super::{send_json, test_handle};
+use super::{confirm_password, send_json, test_handle};
 use crate::auth::{TOTP_STEP_SECONDS, TotpSecret};
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::IdentityConfig;
@@ -61,6 +61,7 @@ impl Enrolled {
         let (status, user) = post("/api/auth/login", None, Some(login.clone())).await;
         assert_eq!(status, StatusCode::OK);
         let token = user["access_token"].as_str().unwrap();
+        confirm_password(&app, token, login["password"].as_str().unwrap()).await;
         let (status, begin) = post("/api/auth/totp/begin", Some(token), None).await;
         assert_eq!(status, StatusCode::OK);
         let secret = TotpSecret::from_base32(begin["secret_base32"].as_str().unwrap()).unwrap();
@@ -150,6 +151,69 @@ async fn authenticator_replaces_the_batch_and_the_same_step_cannot_be_replayed()
             .0,
         StatusCode::OK
     );
+}
+
+#[tokio::test]
+async fn recovery_codes_cannot_be_guessed_through_recent_auth() {
+    let account = Enrolled::new().await;
+    let confirm = async |code: &str| {
+        send_json(
+            &account.app,
+            Method::POST,
+            "/api/auth/recent-auth/confirm",
+            Some(&account.bearer),
+            Some(json!({"totp_code": code})),
+        )
+        .await
+        .0
+    };
+    for _ in 0..5 {
+        assert_eq!(
+            confirm("not-a-recovery-code").await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let unused = &account.codes[1];
+    assert_eq!(confirm(unused).await, StatusCode::TOO_MANY_REQUESTS);
+    account.clock.advance(Duration::from_secs(3));
+    assert_eq!(confirm(unused).await, StatusCode::OK);
+}
+
+/// 知道密码的人每猜一次都重新登录或确认一次密码，失败数照样累计；验对一个恢复码才清零。
+#[tokio::test]
+async fn proving_the_password_does_not_reset_wrong_code_failures() {
+    let account = Enrolled::new().await;
+    let confirm = json!({ "password": account.login["password"] });
+    for _ in 0..5 {
+        let (status, _) = challenge(&account.app, &account.login, "not-a-recovery-code").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let _ = send_json(
+            &account.app,
+            Method::POST,
+            "/api/auth/recent-auth/confirm",
+            Some(&account.bearer),
+            Some(confirm.clone()),
+        )
+        .await;
+    }
+    let login = async || {
+        send_json(
+            &account.app,
+            Method::POST,
+            "/api/auth/login",
+            None,
+            Some(account.login.clone()),
+        )
+        .await
+        .0
+    };
+    assert_eq!(login().await, StatusCode::TOO_MANY_REQUESTS);
+    account.clock.advance(Duration::from_secs(3));
+    let (status, _) = challenge(&account.app, &account.login, &account.codes[1]).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = challenge(&account.app, &account.login, "not-a-recovery-code").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(login().await, StatusCode::OK);
 }
 
 #[tokio::test]

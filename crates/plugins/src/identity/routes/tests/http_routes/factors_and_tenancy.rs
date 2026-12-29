@@ -1,4 +1,4 @@
-use super::{assert_clean_response, build_test_handle, call, register_and_login};
+use super::{assert_clean_response, build_test_handle, call, confirm_password, register_and_login};
 use crate::auth::TotpSecret;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::IdentityConfig;
@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn totp_api_key_pin_tenancy_and_route_override_work() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let (handle, tenancy) = build_test_handle(IdentityConfig::default());
     let app = IdentityRoutes::new(handle)
         .prefix("/api/auth")
@@ -33,6 +34,7 @@ async fn totp_api_key_pin_tenancy_and_route_override_work() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(ov["overridden"], json!(true));
 
+    confirm_password(&app, &tok).await;
     let (st, _, begin) = call(
         &app,
         Method::POST,
@@ -78,6 +80,7 @@ async fn totp_api_key_pin_tenancy_and_route_override_work() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let tok2 = mfa["access_token"].as_str().unwrap().to_owned();
+    confirm_password(&app, &tok2).await;
 
     let (st, h, key_res) = call(
         &app,

@@ -6,13 +6,13 @@ use super::error::map_unavailable;
 use super::users::USERS_COLS;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
-use crate::identity::model::{User, UserKind};
+use crate::identity::model::{CredentialStatus, CredentialType, User, UserKind};
 use crate::identity::store::{PageResult, UserSortBy};
 use crate::seaorm::sql::{placeholders, statement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, Value};
 
 impl SqlIdentityStore {
-    /// 在外部事务内执行全 Realm 应急撤权与会话吊销。
+    /// 在外部事务内执行全 Realm 应急撤权，吊销会话与 API key。
     pub async fn revoke_realm_all_before_in_tx(
         &self,
         tx: &DatabaseTransaction,
@@ -25,14 +25,15 @@ impl SqlIdentityStore {
             .await
     }
 
-    /// 在外部事务内分批清理超过期限的未转正游客及其关联会话、标识与凭据。
+    /// 在外部事务内分批清理指定 Realm 下超过期限的未转正游客及其关联会话、标识与凭据。
     pub async fn purge_expired_guests_in_tx(
         &self,
         tx: &DatabaseTransaction,
+        realm_id: &str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> Result<u64, IdentityError> {
-        self.purge_expired_guests_on(tx, created_before, batch_size)
+        self.purge_expired_guests_on(tx, realm_id, created_before, batch_size)
             .await
     }
 
@@ -154,12 +155,35 @@ impl SqlIdentityStore {
         ))
         .await
         .map_err(map_unavailable)?;
+        let key_sql = format!(
+            "UPDATE {} SET status = ?, revoked_at = ?, lookup_hash = NULL, updated_at = ?, \
+             updated_by_id = ?, updated_by_type = ? WHERE credential_type = ? AND status = ? \
+             AND user_id IN (SELECT id FROM {} WHERE realm_id = ?)",
+            self.tables.user_credentials, self.tables.users
+        );
+        conn.execute_raw(statement(
+            backend,
+            &key_sql,
+            vec![
+                CredentialStatus::Revoked.as_str().into(),
+                ts_val(backend, now),
+                ts_val(backend, now),
+                actor.actor_id.into(),
+                actor.actor_type.clone().into(),
+                CredentialType::ApiKey.as_str().into(),
+                CredentialStatus::Active.as_str().into(),
+                realm_id.into(),
+            ],
+        ))
+        .await
+        .map_err(map_unavailable)?;
         Ok(res.rows_affected())
     }
 
     pub(super) async fn purge_expired_guests_on(
         &self,
         conn: &impl ConnectionTrait,
+        realm_id: &str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> Result<u64, IdentityError> {
@@ -169,7 +193,7 @@ impl SqlIdentityStore {
         let backend = conn.get_database_backend();
         let now = UtcTimestamp::now();
         let select_sql = format!(
-            "SELECT u.id FROM {} u WHERE u.kind = ? AND u.created_at < ? \
+            "SELECT u.id FROM {} u WHERE u.realm_id = ? AND u.kind = ? AND u.created_at < ? \
              AND NOT EXISTS (SELECT 1 FROM {} s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > ?) \
              ORDER BY u.id ASC LIMIT ?",
             self.tables.users, self.tables.user_sessions
@@ -179,6 +203,7 @@ impl SqlIdentityStore {
                 backend,
                 &select_sql,
                 vec![
+                    realm_id.into(),
                     UserKind::Guest.as_str().into(),
                     ts_val(backend, created_before),
                     ts_val(backend, now),

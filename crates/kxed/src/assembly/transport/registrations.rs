@@ -35,6 +35,9 @@ pub(super) fn check_routes_and_listeners(
     if let Some(error) = router.and_then(Router::top_level_layer_error) {
         return Err(error.into());
     }
+    if let Some(error) = router.and_then(Router::auth_decl_error) {
+        return Err(error.into());
+    }
     if let Some(router) = router {
         router
             .check_host_routes(repository)

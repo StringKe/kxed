@@ -117,14 +117,14 @@ App::new().routes(|router| {
 | 挂载位置 | 代码写法 | 作用边界与启动预检约束 |
 | --- | --- | --- |
 | 全部业务 HTTP 路由 | `router.layer(..)` | 包裹整张表内的全部业务 HTTP 路由（与书写行序无关）；表内含 `ws` 或无任何 HTTP 路由时启动直接报错 |
-| 指定前缀路由组 | `router.group("/admin", \|g\| { g.layer(..); })` | 仅包裹该组（纯共享中间件前缀可写 `""`）；组可嵌套，但不可在组内调顶层专用的 `map_http` / `merge_http` / `fallback` |
+| 指定前缀路由组 | `router.group("/admin", \|g\| { g.layer(..); })` | 仅包裹该组（纯共享中间件前缀可写 `""`）；组可嵌套，但不可在组内调顶层专用的 `map_http` / `merge_http` / `fallback` / `require_route_auth_decls` |
 | 单条路径路由 | `get(a).layer(x).post(b)` | 挂在 `MethodRoute` 上，包裹该路径下的全部 HTTP 方法（`GET` 与 `POST` 均经过 `x`） |
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
 
 ### 声明授权意图
 
-授权意图是一条随路由登记的说明，写明这条路由检查哪个动作，或者为什么公开。要保证新接口不会漏写，在顶层调用 `require_route_auth_decls()`。缺声明、动作 ID 为空或公开理由为空时，应用启动失败。
+授权意图是一条随路由登记的说明，写明这条路由检查哪个动作，或者为什么公开。要保证新接口不会漏写，在顶层调用 `require_route_auth_decls()`。缺声明、动作 ID 为空或公开理由为空时，应用启动失败，`./app config check` 也不通过。两处的报错都一次列出全部有问题的路由。
 
 <!-- 不编译：摘自 ../../crates/kxed/src/protocol/router/tests/mod.rs，是测试函数里的片段 -->
 ```rust,ignore
@@ -136,10 +136,13 @@ strict_router
     .public("health_probe")
 ```
 
-- `.action(动作枚举)`、`.action_id(..)`、`.public(理由)` 和 `.with_auth_decl(RouteAuthDecl)` 都标记紧前面那一次注册。一次注册里的全部方法共用这条声明。在任何路由之前调用会记为启动错误。
+- `.action(动作枚举)`、`.action_id(..)`、`.public(理由)` 和 `.with_auth_decl(RouteAuthDecl)` 都标记紧前面那一次注册。一次注册里的全部方法共用这条声明，`resource` 与 `embedded_assets` 一次注册的多条路由也共用。前面没有路由，或紧前面是 `group`、`host`、`ws`、`fallback` 时，记为启动错误。
 - 也可以把声明写在方法路由上，例如 `get(list).public("公开列表")`。`MethodRoute::with_auth_decl` 接收现成的 `RouteAuthDecl`，`auth_decl()` 读回它。
 - `route_auth_decls()` 返回每条路由的路径、方法和声明，可用来导出权限表。`validate_route_auth_decls()` 返回全部问题的文字列表，适合写进测试。
-- 检查只覆盖直接登记在顶层路由表上的路由。`group`、`host` 等闭包里登记的路由不进清单，也不会让启动失败。需要全量检查的路由放在顶层。
+- `group`、`host`、`hosts`、`host_from_config` 和 `host_pattern` 闭包里登记的路由同样要声明，声明写在闭包里那条路由上。组内路由在清单和报错里是完整路径，域名组的路径前带域名，例如 `host "a.example.com" /users`。
+- `require_route_auth_decls()` 管整个应用，只能在顶层调用，写进组的闭包会编译失败。
+- 用 `nest_http`、`merge_http`、`map_http` 或 `App::http_router` 挂进来的 `CoreRouter`，按挂载后的路径逐条进清单，方法列成 `*`。前三个后面紧跟的一条声明覆盖这次挂进来的全部路径，例如 `router.nest_http("/internal", api).action_id("Internal::Action::Read")`。`App::http_router` 后面没有地方写声明，开了严格检查时改用 `merge_http`。
+- 清单不含 WebSocket 路由、gRPC 服务、`fallback`、静态目录、Procedure 和插件自带的路由，也不含 `App::http_listener` 与插件 `register_http_listener` 注册的[独立 HTTP 监听](#独立-http-监听)。`map_http` 给已有路径补的方法也看不出来。这些入口的访问控制要单独核对。
 - 声明只用于检查和导出，不拦请求。实际访问控制仍由认证插件和[业务授权](../../crates/plugins/docs/AUTHZ.md)完成。
 
 ### 组合底层路由树

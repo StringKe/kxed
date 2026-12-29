@@ -111,8 +111,9 @@ impl<S: 'static> Router<S> {
         }
     }
 
-    pub(crate) fn has_routes(&self) -> bool {
-        !self.routes.is_empty()
+    /// 已登记路由的路径模板，按字典序；不含 fallback。
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.routes.keys().map(String::as_str)
     }
 
     /// 原地增量注册或合并同路径方法；冲突时返回 `Err` 且保持现有路由表不变，避免外层全表 clone。

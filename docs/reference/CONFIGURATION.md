@@ -126,6 +126,7 @@
 |---|---|
 | `App` 构建器参数 | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 超出允许范围 |
 | 路由与监听定义 | 业务路由占用 `/healthz`、`/readyz`、`/metrics`；HTTP 或 WebSocket 路由冲突、路径漏写前导 `/`、空路由组挂中间件或 `App::routes` 闭包 panic；具名 TCP/UDP 监听重名或帧长越出 `1..=MAX_TCP_FRAME_LEN` |
+| 路由授权声明 | 顶层调用了 `require_route_auth_decls()`，但有 HTTP 路由缺声明、动作 ID 为空或公开理由为空，见[声明授权意图](HTTP.md#声明授权意图) |
 | 监听端口重复 | 本进程即将绑定的 HTTP、独立 WebSocket、运维端口及业务 TCP/UDP 落在了相同协议、相同字面 IP 与相同非 0 端口上 |
 | 静态目录与 TLS 证书 | `static_files.mounts[*].dir`、`static_files.spa.dir` 或 `static_files.spas[*].dir` 不存在或不可读，或入口 `index` 缺失。`(host, route)` 重复、写了禁用后缀，或 `mounts` 与业务路由、SPA 与应用 `fallback` 冲突。TLS 证书读取失败或公私钥不匹配 |
 | 公网暴露安全门禁 | 对外服务端口绑定非回环地址时，漏配 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或未设 `KXED_ENV` 误读了 `local` 环境配置 |

@@ -239,11 +239,14 @@ impl IdentityService {
     }
 
     /// 校验 6 位 TOTP（推进 `last_step` 防重放）或一次性消费恢复码（`active -> consumed`）。
+    /// 账户退避期内两种码都不校验，返回 `RateLimited`。
     pub async fn verify_totp_or_recovery_for_user(
         &self,
         user_id: i64,
         code: &str,
     ) -> Result<(), IdentityError> {
+        self.rate_limiter
+            .check_login_attempt(None, "totp", Some(user_id))?;
         let trimmed = code.trim();
         let is_six_digits = trimmed.len() == 6 && trimmed.bytes().all(|b| b.is_ascii_digit());
         if is_six_digits {

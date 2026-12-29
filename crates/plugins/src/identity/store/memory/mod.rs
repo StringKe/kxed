@@ -5,6 +5,7 @@ mod sessions;
 mod state;
 mod tenancy;
 mod users;
+mod users_batch;
 
 pub use state::MemoryIdentityStore;
 use state::MemoryState;
@@ -89,10 +90,11 @@ impl IdentityStore for MemoryIdentityStore {
 
     fn purge_expired_guests<'a>(
         &'a self,
+        realm_id: &'a str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> BoxFuture<'a, Result<u64, IdentityError>> {
-        Box::pin(async move { self.op_purge_expired_guests(created_before, batch_size) })
+        Box::pin(async move { self.op_purge_expired_guests(realm_id, created_before, batch_size) })
     }
 
     fn insert_identity<'a>(

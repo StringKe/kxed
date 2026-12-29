@@ -95,6 +95,7 @@ impl<Scope> Router<Scope> {
             error_formatters,
             deprecation,
             site_policies,
+            auth_decls,
             #[cfg(feature = "openapi")]
             api_docs,
             ..
@@ -164,6 +165,9 @@ impl<Scope> Router<Scope> {
                 return None;
             }
         };
+        self.auth_decls.extend(auth_decls);
+        // 组不接受整组声明：清零后，写在组后面的 `.public(..)` 报错，不会标到组里最后一条路由上。
+        self.last_auth_decl_count = 0;
         Some(FinalizedGroup {
             inner: wrapped,
             ws,

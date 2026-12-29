@@ -25,6 +25,14 @@ pub(super) async fn passkey_register(
     current: CurrentIdentity,
     Json(req): Json<PasskeyRegisterDto>,
 ) -> Response {
+    // 两步都检查：匿名的登录发起也能拿到绑定本人的挑战，只查第一步会被它绕过。
+    if let Err(err) = state
+        .handle
+        .require_recent_auth_if_confirmable(&current.session)
+        .await
+    {
+        return identity_error_response(err);
+    }
     let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
     match req {
         PasskeyRegisterDto::Start { state_json } => {

@@ -66,7 +66,7 @@ impl IdentityService {
             let policy = self
                 .config
                 .policy
-                .re_registration_policy_for(&id_row.identity_type);
+                .re_registration_policy_for(&user.realm_id, &id_row.identity_type);
             id_row.active_slot_key = None;
             id_row.is_primary = false;
             id_row.updated_at = now;

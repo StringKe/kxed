@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(super) struct FaultyStore {
     inner: MemoryIdentityStore,
     outage: Arc<AtomicBool>,
+    revoke_before_key: AtomicBool,
 }
 
 impl FaultyStore {
@@ -24,7 +25,14 @@ impl FaultyStore {
         Self {
             inner: MemoryIdentityStore::new(),
             outage,
+            revoke_before_key: AtomicBool::new(false),
         }
+    }
+
+    /// 下一把 API key 落库之前先完成一次 `default` Realm 的紧急吊销。
+    pub(super) fn revoking_realm_before_next_key(self) -> Self {
+        self.revoke_before_key.store(true, Ordering::SeqCst);
+        self
     }
 
     fn is_down(&self) -> bool {
@@ -169,10 +177,11 @@ impl IdentityStore for FaultyStore {
     }
     fn purge_expired_guests<'a>(
         &'a self,
+        r: &'a str,
         b: UtcTimestamp,
         n: u64,
     ) -> BoxFuture<'a, Result<u64, IdentityError>> {
-        self.inner.purge_expired_guests(b, n)
+        self.inner.purge_expired_guests(r, b, n)
     }
     fn insert_identity<'a>(
         &'a self,
@@ -213,7 +222,17 @@ impl IdentityStore for FaultyStore {
         &'a self,
         c: UserCredential,
     ) -> BoxFuture<'a, Result<UserCredential, IdentityError>> {
-        self.inner.insert_credential(c)
+        Box::pin(async move {
+            if c.credential_type == CredentialType::ApiKey
+                && self.revoke_before_key.swap(false, Ordering::SeqCst)
+            {
+                let (now, actor) = (UtcTimestamp::now(), AuditActorStamp::system());
+                self.inner
+                    .revoke_realm_all_before("default", now, "race", &actor)
+                    .await?;
+            }
+            self.inner.insert_credential(c).await
+        })
     }
     fn update_credential<'a>(
         &'a self,
@@ -240,7 +259,11 @@ impl IdentityStore for FaultyStore {
         t: Option<CredentialType>,
         st: Option<CredentialStatus>,
     ) -> BoxFuture<'a, Result<Vec<UserCredential>, IdentityError>> {
-        self.inner.list_credentials_by_user(u, t, st)
+        // 让出一次执行权，像真实数据库那样让并发请求在这里交错。
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            self.inner.list_credentials_by_user(u, t, st).await
+        })
     }
     fn force_rotate_passwords_in_realm<'a>(
         &'a self,

@@ -115,18 +115,11 @@ pub fn multi_region_identity_config() -> IdentityConfig {
         .identity_rules
         .insert("google".to_owned(), oauth_rule);
 
-    let mut global_realm = RealmConfig::new(REALM_GLOBAL);
-    global_realm.default_locale = Some("en".to_owned());
-    global_realm.default_timezone = Some("UTC".to_owned());
-
-    let mut in_realm = RealmConfig::new(REALM_IN);
-    in_realm.default_locale = Some("hi".to_owned());
-    in_realm.default_timezone = Some("Asia/Kolkata".to_owned());
-
-    cfg.policy
-        .realms
-        .insert(REALM_GLOBAL.to_owned(), global_realm);
-    cfg.policy.realms.insert(REALM_IN.to_owned(), in_realm);
+    for realm in [REALM_GLOBAL, REALM_IN] {
+        cfg.policy
+            .realms
+            .insert(realm.to_owned(), RealmConfig::new(realm));
+    }
     cfg
 }
 
@@ -155,6 +148,7 @@ async fn demo_issue_otp(
     let purpose = match req.purpose.as_deref() {
         Some("reopen") => OtpPurpose::ReopenAccount,
         Some("reset_password") => OtpPurpose::ResetPassword,
+        Some("recent_auth") => OtpPurpose::RecentAuth,
         _ => OtpPurpose::Login,
     };
     let risk = RiskCtx {

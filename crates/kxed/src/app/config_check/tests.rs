@@ -1,5 +1,5 @@
 use crate::App;
-use crate::app::config_check_tests::runtime_with;
+use crate::app::config_check_tests::{runtime_with, start_outcome};
 
 fn misregistered() -> App {
     App::new()
@@ -30,6 +30,64 @@ async fn every_registration_error_is_listed_once() {
     let started = misregistered().start().await;
     let message = started.err().expect("start fails").to_string();
     assert!(message.contains(expected[0]), "{message}");
+}
+
+/// 顶层、组、嵌套组、域名组与挂载的底层路由树各登记一条，`declared` 决定是否写授权声明。
+fn strict_routes(declared: bool) -> App {
+    use kxed_core::http::Router as CoreRouter;
+    let page = move || {
+        let page = crate::http::get(|| async { "ok" });
+        if declared { page.public("demo") } else { page }
+    };
+    App::new().config(runtime_with(&[])).routes(move |router| {
+        router
+            .require_route_auth_decls()
+            .route("/plain", page())
+            .group("/admin", |admin| {
+                admin.route("/users", page()).group("/reports", |reports| {
+                    reports.route("/daily", page());
+                });
+            })
+            .host("a.example.com", |site| {
+                site.route("/home", page());
+            })
+            .host_pattern("{slug}.example.org", |site| {
+                site.route("/shop", page());
+            });
+        let core = CoreRouter::new().route("/tree", kxed_core::http::get(|| async { "ok" }));
+        let mounted = router.nest_http("/mounted", core);
+        if declared {
+            mounted.public("demo");
+        }
+    })
+}
+
+/// 严格模式下缺授权声明时，预检与 `start` 都失败并列出全部缺声明的路由；补上声明后两边都通过。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn undeclared_routes_in_strict_mode_fail_the_check_and_start() {
+    let report = strict_routes(false).check_config();
+    let started = start_outcome(strict_routes(false)).await;
+    let message = started.expect_err("start fails");
+    for route in [
+        "GET /plain",
+        "GET /admin/users",
+        "GET /admin/reports/daily",
+        "GET host \"a.example.com\" /home",
+        "GET host_pattern \"{slug}.example.org\" /shop",
+        "* /mounted/tree",
+    ] {
+        let expected = format!("HTTP route `{route}` is missing RouteAuthDecl");
+        assert!(
+            report.errors.iter().any(|error| error.contains(&expected)),
+            "{expected}: {report}"
+        );
+        assert!(message.contains(&expected), "{expected}: {message}");
+    }
+
+    let report = strict_routes(true).check_config();
+    assert!(report.is_ok(), "{report}");
+    let started = start_outcome(strict_routes(true)).await;
+    assert!(started.is_ok(), "{started:?}");
 }
 
 /// 只在 `declare` 里发布登录页、`build` 什么也不做：AuthPlugin 的结论只能来自预检读到的发布值。

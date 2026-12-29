@@ -240,7 +240,13 @@ impl IdentityService {
                 "invalid credentials".to_owned(),
             ));
         }
-        self.rate_limiter.clear_user_failures(user.id);
+        let has_totp = creds
+            .iter()
+            .any(|c| c.credential_type == CredentialType::Totp);
+        // 开了两步验证的等验证码验对再清零：否则知道密码的人重新登录就能不限次猜码。
+        if !has_totp {
+            self.rate_limiter.clear_user_failures(user.id);
+        }
 
         if verify.needs_rehash
             && let Some(mut cred) = pwd_cred.cloned()
@@ -255,9 +261,6 @@ impl IdentityService {
         if pwd_cred.is_some_and(|c| c.is_must_rotate) {
             required_actions.push(RequiredAction::RotatePassword);
         }
-        let has_totp = creds
-            .iter()
-            .any(|c| c.credential_type == CredentialType::Totp);
         if has_totp {
             required_actions.push(RequiredAction::VerifyTotp);
         } else if self.runtime_overrides().require_mfa_all == Some(true) {

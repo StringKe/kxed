@@ -73,12 +73,25 @@ impl IdentityService {
             created_by_type: req.actor.actor_type.clone(),
             updated_at: now,
             updated_by_id: req.actor.actor_id,
-            updated_by_type: req.actor.actor_type,
+            updated_by_type: req.actor.actor_type.clone(),
             deleted_at: None,
             deleted_by_id: None,
             deleted_by_type: None,
         };
         let inserted = self.store.insert_credential(cred).await?;
+        // 签发期间发生的停用或紧急吊销扫不到还没落库的 key，落库后按安全戳补查。
+        let unchanged = self
+            .store
+            .find_user_by_id(user.id)
+            .await?
+            .is_some_and(|now| now.is_operable() && now.security_stamp == user.security_stamp);
+        if !unchanged {
+            self.revoke_api_key(user.id, inserted.id, &req.actor)
+                .await?;
+            return Err(IdentityError::Conflict(
+                "account credentials were revoked while the api key was being issued".to_owned(),
+            ));
+        }
         Ok(IssuedApiKey {
             raw_token,
             credential: inserted,
@@ -221,6 +234,8 @@ impl IdentityService {
         Ok(())
     }
 
+    /// 核对提现 PIN：连续输错 `withdrawal_pin.max_failures` 次后按登录的阶梯退避，期间返回 `RateLimited`；验对清零。
+    /// 失败数只在本进程内累计，多实例下可试次数按实例数放大。
     pub async fn verify_withdrawal_pin(
         &self,
         user_id: i64,
@@ -234,7 +249,18 @@ impl IdentityService {
                 Some(CredentialStatus::Active),
             )
             .await?;
-        self.password
-            .verify_withdrawal_pin(pin, active.first().and_then(|c| c.secret_hash.as_deref()))
+        // 查存储在前：存储出错不占用试错次数。
+        let limited = self
+            .rate_limiter
+            .begin_pin_attempt(user_id, self.password.pin_policy().max_failures)?;
+        let result = self
+            .password
+            .verify_withdrawal_pin(pin, active.first().and_then(|c| c.secret_hash.as_deref()));
+        if !matches!(result, Ok(false)) {
+            self.rate_limiter.clear_pin_failures(user_id);
+        } else if limited {
+            tracing::warn!(user_id, "identity withdrawal pin backoff reached the limit");
+        }
+        result
     }
 }

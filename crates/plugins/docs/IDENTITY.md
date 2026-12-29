@@ -45,7 +45,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 
 从旧版 Fly 账户表升级的部署，启动新版本前要先搬数据，见[升级步骤](../../../docs/how-to/UPGRADING.md#旧-fly-账户表迁到统一身份表)。
 
-业务档案表（如 `<p>_user_profiles`）要和账号写入一起提交时，用 `SqlIdentityStore` 的 `*_in_tx(&DatabaseTransaction, ...)` 方法放进应用自己的事务。`IdentityHooks` 声明了 `on_user_created_in_tx` 和 `on_user_erased_in_tx`，当前源码没有调用它们，不能靠这两个钩子写档案表。内核表零 `SELECT *`，允许业务按需扩展列。
+业务档案表（如 `<p>_user_profiles`）要和账号写入一起提交时，用 `SqlIdentityStore` 的 `*_in_tx(&DatabaseTransaction, ...)` 方法放进应用自己的事务。能接受提交后再处理时，订阅 `IdentityEvent::UserCreated`、`UserErased`、`UserDeleted`。内核表零 `SELECT *`，允许业务按需扩展列。
 
 ## 配置与多 Realm 策略
 
@@ -59,7 +59,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 
 启用 `settings` 时，自助注册、邀请码准入、PAT 签发和强制 MFA 这几个开关可以热更新，不用重启进程。只读循环 `identity-settings-sync` 在 `web`、`worker`、`all` 三种角色上调用 `sync_runtime_overrides_from_settings`，默认间隔跟随 `settings.refresh_interval`，用 `IdentityPlugin::with_settings_sync_interval` 调整。`migrate up` 这类命令进程调用该函数时直接返回，不读设置表。
 
-清理过期访客和会话的 `identity-cleanup` 需要写库，只在 `worker` 与 `all` 角色运行，并响应 `/drain/tasks` 排空。它每 600 秒跑一次，每次每类最多清 500 条。过期访客不分 Realm 一起清理，过期天数取 `default_realm` 的 `expire_cleanup_days`。其他 Realm 需要更长的保留期时，`default_realm` 的天数要按最长的写。
+清理过期访客和会话的 `identity-cleanup` 需要写库，只在 `worker` 与 `all` 角色运行，并响应 `/drain/tasks` 排空。它每 600 秒跑一次。过期访客按 Realm 分开清理，范围是 `identity.policy.realms` 里的每个 Realm 加上 `default_realm`，各用各的 `expire_cleanup_days`，写 `0` 的不清理，每个 Realm 每次最多清 500 个。库里有、配置里没有的 Realm 不清理。过期会话不分 Realm，每次最多清 500 条。
 
 ### 顶层配置键
 
@@ -69,13 +69,12 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | --- | --- | --- |
 | `identity.backend` | `memory` | 存储后端，可填 `sql`（别名 `database`）。内存后端重启后数据全部丢失 |
 | `identity.table_prefix` | `kxed` | SQL 表名前缀 |
-| `identity.default_realm` | `default` | 标准路由和清理任务使用的 Realm，1 到 64 字节 |
+| `identity.default_realm` | `default` | 标准路由使用的 Realm，1 到 64 字节。没写进 `identity.policy.realms` 时，清理任务也会处理它 |
 | `identity.enable_auth_events_table` | `true` | 建认证审计表并写入流水 |
 | `identity.enable_merges_table` | `false` | 建合并台账表。不开时 `merge_users` 返回 `feature_disabled` |
 | `identity.enable_tenancy_tables` | `false` | 建多租户表并提供 `TenancyService` |
 | `identity.auth_events_tidb_ttl_days` | 不设 | TiDB 上审计流水的自动过期天数 |
 | `identity.session_read_cache_ttl_secs` | 不设 | 进程内会话读缓存秒数。撤销事件只清本实例的缓存，多实例下其他实例最多晚这么久才拒绝旧会话 |
-| `identity.anti_enumeration` | `true` | 能解析，当前源码没有读取 |
 
 `backend` 与构造器冲突时启动失败，例如代码写 `IdentityPlugin::with_sql()` 而配置写 `memory`。改用 `IdentityPlugin::new()` 可以只由配置决定后端。`with_config(..)` 传入整份配置后，插件不再读取 `identity.toml` 和环境变量。
 
@@ -138,7 +137,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `identity.policy.credentials.totp.enabled` | `true` | TOTP 两步验证。`issuer` 缺省 `kxed` |
 | `identity.policy.credentials.totp.recovery_code_count` | `8` | 一批恢复码的个数 |
 | `identity.policy.credentials.totp.pending_ttl_secs` | `600` | 绑定未确认时的有效期 |
-| `identity.policy.credentials.totp.required_for_roles` | `[]` | 能解析，当前源码没有读取 |
+| `identity.policy.credentials.totp.required_for_roles` | `[]` | 按角色强制两步验证目前不生效，非空时启动失败，应删除该配置 |
 | `identity.policy.credentials.passkey.enabled` | `true` | Passkey。`max_per_user` 缺省 32 且不超过 32，`challenge_ttl_secs` 缺省 300 |
 | `identity.policy.credentials.otp.enabled` | `true` | 验证码与魔法链接。`ttl_secs` 缺省 300，`cooldown_secs` 缺省 60 |
 | `identity.policy.credentials.oauth.enabled` | `true` | OAuth、OIDC 与 Telegram。`state_ttl_secs` 缺省 600，`enforce_login_csrf_cookie` 缺省 `true` |
@@ -151,7 +150,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `identity.policy.credentials.api_key.allowed_abilities` | `[]` | 非空时只能签发清单里的能力 |
 | `identity.policy.credentials.withdrawal_pin.enabled` | `false` | 提现 PIN |
 | `identity.policy.credentials.withdrawal_pin.digits` | `6` | PIN 位数，4 到 12 |
-| `identity.policy.credentials.withdrawal_pin.max_failures` | `5` | 能解析，当前源码没有读取。限次要由应用做 |
+| `identity.policy.credentials.withdrawal_pin.max_failures` | `5` | 连续输错这么多次后开始退避，至少为 1 |
 
 ### 按 Realm 覆盖
 
@@ -161,11 +160,9 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | --- | --- | --- |
 | `identity.policy.realms.<realm>.default_kind` | `member` | 标准注册路由建出的账号类型 |
 | `identity.policy.realms.<realm>.sessions` | 不设 | 写了就整体替换全局会话策略，节里没写的键回到类型缺省值，不继承全局值 |
-| `identity.policy.realms.<realm>.identity_rules` | 空 | 按类型覆盖全局标识规则。其中的 `re_registration` 不生效，删号后再注册只看全局规则 |
+| `identity.policy.realms.<realm>.identity_rules` | 空 | 按类型覆盖全局标识规则。`re_registration` 按被删账号所属的 Realm 取值，没写时沿用全局规则，再没有则取 `erasure.default_re_registration` |
 | `identity.policy.realms.<realm>.login_identifiers` | 空 | 单输入框密码登录尝试的标识类型及顺序 |
 | `identity.policy.realms.<realm>.passkey.rp_id` | 不设 | 该 Realm 的 Relying Party ID，同级还有 `rp_origin`、`rp_name`、`allowed_origins` |
-
-`default_locale`、`default_timezone` 和 `allowed_redirect_origins` 三个字段能解析，当前源码没有读取。
 
 ### 插件方法
 
@@ -182,7 +179,7 @@ SQL 后端支持 TiDB、MySQL 8、PostgreSQL 和 SQLite。所有表使用 63 位
 | `with_cleanup_interval(interval)` | 清理任务间隔，缺省 600 秒 |
 | `with_settings_sync_interval(interval)` | 热开关的同步间隔 |
 
-`IdentityHooks` 里会被调用的钩子有五个。`before_auth_action` 在认证动作前放行、要求补充步骤或拒绝。`before_erase_user`、`before_bind_identity`、`before_unbind_identity` 返回错误即可拦下操作。`on_reopen_clear_permissions` 在账号恢复后清掉旧权限。
+`IdentityHooks` 有五个钩子。`before_auth_action` 在认证动作前放行、要求补充步骤或拒绝。`before_erase_user`、`before_bind_identity`、`before_unbind_identity` 返回错误即可拦下操作。`on_reopen_clear_permissions` 在账号恢复后清掉旧权限。
 
 热开关可以直接写入，不经过 `settings`：调用 `apply_runtime_overrides(&handle, overrides)`。覆盖项有 `self_registration_enabled`、`invite_only`、`api_key_issuance_paused`、`require_mfa_all` 和 `registration_blocked_realms`。启用 `settings` 时不要混用两种写法，下一次同步会用设置表整体覆盖，手工写入的值随之丢失。`require_mfa_all` 只让没绑 TOTP 的密码登录先返回绑定挑战。
 
@@ -255,7 +252,7 @@ impl Command for BootstrapAdmin {
 
 ### 删除账号和导出数据
 
-`delete_or_erase_account` 吊销全部会话和凭据，再按每个标识的再注册策略处理。`mode` 传 `None` 时用配置的缺省模式。标准路由 `POST /api/auth/account/delete` 就是这样调用的：
+`delete_or_erase_account` 吊销全部会话和凭据，再按每个标识的再注册策略处理。`mode` 传 `None` 时用配置的缺省模式。标准路由 `POST /api/auth/account/delete` 先检查[近期验证](#改密两步验证和近期验证)，再这样调用：
 
 <!-- 不编译：摘自 ../src/identity/routes/account/mod.rs，依赖路由状态 -->
 ```rust,ignore
@@ -277,7 +274,7 @@ impl Command for BootstrapAdmin {
 - `reason` 决定以后能否恢复，风控删号要传 `reopenable_reasons` 之外的值。
 - 软删后用 `set_user_status` 改回 `Active` 只恢复账号行，已抹掉的登录标识不会回来。要让用户重新登录，用 `reopen_erased_account`，或再调 `bind_identity`。
 
-`reopen_erased_account(ReopenAccountRequest { .. })` 在冷静期满后恢复原来的 `user_id`。调用前应用必须已经核实对方持有该标识，例如验证码通过，服务方法只记录 `verified_source`。恢复后旧密码等凭据仍是吊销状态。
+`reopen_erased_account(ReopenAccountRequest { .. })` 在冷静期满后恢复原来的 `user_id`。调用前应用必须已经核实对方持有该标识，例如验证码通过，服务方法只记录 `verified_source`。恢复后旧密码等凭据仍是吊销状态。同一标识在几个 Realm 都删除过时，任一 Realm 的策略是 `Forbid` 就不能恢复。
 
 `export_user_snapshot(user_id)` 返回账号、标识、凭据元数据、活跃会话、租户成员关系和最近 100 条认证流水，不含密码哈希和令牌。标识是原文，不打码，交给本人以外的人之前要自己处理。标准路由是 `GET /api/auth/account/export`。
 
@@ -317,7 +314,7 @@ impl Command for BootstrapAdmin {
         .await
 ```
 
-第六个参数是验证来源，传 `None` 时该标识记为未验证。`purge_expired_guests(realm, batch_size)` 删除超过 `expire_cleanup_days` 且没有活跃会话的游客。`realm` 只决定过期天数取谁的，删除范围是全部 Realm。这是物理删除，挂在游客名下的业务数据会失去账号。
+第六个参数是验证来源，传 `None` 时该标识记为未验证。`purge_expired_guests(realm, batch_size)` 删除该 Realm 里超过其 `expire_cleanup_days` 且没有活跃会话的游客，不动其他 Realm。这是物理删除，挂在游客名下的业务数据会失去账号。
 
 ### API key
 
@@ -358,13 +355,32 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
         .await
 ```
 
-`verify_withdrawal_pin` 不记失败次数，也不锁定。6 位 PIN 可以被穷举，调用前要按用户限次，做法见[限流器的手动判定](HTTP-SECURITY.md#在代码里判定和退还额度)。`set_withdrawal_pin` 不核对旧 PIN，改 PIN 前要先让用户重新验证身份。
+连续输错 `max_failures` 次后，`verify_withdrawal_pin` 按登录同样的阶梯退避，先等 2 秒，之后每错一次加倍，最长 300 秒。等待期间传正确的 PIN 也返回 `rate_limited`，验对后清零。PIN 的失败数与登录分开，登录成功不会清掉它。失败数只在本进程内，多实例下可试次数按实例数放大。
+
+`set_withdrawal_pin` 不核对旧 PIN。标准路由 `POST /api/auth/pin/set` 在账号已有 PIN 时要求近期验证，首次设置不要求。自己写接口改 PIN 时，先调 `require_recent_auth`。
 
 ### 改密、两步验证和近期验证
 
 `change_password(user_id, current, new, keep_session_id, is_must_rotate, actor)` 同时用于本人改密和后台重置。本人改密传当前密码，后台重置传 `None`。两种情况都会下线其他会话，`keep_session_id` 指定保留的那一条。
 
-`require_recent_auth(session_id, realm_id)` 检查该会话是否在有效期内验证过身份，有效期缺省 600 秒，没有则返回 `recent_auth_required`。`POST /api/auth/recent-auth/confirm` 通过后会记录这个时间。标准路由本身不调用这项检查，敏感操作要由应用的 handler 调用。记录只在本进程内，多实例下需要会话粘滞。
+`require_recent_auth(session_id, realm_id)` 检查该会话是否在有效期内验证过身份，有效期缺省 600 秒，没有则返回 `recent_auth_required`。标准路由里删除账号、签发 API key 和修改已有的提现 PIN 会做这项检查，应用自己的敏感操作要在 handler 里调用。记录只在本进程内，多实例下需要会话粘滞。
+
+开启两步验证、登记 Passkey 和自助绑解绑标识的标准路由也做这项检查，因为加上一种登录手段就能通过后面的确认。账号没有密码、两步验证和已验证的手机、邮箱时放行，否则它永远加不上第一种。这类账号的会话被盗时，拿到会话的人可以加上自己的登录手段。
+
+`POST /api/auth/recent-auth/confirm` 通过后记录这个时间，请求体按账号情况三选一。
+
+| 账号 | 请求体 |
+| --- | --- |
+| 设过密码 | `{ "password": "..." }` |
+| 开了两步验证 | `{ "totp_code": "..." }`，填 6 位动态码或一个恢复码 |
+| 两样都没有，绑定了已验证的手机或邮箱 | `{ "otp_code": "...", "identity_id": "..." }`，`identity_id` 取自 `GET /api/auth/me` 的 `identities` |
+
+验证码要以 `OtpPurpose::RecentAuth` 用途签发，登录用的验证码不能代替。标准路由 `POST /api/auth/otp/send` 只签发，不投递，也不返回验证码。应用用 `RouteSlot::OtpSend` 换成自己的接口，调用 `send_otp(OtpPurpose::RecentAuth, ..)` 后把返回的 `code` 发给用户。设过密码或开了两步验证的账号提交 `otp_code` 会得到 `forbidden`。
+
+- 只绑定了第三方账号、没有已验证手机和邮箱的用户，先开两步验证，重新登录后用动态码确认。应用也可以用 `RouteSlot::RecentAuthConfirm` 换成自己的确认方式，核对通过后调 `mark_recent_auth(session_id)`。
+- 没有绑定已验证手机或邮箱的游客做不了近期验证，可以直接删除账号，签发 API key 和修改已有 PIN 要先转正。
+
+标准路由 `POST /api/auth/password/reset` 也只认已验证的手机和邮箱，未验证的返回 404。
 
 两步验证的运维方法如下。
 
@@ -379,7 +395,7 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
 
 ### 紧急吊销
 
-怀疑会话大面积泄露时用 `emergency_revoke_realm`，一个 Realm 的全部会话立即下线。
+怀疑会话或 API key 大面积泄露时用 `emergency_revoke_realm`，一个 Realm 的全部会话立即下线，该 Realm 用户名下有效的 API key 一并吊销。其他 Realm 不受影响。
 
 <!-- 不编译：摘自 ../src/identity/tests/cases_09_12.rs，依赖测试夹具 -->
 ```rust,ignore
@@ -387,7 +403,7 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
         .await
 ```
 
-它不吊销 API key。key 也可能泄露时，要逐个调用 `revoke_api_key`，或对账号调用 `set_user_status` 停用。怀疑密码泄露时再调 `emergency_force_rotate_passwords(realm, actor)`，该 Realm 的用户下次登录必须改密。
+返回值是受影响的用户数。正在签发的 key 落库后会再核对一次账号，发现已吊销就作废并返回 `conflict`。吊销的 key 不能恢复，用 key 的脚本和机器账号要重新签发。只有个别 key 泄露时改用 `revoke_api_key`。怀疑密码泄露时再调 `emergency_force_rotate_passwords(realm, actor)`，该 Realm 的用户下次登录必须改密。
 
 ### 绑定标识与自定义登录接口
 
@@ -395,7 +411,7 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
 
 自己写登录接口时，`login_with_password_auto` 按 Realm 的标识类型顺序解析单输入框。返回 `LoginOutcome::Authenticated` 表示已签发会话。返回 `Challenge` 表示还要过 TOTP 或改密，不能当作登录成功。
 
-跨子域或 WebView 免密跳转用 `issue_session_ticket` 签发一次性票据，目标端用 `exchange_session_ticket` 换会话。票据只存在签发它的进程里，多实例下两次请求要落到同一实例。
+跨子域或 WebView 免密跳转用 `issue_session_ticket` 签发一次性票据，目标端用 `exchange_session_ticket` 换会话。票据只存在签发它的进程里，多实例下两次请求要落到同一实例。来源会话登出、过期或被吊销后，它签的票据不能再换。
 
 登录失败退避与验证频控同样按进程计数。
 
@@ -412,7 +428,7 @@ API key 是给脚本和服务用的长期令牌。明文只在 `issue_api_key` �
 
 这个操作与登录共用动态码的时间步和账户失败计数。重复使用同一时间步的动态码或提交恢复码都会返回 401。被拒的恢复码仍可用于一次登录。触发限次时返回 429，按 `Retry-After` 等待后再提交新的动态码。
 
-`POST /api/auth/password/change` 输错当前密码、`POST /api/auth/recent-auth/confirm` 输错密码、`POST /api/auth/totp/confirm` 输错动态码，也计入同一份账户失败计数，触发限次时同样返回 429。
+`POST /api/auth/password/change` 输错当前密码、`POST /api/auth/recent-auth/confirm` 输错密码、动态码、恢复码或验证码、`POST /api/auth/totp/confirm` 输错动态码，也计入同一份账户失败计数，触发限次时同样返回 429。`POST /api/auth/mfa/verify` 与 `POST /api/auth/totp/disable` 在限次期间也返回 429，不再核对提交的码。没开两步验证的账号密码验对即清零；开了的要等动态码或恢复码验对才清零，只验对密码不清。
 
 ## 指标与错误码
 

@@ -110,7 +110,7 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         status: UserStatus,
     ) -> BoxFuture<'a, Result<u64, IdentityError>>;
 
-    /// 一键全 Realm 应急撤权：推进该 Realm 所有活跃主体的 `revoked_before_at` 与 `security_stamp` 并吊销全部活跃会话。
+    /// 一键全 Realm 应急撤权：推进该 Realm 所有未软删主体的 `revoked_before_at` 与 `security_stamp`，并原子吊销其全部活跃会话与有效 API key（清空 `lookup_hash`）；返回受影响主体数。
     fn revoke_realm_all_before<'a>(
         &'a self,
         realm_id: &'a str,
@@ -119,9 +119,10 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         actor: &'a AuditActorStamp,
     ) -> BoxFuture<'a, Result<u64, IdentityError>>;
 
-    /// 批量清理超过过期时间且未转正的 `guest` 主体及其关联会话。
+    /// 分批清理指定 Realm 下早于 `created_before` 建号、未转正且无活跃会话的 `guest` 主体及其会话、标识与凭据；不得触及其他 Realm。
     fn purge_expired_guests<'a>(
         &'a self,
+        realm_id: &'a str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> BoxFuture<'a, Result<u64, IdentityError>>;

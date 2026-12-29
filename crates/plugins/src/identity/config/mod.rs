@@ -53,8 +53,6 @@ pub struct IdentityConfig {
     pub enable_tenancy_tables: bool,
     #[serde(default)]
     pub auth_events_tidb_ttl_days: Option<u32>,
-    #[serde(default = "default_true")]
-    pub anti_enumeration: bool,
     #[serde(default)]
     pub session_read_cache_ttl_secs: Option<u64>,
     #[serde(default)]
@@ -83,7 +81,6 @@ impl Default for IdentityConfig {
             enable_merges_table: false,
             enable_tenancy_tables: false,
             auth_events_tidb_ttl_days: None,
-            anti_enumeration: true,
             session_read_cache_ttl_secs: None,
             policy: IdentityPolicy::default(),
         }
@@ -230,10 +227,18 @@ impl IdentityPolicy {
         out
     }
 
-    /// 计算某个 `identity_type` 最终生效的账号删除再注册策略（标识级覆盖优先于全局默认）。
-    pub fn re_registration_policy_for(&self, identity_type: &IdentityType) -> ReRegistrationPolicy {
-        self.rule_for(identity_type)
+    /// 账号删除后的再注册策略：依次取 Realm 规则、全局规则、`erasure` 默认值中第一个写了的值。
+    /// `realm_id` 传被删账号所属的 Realm。
+    pub fn re_registration_policy_for(
+        &self,
+        realm_id: &str,
+        identity_type: &IdentityType,
+    ) -> ReRegistrationPolicy {
+        self.realms
+            .get(realm_id)
+            .and_then(|realm| lookup_identity_rule(&realm.identity_rules, identity_type))
             .and_then(|rule| rule.re_registration)
+            .or_else(|| self.rule_for(identity_type)?.re_registration)
             .unwrap_or(self.erasure.default_re_registration)
     }
 
@@ -249,6 +254,12 @@ impl IdentityPolicy {
     pub fn validate(&self) -> Result<(), IdentityError> {
         self.sessions.validate()?;
         self.credentials.validate()?;
+        if !self.credentials.totp.required_for_roles.is_empty() {
+            return Err(IdentityError::Configuration(
+                "credentials.totp.required_for_roles is not enforced yet; remove this setting"
+                    .to_owned(),
+            ));
+        }
         for (id, realm) in &self.realms {
             if id.trim().is_empty() || id.len() > 64 {
                 return Err(IdentityError::Configuration(format!(

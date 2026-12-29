@@ -222,7 +222,10 @@ impl AccountService for FlyIdentityAdapter {
     ) -> Result<PendingTotp, AccountError> {
         let user_id = self.guard.account_id_of(viewer)?;
         self.verify_user_password(user_id, password).await?;
-        self.handle.rate_limiter.clear_user_failures(user_id);
+        self.handle
+            .clear_failures_after_password(user_id)
+            .await
+            .map_err(map_identity_to_account_err)?;
         self.fly_begin_forced_totp(viewer).await
     }
 
@@ -282,8 +285,10 @@ impl AccountService for FlyIdentityAdapter {
     async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
         let user_id = self.guard.account_id_of(viewer)?;
         self.verify_user_password(user_id, password).await?;
-        self.handle.rate_limiter.clear_user_failures(user_id);
-        Ok(())
+        self.handle
+            .clear_failures_after_password(user_id)
+            .await
+            .map_err(map_identity_to_account_err)
     }
 
     async fn register(

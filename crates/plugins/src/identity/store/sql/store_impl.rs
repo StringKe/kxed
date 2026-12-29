@@ -83,10 +83,11 @@ impl IdentityStore for SqlIdentityStore {
 
     fn purge_expired_guests<'a>(
         &'a self,
+        realm_id: &'a str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> BoxFuture<'a, Result<u64, IdentityError>> {
-        Box::pin(self.exec_purge_guests_tx(created_before, batch_size))
+        Box::pin(self.exec_purge_guests_tx(realm_id, created_before, batch_size))
     }
 
     fn insert_identity<'a>(

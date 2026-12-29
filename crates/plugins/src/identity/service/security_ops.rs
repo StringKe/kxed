@@ -32,6 +32,25 @@ impl IdentityService {
         ))
     }
 
+    /// 密码验对后清零账户失败数。开了两步验证的账号等动态码或恢复码验对才清：否则知道密码的人反复验密码就能不限次猜码。
+    pub(crate) async fn clear_failures_after_password(
+        &self,
+        user_id: i64,
+    ) -> Result<(), IdentityError> {
+        let totp = self
+            .store
+            .list_credentials_by_user(
+                user_id,
+                Some(CredentialType::Totp),
+                Some(CredentialStatus::Active),
+            )
+            .await?;
+        if totp.is_empty() {
+            self.rate_limiter.clear_user_failures(user_id);
+        }
+        Ok(())
+    }
+
     /// 修改密码（校验旧密码）或管理员/OTP 重置密码：吊销旧密码、轮换 `security_stamp`、推进 `revoked_before_at` 并强退会话。
     pub async fn change_password(
         &self,
@@ -64,7 +83,7 @@ impl IdentityService {
                 cur_pwd,
                 existing.first().and_then(|c| c.secret_hash.as_deref()),
             )?;
-            self.rate_limiter.clear_user_failures(user_id);
+            self.clear_failures_after_password(user_id).await?;
         }
         let new_hash = self.password.hash_password(new_password)?;
         let now = UtcTimestamp::now();
@@ -168,7 +187,7 @@ impl IdentityService {
         self.store.update_user(user).await
     }
 
-    /// 应急响应：一键推进全 Realm 撤销水位、轮换安全戳并下线全部活跃会话。
+    /// 应急响应：一键推进全 Realm 撤销水位、轮换安全戳，下线全部活跃会话并吊销全部有效 API key；返回受影响主体数。
     pub async fn emergency_revoke_realm(
         &self,
         realm_id: &str,

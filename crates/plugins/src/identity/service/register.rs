@@ -258,60 +258,43 @@ impl IdentityService {
             .store
             .find_identities_by_erased_hashes(scope_key, identity_type, &candidates)
             .await?;
-        if erased_rows.is_empty() {
-            return Ok(());
-        }
-        let policy = self.config.policy.re_registration_policy_for(identity_type);
         let now = UtcTimestamp::now();
-        match policy {
-            ReRegistrationPolicy::Forbid => Err(IdentityError::IdentityRetired),
-            ReRegistrationPolicy::ReopenOriginalAfterCooldown { cooldown_days } => {
-                if let Some(row) = erased_rows.iter().find(|r| r.erased_lock_hash.is_some()) {
-                    let owner = self.store.find_user_by_id(row.user_id).await?;
-                    let erased_at = owner
-                        .as_ref()
-                        .and_then(|u| u.erased_at.or(u.deleted_at))
-                        .unwrap_or(row.updated_at);
-                    let unlock_at =
-                        erased_at.checked_add(Duration::from_secs(cooldown_days * 86_400));
-                    if now < unlock_at {
-                        let rem_secs = ((unlock_at.as_unix_micros() - now.as_unix_micros())
-                            / 1_000_000)
-                            .max(1) as u64;
-                        return Err(IdentityError::AccountErasedRecently {
-                            retry_after_days: rem_secs.div_ceil(86_400),
-                        });
-                    }
-                    return Err(IdentityError::ReopenRequired);
-                }
-                Ok(())
+        for mut row in erased_rows {
+            let owner = self.store.find_user_by_id(row.user_id).await?;
+            // 策略取被删账号所属的 Realm：全局唯一范围下换个 Realm 注册不能绕过它的 `Forbid`。
+            let policy = self.config.policy.re_registration_policy_for(
+                owner.as_ref().map_or("", |u| u.realm_id.as_str()),
+                identity_type,
+            );
+            let cooldown_days = match policy {
+                ReRegistrationPolicy::Forbid => return Err(IdentityError::IdentityRetired),
+                ReRegistrationPolicy::ReopenOriginalAfterCooldown { cooldown_days }
+                | ReRegistrationPolicy::AllowNewAccount { cooldown_days } => cooldown_days,
+            };
+            if row.erased_lock_hash.is_none() {
+                continue;
             }
-            ReRegistrationPolicy::AllowNewAccount { cooldown_days } => {
-                let cooldown = Duration::from_secs(cooldown_days * 86_400);
-                for mut row in erased_rows {
-                    if row.erased_lock_hash.is_none() {
-                        continue;
-                    }
-                    let owner = self.store.find_user_by_id(row.user_id).await?;
-                    let erased_at = owner
-                        .as_ref()
-                        .and_then(|u| u.erased_at.or(u.deleted_at))
-                        .unwrap_or(row.updated_at);
-                    let unlock_at = erased_at.checked_add(cooldown);
-                    if now < unlock_at {
-                        let rem_secs = ((unlock_at.as_unix_micros() - now.as_unix_micros())
-                            / 1_000_000)
-                            .max(1) as u64;
-                        return Err(IdentityError::AccountErasedRecently {
-                            retry_after_days: rem_secs.div_ceil(86_400),
-                        });
-                    }
-                    row.erased_lock_hash = None;
-                    row.updated_at = now;
-                    self.store.update_identity(row).await?;
-                }
-                Ok(())
+            let erased_at = owner
+                .and_then(|u| u.erased_at.or(u.deleted_at))
+                .unwrap_or(row.updated_at);
+            let unlock_at = erased_at.checked_add(Duration::from_secs(cooldown_days * 86_400));
+            if now < unlock_at {
+                let rem_secs =
+                    ((unlock_at.as_unix_micros() - now.as_unix_micros()) / 1_000_000).max(1) as u64;
+                return Err(IdentityError::AccountErasedRecently {
+                    retry_after_days: rem_secs.div_ceil(86_400),
+                });
             }
+            if matches!(
+                policy,
+                ReRegistrationPolicy::ReopenOriginalAfterCooldown { .. }
+            ) {
+                return Err(IdentityError::ReopenRequired);
+            }
+            row.erased_lock_hash = None;
+            row.updated_at = now;
+            self.store.update_identity(row).await?;
         }
+        Ok(())
     }
 }

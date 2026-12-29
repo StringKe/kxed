@@ -48,6 +48,14 @@ pub(in crate::identity::routes) async fn bind_identity(
     current: CurrentIdentity,
     Json(req): Json<BindIdentityDto>,
 ) -> Response {
+    // 标识能用来登录和重置密码，改动之前先确认本人；放在核销验证码之前，被拒时不浪费验证码。
+    if let Err(err) = state
+        .handle
+        .require_recent_auth_if_confirmable(&current.session)
+        .await
+    {
+        return identity_error_response(err);
+    }
     let (verified, verified_source) = match verify_bind_otp(
         &state,
         &current.user.realm_id,
@@ -89,6 +97,13 @@ pub(in crate::identity::routes) async fn unbind_identity(
     current: CurrentIdentity,
     Json(req): Json<UnbindIdentityDto>,
 ) -> Response {
+    if let Err(err) = state
+        .handle
+        .require_recent_auth_if_confirmable(&current.session)
+        .await
+    {
+        return identity_error_response(err);
+    }
     let id = match parse_snowflake_id("identity_id", &req.identity_id) {
         Ok(val) => val,
         Err(err) => return identity_error_response(err),
@@ -109,6 +124,13 @@ pub(in crate::identity::routes) async fn set_primary_identity(
     current: CurrentIdentity,
     Json(req): Json<SetPrimaryIdentityDto>,
 ) -> Response {
+    if let Err(err) = state
+        .handle
+        .require_recent_auth_if_confirmable(&current.session)
+        .await
+    {
+        return identity_error_response(err);
+    }
     let target_id = match parse_snowflake_id("identity_id", &req.identity_id) {
         Ok(val) => val,
         Err(err) => return identity_error_response(err),

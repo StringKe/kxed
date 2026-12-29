@@ -2,10 +2,9 @@
 
 use super::credentials::check_credential_unique_locks;
 use super::{MemoryIdentityStore, MemoryState};
-use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{
-    IdentityStatus, IdentityType, User, UserCredential, UserIdentity, UserKind, UserStatus,
+    IdentityStatus, IdentityType, User, UserCredential, UserIdentity, UserStatus,
 };
 use crate::identity::store::{PageResult, UserSortBy};
 
@@ -151,67 +150,6 @@ impl MemoryIdentityStore {
             .filter(|u| u.realm_id == realm_id && u.status == status && u.deleted_at.is_none())
             .count();
         Ok(count as u64)
-    }
-
-    pub(super) fn op_revoke_realm_all_before(
-        &self,
-        realm_id: &str,
-        before: UtcTimestamp,
-        reason: &str,
-        actor: &AuditActorStamp,
-    ) -> Result<u64, IdentityError> {
-        let mut guard = self.write_state()?;
-        let now = UtcTimestamp::now();
-        let mut affected = 0u64;
-        for user in guard.users.values_mut() {
-            if user.realm_id == realm_id && user.deleted_at.is_none() {
-                user.revoked_before_at = Some(before);
-                user.security_stamp =
-                    generate_security_stamp().map_err(IdentityError::unavailable)?;
-                user.updated_at = now;
-                user.updated_by_id = actor.actor_id;
-                user.updated_by_type = actor.actor_type.clone();
-                user.lock_version += 1;
-                affected += 1;
-            }
-        }
-        for session in guard.sessions.values_mut() {
-            if session.realm_id == realm_id && session.revoked_at.is_none() {
-                session.revoked_at = Some(now);
-                session.revoked_reason = Some(reason.to_owned());
-                session.active_single_device_key = None;
-            }
-        }
-        Ok(affected)
-    }
-
-    pub(super) fn op_purge_expired_guests(
-        &self,
-        created_before: UtcTimestamp,
-        batch_size: u64,
-    ) -> Result<u64, IdentityError> {
-        let mut guard = self.write_state()?;
-        let now = UtcTimestamp::now();
-        let target_ids: Vec<i64> = guard
-            .users
-            .values()
-            .filter(|u| {
-                u.kind == UserKind::Guest
-                    && u.created_at < created_before
-                    && !guard
-                        .sessions
-                        .values()
-                        .any(|s| s.user_id == u.id && s.revoked_at.is_none() && s.expires_at > now)
-            })
-            .take(batch_size as usize)
-            .map(|u| u.id)
-            .collect();
-        for uid in &target_ids {
-            guard.users.remove(uid);
-            guard.sessions.retain(|_, s| s.user_id != *uid);
-            guard.identities.retain(|_, i| i.user_id != *uid);
-        }
-        Ok(target_ids.len() as u64)
     }
 
     pub(super) fn op_insert_identity(

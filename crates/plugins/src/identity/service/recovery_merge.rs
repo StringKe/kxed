@@ -24,15 +24,6 @@ impl IdentityService {
             .rule_for_realm(&req.realm_id, &req.identity_type)
             .filter(|r| r.enabled)
             .ok_or_else(|| IdentityError::FeatureDisabled(req.identity_type.as_db_str()))?;
-        let policy = self
-            .config
-            .policy
-            .re_registration_policy_for(&req.identity_type);
-        let cooldown_days = match policy {
-            ReRegistrationPolicy::ReopenOriginalAfterCooldown { cooldown_days } => cooldown_days,
-            ReRegistrationPolicy::Forbid => return Err(IdentityError::IdentityRetired),
-            ReRegistrationPolicy::AllowNewAccount { cooldown_days } => cooldown_days,
-        };
         let norm = normalize_identifier(&req.identity_type, &req.identifier)?;
         let scope_key = rule
             .scope
@@ -42,19 +33,47 @@ impl IdentityService {
             .store
             .find_identities_by_erased_hashes(&scope_key, &req.identity_type, &candidates)
             .await?;
+        // 全局唯一范围下，同一标识可能先后在几个 Realm 删除过：任一被删账号的策略是 `Forbid` 就不能恢复。
+        for row in &matched_rows {
+            let owner = self.store.find_user_by_id(row.user_id).await?;
+            let realm_id = owner.as_ref().map_or("", |u| u.realm_id.as_str());
+            if self
+                .config
+                .policy
+                .re_registration_policy_for(realm_id, &req.identity_type)
+                == ReRegistrationPolicy::Forbid
+            {
+                return Err(IdentityError::IdentityRetired);
+            }
+        }
         let Some(mut id_row) = matched_rows
             .into_iter()
             .find(|r| r.erased_lock_hash.is_some() || r.status == IdentityStatus::Erased)
         else {
-            return Err(IdentityError::NotFound(
-                "erased identity not found".to_owned(),
-            ));
+            // 禁止再注册的类型不靠报错区分「软删过」与「没有这个标识」。
+            let policy = self
+                .config
+                .policy
+                .re_registration_policy_for(&req.realm_id, &req.identity_type);
+            return Err(match policy {
+                ReRegistrationPolicy::Forbid => IdentityError::IdentityRetired,
+                _ => IdentityError::NotFound("erased identity not found".to_owned()),
+            });
         };
         let mut user = self
             .store
             .find_user_by_id(id_row.user_id)
             .await?
             .ok_or_else(|| IdentityError::NotFound("erased user not found".to_owned()))?;
+        let cooldown_days = match self
+            .config
+            .policy
+            .re_registration_policy_for(&user.realm_id, &req.identity_type)
+        {
+            ReRegistrationPolicy::Forbid => return Err(IdentityError::IdentityRetired),
+            ReRegistrationPolicy::ReopenOriginalAfterCooldown { cooldown_days }
+            | ReRegistrationPolicy::AllowNewAccount { cooldown_days } => cooldown_days,
+        };
         let reason_ok = user.status_reason.as_deref().is_some_and(|r| {
             self.config
                 .policy

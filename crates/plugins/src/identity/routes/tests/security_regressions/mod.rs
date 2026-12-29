@@ -1,6 +1,8 @@
 //! 身份标准路由安全回归用例：必做动作校验顺序、未验证标识隔离、自助绑解绑钩子与审计。
 
+mod account_takeover;
 mod bind_and_hooks;
+mod recent_auth;
 mod recovery_codes;
 
 use crate::auth::TotpSecret;
@@ -68,8 +70,22 @@ pub(super) async fn send_json(
     )
 }
 
+/// 用密码完成一次近期验证。
+pub(super) async fn confirm_password(app: &Router, token: &str, password: &str) {
+    let (status, reply) = send_json(
+        app,
+        Method::POST,
+        "/api/auth/recent-auth/confirm",
+        Some(token),
+        Some(json!({ "password": password })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+}
+
 #[tokio::test]
 async fn finish_required_action_verifies_totp_before_mutating_password() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let handle = test_handle(IdentityConfig::default());
     let app = IdentityRoutes::new(handle.clone())
         .prefix("/api/auth")
@@ -106,6 +122,7 @@ async fn finish_required_action_verifies_totp_before_mutating_password() {
     let orig_token = login_ok["access_token"].as_str().unwrap().to_owned();
 
     // 启用 TOTP，并将当前密码标记为必须改密。
+    confirm_password(&app, &orig_token, "TempPassword#123").await;
     let (st, begin) = send_json(
         &app,
         Method::POST,

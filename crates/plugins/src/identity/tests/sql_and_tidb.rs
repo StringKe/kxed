@@ -9,7 +9,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use std::sync::Arc;
 
 #[cfg(feature = "seaorm-sqlite")]
-async fn new_sqlite_store() -> SharedIdentityStore {
+pub(super) async fn new_sqlite_store() -> SharedIdentityStore {
     let db = Database::connect("sqlite::memory:")
         .await
         .expect("connect sqlite memory");

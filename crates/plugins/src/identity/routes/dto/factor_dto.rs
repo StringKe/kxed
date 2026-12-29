@@ -115,10 +115,14 @@ pub struct PinDto {
     pub pin: String,
 }
 
+/// 近期验证的三种凭据，按 `password`、`totp_code`、`otp_code` 的顺序取第一个。
 #[derive(Debug, Deserialize)]
 pub struct RecentAuthConfirmDto {
     pub password: Option<String>,
     pub totp_code: Option<String>,
+    /// 以 `recent_auth` 用途发到 `identity_id` 对应手机或邮箱的验证码，只用于没有密码和两步验证的账号。
+    pub otp_code: Option<String>,
+    pub identity_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

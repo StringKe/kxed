@@ -77,6 +77,7 @@ impl ResourceRoutes {
 impl<Scope> Router<Scope> {
     /// 按 `routes` 给出的动作登记 `/<name>` 下的 CRUD 路由，路由名是 `<name>.<动作>`，`./app routes` 逐条列出；在 [`Router::group`] 里路径接在组前缀之后，名字不带前缀。
     /// `name` 是一个路径段，只含字母、数字、`_` 与 `-`，否则是启动错误；不做嵌套资源与 shallow 路由，父资源下的路由用组写。
+    /// 随后的 `.action(..)`、`.public(..)` 标记这次登记的全部动作；各动作要不同声明时逐条用 [`Router::route`] 登记。
     pub fn resource(&mut self, name: &str, routes: ResourceRoutes) -> &mut Self {
         let segment = !name.is_empty()
             && name
@@ -99,6 +100,7 @@ impl<Scope> Router<Scope> {
         } = routes;
         let base = format!("/{name}");
         let member = format!("{base}/{{id}}");
+        let before = self.auth_decls.len();
         for (path, action, route) in [
             (base.clone(), "index", index),
             (format!("{base}/create"), "create", create),
@@ -112,6 +114,7 @@ impl<Scope> Router<Scope> {
                 self.route(&path, route.name(format!("{name}.{action}")));
             }
         }
+        self.last_auth_decl_count = self.auth_decls.len() - before;
         self
     }
 }

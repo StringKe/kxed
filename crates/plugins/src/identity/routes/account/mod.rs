@@ -15,7 +15,7 @@ use crate::identity::factors::OtpPurpose;
 use crate::identity::middleware::{
     CurrentIdentity, format_clear_session_cookie, identity_error_response,
 };
-use crate::identity::model::{IdentityStatus, SessionKind};
+use crate::identity::model::{IdentityStatus, SessionKind, UserKind};
 use crate::identity::normalize::normalize_identifier;
 use crate::identity::types::{DeleteAccountRequest, IssueSessionOptions};
 use kxed_core::http::extract::{Extension, Json, Path};
@@ -169,7 +169,10 @@ pub(super) async fn reset_password(
         Ok(row) => row,
         Err(err) => return identity_error_response(err),
     };
-    let Some(identity) = found.filter(|r| r.status == IdentityStatus::Active) else {
+    // 未验证的标识可能是填错的或别人的，它的主人不能借此接管账号。
+    let Some(identity) =
+        found.filter(|r| r.status == IdentityStatus::Active && r.verified_at.is_some())
+    else {
         return identity_error_response(IdentityError::NotFound("account not found".to_owned()));
     };
     let new_pwd = SecretString::from(req.new_password);
@@ -237,6 +240,20 @@ pub(super) async fn delete_account(
     current: CurrentIdentity,
     Json(req): Json<DeleteAccountDto>,
 ) -> Response {
+    // 游客通常没有确认手段，要能直接删号。
+    let confirmed = if current.user.kind == UserKind::Guest {
+        state
+            .handle
+            .require_recent_auth_if_confirmable(&current.session)
+            .await
+    } else {
+        state
+            .handle
+            .require_recent_auth(current.session.id, &current.session.realm_id)
+    };
+    if let Err(err) = confirmed {
+        return identity_error_response(err);
+    }
     let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
     let result = state
         .handle

@@ -124,12 +124,13 @@ impl SqlIdentityStore {
 
     pub(super) async fn exec_purge_guests_tx(
         &self,
+        realm_id: &str,
         created_before: crate::identity::compat::UtcTimestamp,
         batch_size: u64,
     ) -> Result<u64, IdentityError> {
         let tx = self.begin_tx().await?;
         let deleted = self
-            .purge_expired_guests_on(&tx, created_before, batch_size)
+            .purge_expired_guests_on(&tx, realm_id, created_before, batch_size)
             .await?;
         tx.commit().await.map_err(error::map_unavailable)?;
         Ok(deleted)

@@ -66,12 +66,6 @@ pub struct RealmConfig {
     pub sessions: Option<SessionPolicy>,
     #[serde(default)]
     pub passkey: Option<PasskeyRealmConfig>,
-    #[serde(default)]
-    pub allowed_redirect_origins: Vec<String>,
-    #[serde(default)]
-    pub default_locale: Option<String>,
-    #[serde(default)]
-    pub default_timezone: Option<String>,
     /// Realm 级标识规则覆写（按 `IdentityType::as_db_str()` 或 `"oidc"`/`"external"` 匹配，优先于全局 `identity_rules`）。
     #[serde(default)]
     pub identity_rules: BTreeMap<String, IdentityRule>,
@@ -91,9 +85,6 @@ impl RealmConfig {
             default_kind: UserKind::Member,
             sessions: None,
             passkey: None,
-            allowed_redirect_origins: Vec::new(),
-            default_locale: None,
-            default_timezone: None,
             identity_rules: BTreeMap::new(),
             login_identifiers: Vec::new(),
         }

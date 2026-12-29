@@ -59,10 +59,12 @@ impl IdentityStore for CountingIdentityStore {
 
     fn purge_expired_guests<'a>(
         &'a self,
+        realm_id: &'a str,
         created_before: UtcTimestamp,
         batch_size: u64,
     ) -> BoxFuture<'a, Result<u64, IdentityError>> {
-        self.inner.purge_expired_guests(created_before, batch_size)
+        self.inner
+            .purge_expired_guests(realm_id, created_before, batch_size)
     }
 
     fn insert_identity<'a>(

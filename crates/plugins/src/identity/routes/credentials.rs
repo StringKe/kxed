@@ -23,6 +23,14 @@ pub(super) async fn totp_begin(
     current: CurrentIdentity,
     body: Option<Json<TotpBeginDto>>,
 ) -> Response {
+    // 绑上自己的验证器就能通过近期验证，所以绑定之前先确认本人。
+    if let Err(err) = state
+        .handle
+        .require_recent_auth_if_confirmable(&current.session)
+        .await
+    {
+        return identity_error_response(err);
+    }
     let label = body
         .and_then(|Json(d)| d.account_label)
         .unwrap_or_else(|| current.user.public_id.clone());
@@ -125,6 +133,12 @@ pub(super) async fn create_api_key(
     current: CurrentIdentity,
     Json(req): Json<CreateApiKeyDto>,
 ) -> Response {
+    if let Err(err) = state
+        .handle
+        .require_recent_auth(current.session.id, &current.session.realm_id)
+    {
+        return identity_error_response(err);
+    }
     let days = req
         .ttl_days
         .unwrap_or(state.handle.policy().credentials.api_key.max_ttl_days);
@@ -183,6 +197,26 @@ pub(super) async fn pin_set(
     current: CurrentIdentity,
     Json(req): Json<PinDto>,
 ) -> Response {
+    let existing = match state
+        .handle
+        .store()
+        .list_credentials_by_user(
+            current.user.id,
+            Some(CredentialType::WithdrawalPin),
+            Some(CredentialStatus::Active),
+        )
+        .await
+    {
+        Ok(rows) => rows,
+        Err(err) => return identity_error_response(err),
+    };
+    if !existing.is_empty()
+        && let Err(err) = state
+            .handle
+            .require_recent_auth(current.session.id, &current.session.realm_id)
+    {
+        return identity_error_response(err);
+    }
     let actor = AuditActorStamp::new(Some(current.user.id), Some("end_user"));
     let pin = SecretString::from(req.pin);
     match state
@@ -241,10 +275,13 @@ pub(super) async fn confirm_recent_auth(
         ) {
             return identity_error_response(err);
         }
-        state
+        if let Err(err) = state
             .handle
-            .rate_limiter
-            .clear_user_failures(current.user.id);
+            .clear_failures_after_password(current.user.id)
+            .await
+        {
+            return identity_error_response(err);
+        }
     } else if let Some(ref code) = req.totp_code {
         if let Err(err) = state
             .handle
@@ -253,10 +290,22 @@ pub(super) async fn confirm_recent_auth(
         {
             return identity_error_response(err);
         }
+    } else if let (Some(code), Some(raw_id)) = (&req.otp_code, &req.identity_id) {
+        let identity_id = match parse_snowflake_id("identity_id", raw_id) {
+            Ok(v) => v,
+            Err(err) => return identity_error_response(err),
+        };
+        if let Err(err) = state
+            .handle
+            .verify_recent_auth_otp(current.user.id, identity_id, code)
+            .await
+        {
+            return identity_error_response(err);
+        }
     } else {
         return identity_error_response(IdentityError::invalid_input(
             "password",
-            "password or totp_code is required",
+            "password, totp_code, or otp_code with identity_id is required",
         ));
     }
     state.handle.mark_recent_auth(current.session.id);

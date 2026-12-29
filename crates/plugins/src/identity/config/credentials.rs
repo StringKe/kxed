@@ -339,9 +339,10 @@ impl CredentialRules {
                 "passkey.max_per_user must be 1..=32".to_owned(),
             ));
         }
-        if self.withdrawal_pin.digits < 4 || self.withdrawal_pin.digits > 12 {
+        let pin = &self.withdrawal_pin;
+        if !(4..=12).contains(&pin.digits) || pin.max_failures == 0 {
             return Err(IdentityError::Configuration(
-                "withdrawal_pin.digits must be 4..=12".to_owned(),
+                "withdrawal_pin.digits must be 4..=12 and max_failures at least 1".to_owned(),
             ));
         }
         Ok(())

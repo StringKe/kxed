@@ -2,6 +2,7 @@ use super::Router;
 use kxed_core::command::RouteInfo;
 use kxed_core::http::Router as CoreRouter;
 use kxed_core::http::handler::Handler;
+use std::collections::HashSet;
 
 /// 作用于整张路由表的入口只在顶层：组内没有这些方法。
 impl Router {
@@ -22,6 +23,8 @@ impl Router {
         self.finish();
         if let Some(error) = self.startup_errors.first() {
             Err(error.clone())
+        } else if let Some(error) = self.auth_decl_error() {
+            Err(error)
         } else if !self.ws.is_empty() {
             Err("Router::into_http cannot discard registered WebSocket routes".to_owned())
         } else {
@@ -32,7 +35,7 @@ impl Router {
     }
 
     pub(crate) fn has_http_routes(&self) -> bool {
-        !format!("{:?}", self.inner).contains("routes: []")
+        self.inner.paths().next().is_some()
     }
 
     /// 与组同一条规则：layer 到不了 WebSocket 路由，带 layer 的路由表不能再登记 WebSocket；没有 HTTP 路由时 layer 无处可套。
@@ -52,11 +55,6 @@ impl Router {
     /// 把顶层 `layer` 套在此刻登记的全部 HTTP 路由上，可重复调用。
     /// 运行时组装在挂静态目录与 WebSocket 路由之前调用一次，中间件因此不包静态目录与 WebSocket；没有 HTTP 路由时没有可包的，什么也不做。
     pub(crate) fn finish(&mut self) {
-        if self.strict_auth_decls
-            && let Err(errors) = self.validate_route_auth_decls()
-        {
-            self.startup_errors.extend(errors);
-        }
         let layers = std::mem::take(&mut self.layers);
         if layers.is_empty() || !self.has_http_routes() {
             return;
@@ -70,18 +68,27 @@ impl Router {
     }
 
     /// 改写整张底层路由图的出口：`merge`、`fallback` 以及最终完成 `with_state` 的路由图。
-    /// 中间件用 [`Router::layer`]。
-    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
+    /// 中间件用 [`Router::layer`]。合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
+    /// 改写后多出来的路径进授权声明清单；给已有路径补的方法看不出来，不要求另写声明。
     pub fn map_http(&mut self, configure: impl FnOnce(CoreRouter) -> CoreRouter) -> &mut Self {
         let current = self.inner.clone();
+        let known: HashSet<String> = current.paths().map(str::to_owned).collect();
         self.graft("http router", [RouteInfo::mount("*")], move || {
             configure(current)
-        })
+        });
+        let added = self.inner.paths().filter(|path| !known.contains(*path));
+        let added = added.map(str::to_owned).collect();
+        self.list_mounted(added);
+        self
     }
 
     pub fn merge_http(&mut self, router: CoreRouter) -> &mut Self {
+        let paths = router.paths().map(str::to_owned).collect();
         match self.inner.try_merge(router) {
-            Ok(()) => self.table.push(RouteInfo::mount("*")),
+            Ok(()) => {
+                self.table.push(RouteInfo::mount("*"));
+                self.list_mounted(paths);
+            }
             Err(reason) => self
                 .startup_errors
                 .push(format!("conflicting http router: {reason}")),

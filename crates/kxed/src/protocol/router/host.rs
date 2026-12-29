@@ -196,6 +196,9 @@ impl Router {
                 .push(format!("route group for {label} panicked: {reason}"));
             return None;
         }
+        for (path, _, _) in &mut group.auth_decls {
+            *path = format!("{label} {path}");
+        }
         self.finalize_group(group, label)
     }
 

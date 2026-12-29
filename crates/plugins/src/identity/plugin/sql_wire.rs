@@ -18,6 +18,8 @@ use kxed_core::plugin::AppState;
 use kxed_core::plugin::{
     BatchLoopOptions, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
 };
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 const DEFAULT_CLEANUP_BATCH_SIZE: u64 = 500;
@@ -280,20 +282,25 @@ pub(super) async fn spawn_background_tasks(
         }
     }
 
-    let (cleanup_handle, realm) = (handle.clone(), config.default_realm.clone());
+    let cleanup_handle = handle.clone();
+    let mut realms: BTreeSet<String> = config.policy.realms.keys().cloned().collect();
+    realms.insert(config.default_realm.clone());
+    let realms = Arc::new(realms);
     let retention_days = config.policy.sessions.revoked_retention_days;
     ctx.spawn_batch_worker(
         "identity-cleanup",
         BatchLoopOptions::fixed_delay(cleanup_interval),
         move |_| {
-            let (handle, realm) = (cleanup_handle.clone(), realm.clone());
+            let (handle, realms) = (cleanup_handle.clone(), Arc::clone(&realms));
             async move {
                 let now = UtcTimestamp::now();
                 let revoked_before =
                     now.checked_sub(Duration::from_secs(retention_days.saturating_mul(86_400)));
-                let _ = handle
-                    .purge_expired_guests(&realm, DEFAULT_CLEANUP_BATCH_SIZE)
-                    .await;
+                for realm in realms.iter() {
+                    let _ = handle
+                        .purge_expired_guests(realm, DEFAULT_CLEANUP_BATCH_SIZE)
+                        .await;
+                }
                 let _ = handle
                     .store()
                     .purge_expired_sessions(now, revoked_before, DEFAULT_CLEANUP_BATCH_SIZE)

@@ -55,7 +55,7 @@ impl PublicHttpGraphs {
     fn apply_layer<M: Middleware + Clone>(mut self, layer: M, include_ws: bool) -> Self {
         self.http = if !self.route_layer_http {
             self.http.layer(layer.clone())
-        } else if self.http.has_routes() {
+        } else if self.http.paths().next().is_some() {
             self.http.route_layer(layer.clone())
         } else if self.overlays_materialized {
             // 延迟覆盖路由已提前合成进 fallback_service，退回 `layer` 避免零路由 `route_layer` 启动 panic 且不漏认证。
@@ -66,7 +66,7 @@ impl PublicHttpGraphs {
         };
         for overlay in &mut self.overlays {
             let router = std::mem::take(&mut overlay.router);
-            overlay.router = if router.has_routes() {
+            overlay.router = if router.paths().next().is_some() {
                 router.route_layer(layer.clone())
             } else {
                 router.layer(layer.clone())

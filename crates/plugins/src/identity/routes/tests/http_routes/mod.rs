@@ -120,8 +120,22 @@ async fn register_and_login(app: &Router, username: &str) -> (i64, String, Heade
     (uid, login["access_token"].as_str().unwrap().to_owned(), lh)
 }
 
+async fn confirm_password(app: &Router, token: &str) {
+    let (st, _, _) = call(
+        app,
+        Method::POST,
+        "/api/auth/recent-auth/confirm",
+        Some(token),
+        None,
+        Some(json!({ "password": "StrongPassword#123" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn register_login_me_profile_identities_and_password_change_flow() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let (handle, tenancy) = build_test_handle(IdentityConfig::default());
     let routes = IdentityRoutes::new(handle)
         .prefix("/api/auth")
@@ -157,6 +171,7 @@ async fn register_login_me_profile_identities_and_password_change_flow() {
     assert_eq!(prof["user"]["preferred_locale"], json!("zh-CN"));
     assert_eq!(prof["user"]["timezone"], json!("Asia/Dubai"));
 
+    confirm_password(&app, &token).await;
     let (st, _, bound) = call(
         &app,
         Method::POST,
@@ -195,6 +210,7 @@ async fn register_login_me_profile_identities_and_password_change_flow() {
 
 #[tokio::test]
 async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let (handle, _) = build_test_handle(IdentityConfig::default());
     let app = IdentityRoutes::new(handle).prefix("/api/auth").build();
 

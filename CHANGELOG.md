@@ -46,7 +46,11 @@
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
 | 使用 `GrpcProceduresPlugin` 导出动态 gRPC 服务 | 插件现默认强制校验检入仓库的字段编号基线（防止新增可选字段重排编号）；生产服务需用 `export_field_numbers_json` 导出基线并通过 `.with_field_numbers_json(...)` 传入，仅同步替换或测试环境可显式调用 `.with_ephemeral_field_numbers()` | [动态 gRPC](crates/plugins/docs/RPC-GRPC.md#字段编号基线与跨版本演进) |
 | 通用表格导入的错行回执需要修正后重传 | 错误回执默认附列改为保留前缀 `__kxed_receipt_line__(行号)` / `__kxed_receipt_error__(错误原因)`（英文为 `Row` / `Error`）并在导入时自动忽略；升级前生成的旧版回执若模式含同名业务列，重传前先删除前两列 | [导入校验与批量导出](crates/plugins/docs/SPREADSHEET.md#导入管线双事务与错误回执) |
+| 配置过 `identity.anti_enumeration`、Realm 的语言/时区/重定向来源、`totp.required_for_roles` 或 Realm 级 `re_registration`，或覆写过 `IdentityHooks` 的建号/注销事务钩子 | 前几类键会让启动失败，Realm 级再注册策略开始生效，两个事务钩子已删除 | [统一身份的配置与钩子](docs/how-to/UPGRADING.md#统一身份的配置与钩子) |
+| 调用了 `Router::require_route_auth_decls()`，或在 `group`、`host`、`ws`、`fallback`、`nest_http`、`merge_http`、`map_http`、`resource` 后面写了 `.public(..)`、`.action(..)` 这类声明 | 有路由缺授权声明时启动失败，组、域名组和挂载的 `CoreRouter` 都要声明。先用 `./app config check` 列出缺声明的路由 | [路由授权声明在启动时检查](docs/how-to/UPGRADING.md#路由授权声明在启动时检查) |
+| 前端调用统一身份的删除账号、签发 API key、提现 PIN、开启两步验证、登记 Passkey、自助绑解绑、重置密码或换票路由 | 前几类敏感操作要先完成近期验证，否则返回 403；首次设置 PIN 和没有确认手段的游客删号除外。PIN 连续输错返回 429，未验证的手机或邮箱不能重置密码，来源会话失效后票据作废 | [近期验证](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
+| 调用 `emergency_revoke_realm`、自己实现 `IdentityStore`，或开了游客会话并使用多个 Realm | 紧急吊销同时吊销该 Realm 的 API key。游客清理按 Realm 各用各的天数，没写进配置的 Realm 不再清理，`purge_expired_guests` 多一个 `realm_id` 参数 | [紧急吊销与游客清理](docs/how-to/UPGRADING.md#紧急吊销与游客清理按-realm-生效) |
 
 下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
 
@@ -865,6 +869,29 @@
 
 ### 变更
 
+- **删除没有读取方的身份配置项与没有调用处的钩子（`kxed-plugins`：`identity`），破坏性变更**。删除 `identity.anti_enumeration`、`identity.policy.realms.<realm>` 下的 `default_locale`、`default_timezone`、`allowed_redirect_origins`，以及 `IdentityHooks::on_user_created_in_tx`、`on_user_erased_in_tx`。`credentials.totp.required_for_roles` 非空时启动失败，按角色强制两步验证目前没有实现。迁移见[升级指南](docs/how-to/UPGRADING.md#统一身份的配置与钩子)。
+
+- **Realm 级 `re_registration` 开始生效（`kxed-plugins`：`identity`），破坏性变更**。按被删账号所属 Realm 的规则、全局规则、`erasure.default_re_registration` 依次取值。`IdentityPolicy::re_registration_policy_for` 增加首个参数 `realm_id`。迁移见[升级指南](docs/how-to/UPGRADING.md#统一身份的配置与钩子)。
+
+- **紧急吊销 Realm 时一并吊销 API key（`kxed-plugins`：`identity`），破坏性变更**。`emergency_revoke_realm` 与 `SqlIdentityStore::revoke_realm_all_before_in_tx` 在同一事务里把该 Realm 用户名下有效的 API key 置为已吊销，此前这些 key 仍可使用。签发途中账号被停用、改密或吊销时，`issue_api_key` 吊销刚建的 key 并返回 `conflict`（HTTP 409）。用 key 的脚本和机器账号要重新签发。返回值仍是受影响的用户数。迁移见[升级指南](docs/how-to/UPGRADING.md#紧急吊销与游客清理按-realm-生效)。
+
+- **过期游客按 Realm 分开清理（`kxed-plugins`：`identity`），破坏性变更**。此前按 `default_realm` 的 `expire_cleanup_days` 删除全部 Realm 的游客。现在 `identity-cleanup` 遍历 `identity.policy.realms` 与 `default_realm`，各用各的天数，天数为 0 的不清理，没写进配置的 Realm 也不再清理。`IdentityStore::purge_expired_guests` 与 `SqlIdentityStore::purge_expired_guests_in_tx` 增加 `realm_id` 参数。内存后端清理游客时一并删除凭据，与 SQL 后端一致。迁移见[升级指南](docs/how-to/UPGRADING.md#紧急吊销与游客清理按-realm-生效)。
+
+- **严格的路由授权声明检查覆盖主路由表的组、域名组与挂载路由，并真正阻止启动（`kxed`：`http`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#路由授权声明在启动时检查)。
+  - 调用 `Router::require_route_auth_decls()` 后，有 HTTP 路由缺声明、动作 ID 为空或公开理由为空时，`App::start` 与 `config check` 都失败，一条报错列出全部有问题的路由。此前只有 `Router::into_http` 会拒绝。`App::http_listener` 与插件 `register_http_listener` 的独立监听不在检查范围内。
+  - `group`、`host`、`hosts`、`host_from_config`、`host_pattern` 闭包里的路由，以及 `nest_http`、`merge_http`、`map_http`、`App::http_router` 挂进来的 `CoreRouter` 路径，都进 `route_auth_decls()` 清单。域名组的路径前带域名。
+  - `require_route_auth_decls()` 只在顶层 `Router` 上，写在组的闭包里编译失败。此前在组内调用没有效果。
+  - 紧跟在 `group`、`host`、`ws`、`fallback` 后面的声明是启动错误，不再标到更早的路由上。`resource` 后面的声明标记这次登记的全部动作。
+  - `CoreRouter` 新增 `paths()`，按字典序列出已登记的路径。
+
+- **删除账号、签发 API key 和修改提现 PIN 要先完成近期验证（`kxed-plugins`：`identity`），破坏性变更**。标准路由 `/account/delete`、`POST /api-keys` 和账号已有 PIN 时的 `/pin/set`，在会话没有近期验证时返回 403 `recent_auth_required`，没有确认手段的游客删除账号除外。`/recent-auth/confirm` 新增 `otp_code` 与 `identity_id`，没有密码和两步验证的账号用发到本人已验证手机或邮箱的验证码确认。迁移见[升级指南](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证)。
+
+- **添加登录手段要先完成近期验证（`kxed-plugins`：`identity`），破坏性变更**。`/totp/begin`、`/passkey/register` 和自助的 `/identities/bind`、`/identities/unbind`、`/identities/primary`，在账号有密码、两步验证或已验证的手机、邮箱时，要求会话近期验证过，否则返回 403 `recent_auth_required`。一样都没有的账号不受影响。此前拿到会话的人可以加上自己的验证器或邮箱，再用它通过近期验证。迁移见[升级指南](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证)。
+
+- **未验证的手机和邮箱不能用来重置密码（`kxed-plugins`：`identity`），破坏性变更**。`/password/reset` 遇到未验证的标识返回 404，与账号不存在相同。迁移见[升级指南](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证)。
+
+- **提现 PIN 输错达到 `max_failures` 后开始退避（`kxed-plugins`：`identity`），破坏性变更**。`verify_withdrawal_pin` 与 `/pin/verify` 此前不限次，现在按登录的阶梯等待，期间返回 `rate_limited`（HTTP 429）。失败数与登录分开，只在本进程内累计，同时提交的请求也逐个计数。`credentials.withdrawal_pin.max_failures` 写成 `0` 时启动失败。迁移见[升级指南](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证)。
+
 - **基础层把标题与段落的外边距归零（`kxed-livecell`：`web`），破坏性变更**。`h1` 到 `h6`、`p`、`dl`、`dd`、`figure` 默认没有外边距。应用手写的内容（说明文字、自定义页面、富内容展示区）需要段落间距时，在自己的类上写 `margin`。
 
 - **带 `kxed-` 类名的列表与按钮不再用浏览器默认外观（`kxed-livecell`：`web`），破坏性变更**。`ul`、`ol` 没有项目符号与缩进，`button` 没有边框与底色。自己的元素借用了 `kxed-` 类名又需要默认外观时，补 `list-style`、`padding`、`border` 与 `background`。
@@ -1625,6 +1652,10 @@
 
 ### 修复
 
+- **来源会话失效后，它签发的换票不能再用（`kxed-plugins`：`identity`）**。`exchange_session_ticket` 与 `/session/exchange` 此前不查来源会话，登出或紧急吊销前签的票据在有效期内仍能换出新会话。现在返回 `invalid_login_challenge`（HTTP 401）。
+- **恢复账号时逐条检查再注册策略（`kxed-plugins`：`identity`）**。同一标识先后在几个 Realm 删除过时，`reopen_erased_account` 此前只看第一条记录。现在任一被删账号的策略是 `Forbid` 就返回 `identity_retired`。
+- **近期验证记录过期后释放内存（`kxed-plugins`：`identity`）**。此前每个确认过的会话都留下一条记录，直到进程退出。
+- **恢复码与动态码在账户退避期内不再核对（`kxed-plugins`：`identity`）**。`verify_totp_or_recovery_for_user` 此前只记失败、不查退避，近期验证、停用两步验证和两步验证登录可以不限次试码。现在限次期间返回 429。开了两步验证的账号，密码验对不再清零失败数，动态码或恢复码验对才清零，重新登录也不能多试。
 - **近期验证输错密码计入账户退避（`kxed-plugins`：`identity`）**。`POST /api/auth/recent-auth/confirm` 原先不计失败次数，现在与改密入口一致，触发限次时返回 429。
 - **账户登录退避告警可以触发（`kxed-plugins`：`identity`）**。新增指标 `kxed_identity_login_limit_saturation_total{limit="account"}`；查询无人导出指标的 `KxedFlyLoginLimitSaturated` 改为 `KxedIdentityLoginLimitSaturated`，按告警名配置的路由与静默要同步改。
 - **旧 Fly 账户用默认选项迁移后可以按用户名登录（`kxed-plugins`：`identity`）**。`LegacyFlyMigrateOptions::default()` 的 `scope_key` 由 `default` 改为默认用户名规则的 `global`；用户名规则固定为 `default` 范围的应用要显式写 `scope_key`。

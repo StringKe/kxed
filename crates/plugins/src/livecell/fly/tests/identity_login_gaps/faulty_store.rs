@@ -138,8 +138,8 @@ impl IdentityStore for FaultyFindStore {
     ) -> Bf<'a, u64> {
         self.inner.revoke_realm_all_before(r, b, reason, a)
     }
-    fn purge_expired_guests<'a>(&'a self, b: UtcTimestamp, n: u64) -> Bf<'a, u64> {
-        self.inner.purge_expired_guests(b, n)
+    fn purge_expired_guests<'a>(&'a self, r: &'a str, b: UtcTimestamp, n: u64) -> Bf<'a, u64> {
+        self.inner.purge_expired_guests(r, b, n)
     }
     fn insert_identity<'a>(&'a self, i: UserIdentity) -> Bf<'a, UserIdentity> {
         self.inner.insert_identity(i)

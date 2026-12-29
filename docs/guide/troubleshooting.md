@@ -74,6 +74,7 @@
 | `Router::route` 收到 axum 的 `MethodRouter` | 误导入了 `axum::routing::get` | 改用 `kxed::prelude::*` 里的 `get`、`post` |
 | 租户实体的同名方法参数不对 | `#[kxed::tenant]` 实体查询漏传了第一个租户参数 | 改成 `Entity::find(&ctx)?`、`model.update(&ctx, &db)` |
 | `group` 闭包里找不到 `map_http` | `map_http`、`merge_http`、`fallback` 只在顶层 `Router` 可用 | 移到 `.group(..)` 外面，加中间件直接用 `.layer(..)` |
+| `group` 闭包里找不到 `require_route_auth_decls` | 这个开关管整个应用，只在顶层 `Router` 可用 | 移到 `App::routes` 闭包的顶层调用一次，组内路由会一并检查 |
 | Command 派生与实现对不上 | 写了 `#[derive(Command)]` 没写 `impl Command`，或字段未实现 `FromStr` | 补齐 `impl Command`，命令行参数换成支持 `FromStr` 的类型 |
 | 局部变量与 Procedure 同名 | 函数内 `let` 变量名与 `#[query]` / `#[mutation]` 函数同名报 E0308/E0530 | 把函数内的局部变量换个名字 |
 

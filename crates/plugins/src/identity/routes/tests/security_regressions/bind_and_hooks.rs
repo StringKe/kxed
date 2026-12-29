@@ -1,4 +1,4 @@
-use super::{send_json, test_handle, test_handle_with_hooks};
+use super::{confirm_password, send_json, test_handle, test_handle_with_hooks};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::config::IdentityConfig;
 use crate::identity::error::IdentityError;
@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn bind_identity_without_verification_stays_unverified_and_cannot_login_or_claim_oidc() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let handle = test_handle(IdentityConfig::default());
 
     // 默认路由不开放自助身份绑解绑。
@@ -69,6 +70,7 @@ async fn bind_identity_without_verification_stays_unverified_and_cannot_login_or
         .prefix("/api/auth")
         .allow_self_service_identities()
         .build();
+    confirm_password(&app, &token, "StrongPassword#123").await;
     let (st, bound) = send_json(
         &app,
         Method::POST,
@@ -233,6 +235,7 @@ impl IdentityHooks for GuardedIdentityHooks {
 
 #[tokio::test]
 async fn identity_bind_and_unbind_invoke_hooks_and_record_auth_events() {
+    let _clock = crate::identity::tests::shared_clock_guard().await;
     let handle = test_handle_with_hooks(
         IdentityConfig::default(),
         Some(Arc::new(GuardedIdentityHooks)),
@@ -271,6 +274,8 @@ async fn identity_bind_and_unbind_invoke_hooks_and_record_auth_events() {
     assert_eq!(st, StatusCode::OK);
     let uid: i64 = login["user"]["id"].as_str().unwrap().parse().unwrap();
     let token = login["access_token"].as_str().unwrap().to_owned();
+
+    confirm_password(&app, &token, "StrongPassword#123").await;
 
     // 绑定违规保留前缀用户名：被 before_bind_identity 钩子拦截 403。
     let (st_blocked, _) = send_json(

@@ -169,7 +169,19 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
     assert_eq!(oauth_ok["user"]["realm_id"], "c_global");
     let _ = csrf_cookie;
 
-    // c_global 邮箱注销后按 ReopenOriginalAfterCooldown 恢复原 user_id。
+    // 有密码的账号先确认密码才能注销；c_global 邮箱注销后按 ReopenOriginalAfterCooldown 恢复原 user_id。
+    app.client()
+        .post("/global/auth/account/delete")
+        .header("cookie", &global_cookie)
+        .json(&json!({ "reason": "member_request" }))
+        .await
+        .assert_status(403);
+    app.client()
+        .post("/global/auth/recent-auth/confirm")
+        .header("cookie", &global_cookie)
+        .json(&json!({ "password": "StrongPassword!123" }))
+        .await
+        .assert_status(200);
     app.client()
         .post("/global/auth/account/delete")
         .header("cookie", &global_cookie)
@@ -190,7 +202,35 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
         .json();
     assert_eq!(reopened["user"]["id"].as_str().unwrap(), guest_user_id);
 
-    // c_in 手机号注销后按 AllowNewAccount 注册为全新 user_id。
+    // 没有密码的账号用发到本人手机的验证码确认；c_in 手机号注销后按 AllowNewAccount 注册为全新 user_id。
+    let in_me: Value = app
+        .client()
+        .get("/in/auth/me")
+        .header("cookie", &in_cookie)
+        .await
+        .assert_status(200)
+        .json();
+    let confirm_issued: Value = app
+        .client()
+        .post("/demo/otp/issue")
+        .json(&json!({
+            "purpose": "recent_auth",
+            "realm_id": "c_in",
+            "identity_type": "phone",
+            "identifier": "+919876543210"
+        }))
+        .await
+        .assert_status(200)
+        .json();
+    app.client()
+        .post("/in/auth/recent-auth/confirm")
+        .header("cookie", &in_cookie)
+        .json(&json!({
+            "otp_code": confirm_issued["code"],
+            "identity_id": in_me["identities"][0]["id"]
+        }))
+        .await
+        .assert_status(200);
     app.client()
         .post("/in/auth/account/delete")
         .header("cookie", &in_cookie)

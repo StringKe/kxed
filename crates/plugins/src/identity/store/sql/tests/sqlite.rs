@@ -382,7 +382,7 @@ async fn sqlite_core_crud_unique_locks_join_renew_and_purge() {
         .unwrap();
     assert_eq!(
         store
-            .purge_expired_guests(ts(1_760_099_999), 10)
+            .purge_expired_guests("main", ts(1_760_099_999), 10)
             .await
             .unwrap(),
         1

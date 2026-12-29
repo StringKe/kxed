@@ -1,6 +1,6 @@
 //! 运维 CLI、配置校验、标识归一化、发号器、提现 PIN 与事件转发单元测试。
 
-use super::{TestIdentityHarness, default_test_config};
+use super::{SerialClock, TestIdentityHarness, default_test_config};
 use crate::identity::cli::IdentityCliOps;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::IdentityConfig;
@@ -20,6 +20,7 @@ use kxed_core::event_bus::{
 use kxed_core::testing::CapturedLogs;
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use std::sync::Arc;
+use std::time::Duration;
 
 struct UnavailableEmitter;
 
@@ -225,6 +226,66 @@ async fn withdrawal_pin_and_recent_auth_window() {
     );
 }
 
+#[tokio::test]
+async fn expired_recent_auth_records_are_dropped() {
+    let clock = SerialClock::lock().await;
+    let mut cfg = default_test_config();
+    let admin = cfg.policy.realms.get_mut("admin").unwrap();
+    admin.sessions.as_mut().unwrap().recent_auth_ttl_secs = 1200;
+    let h = TestIdentityHarness::with_store_and_config(
+        Arc::new(crate::identity::store::MemoryIdentityStore::new()),
+        cfg,
+    );
+    h.service.mark_recent_auth(1);
+    clock.advance(Duration::from_secs(700));
+    h.service.mark_recent_auth(2);
+    assert!(
+        h.service.require_recent_auth(1, "admin").is_ok(),
+        "the longest realm window still needs the record"
+    );
+    clock.advance(Duration::from_secs(600));
+    h.service.mark_recent_auth(3);
+    let kept: Vec<i64> = h.service.recent_auth.lock().keys().copied().collect();
+    assert!(!kept.contains(&1) && kept.len() == 2, "{kept:?}");
+}
+
+#[tokio::test]
+async fn withdrawal_pin_backs_off_apart_from_login_and_clears_on_success() {
+    let clock = SerialClock::lock().await;
+    let mut cfg = default_test_config();
+    cfg.policy.credentials.withdrawal_pin.max_failures = 3;
+    let h = TestIdentityHarness::with_store_and_config(
+        Arc::new(crate::identity::store::MemoryIdentityStore::new()),
+        cfg,
+    );
+    let (email, password) = ("pin-guess@example.com", "Pass#202612");
+    let (user, _) = h
+        .register_email("member", email, password, true)
+        .await
+        .expect("register");
+    let pin = |text: &str| SecretString::from(text.to_owned());
+    h.service
+        .set_withdrawal_pin(user.id, &pin("654321"), &AuditActorStamp::system())
+        .await
+        .expect("set pin");
+    let verify = async |text: &str| h.service.verify_withdrawal_pin(user.id, &pin(text)).await;
+
+    for _ in 0..3 {
+        assert!(!verify("000000").await.expect("wrong pin"));
+    }
+    h.login_email("member", email, password, IssueSessionOptions::default())
+        .await
+        .expect("pin failures do not block login");
+    assert!(matches!(
+        verify("654321").await,
+        Err(IdentityError::RateLimited { .. })
+    ));
+    clock.advance(Duration::from_secs(3));
+    assert!(verify("654321").await.expect("backoff elapsed"));
+    assert!(!verify("000000").await.expect("wrong pin"));
+    assert!(verify("654321").await.expect("success cleared failures"));
+}
+
 #[test]
 fn normalize_public_id_and_config_validation() {
     let email = normalize_identifier(&IdentityType::Email, " Alice@Example.COM ").unwrap();
@@ -256,6 +317,15 @@ fn normalize_public_id_and_config_validation() {
     bad_cfg.policy.sessions.web.absolute_ttl_secs = 900;
     bad_cfg.table_prefix = "bad-prefix!".to_owned();
     assert!(bad_cfg.validate().is_err());
+
+    let mut role_mfa = IdentityConfig::default();
+    role_mfa.policy.credentials.totp.required_for_roles = vec!["admin".to_owned()];
+    let err = role_mfa.validate().unwrap_err().to_string();
+    assert!(err.contains("required_for_roles"), "{err}");
+
+    let mut unlimited_pin = IdentityConfig::default();
+    unlimited_pin.policy.credentials.withdrawal_pin.max_failures = 0;
+    assert!(unlimited_pin.validate().is_err());
 
     let err = IdentityError::AccountErasedRecently {
         retry_after_days: 5,

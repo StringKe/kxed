@@ -1,4 +1,4 @@
-//! 同步扩展钩子：风控/人机校验 `before_auth_action`、1:1 `<p>_user_profiles` 事务联动与软删恢复清权钩子。
+//! 同步扩展钩子：风控/人机校验 `before_auth_action`、注销与绑定解绑前置校验、软删恢复清权钩子。
 
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
@@ -46,7 +46,7 @@ pub enum RiskDecision {
     Deny { reason: String },
 }
 
-/// 统一身份同步扩展钩子：只承载必须同步拦截或同事务联动的业务扩展点。
+/// 统一身份同步扩展钩子：只承载必须同步拦截或同步执行的业务扩展点。
 pub trait IdentityHooks: Send + Sync + 'static {
     /// 认证前置风控/人机/异地 Step-Up 裁决钩子（默认放行）。
     fn before_auth_action<'a>(
@@ -87,27 +87,6 @@ pub trait IdentityHooks: Send + Sync + 'static {
     /// 恢复软删或注销账号后触发的强制清权回调（清空旧角色、直接权限与超管标记，从零权限起步）。
     fn on_reopen_clear_permissions<'a>(
         &'a self,
-        _user: &'a User,
-    ) -> BoxFuture<'a, Result<(), IdentityError>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    /// 业务 1:1 `<p>_user_profiles` 事务内创建钩子（与 `<p>_users` 写入同事务提交或回滚）。
-    #[cfg(feature = "seaorm")]
-    fn on_user_created_in_tx<'a>(
-        &'a self,
-        _tx: &'a sea_orm::DatabaseTransaction,
-        _user: &'a User,
-        _display_name: Option<&'a str>,
-    ) -> BoxFuture<'a, Result<(), IdentityError>> {
-        Box::pin(async { Ok(()) })
-    }
-
-    /// 业务 1:1 `<p>_user_profiles` 事务内匿名化钩子（注销时清空联系方式等个人敏感资料）。
-    #[cfg(feature = "seaorm")]
-    fn on_user_erased_in_tx<'a>(
-        &'a self,
-        _tx: &'a sea_orm::DatabaseTransaction,
         _user: &'a User,
     ) -> BoxFuture<'a, Result<(), IdentityError>> {
         Box::pin(async { Ok(()) })

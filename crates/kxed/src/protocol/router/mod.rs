@@ -22,6 +22,7 @@ use super::methods::{self, IntoMethodRoute};
 use crate::AppErr;
 use crate::protocol::{Socket, Ws};
 use crate::server::WsRoute;
+use auth_decl::nested_paths;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
@@ -205,8 +206,12 @@ impl<Scope> Router<Scope> {
         let Some(path) = self.full_path(path) else {
             return self;
         };
+        let paths = nested_paths(&path, &router);
         match self.inner.try_nest(&path, router) {
-            Ok(()) => self.table.push(RouteInfo::mount(path.as_str())),
+            Ok(()) => {
+                self.table.push(RouteInfo::mount(path.as_str()));
+                self.list_mounted(paths);
+            }
             Err(reason) => self
                 .startup_errors
                 .push(format!("conflicting http router: {reason}")),
@@ -260,6 +265,7 @@ impl<Scope> Router<Scope> {
             get: None,
             protocols: protocols.to_vec(),
         });
+        self.last_auth_decl_count = 0;
         self
     }
 

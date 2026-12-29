@@ -197,7 +197,7 @@ impl IdentityService {
         Ok((upgraded, inserted))
     }
 
-    /// 定时分批清理超过 `expire_cleanup_days` 未转正且无活跃会话的过期游客主体；`expire_cleanup_days == 0` 时跳过清理。
+    /// 分批清理该 Realm 下超过其 `expire_cleanup_days` 未转正且无活跃会话的过期游客主体；`expire_cleanup_days == 0` 时跳过清理。
     pub async fn purge_expired_guests(
         &self,
         realm_id: &str,
@@ -211,7 +211,9 @@ impl IdentityService {
             return Ok(0);
         }
         let cutoff = UtcTimestamp::now().checked_sub(Duration::from_secs(days * 86_400));
-        self.store.purge_expired_guests(cutoff, batch_size).await
+        self.store
+            .purge_expired_guests(realm_id, cutoff, batch_size)
+            .await
     }
 
     #[allow(clippy::too_many_arguments)]

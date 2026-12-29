@@ -12,6 +12,7 @@ struct LimiterState {
     ip_hits: HashMap<String, VecDeque<Instant>>,
     pair_hits: HashMap<String, VecDeque<Instant>>,
     user_backoff: HashMap<i64, UserBackoff>,
+    pin_backoff: HashMap<i64, UserBackoff>,
     guest_ip_hits: HashMap<String, VecDeque<Instant>>,
 }
 
@@ -63,35 +64,15 @@ impl IdentityRateLimiter {
             let pair_key = format!("{ip_key}|{scope_identifier}");
             check_sliding_window(&mut guard.pair_hits, &pair_key, 10, window, now)?;
         }
-        if let Some(uid) = user_id
-            && let Some(backoff) = guard.user_backoff.get(&uid)
-            && now < backoff.blocked_until
-        {
-            let wait = backoff
-                .blocked_until
-                .saturating_duration_since(now)
-                .as_secs()
-                .max(1);
-            return Err(IdentityError::RateLimited {
-                retry_after_secs: wait,
-            });
+        match user_id {
+            Some(uid) => check_backoff(&guard.user_backoff, uid, now),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// 记录一次主体级认证失败，按 5 次后阶梯退避（2s/4s/8s/... 最大 300s），防账号锁死 DoS。
     pub fn record_user_failure(&self, user_id: i64) {
-        let now = kxed_core::clock::instant();
-        let mut guard = self.state.lock();
-        let entry = guard.user_backoff.entry(user_id).or_insert(UserBackoff {
-            consecutive_failures: 0,
-            blocked_until: now,
-        });
-        entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
-        if entry.consecutive_failures >= 5 {
-            let exp = (entry.consecutive_failures - 5).min(8);
-            let secs = (2u64 << exp).min(300);
-            entry.blocked_until = now + Duration::from_secs(secs);
+        if record_backoff(&mut self.state.lock().user_backoff, user_id, 5) {
             count_account_backoff(1);
             tracing::warn!(user_id, "identity account login backoff reached the limit");
         }
@@ -100,6 +81,28 @@ impl IdentityRateLimiter {
     /// 认证成功后清除该主体的阶梯退避计数。
     pub fn clear_user_failures(&self, user_id: i64) {
         self.state.lock().user_backoff.remove(&user_id);
+    }
+
+    /// 提现 PIN 的失败单独计数：与登录共用时，一次成功登录就会清掉 PIN 的失败数。
+    /// 在同一把锁里查退避并先记一次失败，并发请求因此不能一起通过检查；验对后调 [`Self::clear_pin_failures`]。
+    /// 返回这次若验错是否进入退避。计数只在本进程内，多实例下可试次数按实例数放大。
+    pub(crate) fn begin_pin_attempt(
+        &self,
+        user_id: i64,
+        max_failures: u32,
+    ) -> Result<bool, IdentityError> {
+        let now = kxed_core::clock::instant();
+        let mut guard = self.state.lock();
+        check_backoff(&guard.pin_backoff, user_id, now)?;
+        Ok(record_backoff(
+            &mut guard.pin_backoff,
+            user_id,
+            max_failures,
+        ))
+    }
+
+    pub(crate) fn clear_pin_failures(&self, user_id: i64) {
+        self.state.lock().pin_backoff.remove(&user_id);
     }
 
     /// 游客惰性建号 IP 限流（防爬虫短时间灌爆垃圾 `guest` 行）。
@@ -133,6 +136,39 @@ fn count_account_backoff(hits: u64) {
     metrics::counter!("kxed_identity_login_limit_saturation_total", "limit" => "account")
         .increment(hits);
     let _ = hits;
+}
+
+fn check_backoff(
+    map: &HashMap<i64, UserBackoff>,
+    user_id: i64,
+    now: Instant,
+) -> Result<(), IdentityError> {
+    match map.get(&user_id) {
+        Some(backoff) if now < backoff.blocked_until => Err(IdentityError::RateLimited {
+            retry_after_secs: backoff
+                .blocked_until
+                .saturating_duration_since(now)
+                .as_secs()
+                .max(1),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// 失败数加一，达到 `max_failures` 后按阶梯退避；返回这次是否进入退避。
+fn record_backoff(map: &mut HashMap<i64, UserBackoff>, user_id: i64, max_failures: u32) -> bool {
+    let now = kxed_core::clock::instant();
+    let entry = map.entry(user_id).or_insert(UserBackoff {
+        consecutive_failures: 0,
+        blocked_until: now,
+    });
+    entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
+    let Some(over) = entry.consecutive_failures.checked_sub(max_failures) else {
+        return false;
+    };
+    let secs = (2u64 << over.min(8)).min(300);
+    entry.blocked_until = now + Duration::from_secs(secs);
+    true
 }
 
 fn check_sliding_window(
