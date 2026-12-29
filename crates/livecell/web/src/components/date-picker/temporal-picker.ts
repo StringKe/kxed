@@ -1,5 +1,6 @@
 import { clamp } from '#runtime/dom/decimal'
 import { setFieldValue } from '#runtime/dom/field-write'
+import { temporalDisplayText } from '#runtime/dom/optimistic-value'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 时间与日期时间面板的点击合成：值写进隐藏载体并派发 input/change，触发按钮里的文字同步重画，替代浏览器原生 time/datetime-local 弹窗。
@@ -27,11 +28,6 @@ export function composeDateTime(current: string, fallbackDate: string, time: str
   const datePart = current.split('T')[0]?.trim()
   const date = /^\d{4}-\d{2}-\d{2}$/.test(datePart || '') ? datePart : fallbackDate
   return date ? `${date}T${time}` : time
-}
-
-// 与服务端 TemporalKind::display_text 同形：日期时间的 `T` 换成空格，其余按值原样显示。
-function temporalDisplayText(value: string) {
-  return value.replace('T', ' ')
 }
 
 function readTimeParts(raw: string) {
@@ -136,11 +132,24 @@ function timeEvent(root: HTMLElement, event: Event) {
   commitTemporal(root, input, next)
 }
 
-// DatePicker 快捷芯片与无 WS 静态演示页下的日格点击兜底；存在 livecell page 时交由服务端 $field.* 接管。
+function syncDays(root: HTMLElement, value: string) {
+  const days = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-date]'))
+  const picked = days.find((day) => day.dataset.kxedDate === value.split('T')[0])
+  for (const day of days) {
+    day.parentElement?.setAttribute('aria-selected', day === picked ? 'true' : 'false')
+    if (picked) day.tabIndex = day === picked ? 0 : -1
+  }
+}
+
+// 载体改值（选时刻、Esc 还原）后重画日格；DatePicker 快捷芯片与无 WS 静态演示页下的日格点击兜底，存在 livecell page 时交由服务端 $field.* 接管。
 function dateEvent(root: HTMLElement, event: Event) {
-  if (event.type !== 'click' || !(event.target instanceof Element)) return
+  if (!(event.target instanceof Element)) return
   const input = valueCarrier(root)
   if (!input || input.disabled || input.readOnly) return
+  if (event.type !== 'click') {
+    if (event.target === input) syncDays(root, input.value)
+    return
+  }
   const preset = event.target.closest<HTMLButtonElement>('button[data-kxed-time-preset]')
   if (preset && !preset.disabled && !root.hasAttribute('data-livecell-time-picker')) {
     return commitTemporal(root, input, preset.dataset.kxedTimePreset ?? '')
@@ -151,10 +160,6 @@ function dateEvent(root: HTMLElement, event: Event) {
   const picked = day.dataset.kxedDate ?? ''
   if (!picked) return
   const value = root.dataset.kxedTimeMode === 'datetime' ? `${picked}T${input.value.split('T')[1] || '00:00'}` : picked
-  for (const peer of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-date]'))) {
-    peer.parentElement?.setAttribute('aria-selected', peer === day ? 'true' : 'false')
-    peer.tabIndex = peer === day ? 0 : -1
-  }
   commitTemporal(root, input, value)
 }
 
@@ -162,7 +167,7 @@ export const temporalPickerPlugin: KxedPlugin = {
   name: 'kxed:temporal-picker',
   setup(kxed) {
     const time = kxed.directive('time-picker', ['click', 'input', 'change'], (root, event) => timeEvent(root, event))
-    const date = kxed.directive('date-picker', ['click'], (root, event) => dateEvent(root, event))
+    const date = kxed.directive('date-picker', ['click', 'input', 'change'], (root, event) => dateEvent(root, event))
     return () => {
       time()
       date()

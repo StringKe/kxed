@@ -4,9 +4,9 @@ import type { CommandTag } from '#runtime/protocol/index'
 import { FIELD_PREFIX, fieldPathSegments } from '#runtime/dom/field-path'
 import type { BindableElement } from '#runtime/dom/field-value'
 import { writeFieldValue } from '#runtime/dom/field-write'
-import { clickPeers, labelElements, labelOf, setSelected, Snapshot, updatePeers, writeLabel } from '#runtime/dom/optimistic-dom'
+import { clickPeers, dateTimeTexts, labelElements, labelOf, setSelected, Snapshot, updatePeers, writeLabel } from '#runtime/dom/optimistic-dom'
 import { flashRollback, showOptimisticRollbackNotice } from '#runtime/ui/optimistic-toast'
-import { FIELD_TOGGLE, nextFieldValue, sameValue, selectedIn } from '#runtime/dom/optimistic-value'
+import { FIELD_TOGGLE, nextFieldValue, sameValue, selectedIn, temporalDisplayText } from '#runtime/dom/optimistic-value'
 
 export interface OptimisticStore {
   get(path: string): unknown
@@ -23,6 +23,15 @@ export interface Plan {
   notifyOnRollback?: boolean
 }
 
+// seen 是上次写完后从控件读回的值，控件读数与它不同就是之后又被改过；origin 是第一次点选前的值，送出后服务端持有哪个值不再确定，置空。
+interface LocalValue {
+  method: string
+  value: unknown
+  label?: string
+  seen: unknown
+  origin: { value: unknown } | null
+}
+
 const CONTROL_ATTRS = ['aria-checked', 'aria-pressed', 'aria-selected'] as const
 
 // 一次乐观写入。done 与 fail 由调用方按命令结算接上；respond 由回执应用在 morph 之前调用。
@@ -32,6 +41,9 @@ export class OptimisticOp implements CommandTag {
   readonly plan: Plan
   readonly before = new Snapshot()
   responded = false
+  // 写完后从控件读回的值；在途期间控件被别的途径改过就不再重放。
+  seen: unknown
+  overtaken = false
 
   constructor(owner: OptimisticFields, path: string, plan: Plan) {
     this.#owner = owner
@@ -41,6 +53,7 @@ export class OptimisticOp implements CommandTag {
 
   respond() {
     this.responded = true
+    this.#owner.confirmLocal([{ path: this.path, value: this.plan.value }])
   }
 
   done() {
@@ -58,7 +71,8 @@ export class OptimisticFields {
   readonly #store: OptimisticStore
   readonly #changed: (path: string) => void
   #ops: OptimisticOp[] = []
-  readonly #localValues = new Map<string, { method: string; value: unknown; label?: string }>()
+  readonly #localValues = new Map<string, LocalValue>()
+  #morphing = false
 
   constructor(store: OptimisticStore, changed: (path: string) => void = () => {}) {
     this.#store = store
@@ -84,12 +98,44 @@ export class OptimisticFields {
     const carriers = this.#store.carriers(op.path)
     for (const carrier of carriers) record?.content(carrier)
     writeFieldValue(carriers, op.plan.value)
+    op.seen = this.#store.get(op.path)
     for (const [peer, selected] of op.plan.peers()) setSelected(peer, selected, record)
-    if (op.plan.label !== undefined) for (const element of labelElements(op.path)) writeLabel(element, op.plan.label, record)
+    this.#writeText(op.path, op.plan.value, op.plan.label, record)
+  }
+
+  #writeText(path: string, value: unknown, label: string | undefined, record: Snapshot | null) {
+    if (label === undefined) return
+    for (const element of labelElements(path)) writeLabel(element, label, record)
+    if (typeof value === 'string') for (const element of dateTimeTexts(this.#store.carriers(path))) writeLabel(element, value === '' ? label : temporalDisplayText(value), record)
+  }
+
+  // 点选之后控件还会被别的途径改值（选时刻、Esc 还原、移除标签、$set）：用到本地值之前先跟上控件，改回点选前的值就不再有本地改动。
+  // DOM 更新途中控件里可能是服务端渲染的值，不能当成用户改的。
+  #follow() {
+    if (this.#morphing) return
+    for (const [path, entry] of this.#localValues) {
+      const carriers = this.#store.carriers(path)
+      if (carriers.length === 0) continue
+      const value = this.#store.get(path)
+      if (sameValue(value, entry.seen)) continue
+      if (entry.origin && sameValue(value, entry.origin.value)) {
+        this.#localValues.delete(path)
+        continue
+      }
+      const shown = [...labelElements(path), ...dateTimeTexts(carriers)].at(0)
+      const label = entry.label === undefined || !shown ? entry.label : (shown.textContent ?? '').trim()
+      this.#localValues.set(path, { ...entry, value, seen: value, label })
+    }
+    const latest = new Map(this.#ops.filter((op) => !op.plan.apply && !op.responded).map((op) => [op.path, op]))
+    for (const [path, last] of latest) {
+      if (this.#store.carriers(path).length === 0 || sameValue(this.#store.get(path), last.seen)) continue
+      for (const op of this.#ops) if (op.path === path) op.overtaken = true
+    }
   }
 
   #replay() {
-    const waiting = this.#ops.filter((op) => !op.responded)
+    this.#morphing = false
+    const waiting = this.#ops.filter((op) => !op.responded && !op.overtaken)
     if (waiting.length === 0 && this.#localValues.size === 0) return
     let touched = false
     for (const [path, entry] of this.#localValues) {
@@ -100,10 +146,11 @@ export class OptimisticFields {
         continue
       }
       writeFieldValue(carriers, entry.value)
+      entry.seen = this.#store.get(path)
       for (const [peer, selected] of clickPeers(entry.method, path).map(([peer, own]) => [peer, selectedIn(entry.method, entry.value, own)] as [HTMLElement, boolean])) {
         setSelected(peer, selected, null)
       }
-      if (entry.label !== undefined) for (const element of labelElements(path)) writeLabel(element, entry.label, null)
+      this.#writeText(path, entry.value, entry.label, null)
       touched = true
     }
     for (const op of waiting) {
@@ -119,10 +166,15 @@ export class OptimisticFields {
     }
     this.#ops = []
     this.#localValues.clear()
+    this.#morphing = false
   }
 
   // 必须在 field store 之后注册：它的 morph.updated 先使控件索引失效，重放才找得到新控件。
   start(hooks: KxedHooks) {
+    hooks.core('morph.updating', () => {
+      this.#follow()
+      this.#morphing = true
+    })
     hooks.core('morph.updated', () => this.#replay())
     hooks.core('page.changed', () => this.#drop())
     hooks.core('runtime.destroyed', () => this.#drop())
@@ -146,17 +198,20 @@ export class OptimisticFields {
   applyLocalField(trigger: HTMLElement, method: string, params: readonly unknown[]) {
     const path = params[0]
     if (typeof path !== 'string' || !fieldPathSegments(path)) return null
-    const next = nextFieldValue(method, this.#store.get(path), params)
+    const before = this.#store.get(path)
+    const next = nextFieldValue(method, before, params)
     if (!next) return null
     const value = next.value
     const label = method === FIELD_TOGGLE ? undefined : labelOf(trigger)
-    this.#localValues.set(path, { method, value, label })
+    this.#follow()
+    const known = this.#localValues.get(path)
     const carriers = this.#store.carriers(path)
     writeFieldValue(carriers, value)
+    this.#localValues.set(path, { method, value, label, seen: this.#store.get(path), origin: known ? known.origin : { value: before } })
     for (const [peer, selected] of clickPeers(method, path).map(([peer, own]) => [peer, selectedIn(method, value, own)] as [HTMLElement, boolean])) {
       setSelected(peer, selected, null)
     }
-    if (label !== undefined) for (const element of labelElements(path)) writeLabel(element, label, null)
+    this.#writeText(path, value, label, null)
     markFormDirty(carriers[0] || trigger)
     this.#store.bump(path)
     this.#changed(path)
@@ -164,6 +219,7 @@ export class OptimisticFields {
   }
 
   confirmLocal(updates: readonly { path: string; value: unknown }[]) {
+    this.#follow()
     for (const item of updates) {
       const path = item.path.startsWith(FIELD_PREFIX) ? item.path.slice(FIELD_PREFIX.length) : item.path
       const entry = this.#localValues.get(path)
@@ -174,6 +230,10 @@ export class OptimisticFields {
   // 把随命令送出的本地字段挂到 CommandTag：回执在 morph 之前调用 respond() 按值释放，避免旧选择盖掉服务端重置/新建/切换记录后的新值；在途改选新值会因值不同而保留。
   attachLocalBatch(updates: readonly { path: string; value: unknown }[], inner: CommandTag | null = null): CommandTag {
     const snapshot = updates.map((u) => ({ path: u.path, value: u.value }))
+    for (const { path } of snapshot) {
+      const entry = this.#localValues.get(path.slice(FIELD_PREFIX.length))
+      if (entry) entry.origin = null
+    }
     return {
       respond: () => {
         inner?.respond()
@@ -183,6 +243,7 @@ export class OptimisticFields {
   }
 
   pendingLocalUpdates(scope: Element | null = null) {
+    this.#follow()
     const out: Array<{ path: string; value: unknown }> = []
     for (const [path, entry] of this.#localValues) {
       if (scope) {

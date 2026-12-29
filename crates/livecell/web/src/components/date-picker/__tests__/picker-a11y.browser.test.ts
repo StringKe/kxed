@@ -1,7 +1,7 @@
-import type { Browser, Locator } from 'playwright-core'
+import type { Browser, Locator, Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { expectAccessible } from '#tests/axe'
-import { launchBrowser, openPage, styles } from '#tests/real-browser'
+import { expectReached, launchBrowser, openPage, styles } from '#tests/real-browser'
 
 let browser: Browser
 beforeAll(async () => {
@@ -80,6 +80,97 @@ it('日格名称是完整日期，今天标为当前日期，选中态在网格�
     await expectFocused(page.getByRole('button', { name: 'Born 2026-02-11' }))
     expect(await page.locator('input[data-kxed-carrier]').inputValue()).toBe('2026-02-11')
     expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+}, 30_000)
+
+const openDateTime = () => {
+  const cell = (date: number) => {
+    const iso = `2026-02-${date}`
+    return `<td aria-selected="false"><button type="button" class="kxed-calendar-day" data-kxed-date="${iso}" data-kxed-day="${iso}" data-livecell-label="${iso}T00:00" data-livecell-click="$field.date" data-livecell-params='["at","${iso}","00:00"]' tabindex="${date === 10 ? 0 : -1}">${date}</button></td>`
+  }
+  const panel = `<div class="kxed-calendar" data-kxed-calendar-view="day" role="dialog" aria-labelledby="f-label" x-show="open"><table class="kxed-calendar-grid" role="grid" aria-label="February 2026"><tbody><tr>${[10, 11, 12].map(cell).join('')}</tr></tbody></table>${column('hour', 'Hours', ['05', '06'], '')}</div>`
+  const field = picker('data-livecell-date-picker data-livecell-time-picker data-kxed-time-mode="datetime"', '', panel).replace('data-kxed-date-text>', 'data-kxed-date-text><span class="kxed-date-input-placeholder">Pick</span>').replace('data-kxed-carrier', 'data-kxed-carrier data-livecell-bind="field:at"')
+  const body = `<main data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">${field}<p id="outside">outside</p><button type="button" data-livecell-click="save">Save</button><script type="application/json" data-livecell-local>["at"]</script></main>`
+  return openPage(browser, body, { files: { '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['post'] }) } } })
+}
+
+it('日期时间点日期后按钮立即回显、所选格带选中语义，点外部关闭保留，Esc 还原', async () => {
+  const opened = await openDateTime()
+  try {
+    const { page } = opened
+    const grid = page.getByRole('grid', { name: 'February 2026', includeHidden: true })
+    const chosen = () => grid.getByRole('gridcell', { selected: true, includeHidden: true }).allTextContents()
+    const carrier = page.locator('input[data-kxed-carrier]')
+    await page.getByRole('button', { name: 'Born Pick' }).click()
+    await grid.getByRole('button', { name: 'Wednesday, February 11, 2026' }).click()
+    const trigger = page.getByRole('button', { name: 'Born 2026-02-11 00:00' })
+    expect(await trigger.count()).toBe(1)
+    expect(await chosen()).toStrictEqual(['11'])
+
+    await page.getByRole('option', { name: '05' }).click()
+    await page.locator('#outside').click()
+    await expectReached(page, '.kxed-calendar', false)
+    expect(await carrier.inputValue()).toBe('2026-02-11T05:00')
+    expect(await chosen()).toStrictEqual(['11'])
+
+    await page.getByRole('button', { name: 'Born 2026-02-11 05:00' }).click()
+    await grid.getByRole('button', { name: 'Thursday, February 12, 2026' }).click()
+    expect(await page.getByRole('button', { name: 'Born 2026-02-12 05:00' }).count()).toBe(1)
+    expect(await chosen()).toStrictEqual(['12'])
+    await page.keyboard.press('Escape')
+    await expectFocused(page.getByRole('button', { name: 'Born 2026-02-11 05:00' }))
+    expect(await carrier.inputValue()).toBe('2026-02-11T05:00')
+    expect(await chosen(), '日格跟着还原后的值').toStrictEqual(['11'])
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+}, 30_000)
+
+// 点保存并取回随它送出的字段更新。
+async function submitted(page: Page) {
+  const [request] = await Promise.all([page.waitForRequest((sent) => sent.method() === 'POST'), page.getByRole('button', { name: 'Save' }).click()])
+  const { updates }: { updates: unknown } = request.postDataJSON()
+  return updates
+}
+
+const updateElsewhere = (page: Page) => page.evaluate(() => window.kxedHooks.morph('p', window.element('#outside'), '<p id="outside">updated</p>'))
+
+it('日期时间选日期再选时刻后，页面别处更新不把时刻打回零点', async () => {
+  const opened = await openDateTime()
+  try {
+    const { page } = opened
+    await page.getByRole('button', { name: 'Born Pick' }).click()
+    await page.getByRole('button', { name: 'Wednesday, February 11, 2026' }).click()
+    await page.getByRole('option', { name: '05' }).click()
+    await updateElsewhere(page)
+    expect(await page.locator('input[data-kxed-carrier]').inputValue()).toBe('2026-02-11T05:00')
+    expect(await page.locator('[data-kxed-date-text]').textContent()).toBe('2026-02-11 05:00')
+
+    await page.locator('#outside').click()
+    await expectReached(page, '.kxed-calendar', false)
+    expect(await submitted(page)).toStrictEqual([{ path: 'field:at', value: '2026-02-11T05:00' }])
+  } finally {
+    await opened.close()
+  }
+}, 30_000)
+
+it('日期时间按 Esc 取消后，页面别处更新不带回被取消的值，提交也不送出它', async () => {
+  const opened = await openDateTime()
+  try {
+    const { page } = opened
+    const trigger = page.getByRole('button', { name: 'Born Pick' })
+    await trigger.click()
+    await page.getByRole('button', { name: 'Wednesday, February 11, 2026' }).click()
+    await page.keyboard.press('Escape')
+    await expectFocused(trigger)
+    await updateElsewhere(page)
+    expect(await page.locator('input[data-kxed-carrier]').inputValue()).toBe('')
+    expect(await trigger.locator('.kxed-date-input-placeholder').textContent()).toBe('Pick')
+    expect(await page.locator('.kxed-calendar [aria-selected="true"]').count()).toBe(0)
+    expect(await submitted(page)).toStrictEqual([{ path: 'field:at', value: '' }])
   } finally {
     await opened.close()
   }

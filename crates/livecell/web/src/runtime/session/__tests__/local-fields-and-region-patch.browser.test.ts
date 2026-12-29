@@ -296,6 +296,36 @@ it('先前命令返回时保留在途的本地重新选择，pendingLocalUpdates
   expect(optimistic.pendingLocalUpdates(fake<Element>(formA))).toStrictEqual([{ path: 'field:a', value: 'A2' }])
 })
 
+it('本地点选之后控件又被改值时，更新后还原的是最后的值与文字；改回点选前的值就不再有本地改动', async () => {
+  const option = (value: string) => `<button id="${value}" type="button" role="option" aria-selected="false" data-livecell-click="$field.select" data-livecell-params='["role","${value}"]' data-livecell-label="${value.toUpperCase()}">${value}</button>`
+  const field = (value: string) => `<form id="f"><input id="role" type="text" hidden data-livecell-bind="field:role" value="${value}"><span id="label" data-livecell-selected-label="role">${value.toUpperCase()}</span>${['a', 'b', 'c'].map(option).join('')}</form>`
+  const { page, close } = await openPage(browser, `<main id="lc-p1" data-livecell-page="p1">${field('a')}<script type="application/json" data-livecell-local>["role"]</script></main>`)
+  try {
+    // edit 模拟组件改完载体派发事件，set 走 `$set`；两者之后都用服务端仍是 a 的整段表单更新。
+    const after = (how: 'edit' | 'set', value: string) =>
+      page.evaluate(
+        ([way, next, html]) => {
+          const carrier = window.element<HTMLInputElement>('#role')
+          window.element('#label').textContent = next.toUpperCase()
+          if (way === 'set') window.$kxed?.fields.set('role', next)
+          else {
+            carrier.value = next
+            carrier.dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          window.kxedHooks.morph('p1', window.element('#f'), html)
+          return [window.element<HTMLInputElement>('#role').value, window.element('#label').textContent, [...document.querySelectorAll('[aria-selected="true"]')].map((element) => element.id)]
+        },
+        [how, value, field('a')] as const,
+      )
+    await page.click('#b')
+    expect(await after('edit', 'c')).toStrictEqual(['c', 'C', ['c']])
+    expect(await after('set', 'b')).toStrictEqual(['b', 'B', ['b']])
+    expect(await after('edit', 'a')).toStrictEqual(['a', 'A', []])
+  } finally {
+    await close()
+  }
+})
+
 it('真实 Chromium 中同一帧的 RegionRemove、RegionMove、RegionInsert 全部应用，desync 为 0', async () => {
   const { page, close } = await openPage(browser, `<div id="lc-p1"><table id="tbl"><tbody id="tb"><tr data-livecell-key="r1"><td>1</td></tr><tr data-livecell-key="r2"><td>2</td></tr><tr data-livecell-key="r3"><td>3</td></tr></tbody></table></div>`)
   try {

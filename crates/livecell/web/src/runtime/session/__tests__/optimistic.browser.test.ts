@@ -68,6 +68,20 @@ it('select 被接受后保留新值，早于本次点击的 morph 不撤销它',
   })
 })
 
+it('命令在途时控件又被改值，更早的 morph 之后不把点击时的值写回来', async () => {
+  await within(statusBody, async (page) => {
+    await page.click('#b')
+    await page.evaluate(() => {
+      const carrier = window.element<HTMLInputElement>('#status')
+      carrier.value = 'c'
+      carrier.dispatchEvent(new Event('input', { bubbles: true }))
+      window.kxedLocal.hooks.emit('morph.updating', {})
+      window.kxedLocal.hooks.emit('morph.updated', {})
+    })
+    expect((await status(page)).value).toBe('c')
+  })
+})
+
 it('本次点击的响应 morph 进来后以服务端值为准，之后的失败不再回滚', async () => {
   await within(statusBody, async (page) => {
     await page.click('#b')

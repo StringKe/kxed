@@ -76,10 +76,14 @@ function restoreControl(element: FormControl, state: NonNullable<Entry['control'
 
 export function setSelected(peer: HTMLElement, selected: boolean, snapshot: Snapshot | null) {
   const text = String(selected)
-  for (const name of STATE_ATTRIBUTES) {
-    if (!peer.hasAttribute(name)) continue
-    snapshot?.attribute(peer, name)
-    peer.setAttribute(name, text)
+  // 日历的选中态在按钮外层的网格单元上。
+  const cell = peer.parentElement?.matches('td[aria-selected]') ? peer.parentElement : null
+  for (const holder of cell ? [peer, cell] : [peer]) {
+    for (const name of STATE_ATTRIBUTES) {
+      if (!holder.hasAttribute(name)) continue
+      snapshot?.attribute(holder, name)
+      holder.setAttribute(name, text)
+    }
   }
   snapshot?.attribute(peer, 'data-livecell-selected')
   peer.setAttribute('data-livecell-selected', text)
@@ -102,6 +106,14 @@ export function labelOf(element: HTMLElement) {
 
 export function labelElements(path: string) {
   return Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-selected-label]')).filter((element) => element.getAttribute('data-livecell-selected-label') === path)
+}
+
+// 日期时间按钮里的文字：要带当前时刻，服务端不标 selected-label，由载体所在的选择器找到。
+export function dateTimeTexts(carriers: readonly Element[]) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-time-picker] [data-kxed-date-text]')).filter((element) => {
+    const picker = element.closest('[data-livecell-time-picker]')
+    return carriers.some((carrier) => picker?.contains(carrier))
+  })
 }
 
 // 与被点元素触发同一动作、作用在同一字段上的全部选项，连同各自的 params[1]。

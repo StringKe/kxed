@@ -22,6 +22,11 @@ export function nextFieldValue(method: string, current: unknown, params: readonl
   return null
 }
 
+// 与服务端 TemporalKind::display_text 同形：日期时间的 `T` 换成空格，其余按值原样显示。
+export function temporalDisplayText(value: string) {
+  return value.replace('T', ' ')
+}
+
 function currentItems(current: unknown): unknown[] | null {
   if (current == null || current === '') return []
   if (Array.isArray(current)) return current

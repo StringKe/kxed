@@ -523,7 +523,7 @@ if !filters::validator().report(&self.form, ctx) {
 | `data-livecell-validate` | 提交按钮、Wizard 的下一步与完成、Fly 保存按钮 | 发送前校验作用域内可见字段，有错不发命令。作用域由 `data-livecell-validate-scope` 或最近的 `<form>` 界定 |
 
 - **独占取值** `$field.toggle` 的 params 可再带一个独占取值数组。选中其中一项会清掉其余取值，选中其他项会清掉这些独占项。
-- **选项与载体** 选项按钮须预渲染 `aria-selected`/`aria-checked`/`aria-pressed` 之一，params 里的路径不含 `field:`。`DateTimePicker` 不写 `data-livecell-selected-label`。隐藏文本框载体须加 `data-kxed-carrier`。
+- **选项与载体** 选项按钮须预渲染 `aria-selected`/`aria-checked`/`aria-pressed` 之一，月历日格写在外层的 `<td>` 上。params 里的路径不含 `field:`。`DateTimePicker` 不写 `data-livecell-selected-label`，按钮文字按载体的新值重画，带上当前时刻。隐藏文本框载体须加 `data-kxed-carrier`。
 - **跳过本地写值** 切换日历视图、Wizard 跳步或发送 `{"$page": true}` 等意图对象时，应设 `data-livecell-optimistic="false"`。
 
 ### 本地联动 visible_when
