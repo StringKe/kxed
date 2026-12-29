@@ -1,25 +1,12 @@
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import type { KxedBrowser } from '#runtime/behavior/contract'
-import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, trapTab, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { completedFor, emitInput, entryTarget, finishLeaveIfStalled, focusLost, focusWhenShown, ownsEvent, trapTab, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface DrawerOptions {
   path: string
   open?: boolean
   live?: boolean
   media?: string
-}
-
-interface DrawerState {
-  kxedShown: boolean
-  kxedReturn: Element | null
-  init(): void
-  destroy(): void
-  kxedOpen(): boolean
-  kxedSet(value: boolean): void
-  kxedSync(): void
-  kxedEscape(event: KeyboardEvent): void
-  kxedTrap(event: KeyboardEvent): void
-  kxedCompleted(event: Event, target: string): void
 }
 
 const PANEL = 'kxedDrawerPanel'
@@ -30,8 +17,8 @@ const SCOPE = '[x-data^="kxedDrawer("]'
 
 // 开合存在 field store：隐藏 input 承载值，set 与服务端 morph 都改它，浏览器与服务端只有一个来源。
 // 成员带 kxed 前缀，抽屉内容里的表达式不会误取到抽屉自己的状态。
-export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: DrawerOptions): Component<DrawerState> {
-  let self: DrawerState & AlpineMagics
+export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: DrawerOptions) {
+  let self: ReturnType<typeof drawer> & AlpineMagics
   let overlayEl: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
   const lifetime = new AbortController()
@@ -64,10 +51,10 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
     stackEntry = null
     modalStack.remove(entry, waitLeave)
   }
-  return {
+  return component({
     // 以服务端开合初始化，页面载入与 morph 都不会被当成一次打开而抢走焦点。
     kxedShown: options.open === true,
-    kxedReturn: null,
+    kxedReturn: null as Element | null,
     init() {
       self = this
       if (self.kxedShown) enterStack()
@@ -82,7 +69,7 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       const value = kxed.fields.get(options.path)
       return value === true || value === 'true'
     },
-    kxedSet(value) {
+    kxedSet(value: boolean) {
       kxed.fields.set(options.path, value)
       if (options.live) emitInput(self.$refs[STATE])
     },
@@ -106,18 +93,18 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
       back?.focus()
     },
     // 筛选弹窗与窄屏抽屉把 Escape 与 Tab 挂在 window 上：焦点丢到 body（点掉的控件被 morph 移除）后仍能关闭、仍被拉回面板。
-    kxedEscape(event) {
+    kxedEscape(event: KeyboardEvent) {
       if (!modalStack.isTop(stackEntry)) return
       if (!ownsEvent(event, resolvePanel()) && !focusLost(event)) return
       // 几层弹窗都在 window 上听 Escape：本层一退栈，排在后面的下一层就成了栈顶，会跟着一起关。
       event.stopImmediatePropagation()
       self.kxedSet(false)
     },
-    kxedTrap(event) {
+    kxedTrap(event: KeyboardEvent) {
       if (modalStack.isTop(stackEntry)) trapTab(event, resolvePanel())
     },
-    kxedCompleted(event, target) {
+    kxedCompleted(event: Event, target: string) {
       if (self.kxedOpen() && completedFor(event, target)) self.kxedSet(false)
     },
-  }
+  })
 }

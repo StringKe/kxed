@@ -13,23 +13,28 @@ export interface AlpineMagics {
   $set?(path: string, value: unknown): void
 }
 
-export type Component<State> = State & ThisType<State & AlpineMagics>
+type Component<State> = State & ThisType<State & AlpineMagics>
+
+// 组件返回的对象包一层，状态类型由对象本身推断，方法里的 this 同时带上 magic。
+export function component<State extends object>(state: Component<State>) {
+  return state
+}
 
 // 排除项对每一种元素都生效。:disabled 覆盖禁用的 fieldset 里的控件，[disabled] 只认元素自己。
 export const FOCUSABLE = ':is(a[href],button,textarea,input:not([type=hidden]),select,details > summary:first-of-type,[contenteditable]:not([contenteditable="false"]),iframe,[tabindex]):not(:disabled,[tabindex="-1"],[inert],[inert] *)'
 
 // 收起的嵌套浮层、x-show 隐藏的元素与折叠分节里的控件都排除，焦点不会被送进看不见的控件。
-export function visibleFocusables(panel: Element): HTMLElement[] {
+export function visibleFocusables(panel: Element) {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(painted).filter(focusableInEditor).filter(radioStop)
 }
 
 // 可编辑区里的链接与再嵌一层的可编辑区不接受焦点，算成一站会让 Tab 停在原地。里面的按钮与输入框接受焦点，仍是一站。
-function focusableInEditor(item: HTMLElement): boolean {
+function focusableInEditor(item: HTMLElement) {
   return !(item.matches('a:not([tabindex]),[contenteditable]:not([tabindex])') && item.isContentEditable && item.parentElement?.isContentEditable)
 }
 
 // 同名单选组只占一站，组内用方向键移动：焦点已在组里时是当前这个，否则是选中项，没有选中项时是第一个。
-function radioStop(item: HTMLElement, _index: number, items: HTMLElement[]): boolean {
+function radioStop(item: HTMLElement, _index: number, items: HTMLElement[]) {
   if (!isRadio(item) || !item.name) return true
   const group = items.filter(isRadio).filter((radio) => radio.name === item.name && radio.form === item.form)
   return item === (group.find((radio) => radio === document.activeElement) ?? group.find((radio) => radio.checked) ?? group[0])
@@ -40,16 +45,16 @@ function isRadio(element: HTMLElement): element is HTMLInputElement {
 }
 
 // 只看布局盒不够：visibility: hidden（侧栏抽屉打开的头一帧）与收起的 details 里的元素都有布局盒，却不接受焦点。
-function painted(element: HTMLElement): boolean {
+function painted(element: HTMLElement) {
   return element.checkVisibility({ visibilityProperty: true })
 }
 
 // 折叠标题与 iframe 只当 Tab 停靠点，不当打开时的落点：表单要从第一个输入框开始填。
-function entries(panel: Element): HTMLElement[] {
+function entries(panel: Element) {
   return visibleFocusables(panel).filter((item) => !item.matches('summary, iframe'))
 }
 
-export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: string): HTMLElement | null {
+export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: string) {
   const element = refs[panel] ?? null
   if (focus === 'panel') return element
   if (focus === 'entry') return entryTarget(element ?? undefined) ?? null
@@ -80,7 +85,7 @@ function finishAnimations(element: Element) {
   }
 }
 
-export function finishStalledAnimations(element: Element | null | undefined) {
+export function finishStalledAnimations(element?: Element | null) {
   if (!(element instanceof HTMLElement)) return
   setTimeout(() => {
     const style = getComputedStyle(element)
@@ -90,7 +95,7 @@ export function finishStalledAnimations(element: Element | null | undefined) {
 }
 
 // 窗口被遮挡时 Alpine x-transition 内部的 requestAnimationFrame 可能停摆，超时后收尾同一次挂起的进出场过渡。
-export function finishLeaveIfStalled(panel: Element | null | undefined, after?: () => void) {
+export function finishLeaveIfStalled(panel?: Element | null, after?: () => void) {
   if (!(panel instanceof HTMLElement)) return
   setTimeout(() => {
     const target = panel as AlpineTransitionHost
@@ -115,19 +120,19 @@ export function finishLeaveIfStalled(panel: Element | null | undefined, after?: 
 
 // 事件起点在本面板内、且中间没有更内层的对话框时才处理按键：嵌套浮层的 keydown 会冒泡，不判定归属时内层 Escape 会连外层一起关掉。
 // 面板自己不是 dialog（窄屏筛选抽屉是 role=search 的表单）时同样成立。
-export function ownsEvent(event: Event, panel: Element | undefined): boolean {
+export function ownsEvent(event: Event, panel?: Element) {
   if (!panel || !(event.target instanceof Element)) return false
   const layer = event.target.closest('[role=dialog],[role=alertdialog]')
   return layer === panel || (panel.contains(event.target) && !(layer && panel.contains(layer)))
 }
 
 // 焦点丢到 body（点掉了自己的控件、元素被 morph 移除）时按键的起点是 body：模态面板仍要响应 Escape 与 Tab。
-export function focusLost(event: Event): boolean {
+export function focusLost(event: Event) {
   return event.target === document.body || event.target === document.documentElement
 }
 
 // 打开时的落点：[data-autofocus]，否则面板内第一个可见的可聚焦元素，都没有时落在面板自己。标题栏关闭键与问号说明不算：问号一聚焦就弹出说明，会盖住弹窗标题。
-export function entryTarget(panel: HTMLElement | undefined): HTMLElement | undefined {
+export function entryTarget(panel?: HTMLElement) {
   if (!panel) return undefined
   const marked = panel.querySelector<HTMLElement>('[data-autofocus]')
   if (marked && painted(marked)) return marked
@@ -135,7 +140,7 @@ export function entryTarget(panel: HTMLElement | undefined): HTMLElement | undef
 }
 
 // 只处理本面板（或焦点丢到 body）的 Tab，嵌套浮层的 Tab 交给内层。
-export function trapTab(event: KeyboardEvent, panel: HTMLElement | undefined) {
+export function trapTab(event: KeyboardEvent, panel?: HTMLElement) {
   if (panel && (ownsEvent(event, panel) || focusLost(event))) cycleTab(event, visibleFocusables(panel))
 }
 
@@ -154,7 +159,7 @@ export function releaseOpen(scope: Element | Document, replace: () => void) {
 }
 
 // 嵌在菜单或对话框里的下拉各占一层，顶层下拉共用 document。
-export function openScope(element: Element): Element | Document {
+export function openScope(element: Element) {
   return element.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') ?? element.ownerDocument
 }
 
@@ -176,6 +181,6 @@ export function completedFor(event: Event, target: string, modalPath?: string) {
   return !!detail && detail.target === target && !!detail.valid && (!modalPath || detail.modalPath === modalPath)
 }
 
-export function emitInput(element: Element | undefined) {
+export function emitInput(element?: Element) {
   if (element) dispatchFieldEvents(element, false)
 }

@@ -1,19 +1,11 @@
 import { watchAttributes } from '#runtime/behavior/watch-attributes'
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
-
-interface OptionFilterState {
-  search: string
-  textRevision: number
-  init(): void
-  destroy(): void
-  matches(item: HTMLElement): boolean
-}
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 // CheckboxList 的本地搜索：选项与分组按自己的 data-kxed-search-text 做大小写无关的子串匹配，搜索词为空时全部显示。
-export function optionFilter(): Component<OptionFilterState> {
-  let self: OptionFilterState & AlpineMagics
+export function optionFilter() {
+  let self: ReturnType<typeof optionFilter> & AlpineMagics
   let texts: MutationObserver | undefined
-  return {
+  return component({
     search: '',
     textRevision: 0,
     init() {
@@ -25,9 +17,9 @@ export function optionFilter(): Component<OptionFilterState> {
     destroy() {
       texts?.disconnect()
     },
-    matches(item) {
+    matches(item: HTMLElement) {
       void self.textRevision
       return (item.dataset.kxedSearchText ?? '').toLowerCase().includes(self.search.toLowerCase())
     },
-  }
+  })
 }

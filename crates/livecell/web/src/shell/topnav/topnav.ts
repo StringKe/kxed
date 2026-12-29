@@ -1,11 +1,11 @@
 import type { KxedBrowser, KxedDispose } from '#runtime/behavior/contract'
-import type { Component } from '#runtime/behavior/alpine'
+import { component } from '#runtime/behavior/alpine'
 import { NARROW } from '#runtime/behavior/breakpoints'
 import { relayout } from '#runtime/behavior/relayout'
 import { scrollEdges, type ScrollEdges } from '#runtime/behavior/scroll-edges'
 
 // 横排放不下时能留在行内的入口个数。「更多」占一个位置，放得下全部入口时不需要它。
-export function visibleCount(widths: readonly number[], gap: number, moreWidth: number, available: number): number {
+export function visibleCount(widths: readonly number[], gap: number, moreWidth: number, available: number) {
   const total = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
   if (total <= available) return widths.length
   const budget = available - moreWidth - gap
@@ -20,14 +20,9 @@ export function visibleCount(widths: readonly number[], gap: number, moreWidth: 
   return count
 }
 
-interface TopnavState {
-  init(): void
-  destroy(): void
-}
-
 // 顶栏横排导航的溢出处理：桌面上放不下的入口从横排里隐藏，并显示它们在「更多」下拉里的副本；
 // 窄屏的入口行改为在行内横向滚动，由 scrollEdges 给出渐隐边缘与箭头。换页的 morph 会把服务端的初始状态写回，随后按新 DOM 重排。
-export function topnav(kxed: KxedBrowser): Component<TopnavState> {
+export function topnav(kxed: KxedBrowser) {
   let root: HTMLElement
   let list: HTMLElement
   let edges: ScrollEdges | null = null
@@ -64,7 +59,7 @@ export function topnav(kxed: KxedBrowser): Component<TopnavState> {
     })
     if (trail) trigger?.setAttribute('data-kxed-trail', 'true')
   }
-  return {
+  return component({
     init() {
       root = this.$el
       const found = root.querySelector<HTMLElement>(':scope > .kxed-topnav-list')
@@ -78,5 +73,5 @@ export function topnav(kxed: KxedBrowser): Component<TopnavState> {
       dispose?.()
       dispose = null
     },
-  }
+  })
 }

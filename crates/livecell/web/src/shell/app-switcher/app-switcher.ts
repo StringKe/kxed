@@ -1,31 +1,11 @@
 import { isRtl } from '#runtime/dom/direction'
 import { NARROW } from '#runtime/behavior/breakpoints'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { claimOpen, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
-
-interface AppSwitcherState {
-  open: boolean
-  query: string
-  empty: boolean
-  readonly openAttr: string
-  readonly hasQuery: boolean
-  init(): void
-  destroy(): void
-  toggle(): void
-  openAt(last: boolean): void
-  close(): void
-  dismiss(): void
-  escape(event: KeyboardEvent): void
-  onSearch(): void
-  clearSearch(): void
-  toggleFolder(event: Event): void
-  panelKey(event: KeyboardEvent): void
-  focusLeave(event: FocusEvent): void
-}
+import { claimOpen, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 const PANEL_GAP = 4
 
-function isNarrow(): boolean {
+function isNarrow() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
 }
 
@@ -41,7 +21,7 @@ function setFolderVisual(folder: HTMLElement, expanded: boolean) {
 }
 
 // 窄屏全高面板里当前应用常落在滚动区底沿，被裁掉一半；打开时只滚面板自己的滚动区，等价 block: 'nearest'。
-function revealCurrent(panel: HTMLElement | undefined) {
+function revealCurrent(panel?: HTMLElement) {
   const body = panel?.querySelector<HTMLElement>('.kxed-fly-app-switcher-body')
   const current = body?.querySelector<HTMLElement>('[aria-current="true"]')
   if (!body || !current) return
@@ -52,7 +32,7 @@ function revealCurrent(panel: HTMLElement | undefined) {
   else if (item.top < box.top) body.scrollTop -= box.top - item.top + PANEL_GAP
 }
 
-function visibleTargets(panel: HTMLElement): HTMLElement[] {
+function visibleTargets(panel: HTMLElement) {
   const nodes = panel.querySelectorAll<HTMLElement>('a.kxed-fly-app-item[href], button.kxed-fly-app-folder-trigger, span.kxed-fly-app-item[role="menuitem"]')
   return Array.from(nodes).filter((el) => !el.hidden && !el.closest('[hidden], [inert]'))
 }
@@ -75,8 +55,8 @@ function verticalNeighbour(items: HTMLElement[], idx: number, dir: 1 | -1): numb
 }
 
 // 多层级/多模式 App 切换器：独立于 kxedMenu，支持桌面端 fixed 定位防裁切、即时客户端搜索、命中自动展开二级目录与键盘漫游。
-export function appSwitcher(): Component<AppSwitcherState> {
-  let self: AppSwitcherState & AlpineMagics
+export function appSwitcher() {
+  let self: ReturnType<typeof appSwitcher> & AlpineMagics
   const manualFolders = new Map<string, boolean>()
   let positioned = false
   let floating: FloatingHandle | null = null
@@ -88,7 +68,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
     if (panel) panel.style.display = 'none'
   }
 
-  const clearNarrowPosition = (panel: HTMLElement | undefined) => {
+  const clearNarrowPosition = (panel?: HTMLElement) => {
     if (!panel) return
     panel.style.top = ''
   }
@@ -192,14 +172,14 @@ export function appSwitcher(): Component<AppSwitcherState> {
     })
   }
 
-  return {
+  return component({
     open: false,
     query: '',
     empty: false,
-    get openAttr() {
+    get openAttr(): string {
       return this.open ? 'true' : 'false'
     },
-    get hasQuery() {
+    get hasQuery(): boolean {
       return this.query.trim().length > 0
     },
     init() {
@@ -237,7 +217,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       if (self.open) self.close()
       else self.openAt(false)
     },
-    openAt(last) {
+    openAt(last: boolean) {
       claimOpen(scope, replace)
       self.open = true
       self.$nextTick(() => {
@@ -252,7 +232,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       self.open = false
       self.$refs.trigger?.focus()
     },
-    escape(event) {
+    escape(event: KeyboardEvent) {
       if (!self.open) return
       event.stopPropagation()
       if (self.query.trim().length > 0) {
@@ -271,7 +251,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       applyFilter()
       self.$refs.search?.focus()
     },
-    toggleFolder(event) {
+    toggleFolder(event: Event) {
       const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
       const folder = target?.closest<HTMLElement>('[data-kxed-app-folder]')
       if (!folder) return
@@ -280,7 +260,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       if (key) manualFolders.set(key, next)
       setFolderVisual(folder, next)
     },
-    panelKey(event) {
+    panelKey(event: KeyboardEvent) {
       if (!self.open) return
       const panel = self.$refs.panel
       if (!panel) return
@@ -303,9 +283,9 @@ export function appSwitcher(): Component<AppSwitcherState> {
       } else if (key === 'End') next = items.length - 1
       items[next]?.focus()
     },
-    focusLeave(event) {
+    focusLeave(event: FocusEvent) {
       const to = event.relatedTarget
       if (self.open && to instanceof Node && !self.$el.contains(to)) self.close()
     },
-  }
+  })
 }

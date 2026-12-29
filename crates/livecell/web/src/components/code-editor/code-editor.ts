@@ -1,15 +1,8 @@
 import { replaceTextRange } from '#runtime/dom/field-write'
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface CodeEditorOptions {
   tab: string
-}
-
-interface CodeEditorState {
-  init(): void
-  destroy(): void
-  paint(): void
-  indent(event: KeyboardEvent): void
 }
 
 interface Prism {
@@ -18,8 +11,8 @@ interface Prism {
 
 // 滚动的是外壳，textarea、高亮层与行号列在里面一起移动；refs 是 input、code 与可选的 gutter。
 // 写 textContent 而不是 innerHTML 是安全边界：代码里的标签永远是文本节点，Prism 只在转义好的文本上加 token。
-export function codeEditor(options: CodeEditorOptions): Component<CodeEditorState> {
-  let self: CodeEditorState & AlpineMagics
+export function codeEditor(options: CodeEditorOptions) {
+  let self: ReturnType<typeof codeEditor> & AlpineMagics
   let root: HTMLElement
   // morph 把 <code> 里的 token 换回纯文本，Alpine 不会为此重跑 init，被 morph 覆盖到的编辑器要重新上色。
   const repaint = (event: Event) => {
@@ -68,7 +61,7 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
     if (gutter) root.style.scrollPaddingInlineStart = `${gutter.offsetWidth + 1}px`
   }
   let lifetime: AbortController | undefined
-  return {
+  return component({
     init() {
       self = this
       root = this.$el
@@ -111,7 +104,7 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
     },
     // Tab 插入缩进，Shift+Tab 去掉行首一级缩进；行首没有缩进可去时不拦截，键盘用户仍能用 Shift+Tab 离开。
     // 经 replaceTextRange 写入，改动进入撤销栈，其 input 事件让上色与 livecell model 收到新值。
-    indent(event) {
+    indent(event: KeyboardEvent) {
       const input = self.$refs.input as HTMLTextAreaElement | undefined
       if (!input) return
       if (releaseTab) {
@@ -134,5 +127,5 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
         replaceTextRange(input, start, input.selectionEnd, options.tab)
       }
     },
-  }
+  })
 }

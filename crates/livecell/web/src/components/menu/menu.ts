@@ -1,35 +1,10 @@
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
 import { menuItems, ROOT } from './menu-keys'
-import { claimOpen, completedFor, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { claimOpen, completedFor, component, finishLeaveIfStalled, focusWhenShown, openScope, releaseOpen, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface MenuOptions {
   trigger?: string
   panel?: string
-}
-
-interface MenuState {
-  open: boolean
-  init(): void
-  destroy(): void
-  toggle(): void
-  openAt(last: boolean): void
-  close(): void
-  dismiss(): void
-  escape(event: KeyboardEvent): void
-  tab(event: KeyboardEvent): void
-  select(event: Event): void
-  completed(event: Event, target: string): void
-}
-
-interface SubmenuState {
-  sub: boolean
-  init(): void
-  destroy(): void
-  enter(): void
-  leave(): void
-  expand(event: Event): void
-  escape(event: KeyboardEvent): void
-  back(event: KeyboardEvent): void
 }
 
 // 键盘打开：向上落末项，向下落当前项（aria-checked 或 aria-current 标出），没有当前项落首项。
@@ -67,10 +42,10 @@ function ownsKey(event: Event) {
 }
 
 // 开合状态归 Alpine，同层菜单项之间的方向键漫游与首字母跳转在 menu-keys.ts。
-export function menu(options: MenuOptions = {}): Component<MenuState> {
+export function menu(options: MenuOptions = {}) {
   const trigger = options.trigger ?? 'trigger'
   const panel = options.panel ?? 'panel'
-  let self: MenuState & AlpineMagics
+  let self: ReturnType<typeof menu> & AlpineMagics
   let scope: Element | Document
   let floating: FloatingHandle | null = null
   const replace = () => {
@@ -79,7 +54,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
     const previous = self.$refs[panel]
     if (previous) previous.style.display = 'none'
   }
-  return {
+  return component({
     open: false,
     init() {
       self = this
@@ -114,7 +89,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
         if (self.open) focusWhenShown(() => self.$refs[panel])
       })
     },
-    openAt(last) {
+    openAt(last: boolean) {
       claimOpen(scope, replace)
       self.open = true
       self.$nextTick(() => {
@@ -128,17 +103,17 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       self.open = false
       self.$refs[trigger]?.focus()
     },
-    escape(event) {
+    escape(event: KeyboardEvent) {
       if (!self.open || !ownsKey(event)) return
       event.stopPropagation()
       self.dismiss()
     },
     // Tab 按浏览器默认顺序离开菜单，菜单同时收起。
-    tab(event) {
+    tab(event: KeyboardEvent) {
       if (self.open && ownsKey(event)) self.open = false
     },
     // 子菜单触发项只展开子菜单。弹窗项收起菜单（弹窗已移出面板，不受影响，关闭后焦点回到菜单按钮）；确认气泡项在面板里，面板只隐藏自己，气泡关闭时菜单一并收起。
-    select(event) {
+    select(event: Event) {
       const item = event.target instanceof Element ? event.target.closest('[role^=menuitem]') : null
       const panelEl = self.$refs[panel]
       if (!self.open || !item || !panelEl?.contains(item) || item.getAttribute('aria-haspopup') === 'menu') return
@@ -146,15 +121,15 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
       else if (item.parentElement?.querySelector(':scope > .kxed-modal')) self.open = false
       else self.dismiss()
     },
-    completed(event, target) {
+    completed(event: Event, target: string) {
       if (self.open && completedFor(event, target)) self.dismiss()
     },
-  }
+  })
 }
 
 // 子菜单的触发项与面板是相邻兄弟；根菜单收起时子菜单一并复位，下次打开不会带着上次展开的子菜单。
-export function submenu(): Component<SubmenuState> {
-  let self: SubmenuState & AlpineMagics & { open?: boolean }
+export function submenu() {
+  let self: ReturnType<typeof submenu> & AlpineMagics & { open?: boolean }
   let floating: FloatingHandle | null = null
   const resolvePair = () => {
     const trigger = self.$el.querySelector<HTMLElement>(':scope > [role="menuitem"]') ?? (self.$el.children[0] as HTMLElement | undefined)
@@ -166,7 +141,7 @@ export function submenu(): Component<SubmenuState> {
     self.sub = false
     ;((event.currentTarget as Element).previousElementSibling as HTMLElement | null)?.focus()
   }
-  return {
+  return component({
     sub: false,
     init() {
       self = this
@@ -196,20 +171,20 @@ export function submenu(): Component<SubmenuState> {
     leave() {
       self.sub = false
     },
-    expand(event) {
+    expand(event: Event) {
       const panel = (event.currentTarget as Element | null)?.nextElementSibling
       self.sub = true
       self.$nextTick(() => focusEdge(panel, false))
     },
-    escape(event) {
+    escape(event: KeyboardEvent) {
       if (!self.sub || !owned(event)) return
       event.stopPropagation()
       backToTrigger(event)
     },
-    back(event) {
+    back(event: KeyboardEvent) {
       if (!owned(event)) return
       event.preventDefault()
       backToTrigger(event)
     },
-  }
+  })
 }

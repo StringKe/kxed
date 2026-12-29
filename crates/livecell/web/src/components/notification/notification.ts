@@ -1,23 +1,15 @@
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface NotificationOptions {
   ms: number
-}
-
-interface NotificationState {
-  left: number
-  init(): void
-  destroy(): void
-  start(): void
-  stop(): void
 }
 
 const TICK_MS = 250
 
 // 自动消失的通知：指针停在通知栈上时全部停表，焦点只停自己那一条，离开后按完整时长重新计；到点点击通知里的关闭按钮，关闭走同一条 delegated click。
 // 焦点不停全栈：带焦点的通知被关掉、从 DOM 移除时不派发 focusout，其余通知会一直停着。
-export function notification(options: NotificationOptions): Component<NotificationState> {
-  let self: NotificationState & AlpineMagics
+export function notification(options: NotificationOptions) {
+  let self: ReturnType<typeof notification> & AlpineMagics
   let root: HTMLElement
   let stack: HTMLElement
   let timer: ReturnType<typeof setInterval> | undefined
@@ -48,7 +40,7 @@ export function notification(options: NotificationOptions): Component<Notificati
     self.stop()
     root.querySelector<HTMLElement>('[data-kxed-notification-dismiss]')?.click()
   }
-  return {
+  return component({
     left: options.ms,
     init() {
       self = this
@@ -70,5 +62,5 @@ export function notification(options: NotificationOptions): Component<Notificati
       clearInterval(timer)
       timer = undefined
     },
-  }
+  })
 }

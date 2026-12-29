@@ -3,42 +3,24 @@ import { FIELD_TOGGLE, nextFieldValue } from '#runtime/dom/optimistic-value'
 import type { KxedBrowser } from '#runtime/behavior/contract'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
 import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from './select-sync'
-import { finishLeaveIfStalled, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { finishLeaveIfStalled, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface PickerOptions {
   search?: string
-}
-
-interface PickerState {
-  open: boolean
-  search: string
-  optionsRevision: number
-  init(): void
-  destroy(): void
-  escape(event: KeyboardEvent): void
-  show(): void
-  close(): void
-  toggle(): void
-  toggleFromTrigger(event: Event): void
-  showFromTrigger(event: Event): void
-  closeOnPick(event: Event): void
-  matches(option: HTMLElement): boolean
-  matchesGroup(group: HTMLElement): boolean
-  noMatch(): boolean
 }
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
 const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-input,.kxed-color-swatch-trigger,[role="combobox"]'
 const ANCHOR_SELECTORS = ['.kxed-input-wrap', '.kxed-select-trigger', '.kxed-tree-select-trigger', '.kxed-color-swatch-trigger', '[role="combobox"]', '.kxed-input:not([type="hidden"])']
 
-function isHiddenAnchor(el: HTMLElement): boolean {
+function isHiddenAnchor(el: HTMLElement) {
   if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') return true
   if (el.hasAttribute('hidden')) return true
   if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return true
   return false
 }
 
-function findAnchor(root: HTMLElement): HTMLElement {
+function findAnchor(root: HTMLElement) {
   const children = (Array.from(root.children) as HTMLElement[]).filter((child) => !isHiddenAnchor(child))
   for (const selector of ANCHOR_SELECTORS) {
     const direct = children.find((child) => typeof child.matches === 'function' && child.matches(selector))
@@ -52,14 +34,14 @@ function findAnchor(root: HTMLElement): HTMLElement {
 }
 
 // 清除键与标签移除键在触发器里：它们的 click 要冒泡到 document 让 runtime 派发事件，所以不 stop，由触发器自己跳过。
-function onOwnAction(event: Event): boolean {
+function onOwnAction(event: Event) {
   return event.target instanceof Element && (event.currentTarget as Element).contains(event.target.closest('[data-livecell-click]'))
 }
 
 const OPTIONS = '[role="option"]'
 
 // 本地过滤按 data-livecell-label 比对；搜索词为空时全部命中。
-function labelMatches(option: HTMLElement, search: string): boolean {
+function labelMatches(option: HTMLElement, search: string) {
   return search === '' || (option.dataset.livecellLabel ?? '').toLowerCase().includes(search.toLowerCase())
 }
 
@@ -69,7 +51,7 @@ function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) 
   else nextFrame(() => whenPopupShown(popup, done, frames - 1))
 }
 
-function valueSignature(value: unknown): string {
+function valueSignature(value: unknown) {
   if (value === undefined) return 'u:'
   if (value === null) return 'n:'
   if (Array.isArray(value)) return `a:${JSON.stringify(value)}`
@@ -116,8 +98,8 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
   }
 }
 
-export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Component<PickerState> {
-  let self: PickerState & AlpineMagics
+export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
+  let self: ReturnType<typeof picker> & AlpineMagics
   let floating: FloatingHandle | null = null
   let stopEffect: (() => void) | null = null
   let lifetime: AbortController | undefined
@@ -127,7 +109,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
     const search = self.search
     return search === '' || Array.from(scope.querySelectorAll<HTMLElement>(OPTIONS)).some((option) => labelMatches(option, search))
   }
-  return {
+  return component({
     open: false,
     search: options.search ?? '',
     optionsRevision: 0,
@@ -233,7 +215,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
       lifetime?.abort()
       commit = null
     },
-    escape(event) {
+    escape(event: KeyboardEvent) {
       if (!self.open) return
       event.stopPropagation()
       if (event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
@@ -248,25 +230,25 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
     toggle() {
       self.open = !self.open
     },
-    toggleFromTrigger(event) {
+    toggleFromTrigger(event: Event) {
       self.open = onOwnAction(event) ? false : !self.open
     },
-    showFromTrigger(event) {
+    showFromTrigger(event: Event) {
       self.open = !onOwnAction(event)
     },
     // 只有标了 data-kxed-close 的选项点完才收起：Cascader 展开下一级时浮层保持打开。
-    closeOnPick(event) {
+    closeOnPick(event: Event) {
       if (event.target instanceof Element && event.target.closest('[data-kxed-close]')) self.open = false
     },
-    matches(option) {
+    matches(option: HTMLElement) {
       void self.optionsRevision
       return labelMatches(option, self.search)
     },
-    matchesGroup(group) {
+    matchesGroup(group: HTMLElement) {
       return anyMatches(group)
     },
     noMatch() {
       return !anyMatches(self.$el)
     },
-  }
+  })
 }

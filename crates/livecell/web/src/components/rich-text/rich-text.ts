@@ -1,6 +1,6 @@
 import { FIELD_PREFIX } from '#runtime/dom/field-path'
 import type { KxedBrowser } from '#runtime/behavior/contract'
-import { emitInput, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { emitInput, component, type AlpineMagics } from '#runtime/behavior/alpine'
 import type { RichTextConfig } from './config'
 import { Images } from './images'
 import { bindInput } from './input'
@@ -18,13 +18,7 @@ import { translateAce, translateTablePicker } from './wording'
 
 const SENDS_ON_LEAVE = '[data-livecell-events*="change"],[data-livecell-events*="blur"],[data-livecell-on-change],[data-livecell-on-blur]'
 
-interface RichTextState {
-  init(): void
-  destroy(): void
-  adopt(): void
-}
-
-function characters(html: string): number {
+function characters(html: string) {
   const content = fragment(html)
   for (const element of content.querySelectorAll('style,script')) element.remove()
   return Array.from((content.textContent ?? '').replace(/\s*\n\s*/g, '')).length
@@ -33,8 +27,8 @@ function characters(html: string): number {
 const domReady = () => (document.readyState === 'loading' ? new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true })) : Promise.resolve())
 
 // 编辑器实例留在闭包里：被 Alpine 的响应式代理包住后 Jodit 的内部状态会错乱。
-export function richtext(kxed: KxedBrowser): Component<RichTextState> {
-  let self: RichTextState & AlpineMagics
+export function richtext(kxed: KxedBrowser) {
+  let self: ReturnType<typeof richtext> & AlpineMagics
   let field: HTMLElement
   let host: HTMLElement
   let carrier: HTMLInputElement
@@ -56,7 +50,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   const path = () => config.target.slice(FIELD_PREFIX.length)
   const locked = () => host.dataset.kxedRichtextLocked ?? ''
 
-  function status() {
+  const status = () => {
     const { text } = config
     const tooLong = new TextEncoder().encode(carrier.value).length > config.maxBytes
     const busy = images?.busy
@@ -66,7 +60,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     if (images) view.setImages(images.rows())
   }
 
-  function analyze() {
+  const analyze = () => {
     clearTimeout(analysis)
     analysis = undefined
     if (!surface || !images) return
@@ -77,13 +71,13 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     status()
   }
 
-  function settle() {
+  const settle = () => {
     surface?.flush()
     if (analysis !== undefined) analyze()
   }
 
   // 失焦落在编辑区上，隐藏载体自己没有 change 与 blur，由这里补发。别的字段不发：多出来的改动记录会挡住服务端之后写回的值。
-  function commit() {
+  const commit = () => {
     if (!unsent || !carrier.matches(SENDS_ON_LEAVE)) return
     unsent = false
     carrier.dispatchEvent(new Event('change', { bubbles: true }))
@@ -91,7 +85,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     carrier.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: carrier }))
   }
 
-  function save() {
+  const save = () => {
     carrier.value = surface!.stored
     unsent = true
     emitInput(carrier)
@@ -102,7 +96,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     if (!field.contains(document.activeElement)) commit()
   }
 
-  function left() {
+  const left = () => {
     // 焦点从 iframe 移到外层控件要等一轮才落定。
     setTimeout(() => {
       if (!surface || field.contains(document.activeElement)) return
@@ -112,7 +106,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     })
   }
 
-  function switchMode(mode: Mode) {
+  const switchMode = (mode: Mode) => {
     if (!surface || surface.mode === mode) return
     surface.setMode(mode)
     view.setMode(mode)
@@ -121,7 +115,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   }
 
   // 锁定与 aria 由服务端写在根元素上，每次 morph 后重读。
-  function present() {
+  const present = () => {
     view.setLocked(locked())
     if (!surface) return
     const { jodit } = surface
@@ -149,7 +143,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     status()
   }
 
-  async function create({ ctor, degraded }: LoadedEditor, current: number) {
+  const create = async ({ ctor, degraded }: LoadedEditor, current: number) => {
     await domReady()
     if (current !== generation) return
     const textarea = document.createElement('textarea')
@@ -210,7 +204,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     if (host.hasAttribute('data-kxed-richtext-autofocus') && !jodit.o.readonly && document.activeElement === document.body) jodit.s.focus()
   }
 
-  function start() {
+  const start = () => {
     const current = ++generation
     loadEditor(config.edition)
       .then((loaded) => (current === generation ? create(loaded, current) : undefined))
@@ -223,7 +217,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   }
 
   // interrupted 是重建时还有图片没传完的字段：图片随旧实例取消，要说明，否则它无声消失。
-  function mount(interrupted = '') {
+  const mount = (interrupted = '') => {
     host = part('root')!
     carrier = part<HTMLInputElement>('value')!
     settings = host.dataset.kxedRichtext!
@@ -256,7 +250,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     start()
   }
 
-  function unmount() {
+  const unmount = () => {
     generation += 1
     clearTimeout(analysis)
     analysis = undefined
@@ -290,7 +284,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     if (!field.contains(event.relatedTarget as Node | null)) left()
   }
 
-  return {
+  return component({
     init() {
       self = this
       field = this.$el
@@ -325,5 +319,5 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
         status()
       })
     },
-  }
+  })
 }

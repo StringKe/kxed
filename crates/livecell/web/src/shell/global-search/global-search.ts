@@ -1,27 +1,8 @@
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { finishLeaveIfStalled, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { finishLeaveIfStalled, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface SearchOptions {
   open?: boolean
-}
-
-interface SearchState {
-  open: boolean
-  active: number
-  init(): void
-  destroy(): void
-  show(): void
-  close(): void
-  focusShortcut(event: KeyboardEvent): void
-  reset(): void
-  next(): void
-  previous(): void
-  first(): void
-  last(): void
-  activeId(): string | null
-  activate(): void
-  escape(event: KeyboardEvent): void
-  shortcutLabel(apple?: string, other?: string): string
 }
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad|iPod/i
@@ -31,8 +12,8 @@ const dismissed = new WeakSet<Element>()
 
 // 全局搜索框的候选高亮。候选数随服务端重渲染变化，每次按键都从 panel 里现数 role=option。
 // 面板开着时 Escape 只收起面板：type=search 的默认行为会清空输入并派发 input，等于把面板重新打开。
-export function search(options: SearchOptions = {}): Component<SearchState> {
-  let self: SearchState & AlpineMagics
+export function search(options: SearchOptions = {}) {
+  let self: ReturnType<typeof search> & AlpineMagics
   let floating: FloatingHandle | null = null
   const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') ?? [])
   const syncFloating = (open: boolean) => {
@@ -49,7 +30,7 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     const item = optionsOf()[self.active]
     if (item && typeof item.scrollIntoView === 'function') item.scrollIntoView({ block: 'nearest' })
   }
-  return {
+  return component({
     open: options.open === true,
     active: -1,
     init() {
@@ -79,7 +60,7 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
       self.open = false
     },
     // 监听挂在 window 上。带 Shift 或 Alt 的组合属于浏览器或应用。内置弹窗打开时背景带 inert；dialog[open] 留给应用自己的原生对话框，它不加这个属性。
-    focusShortcut(event) {
+    focusShortcut(event: KeyboardEvent) {
       if (event.shiftKey || event.altKey || self.$el.closest('[inert]') || document.querySelector('dialog[open]')) return
       event.preventDefault()
       const input = self.$refs.input as HTMLInputElement | undefined
@@ -116,7 +97,7 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     activate() {
       optionsOf()[self.active]?.click()
     },
-    escape(event) {
+    escape(event: KeyboardEvent) {
       if (!self.open) return
       event.preventDefault()
       event.stopPropagation()
@@ -129,5 +110,5 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
       const platform = nav?.platform || (nav?.userAgent ?? '')
       return APPLE_PLATFORM.test(platform) ? apple : other
     },
-  }
+  })
 }

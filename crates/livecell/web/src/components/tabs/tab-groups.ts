@@ -1,4 +1,4 @@
-import type { Component } from '#runtime/behavior/alpine'
+import { component } from '#runtime/behavior/alpine'
 
 // 筛选那一排与页签条可以隔着别的分节，不在同一个 Alpine 作用域里，换组经 window 事件通知，按页签组的名字认领。
 const CHANGED = 'kxed:tab-group'
@@ -21,41 +21,24 @@ export interface TabsOptions {
   active: number
 }
 
-interface TabsState {
-  active: number
-  init(): void
-  activate(index: number): void
-}
-
 // 不按组筛选的页签条，不需要 tabGroups 挂在 window 上的监听。页签可以嵌套，内外层都有 active。
-export function tabs({ active }: TabsOptions): Component<TabsState> {
-  let self: TabsState
-  return {
+export function tabs({ active }: TabsOptions) {
+  let self: ReturnType<typeof tabs>
+  return component({
     active,
     init() {
       self = this
     },
-    activate(index) {
+    activate(index: number) {
       self.active = index
     },
-  }
-}
-
-interface TabGroupsState {
-  active: number
-  group: number
-  own: number
-  init(): void
-  shows(own: number): boolean
-  select(index: number, own: number): void
-  pick(group: number): void
-  destroy(): void
+  })
 }
 
 // own 是选中页签所在的组，与 active 一起变，换组时据此判断要不要改选。
-export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: TabGroupsOptions): Component<TabGroupsState> {
+export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: TabGroupsOptions) {
   let lifetime: AbortController | undefined
-  return {
+  return component({
     active,
     group,
     own,
@@ -71,20 +54,20 @@ export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: Ta
       lifetime = new AbortController()
       window.addEventListener(CHANGED, listener, { signal: lifetime.signal })
     },
-    shows(own) {
+    shows(own: number) {
       return this.group < 0 || this.group === own
     },
     // 校验失败会直接点开收起的页签，这时跟着换到它所在的组，否则面板显示了而页签还藏着。
-    select(index, own) {
+    select(index: number, own: number) {
       this.active = index
       this.own = own
       if (!this.shows(own)) this.pick(own)
     },
-    pick(group) {
+    pick(group: number) {
       window.dispatchEvent(new CustomEvent<Change>(CHANGED, { detail: { tabs, group } }))
     },
     destroy() {
       lifetime?.abort()
     },
-  }
+  })
 }

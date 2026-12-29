@@ -1,6 +1,6 @@
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, trapTab, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { completedFor, emitInput, finishLeaveIfStalled, focusTarget, focusWhenShown, trapTab, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 // 懒渲染弹窗承载开合的隐藏 input 的 x-ref 名，与 sdui modal 渲染一致。
 const STATE = 'kxedModalState'
@@ -9,7 +9,7 @@ const STATE = 'kxedModalState'
 // 不靠 input 事件：有的选择器直接写 store。挂在面板元素上而不是组件闭包里：打开后的重绘会重新初始化组件，morph 保留面板元素。
 const baselines = new WeakMap<HTMLElement, string>()
 
-function panelValues(panel: HTMLElement): string {
+function panelValues(panel: HTMLElement) {
   const controls = panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')
   return JSON.stringify(
     Array.from(controls, (control) => {
@@ -20,7 +20,7 @@ function panelValues(panel: HTMLElement): string {
   )
 }
 
-function isFloatingDisclosure(panel: HTMLElement | undefined): boolean {
+function isFloatingDisclosure(panel?: HTMLElement) {
   if (!panel?.classList) return false
   return panel.classList.contains('kxed-light-filter-panel') || panel.classList.contains('kxed-topnav-panel') || panel.classList.contains('kxed-overlay-panel')
 }
@@ -33,28 +33,12 @@ export interface DisclosureOptions {
   path?: string
 }
 
-interface DisclosureState {
-  open: boolean
-  init(): void
-  destroy(): void
-  toggle(focus?: string): void
-  show(focus?: string): void
-  close(): void
-  dismiss(): void
-  escape(event: Event): void
-  release(): void
-  focusOut(event: FocusEvent): void
-  trap(event: KeyboardEvent): void
-  completed(event: Event, target: string): void
-  panelReady(): void
-}
-
 // 弹出层的开合与焦点：Popover、Popconfirm、Modal、筛选浮层与动作组共用。
 // trigger 与 panel 是 x-ref 名，嵌套浮层各用自己的 ref 名，焦点不会被送到外层。
-export function disclosure(modalStack: ComponentStack, options: DisclosureOptions = {}): Component<DisclosureState> {
+export function disclosure(modalStack: ComponentStack, options: DisclosureOptions = {}) {
   const trigger = options.trigger ?? 'trigger'
   const panel = options.panel ?? 'panel'
-  let self: DisclosureState & AlpineMagics
+  let self: ReturnType<typeof disclosure> & AlpineMagics
   let panelEl: HTMLElement | null = null
   let modalRoot: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
@@ -125,7 +109,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     }
     return focusTarget(self.$refs, panel, focus)
   }
-  return {
+  return component({
     open: options.open === true,
     init() {
       self = this
@@ -152,11 +136,11 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       floating = null
       leaveStack(false)
     },
-    toggle(focus) {
+    toggle(focus?: string) {
       if (self.open) self.close()
       else self.show(focus)
     },
-    show(focus) {
+    show(focus?: string) {
       returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
       self.open = true
       // $watch 的回调晚于下面的微任务：上次离场还没结束就重开时弹窗仍可见，要先搬进 body，否则焦点落下后又因搬动丢失。
@@ -181,7 +165,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       restoreTarget()?.focus()
       returnFocus = null
     },
-    escape(event) {
+    escape(event: Event) {
       if (!self.open) return
       if (stackEntry && !modalStack.isTop(stackEntry)) return
       // 几层弹窗都在 window 上听 Escape：本层一退栈，排在后面的下一层就成了栈顶，会跟着一起关。
@@ -198,14 +182,14 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       returnFocus = null
       if (!active || active === document.body || resolvePanel()?.contains(active)) target?.focus()
     },
-    focusOut(event) {
+    focusOut(event: FocusEvent) {
       const root = event.currentTarget as Element | null
       if (self.open && root && !root.contains(event.relatedTarget as Node | null)) self.open = false
     },
-    trap(event) {
+    trap(event: KeyboardEvent) {
       trapTab(event, resolvePanel())
     },
-    completed(event, target) {
+    completed(event: Event, target: string) {
       if (self.open && completedFor(event, target, path)) self.dismiss()
     },
     // 懒渲染面板挂上时（x-init）把焦点送进面板；焦点已在面板里（重挂原地 morph）时不动。
@@ -217,5 +201,5 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       if (!self.open || !el || el.contains(document.activeElement)) return
       queueMicrotask(() => focusWhenShown(() => (self.open ? resolveFocus(focus) : null)))
     },
-  }
+  })
 }

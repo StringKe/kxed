@@ -1,5 +1,5 @@
 import type { KxedBrowser } from '#runtime/behavior/contract'
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 type FormEffectAction = { kind: 'clear'; target: string } | { kind: 'set'; target: string; value: unknown } | { kind: 'mapField'; target: string; mapping: Record<string, unknown> } | { kind: 'fillFields'; mapping: Record<string, Record<string, unknown>> }
 
@@ -9,13 +9,7 @@ interface FormEffectConfig {
   actions: FormEffectAction[]
 }
 
-interface FormEffectState {
-  init(): void
-  sync(): void
-  destroy(): void
-}
-
-function serialize(value: unknown): string {
+function serialize(value: unknown) {
   try {
     return JSON.stringify(value)
   } catch {
@@ -23,8 +17,8 @@ function serialize(value: unknown): string {
   }
 }
 
-function normalizeValue(value: unknown): string {
-  if (value === null || value === undefined) return ''
+function normalizeValue(value: unknown) {
+  if (value == null) return ''
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return serialize(value)
@@ -41,7 +35,7 @@ function parseConfig(element: Element): FormEffectConfig | null {
     return {
       watch: parsed.watch,
       runOnInit: parsed.runOnInit === true,
-      actions: parsed.actions as FormEffectAction[],
+      actions: parsed.actions,
     }
   } catch {
     return null
@@ -50,14 +44,14 @@ function parseConfig(element: Element): FormEffectConfig | null {
 
 // 声明式表单字段联动：通过 $kxed.fields 读取源字段并在变化时同步回填或清空目标字段，
 // 节点保持 hidden 零视觉占位，全部动作在预注册的 Alpine.data 方法内执行，严格满足 Alpine CSP。
-export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
-  let self: FormEffectState & AlpineMagics
+export function formEffect(kxed: KxedBrowser) {
+  let self: ReturnType<typeof formEffect> & AlpineMagics
   let config: FormEffectConfig | null = null
   let initialized = false
   let lastValue = ''
   let lifetime: AbortController | undefined
 
-  const readWatch = (): string => {
+  const readWatch = () => {
     if (!config) return ''
     return normalizeValue(kxed.fields.get(config.watch))
   }
@@ -86,7 +80,7 @@ export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
     }
   }
 
-  return {
+  return component({
     init() {
       self = this
       config = parseConfig(self.$el)
@@ -122,5 +116,5 @@ export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
     destroy() {
       lifetime?.abort()
     },
-  }
+  })
 }

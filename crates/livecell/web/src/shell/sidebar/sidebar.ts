@@ -1,32 +1,17 @@
 import { nextFrame } from '#runtime/dom/frame'
 import type { ComponentStack, StackEntry } from '#runtime/dom/stack-manager'
 import { trapTab as cycleTab } from '#runtime/dom/tab-trap'
-import { entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, visibleFocusables, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { component, entryTarget, finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, visibleFocusables, type AlpineMagics } from '#runtime/behavior/alpine'
 import { NARROW } from '#runtime/behavior/breakpoints'
 import { watchAttributes } from '#runtime/behavior/watch-attributes'
-
-interface SidebarState {
-  sidebar: boolean
-  desktop: boolean
-  narrow: boolean
-  ready: boolean
-  labelRevision: number
-  init(): void
-  destroy(): void
-  toggle(): void
-  close(): void
-  closeOnLink(event: Event): void
-  trap(event: KeyboardEvent): void
-  toggleLabel(button: HTMLElement): string
-}
 
 const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 
 // 面板骨架的侧栏：宽屏的折叠偏好（desktop，写在 data-kxed-sidebar，读不到时用其服务端默认值）与窄屏的抽屉（sidebar，写在 data-kxed-drawer）分开，跨断点不互相当成折叠。
 // ready 经 x-bind 绑到 data-kxed-sidebar-ready 打开宽度过渡，morph 换掉根节点属性后由绑定写回；
 // 推迟一帧，首帧从服务端默认值切到本地偏好时不播动画。
-export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
-  let self: SidebarState & AlpineMagics
+export function sidebar(modalStack: ComponentStack) {
+  let self: ReturnType<typeof sidebar> & AlpineMagics
   const lifetime = new AbortController()
   let stackEntry: StackEntry | null = null
   let observers: Array<MutationObserver | ResizeObserver> = []
@@ -55,7 +40,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       }),
     )
   }
-  return {
+  return component({
     sidebar: true,
     desktop: true,
     narrow: false,
@@ -63,7 +48,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     labelRevision: 0,
     init() {
       self = this
-      const root: HTMLElement = this.$el
+      const root = this.$el
       const media = window.matchMedia(NARROW)
       self.narrow = media.matches
       self.desktop = (readPreference(storageKey(root)) || root.dataset.kxedSidebar) !== 'collapsed'
@@ -118,23 +103,23 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       finishLeaveIfStalled(self.$el.querySelector('.kxed-panel-backdrop'))
       queueMicrotask(() => self.$refs.toggle?.focus())
     },
-    closeOnLink(event) {
+    closeOnLink(event: Event) {
       if (event.target instanceof Element && event.target.closest('a[href]')) self.close()
     },
-    trap(event) {
+    trap(event: KeyboardEvent) {
       const panel = self.$refs.sidebar
       if (!self.narrow || !self.sidebar || !panel) return
       cycleTab(event, visibleFocusables(panel))
     },
-    toggleLabel(button) {
+    toggleLabel(button: HTMLElement) {
       void self.labelRevision
       return (self.sidebar ? button.dataset.kxedCollapseLabel : button.dataset.kxedExpandLabel) ?? ''
     },
-  }
+  })
 }
 
 // 先在中段滚动区里对齐，再在整个侧栏里对齐：页头页尾占满高度时中段被压没，只能靠侧栏整体滚。
-function revealCurrent(aside: HTMLElement | null | undefined) {
+function revealCurrent(aside?: HTMLElement | null) {
   const current = aside?.querySelector<HTMLElement>('[aria-current="page"]')
   if (!aside || !current) return
   for (const scroller of [current.closest<HTMLElement>('.kxed-panel-sidebar-body'), aside]) if (scroller) revealIn(scroller, current)
@@ -153,7 +138,7 @@ function revealIn(scroller: HTMLElement, current: HTMLElement) {
 const storageKey = (root: HTMLElement) => root.dataset.kxedSidebarKey || SIDEBAR_STORAGE_KEY
 const groupsKey = (group: HTMLElement) => `${storageKey(group.closest<HTMLElement>('[data-kxed-sidebar-key]') ?? group)}-groups`
 
-function readGroups(group: HTMLElement): Record<string, boolean> {
+function readGroups(group: HTMLElement) {
   try {
     return JSON.parse(readPreference(groupsKey(group)) ?? '{}') as Record<string, boolean>
   } catch {
@@ -161,46 +146,38 @@ function readGroups(group: HTMLElement): Record<string, boolean> {
   }
 }
 
-interface NavGroupState {
-  expanded: boolean
-  collapsed: boolean
-  openState: 'true' | 'false'
-  init(): void
-  toggle(): void
-}
-
 // 侧栏分组的开合按面板记在本地：导航树随页面 morph 重建，不记就回到服务端默认。
 // 含当前页的分组总是展开，否则用户点开的页面会藏在收起的分组里。
-export function navGroup(): Component<NavGroupState> {
+export function navGroup() {
   // 开合由分组头里的按钮触发，那时 $el 是按钮而不是分组根，所以根在 init 时留下。
   let group: HTMLElement
   const name = () => group.dataset.kxedGroup ?? ''
-  const sync = (self: NavGroupState, next: boolean) => {
+  const sync = (self: ReturnType<typeof navGroup>, next: boolean) => {
     self.expanded = next
     self.collapsed = !next
     self.openState = next ? 'true' : 'false'
   }
-  return {
+  return component({
     expanded: true,
     collapsed: false,
     openState: 'true',
     init() {
-      const self = this as NavGroupState & AlpineMagics
+      const self = this
       group = self.$el
       const stored = readGroups(group)[name()]
       const holdsCurrent = !!group.querySelector('[aria-current="page"], [data-kxed-trail]')
       sync(self, holdsCurrent || (typeof stored === 'boolean' ? stored : group.dataset.kxedGroupOpen !== 'false'))
     },
     toggle() {
-      const self = this as NavGroupState
+      const self = this
       sync(self, !self.expanded)
       writePreference(groupsKey(group), JSON.stringify({ ...readGroups(group), [name()]: self.expanded }))
     },
-  }
+  })
 }
 
 // localStorage 在隐私模式与沙箱 iframe 里访问即抛；侧栏开合是纯 UI 偏好，读写失败时退回默认值。
-function readPreference(key: string): string | null {
+function readPreference(key: string) {
   try {
     return window.localStorage.getItem(key)
   } catch {

@@ -1,27 +1,16 @@
 import { cssMilliseconds } from '#runtime/dom/css-time'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { finishLeaveIfStalled, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { finishLeaveIfStalled, component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface HoverOptions {
   openDelay?: number
   closeDelay?: number
 }
 
-interface HoverState {
-  open: boolean
-  init(): void
-  destroy(): void
-  enter(): void
-  leave(): void
-  focusIn(): void
-  focusOut(event: FocusEvent): void
-  escape(event: Event): void
-}
-
 // Tooltip 与 HoverCard：指针进入按 openDelay 延时显示、离开按 closeDelay 延时收起，聚焦立即显示。
 // 没传的延时读 --kxed-delay-hover-open/close，主题改 token 即可统一调整；token 在第一次指针进出时才读并留在实例上，一页几十个 Tooltip 的 init 不各做一次样式计算，两个延时都显式传入的实例完全不读。
-export function hover(options: HoverOptions = {}): Component<HoverState> {
-  let self: HoverState & AlpineMagics
+export function hover(options: HoverOptions = {}) {
+  let self: ReturnType<typeof hover> & AlpineMagics
   let timer: ReturnType<typeof setTimeout> | undefined
   let tokens: { open: number; close: number } | undefined
   let floating: FloatingHandle | null = null
@@ -49,7 +38,7 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     if (delay <= 0) self.open = open
     else timer = setTimeout(() => (self.open = open), delay)
   }
-  return {
+  return component({
     open: false,
     init() {
       self = this
@@ -81,20 +70,20 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     focusIn() {
       schedule(true, 0)
     },
-    focusOut(event) {
+    focusOut(event: FocusEvent) {
       if (!(event.currentTarget as Element).contains(event.relatedTarget as Node | null)) schedule(false, 0)
     },
-    escape(event) {
+    escape(event: Event) {
       if (!self.open) return
       // 被样式藏起的说明（展开侧栏里的导航名称）不拦 Escape，外层侧栏与对话框照常收起。
       if (shown(self.$el)) event.stopPropagation()
       schedule(false, 0)
     },
-  }
+  })
 }
 
 // Tooltip 与 HoverCard 的根先放目标、后放面板，面板有布局盒才算用户看得见。
-function shown(root: Element): boolean {
+function shown(root: Element) {
   return Array.from(root.children)
     .slice(1)
     .some((panel) => panel.getClientRects().length > 0)

@@ -1,4 +1,4 @@
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 
 export interface UploadStatusOptions {
   field: string
@@ -18,23 +18,6 @@ export interface PendingUpload {
   url: string
 }
 
-interface UploadStatusState {
-  uploading: boolean
-  failed: boolean
-  retryable: boolean
-  progress: number
-  errorMessage: string
-  items: PendingUpload[]
-  hasItems: boolean
-  fresh: Record<string, string>
-  init(): void
-  receive(event: Event): void
-  pick(): void
-  retry(): void
-  dismiss(): void
-  freshUrl(el: Element): string | null
-}
-
 interface UploadDetail {
   field?: unknown
   percent?: unknown
@@ -45,7 +28,7 @@ interface UploadDetail {
 }
 
 // 与服务端文件行的写法一致：保留一位小数。
-function humanSize(bytes: number): string {
+function humanSize(bytes: number) {
   const units = ['B', 'KB', 'MB', 'GB']
   let value = bytes
   let unit = 0
@@ -57,18 +40,18 @@ function humanSize(bytes: number): string {
 }
 
 // 挂在上传字段的根上，接 runtime 在 window 上派发的 kxed:upload.* 事件（模板里写 x-on:kxed:upload-started.dot.window），只认自己字段的那一份。
-export function uploadStatus(options: UploadStatusOptions): Component<UploadStatusState> {
-  let self: UploadStatusState & AlpineMagics
+export function uploadStatus(options: UploadStatusOptions) {
+  let self: ReturnType<typeof uploadStatus> & AlpineMagics
   let seq = 0
-  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel'): string => options[key] || (self?.$el?.dataset?.[key] ?? '')
-  const resolveError = (detail: UploadDetail): string => {
+  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel') => options[key] || (self?.$el?.dataset?.[key] ?? '')
+  const resolveError = (detail: UploadDetail) => {
     if (detail.reason === 'too_large' && label('tooLargeLabel')) return label('tooLargeLabel')
     if (detail.reason === 'unsupported' && label('unsupportedLabel')) return label('unsupportedLabel')
     if (detail.reason === 'too_many' && label('tooManyLabel')) return label('tooManyLabel')
     if (typeof detail.message === 'string' && detail.message) return detail.message
     return label('failedLabel')
   }
-  const input = (): HTMLInputElement | null => self.$el?.querySelector<HTMLInputElement>('input[type="file"]') ?? null
+  const input = () => self.$el?.querySelector<HTMLInputElement>('input[type="file"]') ?? null
   const drop = () => Object.assign(self, { items: [], hasItems: false })
   // 上传可能先于读取完成，这里记下条目换到的 token，读完再补给它。
   const stored = new Map<string, string>()
@@ -83,16 +66,17 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
     }
     reader.readAsDataURL(file)
   }
-  return {
+  // 已上传文件的 token 到本地预览地址，条目被服务端换掉之后还要用它。
+  const fresh: Record<string, string> = {}
+  return component({
     uploading: false,
     failed: false,
     retryable: false,
     progress: 0,
     errorMessage: options.failedLabel ?? '',
-    items: [],
+    items: [] as PendingUpload[],
     hasItems: false,
-    // 已上传文件的 token 到本地预览地址，条目被服务端换掉之后还要用它。
-    fresh: {},
+    fresh,
     init() {
       self = this
       if (!self.errorMessage) self.errorMessage = label('failedLabel')
@@ -109,11 +93,11 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
       drop()
       Object.assign(self, { failed: false, retryable: false })
     },
-    freshUrl(el) {
+    freshUrl(el: Element) {
       const token = el.closest<HTMLElement>('[data-upload-token]')?.dataset.uploadToken
       return token ? (self.fresh[token] ?? null) : null
     },
-    receive(event) {
+    receive(event: Event) {
       const detail = (event as CustomEvent<UploadDetail>).detail
       if (!detail || detail.field !== options.field) return
       if (event.type === 'kxed:upload.selected' && Array.isArray(detail.files)) {
@@ -149,5 +133,5 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
         Object.assign(self, { uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: resolveError(detail) })
       }
     },
-  }
+  })
 }

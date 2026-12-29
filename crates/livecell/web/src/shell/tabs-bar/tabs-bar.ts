@@ -1,6 +1,6 @@
 import { closeButton } from '#runtime/ui/close-button'
 import type { KxedBrowser, KxedDispose } from '#runtime/behavior/contract'
-import type { AlpineMagics, Component } from '#runtime/behavior/alpine'
+import { component, type AlpineMagics } from '#runtime/behavior/alpine'
 import { scrollEdges, type ScrollEdges } from '#runtime/behavior/scroll-edges'
 
 // 服务端渲染的「关闭」文字的 id，关闭按钮的可访问名由它与标签链接拼成。
@@ -12,13 +12,6 @@ export interface OpenedTab {
   title: string
 }
 
-interface TabsBarState {
-  tabs: OpenedTab[]
-  init(): void
-  destroy(): void
-  closeOthers(): void
-}
-
 // 当前页：服务端写在根节点上的路径与标题。地址栏与服务端路径一致时记下带查询串的完整地址，切回这一标签时筛选与分页还在。
 export function currentTab(root: HTMLElement, location: Pick<Location, 'pathname' | 'search'>): OpenedTab {
   const path = root.dataset.kxedTabPath || location.pathname
@@ -27,7 +20,7 @@ export function currentTab(root: HTMLElement, location: Pick<Location, 'pathname
 }
 
 // 已有的标签原位更新标题与地址，新页面排在末尾。
-export function remember(tabs: OpenedTab[], current: OpenedTab): OpenedTab[] {
+export function remember(tabs: OpenedTab[], current: OpenedTab) {
   const at = tabs.findIndex((tab) => tab.path === current.path)
   if (at < 0) return [...tabs, current]
   const next = tabs.slice()
@@ -43,7 +36,7 @@ export function homeTab(root: HTMLElement): OpenedTab | null {
 }
 
 // 首页标签固定在最前且不可关闭：记录里没有就补上，有就挪到最前并取服务端给的标题。
-export function pin(tabs: OpenedTab[], home: OpenedTab | null): OpenedTab[] {
+export function pin(tabs: OpenedTab[], home: OpenedTab | null) {
   if (!home) return tabs
   const own = tabs.find((tab) => tab.path === home.path)
   return [own ? { ...own, title: home.title } : home, ...tabs.filter((tab) => tab.path !== home.path)]
@@ -59,12 +52,12 @@ export function closing(tabs: OpenedTab[], path: string, current: string, home: 
 }
 
 // 记录按面板与登录身份分开存：服务端在页面根节点上渲染不透明的身份标识，换账号后读不到上一个账号的标题与带筛选条件的地址。
-export function tabsKey(base: string, viewer: string | undefined): string {
+export function tabsKey(base: string, viewer?: string) {
   return viewer ? `${base}:${viewer}` : base
 }
 
 // 本地记录可能被改写：浏览器把 `/\host` 解析成站外地址，只认解析后仍同源的站内路径。
-function isLocalHref(href: string): boolean {
+function isLocalHref(href: string) {
   try {
     return href.startsWith('/') && new URL(href, window.location.href).origin === window.location.origin
   } catch {
@@ -73,7 +66,7 @@ function isLocalHref(href: string): boolean {
 }
 
 // 本地记录读不出、格式不对或存储不可用时从空列表开始；标签栏只是浏览便利，不影响页面本身。
-export function readTabs(key: string): OpenedTab[] {
+export function readTabs(key: string) {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
     if (!Array.isArray(parsed)) return []
@@ -93,8 +86,8 @@ function writeTabs(key: string, tabs: OpenedTab[]) {
 
 // 多标签页栏：只记录与切换地址，不保活页面实例。服务端每次渲染只给出当前页，标签列表由这里按本地记录生成；
 // 换页的 morph 会清掉列表，morph.updated 之后按新的当前页重排。
-export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
-  let self: TabsBarState & AlpineMagics
+export function tabsBar(kxed: KxedBrowser) {
+  let self: ReturnType<typeof tabsBar> & AlpineMagics
   let root: HTMLElement
   let dispose: KxedDispose | null = null
   let edges: ScrollEdges | null = null
@@ -159,8 +152,8 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
     writeTabs(key(), self.tabs)
     paint()
   }
-  return {
-    tabs: [],
+  return component({
+    tabs: [] as OpenedTab[],
     init() {
       self = this
       root = this.$el
@@ -187,5 +180,5 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
       writeTabs(key(), self.tabs)
       paint()
     },
-  }
+  })
 }
