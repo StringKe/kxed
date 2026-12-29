@@ -266,7 +266,7 @@ impl RecordSource for Users {
 - 表格下方的选中合计只显示各数值列的合计，已选行数由批量操作条显示。
   - 合计只认行选择框与 `aria-selected` 行，开关列的勾选框不算。
   - 排序号、权重这类相加没有意义的列写 `.extra_attribute("data-numeric", "false")`，不计入合计。
-- 有选中行时，单行操作停用，清除选择后恢复。行选择框照常可用，标题列照常进详情。这只改页面呈现，动作与编辑照常在服务端授权和复核。
+- 有选中行时，单行操作停用，清除选择后恢复。行选择框照常可用，点链接照常跳转，点行内其余位置切换该行勾选。这只改页面呈现，动作与编辑照常在服务端授权和复核。
   - 行操作区整组写 `inert` 与 `aria-disabled="true"`，鼠标与键盘都进不去，按钮取禁用态。平铺动作、「更多」触发键和 `row_actions` 里的自定义控件都在内。
   - `ToggleColumn`、`CheckboxColumn`、`ActionToggleColumn`、`SelectColumn`、`TextInputColumn` 与 `NumberInputColumn` 渲染成禁用。
   - `ActionSelectColumn` 降级为只读徽章。
@@ -459,11 +459,15 @@ Table::make(state)
 - **整行可点** 声明了 `record_url` 或 `record_action` 的行，点行内任意非交互区域都进入记录，指针显示手型。链接只写在标题列上，键盘与读屏每行只有这一个入口，点其余格子由[浏览器](../web/src/components/table/table-row-link.ts)触发它。
   - 按钮、开关、复选框和别的链接保留自己的操作。
   - 选择格、展开格、操作格整格不跳转，开关、勾选框、输入框、下拉所在的格子也一样，包括格内的空白处和状态文字。`ActionSelectColumn` 在有选中行时降级成徽章，这一格仍不跳转。
-  - 拖选文字、按着修饰键点击，以及点一下只为收起打开的下拉时都不跳转。
-  - 有选中行时，点其余格子照常进入记录。
+  - 拖选文字、按住 Shift 或 Alt 点击，以及点一下只为收起打开的下拉时都不跳转。
+  - 按住 Cmd 或 Ctrl 点行、中键点行，在新标签页打开记录链接。`record_action` 的行没有地址，不开新标签页。
+  - 表里已有选中项时，点行改为切换这一行的勾选，不跳转。树形表里半选的父行、收起的子行和别的页上的选中项都算。点链接本身仍然跳转。
+  - 主列的单元格渲染成行标题 `<th scope="row">`。按 `td` 选主列单元格的自定义样式或测试要改用类名或 `th`。
   - 标题列自己写了 `.url()` 或关闭了 `record_link` 时没有整行入口。
+  - 什么表该整行可点、链接怎么配色见[行点击的写法](#行点击的写法)。
 - **标题列** 记录入口写在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。
   - 首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。
+  - 整行可点的表里，标题列被列设置或标签页收起后，链接改落到第一个能承载它的列（没有自己的 `.url()`、没关 `record_link`）。
   - 标题列取值为空时显示占位文字并保留入口（列自己的 `.url()` 优先）。整格可点，读屏读到的是行主键。
 - **跳转和动作** `record_url` 优先于 `record_action` 与 `record_arguments`。站内跳转用 `record_skeleton(RouteSkeleton)` 或 `record_skeleton_by(|ctx| ..)` 声明骨架。可编辑列、动作列和快捷筛选列默认关闭 `record_link`。
 - **展示单元格优先级** 先看 `.url(..)`（可配 `.open_in_new_tab()`、`.skeleton(..)`），再看 `.quick_filter()`、`.filter_link(key)` 或 `.filter_link_value(key, value)`，然后看 `.action(name)` 与 `.action_arguments(args)`（默认 `[row_key]`），最后用记录链接。快捷筛选须声明对应能力，筛选值不能为空。
@@ -476,6 +480,36 @@ Table::make(state)
     - 页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`）。不支持的浏览器里表头随页面滚走，Panel 的默认吸顶也不生效。
   - 列设置与筛选面板的开合只存在浏览器里，勾选列后的重绘不会收起面板。Fly 列表把列集合写进地址时会换页，换页后原本开着的面板重新展开，焦点回到刚点的勾选框。
   - 表格比容器宽时，末端固定列在初始位置盖住它下面的内容列，左缘的阴影提示后面还有内容，向右滚动可看到被盖的列。Tab 键聚焦到被盖住的控件时，滚动区自动滚开。
+
+### 行点击的写法
+
+列表页、详情子表和总览卡片表用同一套写法。
+
+1. **一行有唯一的去处，整行就可点。** 这一行有自己的详情页，就进它。没有详情页、但一行只代表一个对象（同一对象在表里最多出现一行，如部门成员），就进那个对象的详情页。统计报表、键值对照表、同一对象反复出现的流水不做整行跳转。
+2. **主列是这一行的名字。** 选人认得出的名称或编号，不选徽标、序号、分数，不是首列时用 `.record_title()` 指定。它显示成正文色、中等字重（`--kxed-font-weight-medium`），行悬停或聚焦时出下划线，底层是真实链接，所在单元格是行标题。
+3. **链接色只给去别处的链接。** 另一个对象、筛选后的列表、外部网址用列的 `.url()`，外部网址加 `.open_in_new_tab()`。链接文字写什么就去什么。去处与整行相同的列不写 `.url()`，也不手写 `<a>`。
+4. **行尾只放会做事的操作。** 不放「查看」。「编辑」去编辑页，可以保留。打开弹窗或抽屉的动作放行尾按钮，不绑到整行点击上。
+5. **勾选了任意一行后，点行是勾选或取消。** 半选的父行和别的页上的选中项也算。没有勾选时点行照常进详情。复选框所在的格子不跳转，链接、按钮和开关各做各的。
+6. **没有去处的行不给可点的样子。** 悬停不变色，不出手型。点它会留下一条标记底色，用来核对很宽的行，颜色与悬停色不同，按 Esc 清除。
+
+整行地址在三种表上写法相同，求值根都是当前行，返回空串的行没有整行入口：
+
+<!-- 不编译：截取的片段，省略 use 与外层函数 -->
+```rust,ignore
+let member = |ctx: &ClosureCtx<'_>| format!("/admin/employees/{}", cell_text(ctx.get("employee_id")));
+
+Table::make(state).column(TextColumn::make("name").label("姓名")).record_url(member);
+
+RepeatableEntry::make("members")
+    .table()
+    .record_url(member)
+    .entry(TextEntry::make("name").label("姓名"));
+
+TableWidget::make("成员").column("name", "姓名").record_url(member);
+```
+
+- Fly 资源列表默认进本资源的详情页或编辑页。某一行两个页面都进不了时（例如详情子表只给了 `List` 权限），用资源 `table()` 里声明的 `record_url`。
+- `RepeatableEntry` 只在 `table()` 与 `compact_table()` 下支持。它和 `TableWidget` 的链接固定写在首列；首列自带链接或按钮的行没有整行入口。
 
 ### 动作驱动列与行内编辑
 

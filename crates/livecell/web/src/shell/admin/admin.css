@@ -74,7 +74,7 @@
         width: 100%;
         max-inline-size: 0;
       }
-      & .kxed-table td:not(:has(> .kxed-infolist-code)) {
+      & .kxed-table .kxed-table-cell:not(:has(> .kxed-infolist-code)) {
         white-space: nowrap;
       }
     }

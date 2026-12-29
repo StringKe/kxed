@@ -48,10 +48,6 @@
       border-bottom: 0;
     }
 
-    & tbody tr:hover {
-      background: var(--kxed-subtle);
-    }
-
     & th {
       background: var(--kxed-subtle);
       color: var(--kxed-muted);

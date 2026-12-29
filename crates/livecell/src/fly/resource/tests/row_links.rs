@@ -73,6 +73,22 @@ async fn names_open_the_detail_page_and_updatable_rows_carry_an_edit_link() {
 }
 
 #[tokio::test]
+async fn a_declared_record_url_covers_rows_without_an_automatic_address() {
+    let notes = Notes::seed();
+    notes.declare_record_url();
+    notes.set_record_access(2, ResourceAccess::none().allow(ResourceOperation::List));
+    let html = mount(&notes, "/notes", None).await;
+    let link = |href: &str| {
+        let at = html.find(&format!("href=\"{href}\"")).expect(href);
+        let tag = &html[html[..at].rfind("<a").expect("link tag")..];
+        &tag[..tag.find('>').expect("tag end")]
+    };
+    assert!(link("/owners/2").contains("data-kxed-row-link"), "{html}");
+    assert!(link("/notes/1").contains("data-kxed-row-link"), "{html}");
+    assert!(!html.contains("href=\"/owners/1\""), "{html}");
+}
+
+#[tokio::test]
 async fn edit_and_delete_both_stay_inline() {
     let notes = Notes::seed();
     notes.set_record_access(

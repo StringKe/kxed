@@ -251,7 +251,7 @@ export const tableGridPlugin: KxedPlugin = {
         const table = selectAll.closest('table')
         if (table instanceof HTMLTableElement) queueMicrotask(() => updateSelectionStats(table))
       }
-      const cell = event.target.closest<HTMLTableCellElement>('tbody td')
+      const cell = event.target.closest<HTMLTableCellElement>('tbody td, tbody th.kxed-table-cell')
       if (!cell) return
       const hit = event.target.closest(INTERACTIVE)
       if ((hit && cell.contains(hit)) || rowLinkFor(event.target)) return

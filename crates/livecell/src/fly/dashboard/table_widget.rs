@@ -3,9 +3,10 @@
 use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColumn, WidgetData};
 use crate::fly::ResourceError;
 use crate::fly::panel::PanelDefaults;
-use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::infolist::{row_link, write_cell};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::table::TableDensity;
-use crate::sdui::{ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
+use crate::sdui::{AttrBag, AttrBagExt, ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
 use kxed_view::{Lazy, view};
 use serde::Serialize;
 use serde_json::Value;
@@ -30,6 +31,7 @@ pub struct TableCard {
     density: TableDensity,
     striped: bool,
     empty_message: String,
+    record_url: Option<Closure<String>>,
 }
 
 impl Widget for TableCard {
@@ -38,15 +40,15 @@ impl Widget for TableCard {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        render_table_body(
-            &self.columns,
-            &self.rows,
-            self.density,
-            self.striped,
-            &self.empty_message,
-            ctx,
-            sink,
-        );
+        TableBody {
+            columns: &self.columns,
+            rows: &self.rows,
+            density: self.density,
+            striped: self.striped,
+            empty_message: &self.empty_message,
+            record_url: self.record_url.as_ref(),
+        }
+        .render(ctx, sink);
     }
 }
 
@@ -59,6 +61,7 @@ pub struct TableWidget {
     striped: bool,
     empty_message: String,
     loader: Option<TableLoader>,
+    record_url: Option<Closure<String>>,
 }
 
 const DEFAULT_SPAN: u8 = 12;
@@ -76,7 +79,13 @@ impl TableWidget {
             striped: false,
             empty_message: "No records".to_owned(),
             loader: None,
+            record_url: None,
         }
+    }
+    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是整行记录，链接写在首列。
+    pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.record_url = Some(url.into_closure());
+        self
     }
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.chrome = self.chrome.description(description.into());
@@ -174,15 +183,15 @@ impl Widget for TableWidget {
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        render_table_body(
-            &self.columns,
-            &self.rows,
-            self.effective_density(),
-            self.striped,
-            &self.empty_message,
-            ctx,
-            sink,
-        );
+        TableBody {
+            columns: &self.columns,
+            rows: &self.rows,
+            density: self.effective_density(),
+            striped: self.striped,
+            empty_message: &self.empty_message,
+            record_url: self.record_url.as_ref(),
+        }
+        .render(ctx, sink);
     }
 }
 
@@ -229,55 +238,90 @@ impl DashboardWidget for TableWidget {
             density: self.effective_density(),
             striped: self.striped,
             empty_message: self.empty_message.clone(),
+            record_url: self.record_url.clone(),
         }
     }
 }
 
-fn render_table_body(
-    columns: &[TableWidgetColumn],
-    rows: &[Value],
+struct TableBody<'a> {
+    columns: &'a [TableWidgetColumn],
+    rows: &'a [Value],
     density: TableDensity,
     striped: bool,
-    empty_message: &str,
-    ctx: &ClosureCtx<'_>,
-    sink: &mut RenderSink<'_>,
-) {
-    if rows.is_empty() {
+    empty_message: &'a str,
+    record_url: Option<&'a Closure<String>>,
+}
+
+impl TableBody<'_> {
+    fn render(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Self {
+            columns,
+            rows,
+            density,
+            striped,
+            empty_message,
+            record_url,
+        } = *self;
+        if rows.is_empty() {
+            sink.render(view! {
+                <p class="kxed-table-widget-empty">{empty_message}</p>
+            });
+            return;
+        }
+        let striped_attr = striped.then_some("true");
+        // 整行点击的脚本与样式认主表格的类名，只有声明了链接才带上。
+        let linked = record_url.is_some();
+        let body_class = linked.then_some(ElementKind::TABLE_BODY.default_classes());
+        let row_class = linked.then_some(ElementKind::TABLE_ROW.default_classes());
+        let cell_class = if linked {
+            "kxed-table-widget-td kxed-table-cell"
+        } else {
+            "kxed-table-widget-td"
+        };
         sink.render(view! {
-            <p class="kxed-table-widget-empty">{empty_message}</p>
-        });
-        return;
-    }
-    let striped_attr = striped.then_some("true");
-    sink.render(view! {
-        <div class="kxed-table-widget-scroll">
-            <table
-                class="kxed-table-widget"
-                data-density={density.as_str()}
-                data-stack="narrow"
-                data-striped=striped_attr
-            >
-                <thead>
-                    <tr>
-                        @for (idx, col) in columns.iter().enumerate() key=idx {
-                            <th class="kxed-table-widget-th" data-align={col.align.as_str()}>
-                                {&col.label}
-                            </th>
-                        }
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (row_idx, row) in rows.iter().enumerate() key=row_idx {
+            <div class="kxed-table-widget-scroll">
+                <table
+                    class="kxed-table-widget"
+                    data-density={density.as_str()}
+                    data-stack="narrow"
+                    data-striped=striped_attr
+                >
+                    <thead>
                         <tr>
-                            @for (col_idx, col) in columns.iter().enumerate() key=col_idx {
-                                <td class="kxed-table-widget-td" data-align={col.align.as_str()} data-label={&col.label}>
-                                    {Lazy::new(|s: &mut RenderSink<'_>| col.render_cell(row, ctx, s))}
-                                </td>
+                            @for (idx, col) in columns.iter().enumerate() key=idx {
+                                <th class="kxed-table-widget-th" data-align={col.align.as_str()}>
+                                    {&col.label}
+                                </th>
                             }
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    });
+                    </thead>
+                    <tbody class={body_class}>
+                        @for (row_idx, row) in rows.iter().enumerate() key=row_idx {
+                            <tr class={row_class}>
+                                @for (col_idx, col) in columns.iter().enumerate() key=col_idx {
+                                    {Lazy::new(|s: &mut RenderSink<'_>| {
+                                        let attrs = AttrBag::new()
+                                            .class(cell_class)
+                                            .data("align", col.align.as_str())
+                                            .data("label", col.label.as_str());
+                                        let row_header = linked && col_idx == 0;
+                                        let content = Lazy::new(|inner: &mut RenderSink<'_>| {
+                                            let link = row_header
+                                                .then(|| row_link(record_url, &ctx.for_record(row)));
+                                            let title = link.as_ref().map(|link| (link, row_idx + 1));
+                                            col.render_cell(row, ctx, title, inner);
+                                        });
+                                        write_cell(row_header, attrs, content, s);
+                                    })}
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        });
+        if linked {
+            crate::sdui::bundles::push_table_grid(sink);
+        }
+    }
 }

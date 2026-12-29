@@ -17,6 +17,7 @@ mod money;
 mod number;
 mod render;
 mod repeatable;
+mod row_link;
 mod split;
 #[cfg(test)]
 mod tests;
@@ -48,6 +49,8 @@ pub use money::MoneyEntry;
 pub use number::NumberEntry;
 pub(crate) use render::write_copy_button;
 pub use repeatable::{RepeatableColumn, RepeatableEntry};
+#[cfg(feature = "fly")]
+pub(crate) use row_link::{row_link, write_cell, write_row_title};
 pub use split::Split;
 pub use text::TextEntry;
 

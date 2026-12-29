@@ -52,6 +52,7 @@
 
 ### 新增
 
+- **详情页明细表与总览卡片表支持整行链接（`kxed-livecell`：`sdui`、`fly`）**。`RepeatableEntry::record_url`（`table()` 与 `compact_table()`）和 `TableWidget::record_url` 的写法与 `Table::record_url` 相同，链接固定在首列。见[行点击的写法](crates/livecell/docs/SDUI-TABLES.md#行点击的写法)。
 - **表格列新增 `truncate()`：单元格单行显示，按列实际分到的宽度用省略号截断，悬停看全文，复制仍是原文（`kxed-livecell`：`sdui`、`web`）**。用法见[数值和日期](crates/livecell/docs/SDUI-TABLES.md#数值和日期)。
 - **SeaORM 标准错误分类、事务冲突重试与基于 DB 时钟的 `WorkerLease` 原语**（`kxed-plugins` / `kxed`）：
   - 新增 `is_unique_violation(&DbErr)`、`is_retryable_tx_conflict(&DbErr)`（兼容 MySQL/TiDB `1062`/`1213`/`1205`/`9007`/`8002`、PostgreSQL `23505`/`40001`/`40P01`/`55P03` 与 SQLite `UNIQUE`/`SQLITE_BUSY`/`SQLITE_LOCKED`）以及 `TxRetryConfig` / `with_tx_retry` / `with_tx_retry_with_config` 等幅抖动指数退避事务重试辅助函数。
@@ -862,6 +863,16 @@
 
 ### 变更
 
+- **整行可点的表格，主列外观与点行行为改了（`kxed-livecell`：`web`）**。应用无需改代码；按旧外观做的截图、走查和点行用例要重做。
+  - `record_url`、`record_action` 所在的主列由链接色改为单元格文字色、中等字重（`--kxed-font-weight-medium`），悬停该行或键盘焦点在行内时出下划线。列的 `url` 仍是链接色。
+  - 主列单元格渲染成行标题 `<th scope="row">`。按 `td` 选主列单元格的自定义样式或测试需要改。
+  - 表里已有选中项时，点行改为切换这一行的勾选，不再跳转或执行行动作。树形表里半选的父行、收起的子行和别的页上的选中项都算。一行都没选中时照旧，链接、按钮、开关与勾选框所在格子的行为不变。
+  - 主列被列设置或标签页收起后，整行链接改落到第一个能承载它的列。操作日志列表的主列改为对象列，固定显示。
+  - 按住 Cmd 或 Ctrl 点行、中键点行，在新标签页打开主列链接；`record_action` 的行不受理。
+  - 点不可跳转的行留下的标记由悬停底色改为浅橙色，勾选行保持选中色。
+
+- **操作日志列表去掉行尾「查看」（`kxed-livecell`：`fly`）**。点行进详情，按「查看」链接查找的测试与走查要改。
+
 - **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。脚本文件名和页面外观不变，只用公开接口的应用无需改动。
   - `assets/` 只放构建产物与第三方文件。来源重名，或文件在 `web/src/` 里找不到来源时，构建报错。`cargo xtask code-shape` 改为检查 `web/src/` 下的样式。
   - 推送改动包含 `crates/livecell/web/` 时，钩子在该目录运行 `vp check`。远端 CI 另跑前端测试，并核对重新打包的结果与仓库一致。
@@ -1571,6 +1582,8 @@
 
 ### 修复
 
+- **Fly 列表页里进不了详情页和编辑页的行，资源表格声明的 `record_url` 生效，不再被空地址盖掉（`kxed-livecell`：`fly`）**。只给 `List` 权限的详情子表因此能整行跳到关联对象，占位形状也用资源表格自己声明的。
+- **账户会话表与 API 令牌表的行没有去处，悬停不再变色（`kxed-livecell`：`web`）**。
 - **`Code::block(..).copyable()` 的复制键与首行文字中线对齐，不再偏低 3px（`kxed-livecell`：`web`）**。
 - **详情页可复制条目与没有语言标签的 `CodeEntry`，复制键与首行文字中线对齐（`kxed-livecell`：`web`）**。
 - **`code`、`kbd`、`samp`、`pre` 默认用主题等宽字体 `--kxed-font-mono`，代码块里的文字不再落回浏览器默认字体（`kxed-livecell`：`web`）**。

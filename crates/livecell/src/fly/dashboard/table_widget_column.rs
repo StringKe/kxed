@@ -1,7 +1,8 @@
 use crate::i18n::Locale;
 use crate::sdui::actions::CopyButton;
+use crate::sdui::infolist::write_row_title;
 use crate::sdui::table::column::{render_bool_badge, render_empty_cell};
-use crate::sdui::{ClosureCtx, RenderSink, Size};
+use crate::sdui::{ClosureCtx, RecordLink, RenderSink, Size};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -97,8 +98,19 @@ impl TableWidgetColumn {
         self
     }
 
-    pub(super) fn render_cell(&self, row: &Value, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.render_value(row, ctx.locale(), sink);
+    /// `title` 是首格的整行链接与行号。复制键写在链接外，交互元素不能嵌套。
+    pub(super) fn render_cell(
+        &self,
+        row: &Value,
+        ctx: &ClosureCtx<'_>,
+        title: Option<(&RecordLink, usize)>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let value = |s: &mut RenderSink<'_>| self.render_value(row, ctx.locale(), s);
+        match title {
+            Some((link, number)) => write_row_title(link, number, ctx, value, sink),
+            None => value(sink),
+        }
         let text = match row.get(&self.key) {
             Some(Value::String(text)) => text.clone(),
             Some(Value::Null) | None => String::new(),

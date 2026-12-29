@@ -30,7 +30,7 @@ pub(crate) struct TableRows {
     pub record_url: Option<Closure<String>>,
     pub record_url_new_tab: bool,
     pub record_skeleton: Option<crate::sdui::RouteSkeleton>,
-    pub record_skeleton_by: Option<Closure<crate::sdui::RouteSkeleton>>,
+    pub record_skeleton_by: Option<Closure<Option<crate::sdui::RouteSkeleton>>>,
     pub record_action: Option<Closure<String>>,
     pub record_arguments: Option<Closure<Vec<Value>>>,
     pub reorderable: Closure<bool>,
@@ -206,45 +206,6 @@ impl Table {
 
     pub fn row_actions_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.rows.actions_label = label.into_closure();
-        self
-    }
-
-    /// 整行点击跳转到这个地址。求值根是整条记录，地址走与列 `url` 相同的 scheme 白名单。
-    /// 自带 `url` 的列与可编辑列不受影响。
-    pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
-        self.rows.record_url = Some(url.into_closure());
-        self
-    }
-
-    /// 点整行进入目标页时内容区的加载占位形状，不声明用通用页面形状。
-    pub fn record_skeleton(mut self, skeleton: crate::sdui::RouteSkeleton) -> Self {
-        self.rows.record_skeleton = Some(skeleton);
-        self
-    }
-
-    /// 按行决定目标页的占位形状，求值根是整条记录；同一张表里有的行进编辑页、有的行只能看详情时用它，优先于 `record_skeleton`。
-    pub fn record_skeleton_by(
-        mut self,
-        skeleton: impl Fn(&ClosureCtx<'_>) -> crate::sdui::RouteSkeleton + Send + Sync + 'static,
-    ) -> Self {
-        self.rows.record_skeleton_by = Some(Closure::new(skeleton));
-        self
-    }
-
-    pub fn record_url_in_new_tab(mut self) -> Self {
-        self.rows.record_url_new_tab = true;
-        self
-    }
-
-    /// 整行点击触发一次 wire 动作。`record_url` 存在时优先走地址，因为能写成地址的行为要保持可分享、可回退。
-    pub fn record_action(mut self, action: impl IntoClosure<String>) -> Self {
-        self.rows.record_action = Some(action.into_closure());
-        self
-    }
-
-    /// 整行动作的参数，默认是这一行的 key。求值根是整条记录。
-    pub fn record_arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
-        self.rows.record_arguments = Some(arguments.into_closure());
         self
     }
 

@@ -93,8 +93,8 @@ it('点行内非交互区域触发标题列的链接或动作一次，控件、�
       expect(await hash(), target).toBe('')
     }
 
-    // 有选中行时进详情不受影响。
     expect(await page.isChecked('#check-1')).toBe(true)
+    await page.click('#check-1')
     for (const [target, options] of [
       ['#text-1', {}],
       ['#name-1', { position: { x: 190, y: 10 } }],

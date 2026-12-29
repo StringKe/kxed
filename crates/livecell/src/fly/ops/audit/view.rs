@@ -26,7 +26,9 @@ pub(super) fn build_table(state: &TableState, extra_columns: &[AuditLogExtraColu
         .format_state_using(subject_display)
         .description_below(entity_display)
         .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("subject_id")))
-        .nowrap();
+        .nowrap()
+        .record_title()
+        .always_visible();
     let action = BadgeColumn::make("action")
         .label(msg("fly-audit-log-action"))
         .format_state_using(action_display)

@@ -122,6 +122,89 @@ async fn list_merges_subject_with_entity_and_keeps_secondary_filters_addressable
     }
 }
 
+#[tokio::test]
+async fn a_row_click_opens_the_entry_without_a_trailing_view_action() {
+    use crate::fly::ListPage;
+    use crate::sdui::{
+        ComponentFuture, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind, ProcedureRunner,
+    };
+    use std::any::Any;
+    use std::sync::Arc;
+
+    struct OneEntry;
+
+    impl ProcedureRunner for OneEntry {
+        fn call<'a>(
+            &'a self,
+            _: &'a Viewer,
+            name: &'a str,
+            _: Value,
+        ) -> ComponentFuture<'a, LiveResult<Value>> {
+            Box::pin(async move {
+                match name {
+                    "ops.audit_log.access" => Ok(json!(["list", "view"])),
+                    "ops.audit_log.list" => Ok(json!({
+                        "data": [{"id": "41", "created_at": "2026-12-11T23:03:55Z",
+                            "kind": "entity", "entity": "user", "action": "update"}],
+                        "meta": {"has_more": false, "next_cursor": null}
+                    })),
+                    _ => Ok(Value::Null),
+                }
+            })
+        }
+
+        fn admit_many<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            keys: Vec<Value>,
+        ) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
+            Box::pin(async move { Ok(vec![true; keys.len().max(1)]) })
+        }
+
+        fn validate<'a>(
+            &'a self,
+            _: &'a Viewer,
+            _: &'a str,
+            _: Value,
+        ) -> ComponentFuture<'a, LiveResult> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn describe(&self, name: &str) -> Option<ProcedureInfo> {
+            Some(ProcedureInfo::new(
+                ProcedureKind::Mutation,
+                false,
+                name != "ops.audit_log.list",
+            ))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    let runtime = LivecellRuntime::default();
+    assert!(runtime.set_procedure_runner(Arc::new(OneEntry)));
+    runtime
+        .page("/audit-logs", || ListPage::make(AuditLogResource::new()))
+        .unwrap();
+
+    // 第二个地址用列设置只留类型列，记录时间被收起。
+    for path in ["/audit-logs", "/audit-logs?audit_logs_cols=kind"] {
+        let mounted = runtime
+            .test(path, Viewer::authenticated("ops"))
+            .await
+            .unwrap();
+        let html = crate::fly::strip_kx_anchors(mounted.html());
+        let row = &html[html.find("data-livecell-key=\"row:41\"").expect("row")..];
+        let row = &row[..row.find("</tr>").expect("row end")];
+        assert!(row.contains("data-kxed-row-link"), "{path}: {row}");
+        assert!(row.contains("/audit-logs/41"), "{path}: {row}");
+        assert!(!row.contains(">View<"), "{path}: {row}");
+    }
+}
+
 #[test]
 fn detail_changes_section_lists_redacted_fields() {
     let record = json!({

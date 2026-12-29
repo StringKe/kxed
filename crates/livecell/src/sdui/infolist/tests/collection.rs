@@ -4,6 +4,7 @@ use super::render;
 use crate::sdui::infolist::{
     EntryAlign, ListEntry, NumberEntry, RepeatableColumn, RepeatableEntry, TextEntry,
 };
+use crate::sdui::{ClosureCtx, cell_text};
 use serde_json::json;
 
 #[test]
@@ -138,6 +139,41 @@ fn nested_entries_read_the_item_record_not_the_outer_one() {
             .count(),
         2
     );
+}
+
+#[test]
+fn a_table_repeatable_with_a_record_url_links_the_first_cell_of_each_addressed_row() {
+    let lines = |first: TextEntry| {
+        render(
+            json!({"lines": [{"id": "7", "sku": "A"}, {"id": "", "sku": "B"}, {"id": "9", "sku": ""}]}),
+            |infolist| {
+                infolist.entry(
+                    RepeatableEntry::make("lines")
+                        .table()
+                        .record_url(|ctx: &ClosureCtx<'_>| match cell_text(ctx.get("id")) {
+                            id if id.is_empty() => id,
+                            id => format!("/lines/{id}"),
+                        })
+                        .entry(first)
+                        .entry(TextEntry::make("id")),
+                )
+            },
+        )
+    };
+
+    let html = lines(TextEntry::make("sku"));
+    assert_eq!(html.matches("data-kxed-row-link").count(), 2, "{html}");
+    // 三行的首格都是行标题，没有地址的那一行也一样。
+    assert_eq!(html.matches("scope=\"row\"").count(), 3, "{html}");
+    assert_eq!(html.matches("</a></th>").count(), 2, "{html}");
+    assert!(html.contains("<tbody class=\"kxed-table-body\">"), "{html}");
+    assert!(html.contains("href=\"/lines/7\">A</a>"), "{html}");
+    let empty = &html[html.find("href=\"/lines/9\"").expect("empty row link")..];
+    let empty = &empty[..empty.find("</a>").expect("link end")];
+    assert!(empty.contains("kxed-sr-only"), "{html}");
+
+    let own = lines(TextEntry::make("sku").url("/own"));
+    assert!(!own.contains("data-kxed-row-link"), "{own}");
 }
 
 #[test]

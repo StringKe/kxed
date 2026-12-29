@@ -126,6 +126,9 @@
         &[data-stack-title]::before {
           display: none;
         }
+        &[data-stack-title] [data-kxed-row-link] {
+          font-weight: inherit;
+        }
 
         &:has(> input[type="checkbox"]) {
           position: absolute;

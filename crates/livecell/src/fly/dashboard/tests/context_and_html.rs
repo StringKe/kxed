@@ -131,6 +131,32 @@ impl DashboardContract for SharedContextBoard {
     }
 }
 
+#[test]
+fn a_table_widget_with_a_record_url_marks_the_first_cell_as_the_row_header() {
+    use crate::sdui::{ClosureCtx, RenderOperation, Widget, cell_text, render_to_string};
+
+    let (errors, state, viewer) = (Default::default(), json!({}), Viewer::anonymous());
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let render = |table: TableWidget| {
+        crate::fly::strip_kx_anchors(&render_to_string(|sink| table.body(&ctx, sink)))
+    };
+    let table = || {
+        TableWidget::make("Summary")
+            .column("name", "Name")
+            .column("orders", "Orders")
+            .rows([json!({"id": 7, "name": "A", "orders": 1})])
+    };
+
+    let linked = render(
+        table().record_url(|ctx: &ClosureCtx<'_>| format!("/s/{}", cell_text(ctx.get("id")))),
+    );
+    assert_eq!(linked.matches("scope=\"row\"").count(), 1, "{linked}");
+    assert!(linked.contains("href=\"/s/7\">A</a></th>"), "{linked}");
+
+    let plain = render(table());
+    assert!(!plain.contains("scope=\"row\""), "{plain}");
+}
+
 #[tokio::test]
 async fn dashboard_load_ctx_runs_once_per_round_and_renders_safe_html_cells() {
     let context_loads = Arc::new(AtomicUsize::new(0));

@@ -950,7 +950,7 @@ panel.register(&runtime)?;
 
 用 `panel.resource(AuditLogResource::new())` 挂载只读的 `{panel}/audit-logs`。授权器检查 `Ops::Action::"ManageOps"`。
 
-- 列表依次显示记录时间（精确到秒）、类型、对象与记录、动作、操作者和「查看」。对象列上行是记录显示名，下行是对象类型。右侧列设置可打开默认收起的租户列。
+- 列表依次显示记录时间（精确到秒）、类型、对象与记录、动作和操作者，点行进详情。对象列上行是记录显示名，下行是对象类型，它是主列，固定显示。右侧列设置可打开默认收起的租户列。
 - 默认按 `created_at DESC` 排序，使用 `(created_at, id)` 联合索引双向翻页。可按 `created_at` 升降序或按 `id` 排序。默认每页 25 条，最多 100 条。
 - 工具栏可搜索、按类型和记录时间筛选，也可刷新；动作、对象、记录标识、操作者和请求编号在高级筛选里。点列表中的类型徽章可直接筛选该类型（`.quick_filter()`）。
 
@@ -1300,7 +1300,7 @@ Select::make("role").options_with(|ctx| {
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
 | 放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作，「更多」里只会有它一项时直接平铺 |
 
-**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行可点靠标题列里的链接，标题列只能是只读列，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
+**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行可点靠标题列里的链接，标题列只能是只读列，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。某一行详情页和编辑页都进不了时，整行地址取资源 `table()` 里声明的 `record_url`；整行与链接的写法见[行点击的写法](SDUI-TABLES.md#行点击的写法)。
 
 每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 

@@ -8,9 +8,9 @@
     cursor: pointer;
   }
 
-  /* 表行点击高亮：方便核对超宽财务/报表行。 */
-  .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) {
-    --kxed-table-row-bg: var(--kxed-subtle);
+  /* 表行点击高亮：方便核对超宽财务/报表行。颜色要与可点行的悬停色分得开，否则像是能点；勾选行保留选中色。 */
+  .kxed-table-body .kxed-table-row:not([aria-selected="true"]):is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) {
+    --kxed-table-row-bg: color-mix(in srgb, var(--kxed-warning-light) 60%, transparent);
   }
 
   /* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。底色不透明，吸顶时才盖得住滚过去的行。 */
@@ -68,7 +68,7 @@
 
   .kxed-repeater-table,
   .kxed-repeatable-table {
-    & th {
+    & th:not(:where([scope="row"])) {
       background: var(--kxed-subtle);
       color: var(--kxed-muted);
       font-size: var(--kxed-font-size-xs);
@@ -76,7 +76,8 @@
       padding: var(--kxed-space-1) var(--kxed-space-2);
     }
 
-    & td {
+    & td,
+    & :where([scope="row"]) {
       padding: var(--kxed-space-1) var(--kxed-space-2);
       vertical-align: middle;
     }
@@ -90,7 +91,7 @@
   }
 
   .kxed-repeater-table .kxed-repeater-row:last-child > td,
-  .kxed-repeatable-table tbody > tr:last-child > td {
+  .kxed-repeatable-table tbody > tr:last-child > :is(td, th) {
     border-bottom: 0;
   }
 
@@ -137,6 +138,18 @@
     border-bottom: 1px solid var(--kxed-divider);
     vertical-align: middle;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  /* 声明了整行链接的卡片表同时带主表格的类名：分隔线只留卡片自己的下沿线，内容照常折行、不套主表格的单行省略，斑马纹让出悬停底色。 */
+  .kxed-table-widget .kxed-table-row > .kxed-table-widget-td.kxed-table-cell {
+    max-width: none;
+    overflow: visible;
+    border-top: 0;
+    white-space: normal;
+  }
+
+  .kxed-table-widget[data-striped="true"] .kxed-table-row:has(> .kxed-table-cell [data-kxed-row-link]):hover > .kxed-table-widget-td {
+    background: transparent;
   }
 
   :is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="center"] {

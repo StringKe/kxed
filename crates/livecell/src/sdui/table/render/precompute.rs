@@ -77,15 +77,17 @@ fn sort_aria_label(
     }
 }
 
-/// 每列在表级一次性预计算的 `<td>` 静态属性元数据，行渲染热循环直接借用。
+/// 每列在表级一次性预计算的表体单元格静态属性元数据，行渲染热循环直接借用。
 pub(in crate::sdui::table) struct ColumnRenderMeta {
     pub td_open_prefix: String,
     pub static_style_attr: String,
     pub has_dynamic_attrs: bool,
+    /// 这一列的单元格是行标题 `<th scope="row">`，读屏在行间移动时念出它。
+    pub row_header: bool,
 }
 
 impl ColumnRenderMeta {
-    pub(super) fn compute(column: &Column, sticky: &fixed::Sticky) -> Self {
+    pub(super) fn compute(column: &Column, sticky: &fixed::Sticky, row_header: bool) -> Self {
         let mut static_class = String::from(column.cell_kind.default_classes());
         if column.narrow_hidden {
             if !static_class.is_empty() {
@@ -102,7 +104,11 @@ impl ColumnRenderMeta {
             }
         }
         let mut td_buf = HtmlBuffer::with_capacity(static_class.len() + 48);
-        td_buf.push_static("<td class=\"");
+        td_buf.push_static(if row_header {
+            "<th scope=\"row\" class=\""
+        } else {
+            "<td class=\""
+        });
         td_buf.push_attr_escaped(&static_class);
         td_buf.push_static("\"");
         if column.wrap {
@@ -132,6 +138,7 @@ impl ColumnRenderMeta {
             has_dynamic_attrs: !column.extra_classes.is_empty()
                 || column.color.is_some()
                 || !column.extra_attributes.is_empty(),
+            row_header,
         }
     }
 }

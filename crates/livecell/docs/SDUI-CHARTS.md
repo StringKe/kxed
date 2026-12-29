@@ -112,7 +112,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
-| `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片 |
+| `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片；明细表可用 `record_url` 让[整行可点](SDUI-TABLES.md#行点击的写法) |
 | `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉。`CodeEntry` 可用 Tab 聚焦后左右滚动，鼠标点按或拖选文字时不显示焦点环 |
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（62rem 起分列，`no_wrap` 强制单行） |
 

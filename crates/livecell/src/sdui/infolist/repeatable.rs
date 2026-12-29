@@ -5,8 +5,9 @@ use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::decorate::EntryAlign;
 use super::render::{entry_content, render_entry};
+use super::row_link::{row_link, write_cell};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Surface};
-use crate::sdui::{RenderSink, push_style};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 use serde_json::Value;
 
 /// 紧凑只读表格模式的列定义：表头文案、列宽、对齐方式与单元格只读 entry。
@@ -72,6 +73,7 @@ pub struct RepeatableEntry {
     compact_columns: Vec<RepeatableColumn>,
     table: bool,
     compact: bool,
+    record_url: Option<Closure<String>>,
 }
 
 impl RepeatableEntry {
@@ -82,7 +84,45 @@ impl RepeatableEntry {
             compact_columns: Vec::new(),
             table: false,
             compact: false,
+            record_url: None,
         }
+    }
+
+    /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是数组里的这一项，链接写在首列。只对 `table()` 与 `compact_table()` 生效。
+    pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.record_url = Some(url.into_closure());
+        self
+    }
+
+    /// 只有声明了整行链接才带表体类：行的悬停底色认它。
+    fn body_class(&self) -> Option<&'static str> {
+        self.record_url
+            .as_ref()
+            .map(|_| ElementKind::TABLE_BODY.default_classes())
+    }
+
+    fn cell(
+        &self,
+        entry: &dyn InfolistEntry,
+        (row, column): (usize, usize),
+        mut attrs: AttrBag,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        if column == 0 {
+            attrs = attrs.data("stack-title", "");
+        }
+        let linked = column == 0 && self.record_url.is_some();
+        let content = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            if linked {
+                let link = row_link(self.record_url.as_ref(), ctx);
+                entry_content(entry, ctx, Some((&link, row + 1)), s);
+                crate::sdui::bundles::push_table_grid(s);
+            } else {
+                entry_content(entry, ctx, None, s);
+            }
+        });
+        write_cell(linked, attrs, content, sink);
     }
 
     /// 每一项渲染成表格的一行，子 entry 的 label 是表头，适合字段少、条目多的明细（规格、流水、订单行）；表格占满整行，窄屏下每行堆叠成一张卡片，第一列是卡片标题，其余列带列名并排，不用横向滚动才能看到数量与结存。
@@ -129,21 +169,20 @@ impl RepeatableEntry {
                             }
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody class={self.body_class()}>
                         @for (row_idx, item) in items.iter().enumerate() key=row_idx {
                             <tr class={row_class}>
                                 @for (index, column) in self.compact_columns.iter().enumerate() key=index {
-                                    <td
-                                        class={td_class}
-                                        data-label={column.label_text(ctx)}
-                                        style={column.align.style()}
-                                        data-stack-title={if index == 0 { Some("") } else { None }}
-                                    >
-                                        {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
-                                            let item_ctx = ctx.for_record(item);
-                                            entry_content(column.entry.as_ref(), &item_ctx, s);
-                                        })}
-                                    </td>
+                                    {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                                        let mut attrs = AttrBag::new()
+                                            .class(td_class)
+                                            .data("label", column.label_text(ctx));
+                                        if let Some(style) = column.align.style() {
+                                            attrs = attrs.attr("style", style);
+                                        }
+                                        let item_ctx = ctx.for_record(item);
+                                        self.cell(column.entry.as_ref(), (row_idx, index), attrs, &item_ctx, s);
+                                    })}
                                 }
                             </tr>
                         }
@@ -174,20 +213,17 @@ impl RepeatableEntry {
                             }
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody class={self.body_class()}>
                         @for (row_idx, item) in items.iter().enumerate() key=row_idx {
                             <tr class={row_class}>
                                 @for (index, entry) in self.entries.iter().enumerate() key=index {
-                                    <td
-                                        class={td_class}
-                                        data-label={entry.entry().label_text(ctx)}
-                                        data-stack-title={if index == 0 { Some("") } else { None }}
-                                    >
-                                        {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
-                                            let item_ctx = ctx.for_record(item);
-                                            entry_content(entry.as_ref(), &item_ctx, s);
-                                        })}
-                                    </td>
+                                    {crate::Lazy::new(move |s: &mut RenderSink<'_>| {
+                                        let attrs = AttrBag::new()
+                                            .class(td_class)
+                                            .data("label", entry.entry().label_text(ctx));
+                                        let item_ctx = ctx.for_record(item);
+                                        self.cell(entry.as_ref(), (row_idx, index), attrs, &item_ctx, s);
+                                    })}
                                 }
                             </tr>
                         }

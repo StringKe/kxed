@@ -217,7 +217,8 @@ fn cell(
         if let Some(text) = &chrome.description_below {
             write_description(&text.get(ctx), chrome.description_monospace, sink);
         }
-        sink.buf.push_static("</td>");
+        sink.buf
+            .push_static(if meta.row_header { "</th>" } else { "</td>" });
         return;
     }
 
@@ -272,9 +273,16 @@ fn cell(
             write_description(&text.get(ctx), chrome.description_monospace, s);
         }
     });
-    sink.render(crate::view! {
-        <td ..&attrs>{&cell_body}</td>
-    });
+    if meta.row_header {
+        let attrs = attrs.attr("scope", "row");
+        sink.render(crate::view! {
+            <th ..&attrs>{&cell_body}</th>
+        });
+    } else {
+        sink.render(crate::view! {
+            <td ..&attrs>{&cell_body}</td>
+        });
+    }
 }
 
 fn write_description(text: &str, monospace: bool, sink: &mut RenderSink<'_>) {

@@ -1,6 +1,6 @@
 use super::support::{Render, users};
 use crate::sdui::table::{Table, TextColumn, TextInputColumn};
-use crate::sdui::{RouteSkeleton, SchemaComponentExt};
+use crate::sdui::{ClosureCtx, RouteSkeleton, SchemaComponentExt};
 
 async fn render(build: impl FnOnce(Table) -> Table) -> String {
     let state = users(2).await;
@@ -171,6 +171,84 @@ async fn record_title_moves_the_row_link_off_the_first_column() {
         html.contains("data-label=\"Name\" data-stack-title=\"\""),
         "{html}"
     );
+}
+
+#[tokio::test]
+async fn a_hidden_title_column_hands_the_row_link_to_the_next_column_that_can_carry_it() {
+    let html = render(|table| {
+        table
+            .record_url("/users/current")
+            .column(TextColumn::make("name").record_title().hidden_by_default())
+            .column(TextColumn::make("status").filter_link("status"))
+            .column(TextColumn::make("id"))
+    })
+    .await;
+    assert_eq!(html.matches("data-kxed-row-link").count(), 2, "{html}");
+    assert!(html.contains(">1</a></th>"), "{html}");
+}
+
+#[tokio::test]
+async fn an_overriding_record_url_keeps_the_declared_skeleton_on_fallback_rows() {
+    let over = |table: Table| {
+        table
+            .record_url_over(
+                |ctx: &ClosureCtx<'_>| match ctx.get("status") {
+                    Some(status) if status == "open" => "/own".to_owned(),
+                    _ => String::new(),
+                },
+                RouteSkeleton::Detail,
+            )
+            .column(TextColumn::make("name"))
+    };
+    let tag = |html: &str, href: &str| {
+        let at = html.find(&format!("href=\"{href}\"")).expect(href);
+        let tag = &html[html[..at].rfind("<a ").expect("link tag")..];
+        tag[..tag.find('>').expect("tag end")].to_owned()
+    };
+
+    let declared = render(|table| {
+        over(
+            table
+                .record_url("/declared")
+                .record_skeleton(RouteSkeleton::Form),
+        )
+    })
+    .await;
+    assert!(tag(&declared, "/own").contains("data-kxed-skeleton=\"detail\""));
+    assert!(tag(&declared, "/declared").contains("data-kxed-skeleton=\"form\""));
+
+    let bare = render(|table| over(table.record_url("/declared"))).await;
+    assert!(!tag(&bare, "/declared").contains("data-kxed-skeleton"));
+}
+
+#[tokio::test]
+async fn the_title_cell_of_a_row_entry_is_a_row_header() {
+    let linked = |table: Table| {
+        table
+            .record_url("/users/current")
+            .column(TextColumn::make("status"))
+            .column(TextColumn::make("name").record_title())
+    };
+    let html = render(linked).await;
+    assert_eq!(
+        html.matches("<th scope=\"row\" class=\"kxed-table-cell\"><a ")
+            .count(),
+        2,
+        "{html}"
+    );
+    assert_eq!(html.matches("scope=\"row\"").count(), 2, "{html}");
+    assert_eq!(html.matches("</a></th>").count(), 2, "{html}");
+
+    let stacked = render(|table| linked(table).stacked_on_narrow()).await;
+    assert_eq!(stacked.matches("scope=\"row\"").count(), 2, "{stacked}");
+    assert_eq!(stacked.matches("</a></th>").count(), 2, "{stacked}");
+
+    let clicked =
+        render(|table| table.record_action("open").column(TextColumn::make("name"))).await;
+    assert_eq!(clicked.matches("scope=\"row\"").count(), 2, "{clicked}");
+
+    let plain = render(|table| table.column(TextColumn::make("name"))).await;
+    assert!(!plain.contains("scope=\"row\""), "{plain}");
 }
 
 /// 同一张表里不同的行进不同的页面（能编辑的进表单，只读的进详情），占位按行取形状。

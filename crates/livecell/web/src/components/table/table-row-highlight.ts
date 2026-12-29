@@ -1,5 +1,5 @@
 import type { KxedPlugin } from '#runtime/behavior/contract'
-import { isInteractiveTarget, rowLinkFor } from './table-row-link'
+import { isInteractiveTarget, rowLinkFor, rowSelectorFor } from './table-row-link'
 
 const HIGHLIGHT_ATTR = 'data-kxed-highlighted'
 const HIGHLIGHT_CLASS = 'kxed-table-row-highlighted'
@@ -42,6 +42,12 @@ function isVisibleOverlay(element: Element) {
   return !element.closest('[hidden],[inert]') && element.checkVisibility({ visibilityProperty: true })
 }
 
+// window.open 要在用户手势里同步调用；features 沿用链接的 rel，外部地址不带来源页。
+function openRowLink(target: Element) {
+  const link = rowLinkFor(target)
+  if (link instanceof HTMLAnchorElement) window.open(link.href, '_blank', link.rel || 'noopener')
+}
+
 function setRowHighlight(row: Element, active: boolean) {
   if (active) {
     row.setAttribute(HIGHLIGHT_ATTR, 'true')
@@ -52,7 +58,7 @@ function setRowHighlight(row: Element, active: boolean) {
   }
 }
 
-// 点行内非交互区域：有记录链接的行触发标题列那一个链接或动作，键盘与读屏因此只有一个入口；没有的行切换高亮。
+// 点行内非交互区域：表里已有勾选行时切换这一行的勾选；否则有记录链接的行触发标题列那一个链接或动作，键盘与读屏因此只有一个入口；没有的行切换高亮。
 // 表行点击高亮：按 data-row-key（回退 data-livecell-key）跨 Livecell/Alpine DOM Morph 保持高亮，Esc 清除，不干扰行内交互控件。
 export const tableRowHighlightPlugin: KxedPlugin = {
   name: 'kxed:table-row-highlight',
@@ -118,11 +124,16 @@ export const tableRowHighlightPlugin: KxedPlugin = {
     }
 
     const onClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (event.defaultPrevented || event.button !== 0 || event.shiftKey || event.altKey) return
       if (!(event.target instanceof Element)) return
-      const link = rowLinkFor(event.target)
-      if (link) {
-        if (!dismissing && !hasTextSelection()) link.click()
+      if (event.metaKey || event.ctrlKey) {
+        if (!dismissing && !hasTextSelection()) openRowLink(event.target)
+        return
+      }
+      // 选择框用 click()，发出的事件与用户点它相同，批量操作条与全选框跟着更新。
+      const control = rowSelectorFor(event.target) ?? rowLinkFor(event.target)
+      if (control) {
+        if (!dismissing && !hasTextSelection()) control.click()
         return
       }
       const row = event.target.closest('tbody tr.kxed-table-row, tbody tr[data-row-key], tbody tr[data-livecell-key]')
@@ -138,6 +149,15 @@ export const tableRowHighlightPlugin: KxedPlugin = {
       applyTable(table, next)
     }
 
+    const onAuxClick = (event: MouseEvent) => {
+      if (!event.defaultPrevented && event.button === 1 && event.target instanceof Element) openRowLink(event.target)
+    }
+
+    const onMouseDown = (event: MouseEvent) => {
+      // 不挡默认行为的话，Windows 上中键按下会进入自动滚屏。
+      if (event.button === 1 && event.target instanceof Element && rowLinkFor(event.target) instanceof HTMLAnchorElement) event.preventDefault()
+    }
+
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (event.target instanceof Element && event.target.closest(EDITABLE)) return
@@ -150,6 +170,8 @@ export const tableRowHighlightPlugin: KxedPlugin = {
     const { signal } = lifetime
     document.addEventListener('pointerdown', onPointerDown, { capture: true, signal })
     document.addEventListener('click', onClick, { signal })
+    document.addEventListener('auxclick', onAuxClick, { signal })
+    document.addEventListener('mousedown', onMouseDown, { signal })
     window.addEventListener('keydown', onKeydown, { signal })
     const disposers = [kxed.hook('morph.updated', (detail) => restore((detail as { element?: Element } | undefined)?.element ?? document)), kxed.hook('page.changed', () => clearAll())]
 

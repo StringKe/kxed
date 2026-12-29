@@ -76,7 +76,7 @@ fn summary_infolist_localizes_fields_and_renders_millis_timestamp() {
 }
 
 #[tokio::test]
-async fn tenant_column_stays_in_column_settings_and_view_row_action_is_enabled() {
+async fn tenant_column_stays_in_column_settings_and_rows_carry_no_view_action() {
     use crate::sdui::table::MemoryRecords;
 
     let mut state = TableState::new(
@@ -100,7 +100,7 @@ async fn tenant_column_stays_in_column_settings_and_view_row_action_is_enabled()
             .declared_columns()
             .contains(&"tenant_id".to_owned())
     );
-    assert!(AuditLogResource::should_show_view_row_action());
+    assert!(!AuditLogResource::should_show_view_row_action());
 }
 
 /// 主行的起止日期输入框绑定 change 回传，日历点选与预设经双键区间控件写入双端并由 `dateRangePlugin` 批量提交；高级文本筛选写草稿，点提交键才查。

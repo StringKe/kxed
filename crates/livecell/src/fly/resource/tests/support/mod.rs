@@ -14,7 +14,9 @@ use crate::sdui::schema::{Rule, Schema};
 use crate::sdui::table::{
     MemoryRecords, RecordSource, SharedRecordSource, Table, TableQuery, TableState, record_loader,
 };
-use crate::sdui::{MountReason, PageLanguage, TextColumn, TextInput, Viewer, cell_text};
+use crate::sdui::{
+    ClosureCtx, MountReason, PageLanguage, TextColumn, TextInput, Viewer, cell_text,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -40,6 +42,8 @@ pub struct NotesData {
     pub vanished: std::collections::BTreeSet<u64>,
     pub access_load: load::InFlight,
     pub action_load: load::InFlight,
+    /// 表格自己声明整行地址 `/owners/{id}`。
+    pub declares_record_url: bool,
 }
 
 #[derive(Clone, Default)]
@@ -78,6 +82,10 @@ impl Notes {
 
     pub fn set_record_access(&self, id: u64, access: ResourceAccess) {
         self.data().record_access.insert(id, access);
+    }
+
+    pub fn declare_record_url(&self) {
+        self.data().declares_record_url = true;
     }
 
     pub fn require_viewer(&self, viewer: Viewer) {
@@ -183,6 +191,14 @@ impl ResourceContract for Notes {
 
     fn table(state: &TableState) -> Table {
         Table::make(state).column(TextColumn::make("title").sortable().searchable())
+    }
+
+    fn table_for(&self, state: &TableState) -> Table {
+        let table = Self::table(state);
+        if !self.data().declares_record_url {
+            return table;
+        }
+        table.record_url(|ctx: &ClosureCtx<'_>| format!("/owners/{}", cell_text(ctx.get("id"))))
     }
 
     fn row_links() -> Vec<crate::sdui::Link> {

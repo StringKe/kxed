@@ -17,7 +17,7 @@ mod toolbar;
 pub(super) use frame::{Frame, toggled_on, visible_columns};
 pub(super) use precompute::{ColumnRenderMeta, RowTemplates};
 
-use super::column::css_length;
+use super::column::{Column, TableColumn, css_length};
 use super::component::Table;
 use crate::hooks::TableHook;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -45,20 +45,19 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     let expandable = table.view.expand.is_some();
     let leading = u32::from(table.rows.selectable) + u32::from(reorderable) + u32::from(expandable);
     let fixed = fixed::FixedLayout::compute(table, &table.state, &columns, leading);
+    let row_entry = table.rows.record_url.is_some() || table.rows.record_action.is_some();
+    let stack_title = title_position(table, &columns, row_entry);
     let col_meta = columns
         .iter()
         .enumerate()
-        .map(|(pos, col)| ColumnRenderMeta::compute(col.column(), &fixed.sticky_cols[pos]))
+        .map(|(pos, col)| {
+            ColumnRenderMeta::compute(
+                col.column(),
+                &fixed.sticky_cols[pos],
+                row_entry && stack_title == Some(pos),
+            )
+        })
         .collect();
-    // 窄屏收起的列当不了卡片标题，显式标了 `record_title` 也一样。
-    let stack_title = columns
-        .iter()
-        .position(|column| column.column().record_title && !column.column().narrow_hidden)
-        .or_else(|| {
-            columns
-                .iter()
-                .position(|column| !column.column().narrow_hidden)
-        });
     let header_labels = columns
         .iter()
         .map(|column| column.column().header_label(ctx))
@@ -184,6 +183,29 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     hooks::render(&frame, TableHook::WrapAfter, sink);
 }
 
+/// 标题列在可见列里的位置，整行链接与窄屏卡片标题都落在它上面；窄屏收起的列不算。
+fn title_position(table: &Table, columns: &[&dyn TableColumn], row_entry: bool) -> Option<usize> {
+    let shown = |found: &dyn Fn(&Column) -> bool| {
+        columns.iter().position(|column| {
+            let chrome = column.column();
+            !chrome.narrow_hidden && found(chrome)
+        })
+    };
+    // 整行入口认声明的主列。它被列设置或标签页收起后改落到能承载链接的列，否则整行失去唯一入口。
+    let declared = row_entry.then(|| {
+        let all = || table.columns.iter().map(|column| column.column());
+        all()
+            .find(|column| column.record_title && !column.narrow_hidden)
+            .or_else(|| all().find(|column| !column.narrow_hidden))
+    });
+    declared
+        .flatten()
+        .and_then(|title| shown(&|column| column.name == title.name))
+        .or_else(|| shown(&|column| column.record_title))
+        .or_else(|| shown(&|column| !row_entry || (column.record_link && column.url.is_none())))
+        .or_else(|| shown(&|_| true))
+}
+
 /// 收集态只遍历可能包含表单字段或弹窗的筛选区与动作槽位，跳过数据行、表头、汇总与分页 HTML 渲染。
 fn collect_fields(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     use super::filter::PreparedFilter;
@@ -267,6 +289,10 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let mut attrs = AttrBag::new()
         .class(ElementKind::TABLE.default_classes())
         .data("density", frame.density().as_str());
+    // 半选的父行、收起的子行与别的页上的选中项在 DOM 里没有 `:checked`，点行脚本认这个标记。
+    if frame.table.rows.selectable && !frame.selected.is_empty() {
+        attrs = attrs.data("kxed-has-selection", "");
+    }
     if frame.table.view.max_height.is_some() {
         attrs = attrs.data("sticky-head", "");
     }

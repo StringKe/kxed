@@ -161,7 +161,9 @@ impl<R: ResourceContract> ListPage<R> {
                 self.embedded_namespace.clone(),
             );
             // 两个目标都按行授权退到另一个页面，只读 Resource 的记录因此仍能从列表点进去。
-            table = table.record_url(move |ctx: &ClosureCtx<'_>| {
+            let edits = self.record_target == RecordTarget::Edit;
+            let skeleton = self.routes.skeletons().record(edits);
+            let own = move |ctx: &ClosureCtx<'_>| {
                 let key = cell_text(ctx.get(field));
                 let Some(access) = access.get(&key).filter(|_| !key.is_empty()) else {
                     return String::new();
@@ -178,9 +180,8 @@ impl<R: ResourceContract> ListPage<R> {
                     _ => return String::new(),
                 };
                 super::embedded::child_url(&routes, page, &list, embedded.as_deref())
-            });
-            let edits = self.record_target == RecordTarget::Edit;
-            table = table.record_skeleton(self.routes.skeletons().record(edits));
+            };
+            table = table.record_url_over(own, skeleton);
         }
         if self.table.has_active_filters() {
             table = table

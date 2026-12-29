@@ -279,6 +279,12 @@
     }
   }
 
+  /* 行标题格是 th：撤掉浏览器给 th 的加粗与居中。:where 不加特异度，列对齐与卡片标题字重照常盖过它。 */
+  :where(.kxed-table-cell[scope="row"]) {
+    font-weight: inherit;
+    text-align: inherit;
+  }
+
   .kxed-table-cell {
     vertical-align: middle;
     white-space: nowrap;
@@ -335,7 +341,7 @@
     transition: --kxed-table-row-bg var(--kxed-duration-fast) var(--kxed-ease-out);
 
     /* 悬停底色只给整行可点的行。行本身不进 tab 序，键盘焦点落在行内控件上时整行取同一底色，焦点所在的记录一眼可辨。空态、错误这类整行提示不是记录，不变色。 */
-    &:where(:not([data-state])):is(:has([data-kxed-row-link]):hover, :has(:focus-visible)) {
+    &:where(:not([data-state])):is(:has(> .kxed-table-cell :where([data-kxed-row-link])):hover, :has(:focus-visible)) {
       --kxed-table-row-bg: var(--kxed-subtle);
     }
     /* 选中行保留正文色、叠一层主色 light 底；悬停时加深一档。 */
@@ -400,11 +406,11 @@
 
   /* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
   .kxed-table-row[data-livecell-added] {
-    & > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
+    & > :is(td, th):not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
       position: relative;
     }
 
-    & > td::before {
+    & > :is(td, th)::before {
       content: "";
       position: absolute;
       inset: 0;

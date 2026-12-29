@@ -2,6 +2,7 @@
 
 mod derived;
 mod empty;
+mod record;
 mod rows;
 mod skeleton;
 mod toolbar;

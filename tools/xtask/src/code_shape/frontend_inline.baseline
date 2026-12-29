@@ -53,7 +53,7 @@ crates/livecell/src/sdui/infolist/media.rs	<span class={class} aria-hidden="true
 crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", style);
 crates/livecell/src/sdui/infolist/render.rs	attributes = attributes.attr("style", declarations.join(";"));
 crates/livecell/src/sdui/infolist/repeatable.rs	<th class={th_class} scope="col" style={column.header_style()}>
-crates/livecell/src/sdui/infolist/repeatable.rs	style={column.align.style()}
+crates/livecell/src/sdui/infolist/repeatable.rs	attrs = attrs.attr("style", style);
 crates/livecell/src/sdui/infolist/split.rs	<div class={class} style={&style}>
 crates/livecell/src/sdui/infolist/split.rs	<div style={self.column_style(column.weight)}>
 crates/livecell/src/sdui/layouts/collapse/render.rs	attrs = attrs.attr("style", style);

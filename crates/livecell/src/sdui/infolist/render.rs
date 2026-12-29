@@ -2,11 +2,14 @@
 
 use super::InfolistEntry;
 use super::chrome::{Entry, PreparedEntry};
+use super::row_link::write_row_title;
 use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::{hashed_key, help_mark};
 use crate::sdui::schema::IconPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, shape};
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_assets, push_style, render_with_assets};
+use crate::sdui::{
+    AttrBag, AttrBagExt, RecordLink, RenderSink, push_assets, push_style, render_with_assets,
+};
 
 pub(super) fn render_entry(
     entry: &dyn InfolistEntry,
@@ -32,10 +35,11 @@ pub(super) fn render_entry(
     push_assets(sink, &chrome.assets);
 }
 
-/// 只有取值（含图标、badge 与链接装饰），不带 label 与 `<dd>` 外壳，供表格单元格使用。
+/// 只有取值（含图标、badge 与链接装饰），不带 label 与 `<dd>` 外壳，供表格单元格使用；`title` 是首格的整行链接与行号。
 pub(super) fn entry_content(
     entry: &dyn InfolistEntry,
     ctx: &ClosureCtx<'_>,
+    title: Option<(&RecordLink, usize)>,
     sink: &mut RenderSink<'_>,
 ) {
     let chrome = entry.entry();
@@ -44,7 +48,18 @@ pub(super) fn entry_content(
     if !chrome.visible.get(ctx) {
         return;
     }
-    write_decorated(chrome, ctx, |s| entry.value(&prepared, s), sink);
+    let value = |s: &mut RenderSink<'_>| {
+        write_decorated(
+            chrome,
+            ctx,
+            |inner: &mut RenderSink<'_>| entry.value(&prepared, inner),
+            s,
+        );
+    };
+    match title {
+        Some((link, number)) => write_row_title(link, number, ctx, value, sink),
+        None => value(sink),
+    }
     if !entry.has_own_copy_button() && chrome.copyable.get(ctx) {
         write_copy_button(&prepared, sink);
     }

@@ -124,10 +124,6 @@ impl ResourceContract for AuditLogResource {
         build_table(state, extras)
     }
 
-    fn should_show_view_row_action() -> bool {
-        true
-    }
-
     fn table_defaults() -> TableQuery {
         TableQuery::new()
             .cursor_pagination()
