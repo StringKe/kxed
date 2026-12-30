@@ -58,7 +58,7 @@ it('方向键只移动焦点不切换页签，并跳过禁用页签', () => {
     fake<KxedBrowser>({
       directive(name: string, events: string[], handler: KxedDirectiveHandler) {
         expect(name).toBe('tabs')
-        expect(events).toStrictEqual(['keydown'])
+        expect(events).toStrictEqual(['keydown', 'click'])
         directive = handler
         return () => {}
       },

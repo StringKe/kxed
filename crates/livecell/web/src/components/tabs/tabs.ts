@@ -57,6 +57,21 @@ function tabsOf(list: Element) {
   return Array.from(list.querySelectorAll<HTMLElement>(TAB))
 }
 
+function usable(tabs: HTMLElement[]) {
+  return tabs.filter((tab) => !tab.hasAttribute('disabled') && !tab.closest('[hidden]'))
+}
+
+// 点关闭按钮与按 Delete 都走这里。更新按位置复用节点，焦点留在关闭按钮上会落到下一个页签的关闭按钮，先交给页签本身。
+function closing(list: Element, event: Event) {
+  const tab = event.target instanceof Element ? event.target.closest('.kxed-tab-close')?.previousElementSibling : null
+  if (!(tab instanceof HTMLElement)) return
+  tab.focus()
+  // 浏览器里按位置记选中项，关掉末尾的选中页签后没有面板对得上，先改选前一个。链接页签由服务端决定选中项，点它会跳页。
+  if (tab.getAttribute('aria-selected') !== 'true' || tab.hasAttribute('href')) return
+  const tabs = tabsOf(list)
+  if (tabs.at(-1) === tab) usable(tabs.slice(0, -1)).at(-1)?.click()
+}
+
 function keydown(list: HTMLElement, event: KeyboardEvent) {
   const key = event.key
   const tab = event.target instanceof Element ? event.target.closest<HTMLElement>(TAB) : null
@@ -67,7 +82,7 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
     ;(tab.nextElementSibling as HTMLElement | null)?.click()
     return
   }
-  const tabs = tabsOf(list).filter((candidate) => !candidate.hasAttribute('disabled') && !candidate.closest('[hidden]'))
+  const tabs = usable(tabsOf(list))
   const index = tabs.indexOf(document.activeElement as HTMLElement)
   if (index < 0) return
   const rawStep = STEPS[key] ? STEPS[key][vertical(list) ? 1 : 0] : 0
@@ -79,7 +94,7 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   tabs[stepIndex(index, tabs.length, move)].focus()
 }
 
-// 页签列表 `data-livecell-tabs` 的键盘行为按 WAI-ARIA tabs 的手动激活：方向键与 Home/End 只移动焦点，Enter 与 Space 经原生 click 切换；声明了 aria-keyshortcuts="Delete" 的页签按 Delete 或 Backspace 点击紧随其后的关闭按钮。
+// 页签列表 `data-livecell-tabs` 的键盘行为按 WAI-ARIA tabs 的手动激活：方向键与 Home/End 只移动焦点，Enter 与 Space 经原生 click 切换；声明了 aria-keyshortcuts="Delete" 的页签按 Delete 或 Backspace 点击紧随其后的关闭按钮；关闭按钮被点击时焦点交给它的页签。
 export const tabsPlugin: KxedPlugin = {
   name: 'kxed:tabs',
   setup(kxed) {
@@ -102,7 +117,7 @@ export const tabsPlugin: KxedPlugin = {
         : null
     invalid?.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-invalid'] })
     const whole = () => sync(document)
-    const disposeDirective = kxed.directive('tabs', ['keydown'], (list, event) => keydown(list, event as KeyboardEvent))
+    const disposeDirective = kxed.directive('tabs', ['keydown', 'click'], (list, event) => (event.type === 'click' ? closing(list, event) : keydown(list, event as KeyboardEvent)))
     const disposeMorph = kxed.hook('morph.updated', (detail) => {
       const element = (detail as { element?: unknown } | null)?.element
       if (element instanceof Element) sync(element)

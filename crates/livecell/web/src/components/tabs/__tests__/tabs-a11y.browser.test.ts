@@ -54,3 +54,24 @@ it('可关闭页签用 Delete 或 Backspace 关闭', async () => {
     expect(await page.getByRole('button', { name: '关闭 Notes' }).getAttribute('data-closed')).toBe('||')
   })
 })
+
+it('点关闭按钮后焦点交给它的页签，连按 Enter 不再关闭', async () => {
+  await within(body, async (page) => {
+    await page.evaluate(() => window.element('#close').addEventListener('click', () => (window.element('#close').dataset.closed += '|')))
+    await page.evaluate(() => (window.element('#close').dataset.closed = ''))
+    await page.getByRole('button', { name: '关闭 Notes' }).click()
+    await page.keyboard.press('Enter')
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('t-1')
+    expect(await page.locator('#close').getAttribute('data-closed')).toBe('|')
+  })
+})
+
+it('关闭末尾的选中页签时先改选前一个', async () => {
+  await within(body, async (page) => {
+    await page.evaluate(() => window.element('#t-0').addEventListener('click', () => (window.element('#t-0').dataset.picked = 'true')))
+    await page.evaluate(() => window.element('#t-1').setAttribute('aria-selected', 'true'))
+    await page.getByRole('button', { name: '关闭 Notes' }).click()
+    expect(await page.locator('#t-0').getAttribute('data-picked')).toBe('true')
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('t-1')
+  })
+})
