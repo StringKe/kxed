@@ -131,6 +131,27 @@ it('打字清掉当前项，方向键只在过滤后的分组里走', async () =
   )
 })
 
+it('打字后下一帧还没画出来就按方向键，也不会走到已滤掉的选项', async () => {
+  for (const options of [pick(0, 'Dubai') + pick(1, 'London'), group('UAE', pick(0, 'Dubai')) + group('UK', pick(1, 'London'))]) {
+    await within(
+      single(options),
+      async (opened) => {
+        const input = opened.getByRole('combobox', { name: 'Region' })
+        await input.click()
+        await expectReached(opened, DROPDOWN, true)
+        // x-show 在 requestAnimationFrame 里才写 display，停掉它等于这一帧一直没来。
+        await opened.evaluate(() => {
+          window.requestAnimationFrame = () => 0
+        })
+        await opened.keyboard.type('lon')
+        await opened.keyboard.press('ArrowDown')
+        expect(await current(input)).toBe('region-listbox-1')
+      },
+      OPTIONS,
+    )
+  }
+})
+
 it('单选：Tab 与 Shift+Tab 直接离开控件并收起，不选中当前项', async () => {
   await within(
     single(['Dubai', 'London', 'Paris', 'Tokyo'].map((label, index) => pick(index, label)).join('')),

@@ -1,4 +1,5 @@
 import { stepIndex } from '#runtime/dom/roving'
+import { shownByAlpine } from '#runtime/behavior/alpine'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // combobox 的键盘导航。焦点始终留在 data-livecell-combobox 控件上，选项经 aria-activedescendant 指向；弹层开合由 Alpine 管，这里只移动当前项并在 Enter/Space 时替用户点击它。
@@ -7,8 +8,8 @@ const ACTIVE = 'data-kxed-active'
 export function isNavigable(option: HTMLElement) {
   // 按钮选项等服务端回应时也带 aria-disabled，它仍是当前项，不能当禁用项跳过。
   const disabled = option.hasAttribute('disabled') || (option.getAttribute('aria-disabled') === 'true' && option.dataset.kxedBusy !== 'true')
-  // 过滤时整组先收起，组内选项晚一帧才各自收起。
-  return !disabled && !option.hidden && option.style.display !== 'none' && option.closest<HTMLElement>('[role="group"]')?.style.display !== 'none'
+  const group = option.closest<HTMLElement>('[role="group"]')
+  return !disabled && !option.hidden && shownByAlpine(option) && (!group || shownByAlpine(group))
 }
 
 function textEntry(element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement {

@@ -78,6 +78,11 @@ type AlpineTransitionHost = HTMLElement & {
   _x_hideChildren?: unknown
 }
 
+// x-show 判定隐藏后要到下一帧才写 display: none，这一帧里按键已经能进来，所以待隐藏的也算收起。
+export function shownByAlpine(element: HTMLElement) {
+  return element.style.display !== 'none' && !(element as AlpineTransitionHost)._x_hidePromise
+}
+
 function finishAnimations(element: Element) {
   if (typeof element.getAnimations !== 'function') return
   for (const animation of element.getAnimations()) {
