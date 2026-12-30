@@ -299,6 +299,18 @@
     }
   }
 
+  /* 上传中的状态行；被挡下的提交把焦点带到这里。 */
+  .kxed-upload-busy {
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
+  }
+
   /* 失败原因写成一行文字，重试与移除跟在后面。 */
   .kxed-upload-error {
     display: flex;

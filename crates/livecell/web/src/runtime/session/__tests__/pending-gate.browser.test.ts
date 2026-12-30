@@ -85,6 +85,19 @@ it('会校验表单的操作被挡住，其他点击与其他表单照常发出'
   })
 })
 
+it('向导换步只等文件上传，其他挂起不拦', async () => {
+  const back = '<button id="back" type="button" data-livecell-click="back" data-kxed-await-upload>back</button>'
+  const body = `<form><p data-kxed-pending>too long</p><div class="kxed-file-upload"><div id="status" tabindex="-1" data-kxed-pending>uploading</div></div>${back}</form>`
+  await within(body, async (page) => {
+    await page.click('#back')
+    expect(await calls(page)).toStrictEqual([])
+    expect(await focused(page)).toBe('status')
+    await settle(page)
+    await page.click('#back')
+    expect(await calls(page)).toStrictEqual(['back'])
+  })
+})
+
 it('必填的隐藏载体出错时，焦点落到展示错误状态的编辑区', async () => {
   const rules = JSON.stringify([{ rule: 'required', message: 'Body required' }])
   const body = `<form>

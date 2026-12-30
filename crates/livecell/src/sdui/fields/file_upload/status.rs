@@ -78,6 +78,14 @@ pub(super) fn render_tile_progress(name: &'static str, sink: &mut RenderSink<'_>
     });
 }
 
+/// 上传中的状态行。`data-kxed-pending` 让表单提交停下并把焦点带到这里；开始与完成由组件向读屏播报，这里不再设 live region。
+pub(super) fn render_busy(ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    let label = ctx.sdui("sdui-upload-started");
+    sink.render(view! {
+        <div class="kxed-upload-busy" tabindex="-1" x-show="uploading" x-cloak="" x-bind:data-kxed-pending="uploading">{label.as_str()}</div>
+    });
+}
+
 /// 失败原因写成文字，后面跟重试与移除。重试只在浏览器还拿着那批文件时出现：格式、大小这类选中即被拒的失败，重试结果不会变。
 pub(super) fn render_error(
     config: &StatusConfig<'_>,

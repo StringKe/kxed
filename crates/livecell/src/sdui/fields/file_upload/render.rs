@@ -185,6 +185,7 @@ pub(super) fn render_upload(
                     }
                 }
                 if pickable {
+                    status::render_busy(ctx_ref, s2);
                     status::render_error(status_config_ref, ctx_ref, s2);
                 }
             })}

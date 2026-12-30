@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vite-plus/test'
 import { defined } from '#tests/defined'
 import { fake } from '#tests/fake'
 import { uploadStatus } from '../upload-status'
-import { dragFailure, matchesAccept, validateUploadFiles } from '../upload'
+import { dragFailure, matchesAccept, uploadPlugin, validateUploadFiles } from '../upload'
+import type { KxedBrowser, KxedDirectiveHandler } from '#runtime/behavior/contract'
 import { UploadTransport } from '#runtime/transport/upload'
 import { FakeXhr } from './fake-xhr'
 
@@ -109,6 +110,45 @@ it('uploadStatus 列出所选文件，把预览地址交给上传成功的 token
 
     status.receive(event('kxed:upload.failed', { field: 'field:cover', reason: 'too_many' }))
     expect(status.errorMessage).toBe('Too many files selected')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('上传中再次 change 不发第二批，并清掉这次选择', () => {
+  class FileInput {
+    type = 'file'
+    value = 'b.txt'
+    files = [fake<File>({ name: 'b.txt', type: 'text/plain', size: 1 })]
+    dataset = { livecellUpload: 'field:doc' }
+    accept = ''
+    multiple = false
+    busy = true
+    closest() {
+      return { hasAttribute: (name: string) => this.busy && name === 'data-uploading' }
+    }
+  }
+  vi.stubGlobal('HTMLInputElement', FileInput)
+  vi.stubGlobal('document', { addEventListener: () => {} })
+  try {
+    const upload = vi.fn<() => Promise<void>>(async () => {})
+    let change: KxedDirectiveHandler | undefined
+    uploadPlugin.setup(
+      fake<KxedBrowser>({
+        request: { upload },
+        directive: (_name: string, _events: string[], handler: KxedDirectiveHandler) => {
+          change = handler
+          return () => {}
+        },
+      }),
+    )
+    const input = new FileInput()
+    const pick = () => defined(change, 'change')(fake<HTMLElement>(input), fake<Event>({}), '')
+    pick()
+    expect([upload.mock.calls.length, input.value]).toStrictEqual([0, ''])
+    input.busy = false
+    pick()
+    expect(upload.mock.calls.length).toBe(1)
   } finally {
     vi.unstubAllGlobals()
   }

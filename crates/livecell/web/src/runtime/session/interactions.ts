@@ -182,6 +182,8 @@ export class KxedInteractions {
     if (!prepareCarriers(scope, trigger, this.#limitDialog)) return false
     const validated = trigger.dataset.livecellValidate !== undefined || submitter?.dataset.livecellValidate !== undefined
     if ((submitting || validated) && blockedByPending(scope)) return false
+    // 向导换步只等文件上传：正文超长、图片失败这类要能退回上一步去改。
+    if (trigger.dataset.kxedAwaitUpload !== undefined && blockedByPending(scope, '.kxed-file-upload [data-kxed-pending]')) return false
     return !validated || !this.#local.validation || this.#local.validation.check(trigger)
   }
 

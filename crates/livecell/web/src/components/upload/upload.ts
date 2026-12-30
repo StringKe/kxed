@@ -127,6 +127,11 @@ export const uploadPlugin: KxedPlugin = {
     for (const [name, listener] of DRAG_LISTENERS) document.addEventListener(name, listener as EventListener, { signal: drag.signal })
     const stopDirective = kxed.directive('upload', ['change'], (element) => {
       if (!(element instanceof HTMLInputElement) || element.type !== 'file' || !element.files?.length) return
+      // 拖放区的 input 上传中仍能用键盘再选：两批重叠时先完成的那批会放开提交。清掉选择，免得重试传到没开始的这批。
+      if (element.closest(UPLOAD_ROOT)?.hasAttribute('data-uploading')) {
+        element.value = ''
+        return
+      }
       const field = element.dataset.livecellUpload ?? ''
       const selected = Array.from(element.files)
       const append = element.dataset.livecellUploadMode === 'append'

@@ -59,7 +59,9 @@ impl Wizard {
                         "livecell-params",
                         params(&[target.as_str().into(), index.into()]),
                     )
-                    .data("livecell-optimistic", "false");
+                    .data("livecell-optimistic", "false")
+                    // 换步会卸掉当前步的上传字段，之后的提交就看不到它还在传。
+                    .data("kxed-await-upload", "");
                 let status_label = self.status_labels.get(status, ctx);
                 let btn_body = Lazy::new(|s2: &mut RenderSink<'_>| {
                     self.render_indicator(ctx, step, index, status, s2);
@@ -225,7 +227,8 @@ impl Wizard {
             let attrs = step_button_attrs(Variant::Default)
                 .data("livecell-key", format!("wizard:{name}:prev"))
                 .data("livecell-click", crate::sdui::FIELD_PREV)
-                .data("livecell-params", &step);
+                .data("livecell-params", &step)
+                .data("kxed-await-upload", "");
             (attrs, self.previous_label.get(ctx))
         });
         let next = (progress.active < progress.last).then(|| {

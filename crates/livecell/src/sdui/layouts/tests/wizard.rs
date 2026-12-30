@@ -135,7 +135,11 @@ fn a_satisfied_step_lets_the_stored_target_step_through() {
     let html = onboarding().render_schema_to_string(&render_ctx(&errors, &state, &viewer));
     assert!(html.contains("name=\"role\""));
     assert!(!html.contains("class=\"kxed-wizard-errors\""));
-    assert!(html.contains("data-livecell-click=\"$field.prev\""));
+    let prev = html
+        .split("<button")
+        .find(|tag| tag.contains("data-livecell-click=\"$field.prev\""))
+        .expect("prev button");
+    assert!(prev.contains("data-kxed-await-upload"), "{prev}");
 }
 
 #[test]

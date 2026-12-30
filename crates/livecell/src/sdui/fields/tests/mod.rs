@@ -64,6 +64,8 @@ fn file_upload_failed_state_stays_visible() {
     assert!(html.contains("x-bind:data-failed=\"failed\""));
     assert!(html.contains("x-on:kxed:upload-failed.dot.window=\"receive($event)\""));
     assert!(html.contains("class=\"kxed-upload-error\""));
+    assert!(html.contains("class=\"kxed-upload-busy\""));
+    assert!(html.contains("x-bind:data-kxed-pending=\"uploading\""));
     assert!(html.contains("role=\"alert\""));
     assert!(html.contains("Upload failed"));
     crate::sdui::csp_subset::assert_csp_subset(&html);
