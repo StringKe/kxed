@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name: string) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'tables', 'widget', 'widget-chrome']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'tables', 'widget', 'widget-chrome', 'display']
 let browser: Browser
 
 beforeAll(async () => {
@@ -51,6 +51,17 @@ it('390 宽时带链接与不带链接的统计卡等高', async () => {
   await within(grid, { width: 390, height: 800 }, async (page) => {
     const heights = await page.evaluate(() => ['#plain', '#linked'].map((selector) => window.element(selector).getBoundingClientRect().height))
     expect(heights[0]).toBe(heights[1])
+  })
+})
+
+it('375 宽时统计卡里的长网址折行，不撑出横向滚动', async () => {
+  const long = `https://example.com/${'a'.repeat(120)}`
+  const part = (name: string) => `<span class="kxed-stat-${name}">${long}</span>`
+  const card = (body: string) => `<div class="kxed-stat">${body}</div>`
+  const body = `<div class="kxed-stat-grid">${card(`${part('label')}${part('value')}${part('description')}<div class="kxed-stat-foot">${part('footer')}</div>`)}${card(`<div class="kxed-stat-value-row">${part('prefix')}${part('value')}${part('suffix')}</div><span class="kxed-stat-compare">${long}</span>`)}</div>`
+  await within(body, { width: 375, height: 800 }, async (page) => {
+    const widths = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.kxed-stat')].map((el) => el.scrollWidth - el.clientWidth))
+    expect(widths).toStrictEqual([0, 0, 0])
   })
 })
 

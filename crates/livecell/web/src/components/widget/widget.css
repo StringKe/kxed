@@ -197,6 +197,8 @@
     border-radius: var(--kxed-radius-md);
     padding: var(--kxed-space-4);
     background: var(--kxed-surface);
+    /* 长网址这类长串在卡内折行：break-word 不缩小最小内容宽度，栅格与弹性子项仍会撑出页面。 */
+    overflow-wrap: anywhere;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
     /* 图标在内容左侧垂直居中：内容让出图标宽度，图标脱离文档流，不给行距添空轨道。 */
@@ -228,7 +230,6 @@
     font-weight: var(--kxed-font-weight-bold);
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
-    overflow-wrap: break-word;
     word-break: keep-all;
   }
   .kxed-stat-description {
