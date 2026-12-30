@@ -608,6 +608,7 @@ let schema = schema.component(
 
 - **账户卡片里的字段排布** 两个及以上字段的表单与[其他表单](#表单列数)一样默认两列、放不下时一列，标题、说明与提交键占整行。字段数为奇数时首个字段占整行，其余两两成行。只有一个字段时不分列，字段限宽 30rem。API 令牌页的名称与有效期同样两列。登录等单页表单保持单列。
 - **账户字段的说明** `AccountInput::tooltip` 把说明收进 label 后的问号，悬停或键盘聚焦时显示，账户卡片里的字段用它。`helper` 一直显示在字段旁，内置的注册页与首次设密页用它提示密码要求。
+- **表单级错误** 页面过期、限流、服务不可用这类不属于任何字段的错误用 `AccountForm::error(文字)`，在字段上方显示 `role="alert"` 的提示，字段不标 `aria-invalid`。
 
 - **账户页 hook 里的表单卡片** `AccountHook` 槽位的渲染闭包里调用 `AccountForm::render_card_to(key, hook, sink)`，输出与内置账户卡片同标记的 `section.kxed-account-card`。表单原生 POST 到 `AccountForm::new` 给的 action，CSRF 与语言取自 hook 上下文。`key` 用于生成卡片与字段 id，在页面内须唯一。在 `AccountHook` 以外的槽位调用会 panic。
 - **异步 hook 里的表单卡片** 要先查数据的 hook 用 `AccountPageCtx::form_card(key, form)`，画出的卡片与 `render_card_to` 相同，CSRF 与语言取自 `AccountPageCtx`。卡片带 `data-section="{key}"`。

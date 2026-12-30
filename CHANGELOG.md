@@ -59,6 +59,8 @@
 
 ### 新增
 
+- **手机框预览的空状态文案与延后载入（`kxed-livecell`：`sdui`）**。`PhonePreview::empty_message` 换掉空状态的缺省文案；iframe 带 `loading="lazy"`，视口外的预览滚到附近才载入。见 [PhonePreview](crates/livecell/docs/SDUI-DISPLAY.md#phonepreview)。
+- **认证表单的表单级错误（`kxed-livecell`：`sdui::AccountForm`）**。`AccountForm::error` 在字段上方显示 `role="alert"` 的提示，不把任何字段标为无效。见[认证表单](crates/livecell/docs/SDUI-FORMS.md#认证表单)。
 - **页面带常驻的读屏播报区（`kxed-livecell`：`page`、`web`）**。页面根之后输出 `#kxed-announce-polite` 与 `#kxed-announce-assertive`，内置组件经 `announce()` 播报；改写 `body` 插槽的应用保留 `announce-polite` 与 `announce-assertive`。
 - **无障碍手册页（`kxed-livecell`：`sdui`、`fly`）**。按组件列出角色、名称来源、按键、焦点与播报，以及应用要补的内容和已知例外。见[无障碍](crates/livecell/docs/SDUI-ACCESSIBILITY.md)。
 - **推送钩子运行 axe 与焦点用例（仓库开发：`livecell`、`web`）**。改动 `crates/livecell/web/` 时，`vp check` 之后运行名字带 `a11y`、`focus`、`keyboard` 的前端用例和钩子里列出的几个文件，需要本机有 Chrome；真实服务页面的 axe（含 WCAG 2.2 AA 规则）与 320px 溢出用例仍在 `browser-regression`。
@@ -1677,6 +1679,7 @@
 
 ### 修复
 
+- **远程下拉的已选标签不再变成编号（`kxed-livecell`：`web`）**。纯本地字段勾选后直接搜索或翻页，请求现在带上当前已选值，取数函数的 `query.selected` 能读到它，不在本次结果里的已选项保留名称。
 - **动作弹窗里 `options_async` 的下拉打开后有选项了（`kxed-livecell`：`fly`）**。弹窗打开此前没有交给组件 `event()`，取数从不发生。现在打开与关闭都会交给 `event()`，自定义组件会多收到一次 `field:$ui:modal:<key>` 为 `true` 的更新。断线重挂时仍开着的弹窗重新取数。详情页主题页签里子表的动作弹窗，打开与字段改动现在能送到子表。
 - **筛选变化后图表不再变成灰色占位（`kxed-livecell`：`web`）**。服务端只下发变化区域时，浏览器此前没有跳过 `data-livecell-ignore` 节点，列表页表头、仪表盘和自定义页里的图表与其他 `JsIsland` 控件会被清空，刷新整页才恢复。流式列表已有的项和还没送达的隐藏字段值也会丢。现在区域更新与整页更新保留同样的内容。
 - **图表的「查看数据」展开后不再盖住下面的内容（`kxed-livecell`：`web`）**。数据表留在文档流里往下推，点别处或按 Esc 不会收起。

@@ -222,7 +222,7 @@ Grid::make(1)
     .sidebar(416, PhonePreview::make("样例页预览").src("/preview/1").sandbox("allow-scripts"))
 ```
 
-- **名称与来源** `make(title)` 的 `title` 是 iframe 的可读名称，同一页多个预览要各不相同。`src(url)` 接受 http、https 与相对地址，`srcdoc(html)` 放内联文档，两者以后调用的为准。地址为空或协议不对时显示空状态。
+- **名称与来源** `make(title)` 的 `title` 是 iframe 的可读名称，同一页多个预览要各不相同。`src(url)` 接受 http、https 与相对地址，`srcdoc(html)` 放内联文档，两者以后调用的为准。地址为空或协议不对时显示空状态，`empty_message(文字)` 换掉里面的缺省文案。iframe 固定带 `loading="lazy"`，视口外的预览滚到附近才载入。
 - **尺寸** `width(px)` 缺省 390，高度按 390×844 的比例换算。416 的侧栏正好放下缺省屏幕加外框。
 - **沙箱** `sandbox(tokens)` 缺省空串，即全部限制。iframe 固定带 `referrerpolicy="no-referrer"`。同源页面同时给 `allow-scripts` 与 `allow-same-origin` 时能自行解除沙箱。
 - **CSP** 跨源地址要应用的 `content_security_policy` 用 `frame-src` 放行，被嵌的页面也要允许本站嵌入。缺省的 `frame-ancestors 'none'` 会拒绝。
