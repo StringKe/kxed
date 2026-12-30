@@ -100,7 +100,9 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         );
     let export_tz = ViewerTimezone::from_query(request.query.as_deref());
     let column_labels =
-        labels::visible_column_labels(&table, &request.viewer, &request.language, columns.len());
+        table.map_visible_columns(&request.viewer, &request.language, |column, ctx| {
+            column.column().header_label(ctx)
+        });
     let mut query = state.source_query();
     query.set_per_page(MAX_PER_PAGE);
     match query.uses_cursor() {
@@ -119,19 +121,17 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     }
     let export_columns: Vec<ExportColumn> = columns
         .iter()
+        .zip(column_labels)
         .enumerate()
-        .map(|(index, name)| {
-            let base = column_labels
-                .get(index)
-                .map(String::as_str)
-                .map(str::trim)
+        .map(|(index, (name, text))| {
+            let base = Some(text.trim())
                 .filter(|text| !text.is_empty())
-                .unwrap_or(name.as_str());
+                .unwrap_or(name);
             let kind = temporal_kinds.get(index).copied().flatten();
             let label = labels::annotate_export_header(base, kind, &export_tz);
             ExportColumn {
                 name: name.clone(),
-                label,
+                label: kxed_utils::text::sanitize_spreadsheet_cell(&label),
             }
         })
         .collect();

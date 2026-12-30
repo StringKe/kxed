@@ -1,7 +1,9 @@
 use super::*;
 use crate::fly::resource::ResourceAccess;
 use crate::sdui::table::RecordSource;
-use crate::sdui::{BadgeColumn, BooleanColumn, Schema, Table, TextColumn};
+use crate::sdui::{
+    BadgeColumn, BooleanColumn, ClosureCtx, DateRangeFilter, Schema, Table, TextColumn,
+};
 use serde_json::json;
 
 struct Accounts;
@@ -64,8 +66,53 @@ impl ResourceContract for Accounts {
     }
 }
 
-#[tokio::test]
-async fn exported_states_use_the_list_labels_and_keep_unregistered_values() {
+struct Deposits;
+
+impl ResourceContract for Deposits {
+    type Record = Value;
+    type Id = i64;
+
+    fn label() -> String {
+        "Deposit".into()
+    }
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("/deposits")
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state)
+            .column(TextColumn::make("id").label("ID").sortable())
+            .column(
+                TextColumn::make("amount")
+                    .label(|_: &ClosureCtx<'_>| "首充金额 (USD)".to_string())
+                    .tooltip("按结算币种")
+                    .sortable(),
+            )
+            .column(TextColumn::make("secret").label("内部").visible(false))
+            .column(
+                TextColumn::make("note")
+                    .label("=备注")
+                    .extra_header_attribute("title", "提示"),
+            )
+            .column(TextColumn::make("daily_label"))
+            .filter(DateRangeFilter::make("created_at").label("日期"))
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn list(&self, _: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        Ok(MemoryRecords::new([]).load(query).await?)
+    }
+}
+
+async fn export<R: ResourceContract>(resource: R) -> String {
     let request = TransferRequest {
         viewer: Viewer::authenticated("alice"),
         params: Default::default(),
@@ -74,8 +121,8 @@ async fn exported_states_use_the_list_labels_and_keep_unregistered_values() {
         csrf: String::new(),
     };
     let download = run(
-        Arc::new(Accounts),
-        Accounts::routes(),
+        Arc::new(resource),
+        R::routes(),
         &request,
         &TransferFormats::csv_only(),
     )
@@ -86,7 +133,21 @@ async fn exported_states_use_the_list_labels_and_keep_unregistered_values() {
         .flat_map(|chunk| stream::iter(chunk.unwrap()))
         .collect()
         .await;
-    let csv = String::from_utf8(bytes).unwrap();
+    String::from_utf8(bytes).unwrap()
+}
+
+#[tokio::test]
+async fn export_headers_come_from_visible_columns_not_from_the_filter_calendar() {
+    let csv = export(Deposits).await;
+    assert_eq!(
+        csv.trim_start_matches('\u{feff}').lines().next(),
+        Some("ID,首充金额 (USD),'=备注,Daily label")
+    );
+}
+
+#[tokio::test]
+async fn exported_states_use_the_list_labels_and_keep_unregistered_values() {
+    let csv = export(Accounts).await;
     let rows: Vec<&str> = csv.lines().skip(1).collect();
     assert_eq!(
         rows,
