@@ -8,7 +8,7 @@ use super::span::{
 };
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
-    SchemaNode, SchemaSource, Surface, field_api::component_asset_builders,
+    SchemaComponent, SchemaNode, SchemaSource, Surface, field_api::component_asset_builders,
     nested::collecting_hidden, shape,
 };
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
@@ -125,6 +125,7 @@ pub struct Grid {
     visible: Closure<bool>,
     visible_when: Option<Condition>,
     span: ColumnSpan,
+    sidebar: Option<(u16, SchemaNode)>,
     assets: Assets,
 }
 
@@ -138,6 +139,7 @@ impl Grid {
             visible: Closure::value(true),
             visible_when: None,
             span: ColumnSpan::default(),
+            sidebar: None,
             assets: Assets::default(),
         };
         grid.columns.base = Some(columns.into_closure());
@@ -152,19 +154,36 @@ impl Grid {
     layout_visibility_builders!();
     layout_condition_builders!();
 
+    /// 右侧加一列固定像素宽的侧栏，放预览、摘要一类内容；栅格的列数与子项归主列。主列放不下 20rem 时侧栏整列落到下面居中。
+    pub fn sidebar(mut self, width: u16, sidebar: impl SchemaComponent) -> Self {
+        self.sidebar = Some((width, SchemaNode::component(sidebar)));
+        self
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let cond = effective_condition(ctx, self.visible_when.as_ref());
         let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
         if !self.visible.get(ctx) {
             if collecting_hidden(ctx) {
                 render_children(&self.schema, &self.children, &child_ctx, sink);
+                if let Some((_, sidebar)) = &self.sidebar {
+                    sidebar.render(&child_ctx, sink);
+                }
             }
             return;
         }
         let _shape = shape::open(&child_ctx, shape::Block::Grid, &self.columns, &self.span);
+        // 有侧栏时列数仍声明在根上，主列里的栅格继承它。
         let mut declarations = self.columns.declarations(&child_ctx);
+        let class = match &self.sidebar {
+            Some((width, _)) => {
+                declarations.push(format!("--kxed-aside-width:{width}px"));
+                "kxed-grid-sidebar"
+            }
+            None => ElementKind::GRID.default_classes(),
+        };
         declarations.extend(span_declarations(&self.span, &child_ctx));
-        let mut attrs = AttrBag::new().class(ElementKind::GRID.default_classes());
+        let mut attrs = AttrBag::new().class(class);
         if let Some(condition) = &self.visible_when {
             attrs = condition.toggle(attrs.attr("x-data", "{}"), ctx);
             if !condition.matches_for_x_show(ctx) {
@@ -174,8 +193,23 @@ impl Grid {
         if let Some(style) = style_attribute(declarations) {
             attrs = attrs.attr("style", style);
         }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
+        let fields = |s: &mut RenderSink<'_>| {
             render_children(&self.schema, &self.children, &child_ctx, s);
+        };
+        let body = Lazy::new(|s: &mut RenderSink<'_>| {
+            let Some((_, sidebar)) = &self.sidebar else {
+                return fields(s);
+            };
+            let content = Lazy::new(fields);
+            let aside = Lazy::new(|s: &mut RenderSink<'_>| sidebar.render(&child_ctx, s));
+            crate::view! {
+                <div class="kxed-grid-main"><div class="kxed-grid">{content}</div></div>
+            }
+            .render_to(s);
+            crate::view! {
+                <div class="kxed-grid-aside">{aside}</div>
+            }
+            .render_to(s);
         });
         crate::view! {
             <div ..attrs>{body}</div>

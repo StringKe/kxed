@@ -166,7 +166,9 @@
   /* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段；经由透明布局容器（Grid/Group/Stack/Split）包裹分组容器时同样由内层分组承载单层卡片外框。 */
   .kxed-fly
     :is(.kxed-resource-page-body, .kxed-resource-page-main)
-    > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))) {
+    > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))):not(
+      :has(> :is(.kxed-grid, .kxed-grid-sidebar, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))
+    ) {
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius-md);
     padding: var(--kxed-fly-form-pad);

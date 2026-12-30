@@ -141,6 +141,25 @@
     }
   }
 
+  /* 固定宽侧栏靠弹性换行落到主列下面，不看断点，侧栏多宽、放在哪种容器里都成立。主列自成 kxed 容器，内部栅格按主列宽度换列。 */
+  .kxed-grid-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--kxed-space-4);
+  }
+
+  .kxed-grid-main {
+    flex: 1 1 20rem;
+    min-width: 0;
+    container: kxed / inline-size;
+  }
+
+  .kxed-grid-aside {
+    flex: 0 0 min(100%, var(--kxed-aside-width));
+    margin-inline: auto;
+  }
+
   /* 表单默认两列、放不下时一列。只在表单宿主（资源表单、弹窗与抽屉正文、跳转占位）及其内部直接放字段的容器上生效。选择器包在 :where() 里保持零特异度，[hidden]、紧凑间距、向导底栏与应用样式因此自然优先。 */
   /* 每个宿主重置列数，外层表单写的 Schema::columns 不会继承进弹窗。 */
   :where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) {

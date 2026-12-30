@@ -64,6 +64,27 @@ fn group_and_stack_write_only_the_options_that_leave_the_mantine_defaults() {
 }
 
 #[test]
+fn grid_sidebar_keeps_columns_on_the_main_column_and_places_the_aside_after_it() {
+    let html = Grid::make(2u8)
+        .child(TextInput::make("name"))
+        .sidebar(390, TextInput::make("note"))
+        .column_span(3u16)
+        .render_to_string();
+    let at = |needle: &str| {
+        html.find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {html}"))
+    };
+    assert!(at("--kxed-cols:2") < at("--kxed-aside-width:390px"));
+    assert!(at("--kxed-span:3") < at("kxed-grid-main"));
+    assert!(at("kxed-grid-main") < at("name=\"name\""));
+    assert!(at("name=\"name\"") < at("kxed-grid-aside"));
+    assert!(at("kxed-grid-aside") < at("name=\"note\""));
+
+    let plain = Grid::make(2u8).render_to_string();
+    assert!(!plain.contains("kxed-grid-"), "{plain}");
+}
+
+#[test]
 fn grid_writes_every_breakpoint_as_a_custom_property_and_never_a_class() {
     let html = Grid::make(1u8)
         .columns_sm(2u8)

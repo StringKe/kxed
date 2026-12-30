@@ -7,6 +7,7 @@ mod divider;
 mod indicator;
 mod money;
 mod number;
+mod phone_preview;
 mod tag;
 mod text;
 mod value;

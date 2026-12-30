@@ -9,6 +9,7 @@ mod indicator;
 mod money;
 mod money_value;
 mod number;
+mod phone_preview;
 mod state;
 mod tag;
 #[cfg(test)]
@@ -30,6 +31,7 @@ pub(crate) use number::{
     CURRENCY_PRECISION, NumberFormat, currency_text, number_format_builders, viewer_locale_text,
 };
 pub use number::{NumberFormatter, format_number};
+pub use phone_preview::PhonePreview;
 pub(crate) use state::{StateDisplay, state_builders};
 pub use tag::Tag;
 pub use text::{TextBlock, TextWeight};
@@ -39,4 +41,4 @@ pub(crate) fn display_style() -> crate::sdui::Style {
 }
 
 crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, Tag, TextBlock);
-crate::sdui::schema::impl_schema_render!(EmptyValue, MoneyValue);
+crate::sdui::schema::impl_schema_render!(EmptyValue, MoneyValue, PhonePreview);
