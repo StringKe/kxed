@@ -30,7 +30,10 @@ mod tests;
 mod validate;
 
 pub(in crate::livecell::fly) use access::expand_admin_url;
-pub use access::{FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, fly_access_schema_fragment};
+pub use access::{
+    AppAccessPolicyConfig, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, app_access_policies,
+    assert_no_wildcard_app_access, fly_access_schema_fragment, scoped_app_admin_policies,
+};
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::{EstablishContext, PendingChallenge};
 use paths::checked_account_paths;

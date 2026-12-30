@@ -1,7 +1,12 @@
 mod mesh;
+mod policies;
 
 pub(in crate::livecell::fly) use mesh::expand_admin_url;
 use mesh::spoke_fallback_profile;
+pub use policies::{
+    AppAccessPolicyConfig, app_access_policies, assert_no_wildcard_app_access,
+    scoped_app_admin_policies,
+};
 
 use super::FlyAccounts;
 use kxed_core::auth::{ActionMeta, ActionSchema, SchemaFragment};

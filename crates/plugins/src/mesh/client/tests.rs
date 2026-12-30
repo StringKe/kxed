@@ -75,6 +75,68 @@ fn mesh_client_captures_tenant_request_id_and_deadline_from_ctx() {
     );
     assert_eq!(meta.get(META_TENANT_ID).map(String::as_str), Some("acme"));
 
+    let delegated_peer = MeshClient::new(None, &app_ctx)
+        .peer("analytics")
+        .on_behalf_of("  gamestore  ", Some(42));
+    let delegated_meta = delegated_peer.build_meta("websites");
+    let caller = crate::mesh::types::MeshCaller::new(
+        "websites".to_owned(),
+        "inst-1".to_owned(),
+        delegated_meta,
+        app_ctx.clone(),
+    );
+    let parsed = caller.delegation().expect("meta delegation");
+    assert_eq!(parsed.normalized_on_behalf_of(), Some("gamestore"));
+    assert_eq!(parsed.actor_id, Some(42));
+
+    let grants = vec![crate::mesh::delegation::MeshDelegationGrant {
+        grantee_peer: "websites".to_owned(),
+        owner_app: crate::mesh::delegation::WILDCARD_OWNER_APP.to_owned(),
+        resource_type: "website".to_owned(),
+        actions: vec!["write".to_owned()],
+    }];
+    let fallback = crate::mesh::delegation::MeshDelegation::new("other_app", Some(99));
+    let scope = caller
+        .resolve_scope(
+            Some(&fallback),
+            &grants,
+            "website",
+            "write",
+            |s| matches!(s, "gamestore" | "other_app" | "websites"),
+            Some("platform"),
+        )
+        .expect("transport meta takes precedence over fallback");
+    assert!(scope.delegated);
+    assert_eq!(scope.owner_app, "gamestore");
+    assert_eq!(scope.actor_id, Some(42));
+    assert!(scope.ensure_owns(Some("gamestore"), None).is_ok());
+    assert!(scope.ensure_owns(Some("other_app"), None).is_err());
+    assert!(scope.ensure_owns(None, None).is_err());
+    assert!(scope.can_read(Some("platform"), Some("platform")));
+    assert!(!scope.can_read(Some("platform"), None));
+
+    // 通配符 `*` 不隐式放行保留公共归属 `platform`
+    let plat_caller = crate::mesh::types::MeshCaller::new(
+        "websites".to_owned(),
+        "inst-1".to_owned(),
+        MeshClient::new(None, &app_ctx)
+            .peer("analytics")
+            .on_behalf_of("platform", None)
+            .build_meta("websites"),
+        app_ctx.clone(),
+    );
+    assert!(matches!(
+        plat_caller.resolve_scope(
+            None,
+            &grants,
+            "website",
+            "write",
+            |s| matches!(s, "gamestore" | "other_app" | "websites"),
+            Some("platform"),
+        ),
+        Err(crate::mesh::delegation::MeshScopeError::DelegationNotGranted { .. })
+    ));
+
     let effective = peer
         .effective_timeout("charge", Duration::from_secs(30))
         .unwrap();

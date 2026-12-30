@@ -6,6 +6,7 @@ pub mod client;
 mod codec;
 pub mod config;
 pub mod ctx;
+pub mod delegation;
 pub mod error;
 mod guard;
 mod handlers;
@@ -31,6 +32,10 @@ pub use config::{
     MeshDialMode, MeshE2eMode, MeshPeerConfig, MeshTlsConfig,
 };
 pub use ctx::AppCtxMesh;
+pub use delegation::{
+    META_ACTOR_ID, META_ON_BEHALF_OF, MeshDelegation, MeshDelegationGrant, MeshScope,
+    MeshScopeError, WILDCARD_OWNER_APP,
+};
 pub use error::MeshError;
 #[cfg(test)]
 pub(crate) use handlers::test_mesh_loopback_pair;

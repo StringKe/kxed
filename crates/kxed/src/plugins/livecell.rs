@@ -42,20 +42,21 @@ pub use kxed_plugins::livecell::{
 #[cfg(feature = "livecell-fly")]
 pub use kxed_plugins::livecell::{
     AccountHook, AccountIdentifier, AccountPageCtx, AccountPageKind, AccountPageOutcome,
-    AppLauncherCard, AppLauncherConfig, AsyncAccountHookRegistry, AuditExtraColumnKind,
-    AuditLogExtraColumn, AuditLogPresenter, CronAdmin, CronSchedulePageView, CronScheduleView,
-    CronSchedulesResource, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, FlyAccountCapability,
-    FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
-    FlyConfig, FlyDevLoginConfig, FlyIdentityService, FlyRecordAudit, FlySsoConfig,
-    FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
+    AppAccessPolicyConfig, AppLauncherCard, AppLauncherConfig, AsyncAccountHookRegistry,
+    AuditExtraColumnKind, AuditLogExtraColumn, AuditLogPresenter, CronAdmin, CronSchedulePageView,
+    CronScheduleView, CronSchedulesResource, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION,
+    FlyAccountCapability, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
+    FlyActor, FlyAdmin, FlyConfig, FlyDevLoginConfig, FlyIdentityService, FlyRecordAudit,
+    FlySsoConfig, FlySsoRevocationConfig, FlyStatelessSpokePlugin, FlyTwoFactor, LoginFieldConfig,
     OverrideHookMode, PasswordHasher, PasswordParams, RecoveryCodeEntry, RequireTotpPolicy,
     SecurityStamp, SsoRevocationCheck, SsoRevocationMode, SsoStrictOriginCheck,
     SsoUnavailablePolicy, StatelessSsoClaims, SwitcherAppEntry, SwitcherAppsRequest,
     SwitcherAppsSnapshot, SwitcherPublishFailure, SwitcherPublishReport, Tenancy, TotpEngine,
-    TotpSealer, USERNAME_TAKEN_CODE, app_launcher_router, apply_switcher_entries,
-    filter_switcher_entries, fly_access_schema_fragment, into_resource_error, is_loopback_url,
-    is_public_https_url, is_safe_switcher_url, is_strict_production_app,
-    register_audit_log_presenter, register_submit_rejection_hook, render_app_launcher_html,
+    TotpSealer, USERNAME_TAKEN_CODE, app_access_policies, app_launcher_router,
+    apply_switcher_entries, assert_no_wildcard_app_access, filter_switcher_entries,
+    fly_access_schema_fragment, into_resource_error, is_loopback_url, is_public_https_url,
+    is_safe_switcher_url, is_strict_production_app, register_audit_log_presenter,
+    register_submit_rejection_hook, render_app_launcher_html, scoped_app_admin_policies,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use kxed_plugins::livecell::{

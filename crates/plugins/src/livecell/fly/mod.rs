@@ -77,8 +77,9 @@ pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
 pub use session::{
-    FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, FlyAccounts, FlyActor,
-    fly_access_schema_fragment,
+    AppAccessPolicyConfig, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, FlyAccounts, FlyActor,
+    app_access_policies, assert_no_wildcard_app_access, fly_access_schema_fragment,
+    scoped_app_admin_policies,
 };
 pub use sso::{FlySsoConfig, SsoStrictOriginCheck};
 pub use sso_revocation::{FlySsoRevocationConfig, SsoRevocationMode, SsoUnavailablePolicy};

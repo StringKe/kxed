@@ -1,4 +1,5 @@
 use super::{META_TENANT_ID, MeshRuntime};
+use crate::mesh::delegation::{META_ACTOR_ID, META_ON_BEHALF_OF, MeshDelegation};
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::stream::MeshStream;
@@ -56,6 +57,36 @@ impl MeshPeerClient {
     #[must_use]
     pub fn with_meta(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.meta.insert(key.into(), value.into());
+        self
+    }
+
+    /// 声明本次调用代表目标资产主 `owner_app` 发起（经 `MeshFrame.meta` 透传，供对端 `MeshCaller::delegation` / `resolve_scope` 校验）。
+    #[must_use]
+    pub fn on_behalf_of(mut self, owner_app: impl Into<String>, actor_id: Option<i64>) -> Self {
+        let owner = owner_app.into();
+        let trimmed = owner.trim();
+        if !trimmed.is_empty() {
+            self.meta
+                .insert(META_ON_BEHALF_OF.to_owned(), trimmed.to_owned());
+        }
+        if let Some(id) = actor_id {
+            self.meta.insert(META_ACTOR_ID.to_owned(), id.to_string());
+        }
+        self
+    }
+
+    /// 透传已有的 [`MeshDelegation`] 上下文到 `MeshFrame.meta`。
+    #[must_use]
+    pub fn with_delegation(mut self, delegation: Option<&MeshDelegation>) -> Self {
+        if let Some(d) = delegation {
+            if let Some(owner) = d.normalized_on_behalf_of() {
+                self.meta
+                    .insert(META_ON_BEHALF_OF.to_owned(), owner.to_owned());
+            }
+            if let Some(id) = d.actor_id {
+                self.meta.insert(META_ACTOR_ID.to_owned(), id.to_string());
+            }
+        }
         self
     }
 

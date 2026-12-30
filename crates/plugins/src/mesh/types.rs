@@ -1,3 +1,7 @@
+use crate::mesh::delegation::{
+    META_ACTOR_ID, META_ON_BEHALF_OF, MeshDelegation, MeshDelegationGrant, MeshScope,
+    MeshScopeError,
+};
 use crate::mesh::error::MeshError;
 use kxed_core::AppCtx;
 use std::collections::BTreeMap;
@@ -80,6 +84,54 @@ impl MeshCaller {
     /// 返回绑定当前应用的 `AppCtx`，可在处理器内部访问状态或反向调用其他对端。
     pub fn ctx(&self) -> &AppCtx {
         &self.ctx
+    }
+
+    /// 从传输层 `MeshFrame.meta` 提取多级委托上下文（`x-kxed-on-behalf-of` / `x-kxed-actor-id`）。
+    pub fn delegation(&self) -> Option<MeshDelegation> {
+        let on_behalf_of = self
+            .meta
+            .get(META_ON_BEHALF_OF)
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let actor_id = self
+            .meta
+            .get(META_ACTOR_ID)
+            .and_then(|s| s.trim().parse::<i64>().ok());
+        if on_behalf_of.is_none() && actor_id.is_none() {
+            None
+        } else {
+            Some(MeshDelegation {
+                on_behalf_of,
+                actor_id,
+            })
+        }
+    }
+
+    /// 结合传输层已验签的 `peer_slug`、传输层元数据委托（优先）或兼容期请求体回退委托，解析并校验生效的 [`MeshScope`]。
+    pub fn resolve_scope<F>(
+        &self,
+        fallback_delegation: Option<&MeshDelegation>,
+        grants: &[MeshDelegationGrant],
+        resource_type: &str,
+        action: &str,
+        is_known_owner: F,
+        shared_owner: Option<&str>,
+    ) -> Result<MeshScope, MeshScopeError>
+    where
+        F: Fn(&str) -> bool,
+    {
+        let meta_delegation = self.delegation();
+        let effective = meta_delegation.as_ref().or(fallback_delegation);
+        MeshScope::resolve(
+            &self.peer_slug,
+            effective,
+            grants,
+            resource_type,
+            action,
+            is_known_owner,
+            shared_owner,
+        )
     }
 }
 
