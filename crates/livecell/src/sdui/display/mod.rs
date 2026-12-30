@@ -1,4 +1,4 @@
-//! 独立展示组件：Badge、Burger、Tag、Indicator、Divider、Code 与 NumberFormatter。都是无状态的纯展示 `SchemaComponent`，不取数、不轮询，服务端预先算好文本与颜色。
+//! 独立展示组件：Badge、Burger、Tag、Indicator、Divider、Code、QrCode 与 NumberFormatter。都是无状态的纯展示 `SchemaComponent`，不取数、不轮询，服务端预先算好文本与颜色。
 
 mod badge;
 mod burger;
@@ -10,6 +10,8 @@ mod money;
 mod money_value;
 mod number;
 mod phone_preview;
+mod qr;
+mod qr_code;
 mod state;
 mod tag;
 #[cfg(test)]
@@ -32,6 +34,8 @@ pub(crate) use number::{
 };
 pub use number::{NumberFormatter, format_number};
 pub use phone_preview::PhonePreview;
+pub use qr::render_qr_svg;
+pub use qr_code::QrCode;
 pub(crate) use state::{StateDisplay, state_builders};
 pub use tag::Tag;
 pub use text::{TextBlock, TextWeight};
@@ -40,5 +44,5 @@ pub(crate) fn display_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/data-display.css")
 }
 
-crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, Tag, TextBlock);
+crate::sdui::schema::impl_schema_render!(view Badge, Burger, Code, Divider, Indicator, NumberFormatter, QrCode, Tag, TextBlock);
 crate::sdui::schema::impl_schema_render!(EmptyValue, MoneyValue, PhonePreview);

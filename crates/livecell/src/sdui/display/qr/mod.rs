@@ -1,10 +1,10 @@
 //! 纯 Rust 零外部依赖 QR 码（ISO/IEC 18004，Byte 模式，纠错等级 L，Version 1..=14）本地 SVG 渲染器。
-//! 用于 TOTP 绑定页的 `otpauth://` 二维码，避免外链二维码服务泄露密钥。
+//! 供 `QrCode` 组件与 TOTP 绑定页在服务端直接生成白底黑码 SVG，避免外链二维码服务泄露密钥或登录令牌。
 
 mod encode;
 
 use encode::encode_data;
-use kxed_livecell::PreEscaped;
+use kxed_view::{AttrBag, PreEscaped, RenderSsrExt as _, view};
 
 const ALIGN_CENTERS: [&[usize]; 14] = [
     &[],
@@ -24,7 +24,7 @@ const ALIGN_CENTERS: [&[usize]; 14] = [
 ];
 
 /// 把 `data` 编码为带 4 模块静区的本地 `<svg>`；超过 Version 14 容量（458 字节）时返回 `None`。
-pub(super) fn render_svg(data: &str, label: &str) -> Option<PreEscaped<String>> {
+pub fn render_qr_svg(data: &str, label: &str) -> Option<PreEscaped<String>> {
     let (size, modules) = encode_matrix(data.as_bytes())?;
     let quiet = 4usize;
     let total = size + quiet * 2;
@@ -45,11 +45,10 @@ pub(super) fn render_svg(data: &str, label: &str) -> Option<PreEscaped<String>> 
             }
         }
     }
-    use kxed_view::RenderSsrExt as _;
     let view_box = format!("0 0 {total} {total}");
     let total_str = total.to_string();
-    let svg_attrs = kxed_view::AttrBag::new().attr("shape-rendering", "crispEdges");
-    let svg = kxed_view::view! {
+    let svg_attrs = AttrBag::new().attr("shape-rendering", "crispEdges");
+    let svg = view! {
         <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox={view_box.as_str()}
@@ -276,7 +275,7 @@ mod tests {
     #[test]
     fn renders_valid_svg_for_otpauth_uri() {
         let uri = "otpauth://totp/kxed:alice@example.com?secret=JBSWY3DPEHPK3PXP&issuer=kxed";
-        let svg = render_svg(uri, "TOTP QR").expect("fits in V1..=V14");
+        let svg = render_qr_svg(uri, "TOTP QR").expect("fits in V1..=V14");
         let html = svg.0;
         assert!(html.starts_with("<svg "));
         assert!(html.contains("role=\"img\""));

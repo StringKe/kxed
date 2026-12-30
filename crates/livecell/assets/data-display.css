@@ -338,4 +338,36 @@
     inherits: false;
     initial-value: 0;
   }
+
+  .kxed-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--kxed-space-2);
+  }
+
+  /* 二维码固定白底黑码：暗色主题下扫码器仍需要深码浅底对比。 */
+  .kxed-qr-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--kxed-divider);
+    border-radius: var(--kxed-radius);
+    padding: var(--kxed-space-3);
+    background: var(--kxed-white);
+    color: var(--kxed-black);
+
+    & :is(img, svg) {
+      width: var(--kxed-qr-size);
+      max-width: 100%;
+      height: var(--kxed-qr-size);
+    }
+  }
+
+  .kxed-qr-caption {
+    margin: 0;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    text-align: center;
+  }
 }

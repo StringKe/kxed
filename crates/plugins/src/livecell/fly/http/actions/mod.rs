@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 pub(in crate::livecell::fly::http) mod landing;
 mod mutations;
-mod qr;
 mod redirect;
 pub(super) mod register;
 mod totp;

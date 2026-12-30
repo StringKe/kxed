@@ -1,11 +1,10 @@
 use super::PendingTotpDisplay;
 use crate::livecell::fly::FlyAccounts;
-use crate::livecell::fly::http::actions::qr;
 use crate::livecell::fly::http::forms::FieldIssue;
 use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
-use kxed_livecell::sdui::Code;
+use kxed_livecell::sdui::{Code, render_qr_svg};
 
 pub(super) fn enrollment_page(
     accounts: &FlyAccounts,
@@ -65,7 +64,7 @@ pub(in crate::livecell::fly::http) fn append_enrollment_material(
         if include_instructions {
             page = page.child(text("fly-account-totp-instructions"));
         }
-        if let Some(svg) = qr::render_svg(&display.uri, &words.t("fly-account-totp-enable")) {
+        if let Some(svg) = render_qr_svg(&display.uri, &words.t("fly-account-totp-enable")) {
             page = page.child(kxed_view::view! {
                 <div class="kxed-totp-qr">{svg}</div>
             });

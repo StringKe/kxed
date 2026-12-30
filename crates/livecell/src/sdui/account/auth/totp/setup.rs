@@ -6,7 +6,7 @@ use super::{
 use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{
-    Action, Checkbox, Lazy, Placeholder, PreEscaped, RenderSink, RenderSsr, TextInput,
+    Action, Checkbox, Lazy, Placeholder, PreEscaped, QrCode, RenderSink, RenderSsr, TextInput,
     render_to_string, view,
 };
 
@@ -93,7 +93,9 @@ impl TotpSetupForm {
     pub fn schema(&self) -> Schema {
         let mut schema = Schema::new();
         if let Some(qr) = &self.qr {
-            schema = schema.component(QrSlot { qr: qr.clone() });
+            schema = schema.component(
+                QrCode::from_svg(qr.clone()).frame_class(ElementKind::TOTP_QR.default_classes()),
+            );
         }
         schema = schema
             .component(self.secret_field())
@@ -159,19 +161,4 @@ fn display_field(name: &str, label: &Closure<String>, value: &Closure<String>) -
         .copyable()
         .saved(false)
         .extra_input_attribute("spellcheck", "false")
-}
-
-struct QrSlot {
-    qr: Closure<PreEscaped<String>>,
-}
-
-impl crate::sdui::SchemaComponent for QrSlot {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let class = ElementKind::TOTP_QR.default_classes();
-        let qr = self.qr.get(ctx);
-        view! {
-            <div class={class}>{&qr}</div>
-        }
-        .render_to(sink);
-    }
 }

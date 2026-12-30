@@ -142,8 +142,8 @@ pub(crate) use close_button::close_link;
 pub use close_button::{CloseVariant, close_button};
 pub use display::{
     Badge, BadgeVariant, Burger, Code, Divider, DividerLabelPosition, DividerOrientation,
-    EmptyValue, Indicator, IndicatorPosition, MoneyValue, NumberFormatter, PhonePreview, Tag,
-    TextBlock, TextWeight, format_number,
+    EmptyValue, Indicator, IndicatorPosition, MoneyValue, NumberFormatter, PhonePreview, QrCode,
+    Tag, TextBlock, TextWeight, format_number, render_qr_svg,
 };
 pub use feedback::{
     Alert, AlertKind, EmptyState, LoadingOverlay, OfflineNotice, Progress, ProgressKind,
