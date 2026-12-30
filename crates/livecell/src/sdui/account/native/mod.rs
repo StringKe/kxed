@@ -8,7 +8,7 @@ pub use page::{AccountNavItem, AccountPage};
 
 use crate::hooks::{AccountHook, HookPayload, RenderHookCtx};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
+use crate::sdui::{Alert, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
 pub struct AccountForm {
@@ -18,6 +18,7 @@ pub struct AccountForm {
     hidden: Vec<(String, String)>,
     heading: Option<String>,
     note: Option<String>,
+    error: Option<String>,
     continues: bool,
     button_class: &'static str,
     main_form: bool,
@@ -34,6 +35,7 @@ impl AccountForm {
             hidden: Vec::new(),
             heading: None,
             note: None,
+            error: None,
             continues: false,
             button_class: BUTTON_DEFAULT,
             main_form: false,
@@ -43,6 +45,12 @@ impl AccountForm {
     /// 标题下的一行说明，例如租户分组里的当前租户。
     pub fn note(mut self, note: impl Into<String>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+
+    /// 不属于任何字段的错误（页面过期、限流、服务不可用），在字段上方显示为 `role="alert"` 的提示；字段自己的错误用 `AccountInput::error`。
+    pub fn error(mut self, message: impl Into<String>) -> Self {
+        self.error = Some(message.into());
         self
     }
 
@@ -161,6 +169,9 @@ impl AccountForm {
                     <p class="kxed-account-note">{note}</p>
                 }
                 {Lazy::new(|s| {
+                    if let Some(error) = &self.error {
+                        Alert::error(error.clone()).render_to(s);
+                    }
                     for (name, value) in &self.hidden {
                         view! {
                             <input type="hidden" name={name.as_str()} value={value.as_str()}>

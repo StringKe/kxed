@@ -71,6 +71,23 @@ fn field_of<'a>(html: &'a str, name: &str) -> &'a str {
 }
 
 #[test]
+fn form_error_is_an_alert_and_marks_no_field_invalid() {
+    let html = AccountPage::new("Sign in")
+        .form(
+            AccountForm::new("/login", "Sign in")
+                .error("Too many attempts")
+                .input(AccountInput::current_password("password", "Password")),
+        )
+        .document("csrf");
+    let body = &html[html.find("<body").expect("body")..];
+    let alert = body.find("role=\"alert\"").expect("alert");
+    let message = body.find("Too many attempts").expect("message");
+    let input = body.find("id=\"kxed-account-0-password\"").expect("input");
+    assert!(alert < message && message < input, "{body}");
+    assert!(!body.contains("aria-invalid=\"true\""), "{body}");
+}
+
+#[test]
 fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
     let html = AccountPage::new("Sign in")
         .form(
