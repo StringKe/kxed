@@ -11,6 +11,9 @@ const sessionWidths = new Map<string, Record<string, number>>()
 let cachedStorage: Storage | null = null
 // 浏览器改写前表头（或它引用的宽度变量）与 col 的宽度。px 是最近一次写上去的值，对不上说明局部更新换过声明，要重新记。
 const declaredWidths = new WeakMap<HTMLElement, { px: string; width: string; minWidth: string; col: string }>()
+// 已按数据行量过最小宽度的表头，局部更新时不再量。
+const flooredHeaders = new WeakSet<HTMLElement>()
+const SPANNING_ROWS = ['kxed-table-group-header', 'kxed-table-expanded-row']
 
 function getLocalStorage() {
   try {
@@ -121,8 +124,26 @@ function columnElement(table: HTMLTableElement, th: HTMLElement) {
   return col instanceof HTMLElement ? col : null
 }
 
+function columnIndex(table: HTMLTableElement, th: HTMLElement) {
+  const span = buildLogicalGrid(headerDataRows(table)).get(th)
+  return span ? span.colStart : Array.from(th.parentElement?.children ?? []).indexOf(th)
+}
+
+// 单元格的最小宽度（列声明的 min-width，截断列由样式表给）会把整列撑住，调到更窄也不生效。同列各行一致，读第一行；还没有数据行时等行出来再量。
+function columnFloor(table: HTMLTableElement, th: HTMLElement) {
+  const index = columnIndex(table, th)
+  for (const row of table.tBodies[0]?.rows ?? []) {
+    const cell = row.cells[index]
+    if (!cell || cell.colSpan > 1 || SPANNING_ROWS.some((name) => row.classList.contains(name))) continue
+    flooredHeaders.add(th)
+    return Math.max(MIN_COL_WIDTH, Math.ceil(Number.parseFloat(window.getComputedStyle(cell).minWidth) || 0))
+  }
+  return MIN_COL_WIDTH
+}
+
+/** 返回实际用上的宽度，要保存的是这个值。 */
 export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width: number) {
-  const clamped = Math.max(MIN_COL_WIDTH, Math.round(width))
+  const clamped = Math.max(columnFloor(table, th), Math.round(width))
   const px = `${clamped}px`
   const col = columnElement(table, th)
   const known = declaredWidths.get(th)
@@ -139,6 +160,7 @@ export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width
   if (th.style.minWidth !== px) th.style.minWidth = px
   th.querySelector('[data-kxed-col-resize]')?.setAttribute('aria-valuenow', String(clamped))
   if (col && col.style.width !== px) col.style.width = px
+  return clamped
 }
 
 /** 「重置」按钮所属的表格：删掉已存列宽，表头回到服务端声明的宽度。返回动过的表格。 */
@@ -206,9 +228,8 @@ export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement) {
   if (!th || !(table instanceof HTMLTableElement)) return false
   const rtl = isRtl(table)
   const step = (event.shiftKey ? 48 : 16) * ((event.key === 'ArrowRight') !== rtl ? 1 : -1)
-  const width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width + step))
   event.preventDefault()
-  applyColumnWidth(table, th, width)
+  const width = applyColumnWidth(table, th, th.getBoundingClientRect().width + step)
   saveColumnWidth(table, resizer.getAttribute('data-kxed-col-resize') ?? '', width)
   return true
 }
@@ -238,10 +259,10 @@ export function restoreTableWidths(table: HTMLTableElement) {
     const th = handle.closest('th')
     const colKey = handle.getAttribute('data-kxed-col-resize') ?? ''
     if (!th || !colKey || !Object.hasOwn(widths, colKey)) continue
-    const target = Math.max(MIN_COL_WIDTH, Math.round(widths[colKey]))
-    const px = `${target}px`
-    if (headerWidth(table, th) === px && th.style.minWidth === px) continue
-    applyColumnWidth(table, th, target)
+    const px = `${widths[colKey]}px`
+    if (flooredHeaders.has(th) && headerWidth(table, th) === px && th.style.minWidth === px) continue
+    // 夹取后的值记回内存，下次写存储时一并更正。
+    widths[colKey] = applyColumnWidth(table, th, widths[colKey])
   }
 }
 
@@ -295,16 +316,14 @@ function measureCellIntrinsicWidth(cell: HTMLElement) {
 }
 
 export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement) {
-  const headGrid = buildLogicalGrid(headerDataRows(table))
-  const span = headGrid.get(th)
-  const colIndex = span ? span.colStart : th.parentElement ? Array.from(th.parentElement.children).indexOf(th) : -1
+  const colIndex = columnIndex(table, th)
   if (colIndex < 0) return MIN_COL_WIDTH
   let maxWidth = measureCellIntrinsicWidth(th)
   const sections = [...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
   for (const section of sections) {
     for (let i = 0; i < section.rows.length; i += 1) {
       const tr = section.rows[i]
-      if (tr.classList.contains('kxed-table-group-header') || tr.classList.contains('kxed-table-expanded-row')) continue
+      if (SPANNING_ROWS.some((name) => tr.classList.contains(name))) continue
       const cell = tr.cells[colIndex]
       if (cell) maxWidth = Math.max(maxWidth, measureCellIntrinsicWidth(cell))
     }

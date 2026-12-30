@@ -310,6 +310,54 @@ it.each([
   )
 })
 
+// 屏幕上的宽度、手柄报出的值与存储的值，三者应当一致。
+const codeWidths = async (page: Page) => {
+  const { code, stored } = await columnState(page, 'orders')
+  return { onScreen: code.actual, valueMatches: code.valueMatches, stored: (JSON.parse(stored ?? '{}') as Record<string, number>).code }
+}
+
+it.each([
+  ['截断列', 128, (html: string) => html],
+  ['声明了 min_width 的列', 200, (html: string) => html.replaceAll(DECLARED, DECLARED.replace(/"$/, ';min-width:200px"'))],
+])('%s拖到最窄、再按键调窄，存下的都是屏幕上的宽度，刷新后不变', async (_name, floor, shape) => {
+  await withColumnTables(
+    shape(declaredTable([LONG_TEXT, 'short'])),
+    async (page) => {
+      const narrowest = { onScreen: floor, valueMatches: true, stored: floor }
+      await dragColumn(page, '#orders-code-handle', -340)
+      expect(await codeWidths(page), '拖拽').toStrictEqual(narrowest)
+      await page.press('#orders-code-handle', 'ArrowLeft')
+      expect(await codeWidths(page), '按键').toStrictEqual(narrowest)
+      await page.reload()
+      await page.waitForFunction(() => document.querySelector('#orders-code-handle')?.hasAttribute('aria-valuenow'))
+      expect(await codeWidths(page), '刷新后').toStrictEqual(narrowest)
+      await page.press('#orders-code-handle', 'ArrowRight')
+      expect(await codeWidths(page), '往宽调一格').toStrictEqual({ onScreen: floor + 16, valueMatches: true, stored: floor + 16 })
+    },
+    undefined,
+    wideViewport,
+  )
+})
+
+it('存储里比最小宽度还窄的旧值，按最小宽度恢复，下次调宽时一并更正；数据行后到时也一样', async () => {
+  await withColumnTables(
+    declaredTable([]),
+    async (page) => {
+      await morphHost(page, declaredTable([LONG_TEXT, 'short']))
+      expect(await codeWidths(page), '数据行到达').toMatchObject({ onScreen: 128, valueMatches: true })
+      await page.press('#orders-note-handle', 'ArrowRight')
+      expect(await codeWidths(page), '调别的列').toStrictEqual({ onScreen: 128, valueMatches: true, stored: 128 })
+      await addOtherTab(page)
+      await otherTabWrites(page, { code: 300 })
+      await expect.poll(async () => (await codeWidths(page)).onScreen).toBe(300)
+      await otherTabWrites(page, { code: 72 })
+      await expect.poll(async () => (await columnState(page, 'orders')).code, { message: '别的标签页写来的窄值' }).toMatchObject({ actual: 128, valueMatches: true, minWidth: '128px' })
+    },
+    () => localStorage.setItem('kxed:table-col-widths:table:orders', JSON.stringify({ code: 72 })),
+    wideViewport,
+  )
+})
+
 it('占满剩余宽度的列（grow）也能拖窄，让出的宽度给别的列', async () => {
   await withColumnTables(
     declaredTable([LONG_TEXT, 'short']).replaceAll('22rem', '100%'),

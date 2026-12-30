@@ -12,6 +12,7 @@ import { FIELD_PREFIX } from '#runtime/dom/field-path'
 import { composing, readAction } from '#runtime/dom/event-action'
 import { EventTiming } from '#runtime/dom/event-timing'
 import { canNavigateClick, canNavigateKeydown, navigateLink } from './link-nav'
+import { clearResetTexts } from './dirty-snapshots'
 import { ModelInput, type ModelInputHost, type StagedUpdates } from './model-input'
 import { ModalDialog } from '#runtime/ui/modal-dialog'
 import { noticeText } from '#runtime/ui/notice-text'
@@ -130,14 +131,20 @@ export class KxedInteractions {
     )
     const tag = localUpdates.length > 0 ? this.#local.optimistic?.attachLocalBatch(localUpdates, op) : (op ?? undefined)
     const sent = ahead.length > 0 ? this.#host.call(method, trigger, params, metadata, [], tag, ahead) : this.#host.call(method, trigger, params, metadata, updates, ...(tag ? [tag] : []))
+    // 要送出的值与草稿版本在 call 里已取好，之后才能清空控件。
+    const settleTexts = clearResetTexts(method, params)
     void sent.then(
       () => {
         this.#deferred.delivered(scope, updates)
         this.#local.optimistic?.confirmLocal(localUpdates)
+        settleTexts(true)
         confirmDirtyFields(snaps)
         op?.done()
       },
-      () => op?.fail(),
+      () => {
+        settleTexts(false)
+        op?.fail()
+      },
     )
   }
 

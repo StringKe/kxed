@@ -217,8 +217,7 @@ export const tableGridPlugin: KxedPlugin = {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
-        applyColumnWidth(table, th, lastWidth)
-        saveColumnWidth(table, colKey, lastWidth)
+        saveColumnWidth(table, colKey, applyColumnWidth(table, th, lastWidth))
         syncPinnedColumns(table)
         window.setTimeout(() => {
           if (suppressClickHandle === handle) suppressClickHandle = null
@@ -238,8 +237,7 @@ export const tableGridPlugin: KxedPlugin = {
       if (!th || !(table instanceof HTMLTableElement)) return
       event.preventDefault()
       event.stopPropagation()
-      const fitWidth = measureAutoFitWidth(table, th)
-      applyColumnWidth(table, th, fitWidth)
+      const fitWidth = applyColumnWidth(table, th, measureAutoFitWidth(table, th))
       saveColumnWidth(table, handle.getAttribute('data-kxed-col-resize') ?? '', fitWidth)
       syncPinnedColumns(table)
     }

@@ -1,11 +1,40 @@
 import { beginConfirmedRender } from '#runtime/dom/deferred-fields'
-import { confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '#runtime/dom/form-dirty'
+import { FIELD_PREFIX } from '#runtime/dom/field-path'
+import { changedSince, confirmDirtyFields, isControlUnconfirmed, resolveFieldPath, resolveFormScope, SELECTION_PATH, snapshotDirtyFields, type DirtyFieldSnapshot } from '#runtime/dom/form-dirty'
 import { controlGroupValue, type BindableElement } from '#runtime/dom/field-value'
 import type { Command, WireUpdate } from '#runtime/protocol/index'
 
 // 表格筛选区的提交与重置动作，重置的参数是 ["reset"]（src/sdui/table/state/drafts.rs）。
 const FILTERS_ACTION = /^\$table\..+\.\$filters$/
 const snapshotsByCommand = new WeakMap<Command, DirtyFieldSnapshot[]>()
+
+const RESET_FIELDS = /^(?:search$|f_|draft_)/
+const RESET_TEXTS = 'textarea,input:is([type="text"],[type="search"],[type="number"],[type="email"],[type="tel"],[type="url"])'
+
+const resetsFilters = (method: string, params: readonly unknown[]) => FILTERS_ACTION.test(method) && params[0] === 'reset'
+
+// 「重置」发出后立刻清空这张表的搜索与文本类筛选，紧接着键入的字才不会接在旧词后面。
+// 返回的函数在请求结束时调用：失败还原旧值，成功换成服务端的默认值；期间用户改过的控件不动。
+export function clearResetTexts(method: string, params: readonly unknown[]) {
+  if (!resetsFilters(method, params)) return () => {}
+  const prefix = FIELD_PREFIX + method.slice(0, -'$filters'.length)
+  const cleared = Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(RESET_TEXTS)).flatMap((control) => {
+    const path = control.dataset.livecellModel ?? control.dataset.livecellBind ?? ''
+    if (control.value === '' || !path.startsWith(prefix) || !RESET_FIELDS.test(path.slice(prefix.length))) return []
+    const scope = resolveFormScope(control)
+    const { value } = control
+    control.value = ''
+    return [{ control, value, sent: { scope, path, version: snapshotDirtyFields(scope, [path])[0]?.version ?? 0 } }]
+  })
+  return (ok: boolean) => {
+    for (const { control, value, sent } of cleared) {
+      if (control.value !== '' || changedSince(sent)) continue
+      if (!ok) control.value = value
+      // 有焦点的控件回执不写，defaultValue 还是重置前的旧值。
+      else if (!isControlUnconfirmed(control)) control.value = control.defaultValue
+    }
+  }
+}
 
 function resolveCommandScope(command: Command, root: HTMLElement | null): ParentNode | null {
   const loading = command.loading
@@ -50,7 +79,7 @@ export function captureCommandDirtySnapshots(command: Command, root: HTMLElement
     const raw = snapshotDirtyFields(resolveCommandScope(link, root), [...latestByPath.keys()])
     const intent = link.loading?.dataset?.livecellUpdate
     const captured = raw.filter((snapshot) => (intent === snapshot.path && SELECTION_PATH.test(intent)) || matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
-    const yields = link.dispatch?.calls.some(({ method, params }) => FILTERS_ACTION.test(method) && params[0] === 'reset') === true
+    const yields = link.dispatch?.calls.some(({ method, params }) => resetsFilters(method, params)) === true
     setCommandDirtySnapshots(link, yields ? captured.map((snapshot) => ({ ...snapshot, yields })) : captured)
   }
 }
