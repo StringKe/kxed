@@ -2,6 +2,7 @@
 //! location/query 同步、异步筛选选项加载、事件分派与空态/错误渲染。
 
 mod actions;
+mod filter_options;
 
 use crate::fly::ResourceError;
 use crate::fly::i18n::msg;
@@ -9,8 +10,8 @@ use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::ActionState;
 use crate::fly::resource::feedback::notify_error;
 use crate::sdui::table::{
-    FilterTabs, MAX_PER_PAGE, PaginationMode, SharedRecordSource, SortDirection, Table, TableEvent,
-    TableQuery, TableSort, TableState,
+    FilterOptionsCtx, FilterTabs, MAX_PER_PAGE, PaginationMode, SharedRecordSource, SortDirection,
+    Table, TableEvent, TableQuery, TableSort, TableState,
 };
 use crate::sdui::{
     Closure, ComponentEvent, EventCtx, Language, Link, MountCtx, RenderCtx, SchemaRender, Text,
@@ -171,12 +172,18 @@ impl FlyTable {
         self.table.read_location(ctx.path(), ctx.query());
         let table_def = (self.build)(&self.table);
         let query = self.table.source_query();
-        let language = &self.language;
-        let ((), options) = tokio::join!(
+        let input = FilterOptionsCtx {
+            viewer: &viewer,
+            query: &query,
+            language: &self.language,
+        };
+        let mut filter_options = Map::new();
+        let ((), loaded) = tokio::join!(
             self.table.load(),
-            table_def.load_async_filter_options(&viewer, &query, language, false),
+            table_def.load_async_filter_options(input, None, &mut filter_options),
         );
-        self.filter_options = options?;
+        loaded?;
+        self.filter_options = filter_options;
         let runner = ctx.procedures().ok().map(|p| p.runner());
         self.refresh_actions(&viewer, runner).await?;
         Ok(())
@@ -190,12 +197,7 @@ impl FlyTable {
         if self.sync_url && !self.table.matches_location() {
             self.table.sync_url_in_place(ctx);
         }
-        let table_def = (self.build)(&self.table);
-        let query = self.table.source_query();
-        let updated = table_def
-            .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
-            .await?;
-        self.filter_options.extend(updated);
+        self.refresh_filter_options(ctx).await?;
         let runner = ctx.procedures().ok().map(|p| p.runner());
         self.refresh_actions(ctx.viewer(), runner).await?;
         Ok(())
@@ -233,6 +235,9 @@ impl FlyTable {
         if let Some(action_event) = self.dispatch_action_event(event, ctx).await {
             return action_event;
         }
+        if self.search_filter_options(event, ctx).await {
+            return TableEvent::Unchanged;
+        }
         self.table
             .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
         let outcome = self.table.handle(event, ctx).await;
@@ -241,14 +246,8 @@ impl FlyTable {
                 if self.sync_url {
                     self.table.sync_url_in_place(ctx);
                 }
-                let table_def = (self.build)(&self.table);
-                let query = self.table.source_query();
-                match table_def
-                    .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
-                    .await
-                {
-                    Ok(updated) => self.filter_options.extend(updated),
-                    Err(error) => notify_error(ctx, &error),
+                if let Err(error) = self.refresh_filter_options(ctx).await {
+                    notify_error(ctx, &error);
                 }
                 let runner = ctx.procedures().ok().map(|p| p.runner());
                 if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {

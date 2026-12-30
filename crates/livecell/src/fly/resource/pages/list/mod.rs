@@ -5,6 +5,7 @@ mod embedded;
 #[cfg(test)]
 mod embedded_tests;
 mod events;
+mod filter_options;
 mod header_widgets;
 mod inline;
 #[cfg(test)]
@@ -20,6 +21,8 @@ mod tests;
 mod tests_async_options;
 #[cfg(test)]
 mod tests_filter_ref;
+#[cfg(test)]
+mod tests_remote_filter;
 #[cfg(test)]
 mod tests_summary_scope;
 mod transfer;
@@ -241,6 +244,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let mut need_row_auth = true;
         let result = if self.dismiss_feedback_event(&event)
             || (!self.trash && self.actions.apply(&event, ctx).await)
+            || self.search_filter_options(&event, ctx).await
         {
             need_row_auth = false;
             Ok(())
@@ -253,24 +257,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                     self.sync_list_url(ctx);
                     self.refresh_header_widgets_if_scope_changed(ctx.viewer())
                         .await;
-                    let query = self.table.source_query();
-                    let scope_unchanged = self
-                        .last_filter_options_query
-                        .as_ref()
-                        .is_some_and(|prev| prev.has_same_scope(&query));
-                    if !scope_unchanged {
-                        let table_def = self.resource.table_for(&self.table);
-                        match table_def
-                            .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
-                            .await
-                        {
-                            Ok(updated) => {
-                                self.filter_options.extend(updated);
-                                self.last_filter_options_query = Some(query);
-                            }
-                            Err(error) => notify_error(ctx, &error),
-                        }
-                    }
+                    self.refresh_filter_options(ctx).await;
                     Ok(())
                 }
                 TableEvent::Unchanged if !self.table.matches_location() => {

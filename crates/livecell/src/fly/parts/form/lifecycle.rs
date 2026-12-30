@@ -32,7 +32,7 @@ pub enum FlyFormOutcome {
 }
 
 impl FlyForm {
-    /// 装载初始值、预加载 `Select::options_async` 选项并绑定乐观锁重挂恢复校验。
+    /// 装载初始值、预加载 `Select::options_async` 选项与远程选项的第一页，并绑定乐观锁重挂恢复校验。
     pub async fn load(
         &mut self,
         ctx: &mut MountCtx<'_>,
@@ -54,7 +54,11 @@ impl FlyForm {
         let lang = ctx.language();
         let viewer = ctx.viewer().clone();
         let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
-            schema, None, &viewer, &lang, &initial,
+            schema,
+            &viewer,
+            &lang,
+            &initial,
+            ctx.procedures().ok(),
         )
         .await?;
         self.form.set_async_options(options);
@@ -73,7 +77,7 @@ impl FlyForm {
         Ok(())
     }
 
-    /// 独立预加载 `Select::options_async`，便于宿主在 `tokio::join!` 中与其他异步加载并行。
+    /// 独立预加载 `Select::options_async`，便于宿主在 `tokio::join!` 中与其他异步加载并行。此时还没有表单取值，远程选项的第一页由 `load` 取。
     pub async fn load_async_options(
         &mut self,
         schema: &Schema,
@@ -97,10 +101,10 @@ impl FlyForm {
     ) -> Result<(), ResourceError> {
         let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
             schema,
-            None,
             ctx.viewer(),
-            ctx,
+            &*ctx,
             &fresh,
+            ctx.procedures().ok(),
         )
         .await?;
         self.form.set_async_options(options);

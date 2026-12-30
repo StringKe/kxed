@@ -38,6 +38,8 @@ pub(crate) use layout::{
     render_query, render_query_trigger, write_query_scope_state,
 };
 pub use number_range::NumberRangeFilter;
+#[cfg(feature = "fly")]
+pub(crate) use select::{AsyncFilterOptionsLoader, FilterOptionsSource};
 pub use select::{FilterOption, SelectFilter};
 pub use standalone::{BarFilter, FilterState, LightFilter, QueryFilter};
 pub use ternary::TernaryFilter;

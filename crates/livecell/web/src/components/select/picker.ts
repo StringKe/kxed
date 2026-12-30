@@ -68,17 +68,40 @@ const CHOSEN = 'input[role="option"]:checked,button[role="option"][aria-selected
 // 非草稿的多选筛选：打开期间勾选只改本地，收起时整组一次提交。逐项提交会换页，下拉随之关闭，连勾的选项丢失。
 function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBrowser, signal: AbortSignal) {
   const path = () => root.querySelector?.('[data-kxed-commit-on-close]')?.getAttribute('data-kxed-commit-on-close')
-  const chosen = () => Array.from(root.querySelectorAll<HTMLInputElement>(CHOSEN), (option) => option.dataset.kxedValue ?? option.value)
+  // 远程搜索的已选项不一定在当前这一页，触发器上的标签补齐列表里没有的。
+  const chosen = () => {
+    const listed = Array.from(root.querySelectorAll<HTMLInputElement>(CHOSEN), (option) => option.dataset.kxedValue ?? option.value)
+    const tagged = Array.from(root.querySelectorAll<HTMLElement>('[data-kxed-select-tag-value]'), (tag) => tag.dataset.kxedSelectTagValue ?? '')
+    return [...new Set([...listed, ...tagged])]
+  }
+  const signature = (values: readonly string[]) => JSON.stringify([...values].sort())
   let opened: string | null = null
+  // 可搜索多选打开期间的选择以它为准：远程搜索的更新会把页面改回服务端还不知道这些勾选的样子。
+  let pending: string[] | null = null
+  let updates: MutationObserver | null = null
+  const labels = new Map<string, string>()
+  const show = (values: string[]) => {
+    if (signature(chosen()) !== signature(values)) syncSelectPanelUi(root, values, undefined, labels)
+    updates?.takeRecords()
+  }
+  const settle = () => {
+    updates?.disconnect()
+    updates = null
+    pending = null
+  }
+  signal.addEventListener('abort', settle, { once: true })
   // 可搜索多选的选项、标签移除键都是 `$field.toggle` 按钮：捕获阶段拦下，runtime 见 defaultPrevented 就不发命令。
   const onToggle = (event: Event) => {
     if (!scope.open || !path() || !(event.target instanceof Element)) return
     const toggle = event.target.closest<HTMLElement>('[data-livecell-click="$field.toggle"]')
     if (!toggle) return
-    const next = nextFieldValue(FIELD_TOGGLE, chosen(), JSON.parse(toggle.dataset.livecellParams || '[]'))
+    const next = nextFieldValue(FIELD_TOGGLE, pending ?? chosen(), JSON.parse(toggle.dataset.livecellParams || '[]'))
     if (!next) return
     event.preventDefault()
-    syncSelectPanelUi(root, next.value)
+    const { kxedValue, livecellLabel } = toggle.dataset
+    if (kxedValue !== undefined && livecellLabel) labels.set(kxedValue, livecellLabel)
+    pending = (next.value as unknown[]).map(String)
+    show(pending)
   }
   root.addEventListener?.('click', onToggle, { capture: true, signal })
   return {
@@ -86,11 +109,17 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
       const target = path()
       if (!target) return
       if (open) {
-        opened = JSON.stringify(chosen())
+        opened = signature(chosen())
+        if (root.classList.contains('kxed-select-panel')) {
+          pending = chosen()
+          updates = new MutationObserver(() => pending && show(pending))
+          updates.observe(root, { subtree: true, childList: true, attributeFilter: ['aria-selected'] })
+        }
         return
       }
-      const value = chosen()
-      if (opened !== null && JSON.stringify(value) !== opened) void kxed.request.batch({ updates: [{ path: target, value }], calls: [] }).catch(() => {})
+      const value = pending ?? chosen()
+      settle()
+      if (opened !== null && signature(value) !== opened) void kxed.request.batch({ updates: [{ path: target, value }], calls: [] }).catch(() => {})
       opened = null
     },
   }
@@ -121,6 +150,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
       lifetime = new AbortController()
       const { signal } = lifetime
       if (root.classList.contains('kxed-select-panel')) {
+        // 服务端只把初始搜索词写在搜索框的 value 上，x-model 绑定前先接过来。
+        self.search ||= root.querySelector?.('.kxed-options-search')?.getAttribute('value') ?? ''
         const placeholder = readSelectPlaceholder(root)
         const onHiddenChange = (event: Event) => {
           const target = event.target

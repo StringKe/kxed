@@ -9,14 +9,15 @@ use crate::fly::parts::form::shell::{FormShell, render_form_shell};
 use crate::fly::resource::{FormScope, ResourceContract, ResourceError};
 use crate::sdui::{
     Button, ComponentEvent, EventCtx, FormState, Link, LiveResult, MountReason, PageLanguage,
-    RenderCtx, Schema, Viewer,
+    Procedures, RenderCtx, Schema, Viewer,
 };
 use kxed_view::RenderSsr;
 
-/// 新建页装载初始表单并按初始表单状态预加载 `Select::options_async` / `options_async_with` 选项。
+/// 新建页装载初始表单并按初始表单状态预加载 `Select::options_async` / `options_async_with` 选项与远程选项的第一页。
 pub(super) async fn mount_create_form<R: ResourceContract>(
     resource: &R,
     viewer: &Viewer,
+    procedures: Option<Procedures<'_>>,
     reason: MountReason,
     page: &impl PageLanguage,
     form: &mut FormState,
@@ -32,7 +33,7 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     let prepared = prepared?;
     let mut options = stateless?;
     let stateful = crate::sdui::fields::select::async_options::load_stateful_schema_options(
-        &schema, None, viewer, page, &prepared,
+        &schema, viewer, page, &prepared, procedures,
     )
     .await?;
     options.extend(stateful);

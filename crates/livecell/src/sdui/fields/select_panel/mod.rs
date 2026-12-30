@@ -8,8 +8,9 @@ mod trigger;
 use self::options::render_options;
 use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
-use super::autocomplete::listbox::{ROOT, combobox, list_id, picker_style};
+use super::autocomplete::listbox::{OPEN_SCOPE, ROOT, combobox, list_id, picker_style};
 use super::select::{Select, SelectOption};
+use crate::sdui::directive::Directive;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, nested::register_rendered};
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{AttrBag, AttrBagExt, EmptyState, Lazy, RenderSink, push_style, view};
@@ -27,6 +28,8 @@ pub(super) struct ComboboxState<'a> {
     pub placeholder: String,
     pub selected_values: &'a [String],
     pub configured_options: &'a [SelectOption],
+    /// 已选但不在当前这一页远程结果里的条目，不进列表，只在触发器上显示名称。
+    pub unlisted_options: &'a [SelectOption],
     pub searchable: bool,
     pub clearable: bool,
     pub remote_search: bool,
@@ -39,6 +42,13 @@ pub(super) struct ComboboxState<'a> {
     pub readonly: bool,
     /// 字段既不禁用也不只读；为假时选项按钮一律禁用，否则只读的面板照样能点选。
     pub interactive: bool,
+}
+
+impl ComboboxState<'_> {
+    /// 触发器上能显示名称的条目。
+    fn named_options(&self) -> impl Iterator<Item = &SelectOption> {
+        self.configured_options.iter().chain(self.unlisted_options)
+    }
 }
 
 pub(super) fn render_combobox(
@@ -80,18 +90,12 @@ pub(super) fn render_combobox(
     if state.multiple {
         hidden_control = hidden_control.data("livecell-value", "array");
     }
-    let search_value =
-        serde_json::to_string(state.search_value).expect("select search value serializes");
-    let picker_data = if state.searchable {
-        format!("kxedPicker({{search:{search_value}}})")
-    } else {
-        "kxedPicker()".to_string()
-    };
     let mut panel_attrs = AttrBag::new()
         .class(ElementKind::SELECT_PANEL.default_classes())
         .class(ROOT.default_classes())
         .data("kxed-placeholder", &state.placeholder)
-        .attr("x-data", picker_data);
+        // 搜索词不写进 x-data：属性值一变 Alpine 就重建组件，打开中的浮层随之收起。组件从搜索框的 value 读初值。
+        .directive("x-data", OPEN_SCOPE);
     if state.multiple {
         panel_attrs = panel_attrs.boolean("data-kxed-select-multiple", true);
     }
@@ -279,6 +283,7 @@ mod tests {
             .label("标签")
             .multiple()
             .searchable()
+            .search_value("du")
             .options([
                 SelectOption::new("a", "选项 A"),
                 SelectOption::new("b", "选项 B"),
@@ -294,8 +299,8 @@ mod tests {
             "multiple+searchable Select must render floating dropdown: {html}"
         );
         assert!(
-            html.contains("kxedPicker({search:"),
-            "multiple+searchable Select must use kxedPicker scope: {html}"
+            html.contains("x-data=\"kxedPicker()\"") && html.contains("value=\"du\""),
+            "搜索词走搜索框的 value，x-data 不随它变化: {html}"
         );
         assert!(
             html.contains("kxed-options-search") && html.contains("aria-multiselectable=\"true\""),

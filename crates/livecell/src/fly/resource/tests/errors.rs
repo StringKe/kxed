@@ -2,7 +2,7 @@ use crate::fly::account::AccountError;
 use crate::fly::{
     ActionTarget, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
 };
-use crate::sdui::{LiveError, Schema, Viewer};
+use crate::sdui::{FieldHookError, LiveError, Schema, Viewer};
 use serde_json::{Value, json};
 
 /// 放行了全部操作却只实现读取的 Resource。
@@ -107,4 +107,13 @@ fn live_errors_keep_public_messages_and_hide_private_causes() {
         Some("fly-error-operation-failed")
     );
     assert!(!unavailable.message().contains("secret"));
+    // 字段钩子与按过程名取选项经 `FieldHookError` 中转，种类与脱敏不能丢。
+    let through_hook = |error| ResourceError::from(FieldHookError::from(error));
+    assert_eq!(
+        through_hook(LiveError::forbidden("no")).kind(),
+        ResourceErrorKind::Denied
+    );
+    let internal = through_hook(LiveError::internal("postgres://secret@db"));
+    assert_eq!(internal.kind(), ResourceErrorKind::Failed);
+    assert!(!internal.message().contains("secret"));
 }

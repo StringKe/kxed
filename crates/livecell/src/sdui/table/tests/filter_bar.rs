@@ -157,7 +157,7 @@ fn select_filter_searchable_and_legacy_fc_fm_url_params_are_ignored_and_cleaned(
     let html = QueryFilter::make(&state)
         .filter(searchable)
         .render_to_string();
-    assert!(html.contains("kxedPicker({search:"), "{html}");
+    assert!(html.contains("kxedPicker()"), "{html}");
     assert!(html.contains("kxed-options-search"), "{html}");
     assert!(html.contains("aria-multiselectable=\"true\""), "{html}");
 

@@ -192,7 +192,14 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         let lang = ctx.language();
         let form_viewer = ctx.viewer().with_fresh_result();
         let (form_res, actions_res) = tokio::join!(
-            form::mount_create_form(&self.resource, &form_viewer, reason, &lang, &mut self.form),
+            form::mount_create_form(
+                &self.resource,
+                &form_viewer,
+                ctx.procedures().ok(),
+                reason,
+                &lang,
+                &mut self.form,
+            ),
             self.actions.refresh(
                 &self.resource,
                 ctx.viewer(),

@@ -53,8 +53,12 @@ impl SelectFilter {
 
     fn render_searchable(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
         let ctx = filter.ctx();
-        let value = filter.value(&self.key);
         let resolved = self.resolved_options(filter);
+        let selected = self
+            .selected_options(filter, &resolved)
+            .into_iter()
+            .map(|(option_value, _)| option_value)
+            .collect::<Vec<_>>();
         let mut select = Select::make(filter.field_name(&self.key))
             .label(TableFilter::label(self, ctx))
             .hidden_label()
@@ -63,20 +67,13 @@ impl SelectFilter {
             .options(resolved.iter().map(|(option_value, label)| {
                 SelectOption::new(option_value.clone(), label.clone())
             }));
+        #[cfg(feature = "fly")]
+        if let Some(page) = self.remote_page(filter, &resolved) {
+            select = select.remote_page(page);
+        }
         if self.multiple {
-            let selected_values: Vec<String> = resolved
-                .iter()
-                .filter(|(option_value, _)| contains_option(value, option_value))
-                .map(|(option_value, _)| option_value.clone())
-                .collect();
-            select = select.multiple();
-            if !selected_values.is_empty() {
-                select = select.values(selected_values);
-            }
-        } else if let Some((selected, _)) = resolved
-            .iter()
-            .find(|(option_value, _)| contains_option(value, option_value))
-        {
+            select = select.multiple().values(selected);
+        } else if let Some(selected) = selected.first() {
             select = select.value(selected.clone());
         }
         if !self.multiple {

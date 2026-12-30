@@ -3,13 +3,14 @@
 //! 序列化后写入 `FormState` 的 `$async_options` 命名空间，渲染时自动注入对应 `Select`。
 
 use super::SelectOption;
+use super::first_page::FirstPages;
 use crate::fly::ResourceError;
 use crate::sdui::schema::derived::FieldSet;
 use crate::sdui::schema::nested::{Collector, NestedField};
 use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, resolve_sibling};
-use crate::sdui::{PageLanguage, RenderOperation, Viewer};
+use crate::sdui::{PageLanguage, Procedures, RenderOperation, Viewer};
 use crate::store::get_path;
-use futures_util::future::try_join_all;
+use futures_util::future::{try_join, try_join_all};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -66,15 +67,8 @@ pub(crate) async fn load_schema_options(
     viewer: &Viewer,
     page: &impl PageLanguage,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options(
-        schema,
-        namespace,
-        viewer,
-        page,
-        &Value::Object(Map::new()),
-        None,
-    )
-    .await
+    let state = Value::Object(Map::new());
+    load_filtered_schema_options(schema, namespace, viewer, page, &state, Wanted::default()).await
 }
 
 /// 仅并发加载无状态 `Select::options_async` 字段，可与记录查询和动作授权并行执行。
@@ -84,37 +78,43 @@ pub(crate) async fn load_stateless_schema_options(
     viewer: &Viewer,
     page: &impl PageLanguage,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options(
-        schema,
-        namespace,
-        viewer,
-        page,
-        &Value::Object(Map::new()),
-        Some(false),
-    )
-    .await
+    let state = Value::Object(Map::new());
+    let wanted = Wanted {
+        stateful: Some(false),
+        ..Wanted::default()
+    };
+    load_filtered_schema_options(schema, namespace, viewer, page, &state, wanted).await
 }
 
-/// 仅并发加载依赖表单状态的 `Select::options_async_with` 字段（在表单初值就绪后调用）。
+/// 仅并发加载依赖表单状态的字段：`Select::options_async_with` 与远程选项的第一页（在表单初值就绪后调用）。
 pub(crate) async fn load_stateful_schema_options(
     schema: &Schema,
-    namespace: Option<&'static str>,
     viewer: &Viewer,
     page: &impl PageLanguage,
     form_state: &Value,
+    procedures: Option<Procedures<'_>>,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options(schema, namespace, viewer, page, form_state, Some(true)).await
+    let wanted = Wanted {
+        stateful: Some(true),
+        first_pages: Some(FirstPages(procedures)),
+        ..Wanted::default()
+    };
+    load_filtered_schema_options(schema, None, viewer, page, form_state, wanted).await
 }
 
-/// 携带初始表单状态并发加载 `schema` 中全部异步选项字段。
+/// 携带初始表单状态并发加载 `schema` 中全部异步选项字段与远程选项的第一页。
 pub(crate) async fn load_schema_options_with_state(
     schema: &Schema,
-    namespace: Option<&'static str>,
     viewer: &Viewer,
     page: &impl PageLanguage,
     form_state: &Value,
+    procedures: Option<Procedures<'_>>,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options(schema, namespace, viewer, page, form_state, None).await
+    let wanted = Wanted {
+        first_pages: Some(FirstPages(procedures)),
+        ..Wanted::default()
+    };
+    load_filtered_schema_options(schema, None, viewer, page, form_state, wanted).await
 }
 
 /// 仅并发加载未声明 `depends_on` 的 `Select::options_async_with` 字段（供弹窗 `.live()` 字段变更时补充刷新）。
@@ -125,16 +125,20 @@ pub(crate) async fn load_unscoped_stateful_schema_options(
     page: &impl PageLanguage,
     form_state: &Value,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options_inner(
-        schema,
-        namespace,
-        viewer,
-        page,
-        form_state,
-        Some(true),
-        true,
-    )
-    .await
+    let wanted = Wanted {
+        stateful: Some(true),
+        skip_with_depends_on: true,
+        first_pages: None,
+    };
+    load_filtered_schema_options(schema, namespace, viewer, page, form_state, wanted).await
+}
+
+/// 一次加载要取哪些字段；`stateful` 为 `None` 时有无状态的都取，`first_pages` 有值时一并取远程选项的第一页。
+#[derive(Default)]
+struct Wanted<'a> {
+    stateful: Option<bool>,
+    skip_with_depends_on: bool,
+    first_pages: Option<FirstPages<'a>>,
 }
 
 async fn load_filtered_schema_options(
@@ -143,28 +147,7 @@ async fn load_filtered_schema_options(
     viewer: &Viewer,
     page: &impl PageLanguage,
     form_state: &Value,
-    only_stateful: Option<bool>,
-) -> Result<Map<String, Value>, ResourceError> {
-    load_filtered_schema_options_inner(
-        schema,
-        namespace,
-        viewer,
-        page,
-        form_state,
-        only_stateful,
-        false,
-    )
-    .await
-}
-
-async fn load_filtered_schema_options_inner(
-    schema: &Schema,
-    namespace: Option<&'static str>,
-    viewer: &Viewer,
-    page: &impl PageLanguage,
-    form_state: &Value,
-    only_stateful: Option<bool>,
-    skip_with_depends_on: bool,
+    wanted: Wanted<'_>,
 ) -> Result<Map<String, Value>, ResourceError> {
     let errors = BTreeMap::new();
     let ctx = ClosureCtx::for_render(&errors, form_state, viewer, RenderOperation::Direct, false)
@@ -175,15 +158,8 @@ async fn load_filtered_schema_options_inner(
     if let Some(namespace) = namespace {
         fields.keep_namespace(namespace);
     }
-    let loaders = collect_loaders(
-        fields.entries(&ctx),
-        &ctx,
-        only_stateful,
-        skip_with_depends_on,
-    );
-    if loaders.is_empty() {
-        return Ok(Map::new());
-    }
+    let entries = with_templates(fields.entries(&ctx), &ctx);
+    let loaders = collect_loaders(&entries, &wanted);
     let futures = loaders.into_iter().map(|(name, scope, loader)| {
         let input = AsyncOptionsInput {
             viewer: viewer.clone(),
@@ -194,8 +170,13 @@ async fn load_filtered_schema_options_inner(
         let future = loader(input);
         async move { Ok::<_, ResourceError>((name, future.await?)) }
     });
-    let resolved = try_join_all(futures).await?;
-    let mut cache = Map::with_capacity(resolved.len());
+    let first_pages = async {
+        Ok::<_, ResourceError>(match wanted.first_pages {
+            Some(first_pages) => first_pages.load(&entries, viewer, form_state, &ctx).await,
+            None => Map::new(),
+        })
+    };
+    let (resolved, mut cache) = try_join(try_join_all(futures), first_pages).await?;
     for (name, options) in resolved {
         cache.insert(name, serialize_options(&options, &ctx));
     }
@@ -228,13 +209,18 @@ pub(crate) fn serialize_options(options: &[SelectOption], ctx: &ClosureCtx<'_>) 
 }
 
 pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-    let Some(root) = ctx.peek("") else {
+    let Some(Value::Array(items)) = cached(name, "", ctx) else {
         return Vec::new();
     };
-    let items = root
-        .get(ASYNC_OPTIONS_KEY)
+    items.iter().filter_map(deserialize_option).collect()
+}
+
+/// 本页预加载缓存里字段 `name` 的一项，`suffix` 区分选项之外的远程选项状态。
+pub(crate) fn cached<'a>(name: &str, suffix: &str, ctx: &ClosureCtx<'a>) -> Option<&'a Value> {
+    let root = ctx.peek("")?;
+    root.get(ASYNC_OPTIONS_KEY)
         .and_then(Value::as_object)
-        .and_then(|cache| lookup_cached(cache, name))
+        .and_then(|cache| lookup_cached(cache, name, suffix))
         .or_else(|| {
             let scope = ctx.scope();
             if scope.is_empty() {
@@ -246,49 +232,48 @@ pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
             root.get(scope)
                 .and_then(|scoped| scoped.get(ASYNC_OPTIONS_KEY))
                 .and_then(Value::as_object)
-                .and_then(|cache| lookup_cached(cache, rel))
-        });
-    let Some(Value::Array(items)) = items else {
-        return Vec::new();
-    };
-    items.iter().filter_map(deserialize_option).collect()
+                .and_then(|cache| lookup_cached(cache, rel, suffix))
+        })
 }
 
-fn lookup_cached<'a>(cache: &'a Map<String, Value>, name: &str) -> Option<&'a Value> {
-    cache.get(name).or_else(|| {
-        let template = normalize_repeater_key(name);
-        (template != name)
-            .then(|| cache.get(template.as_str()))
-            .flatten()
-    })
+pub(crate) fn lookup_cached<'a>(
+    cache: &'a Map<String, Value>,
+    name: &str,
+    suffix: &str,
+) -> Option<&'a Value> {
+    cache
+        .get(&format!("{name}{suffix}"))
+        .or_else(|| cache.get(&format!("{}{suffix}", normalize_repeater_key(name))))
 }
 
 fn collect_loaders(
-    initial: Vec<NestedField>,
-    ctx: &ClosureCtx<'_>,
-    only_stateful: Option<bool>,
-    skip_with_depends_on: bool,
+    entries: &[NestedField],
+    wanted: &Wanted<'_>,
 ) -> Vec<(String, String, AsyncOptionsLoader)> {
-    let mut queue: Vec<NestedField> = initial;
+    let mut seen = BTreeSet::new();
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let loader = entry.field.async_options.clone()?;
+            let stateful = entry.field.async_options_needs_state;
+            let has_depends_on = !entry.field.reactivity.depends_on.is_empty();
+            let wants = wanted.stateful.is_none_or(|want| want == stateful)
+                && (!wanted.skip_with_depends_on || !has_depends_on)
+                && seen.insert(entry.name.as_str());
+            wants.then(|| (entry.name.clone(), entry.scope.clone(), loader))
+        })
+        .collect()
+}
+
+/// 在已收集的字段后面接上 Repeater 的行模板字段，没有任何行时也能取到行内字段的声明。
+fn with_templates(mut queue: Vec<NestedField>, ctx: &ClosureCtx<'_>) -> Vec<NestedField> {
     let mut seen_templates = BTreeSet::new();
-    let mut seen_loaders = BTreeSet::new();
-    let mut loaders = Vec::new();
     let mut idx = 0;
     while idx < queue.len() {
         let name = queue[idx].name.clone();
         let scope = queue[idx].scope.clone();
-        let async_loader = queue[idx].field.async_options.clone();
-        let needs_state = queue[idx].field.async_options_needs_state;
-        let has_depends_on = !queue[idx].field.reactivity.depends_on.is_empty();
         let template = queue[idx].field.template_nested.clone();
         idx += 1;
-        if let Some(loader) = async_loader
-            && only_stateful.is_none_or(|want| want == needs_state)
-            && (!skip_with_depends_on || !has_depends_on)
-            && seen_loaders.insert(name.clone())
-        {
-            loaders.push((name.clone(), scope.clone(), loader));
-        }
         if let Some(template_render) = template
             && seen_templates.insert(name)
         {
@@ -306,7 +291,7 @@ fn collect_loaders(
             queue.extend(nested);
         }
     }
-    loaders
+    queue
 }
 
 /// 把 `items.0.game_id` / `tags.2` 这类含数组下标的路径归一为 `items.*.game_id` / `tags.*`，匹配模板预加载缓存。

@@ -195,7 +195,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         self.page = self.copy.apply(self.page.clone(), &self.language);
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => {
-                self.load(ctx.viewer(), runner_of(ctx.procedures()), id, reason)
+                self.load(ctx.viewer(), ctx.procedures().ok(), id, reason)
                     .await
             }
             None => self.error = Some(super::missing_id()),

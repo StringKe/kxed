@@ -1,6 +1,15 @@
 //! 下拉筛选器：单选或多选，支持可搜索下拉与高级分层。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 决定，多选一律是数组。
 
 mod control;
+#[cfg(feature = "fly")]
+mod loader;
+#[cfg(feature = "fly")]
+mod remote;
+
+#[cfg(feature = "fly")]
+pub use loader::AsyncFilterOptionsLoader;
+#[cfg(feature = "fly")]
+pub(crate) use loader::FilterOptionsSource;
 
 use super::{FilterTier, PreparedFilter, TableFilter, contains_option};
 use crate::sdui::RenderSink;
@@ -9,70 +18,6 @@ use crate::sdui::table::query::FilterKey;
 
 #[cfg(feature = "fly")]
 pub(crate) const ASYNC_FILTER_OPTIONS_KEY: &str = "$async_filter_options";
-
-#[cfg(feature = "fly")]
-type FilterOptionsFuture = std::pin::Pin<
-    Box<
-        dyn std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
-            + Send,
-    >,
->;
-
-#[cfg(feature = "fly")]
-type FilterOptionsFn = std::sync::Arc<
-    dyn Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> FilterOptionsFuture
-        + Send
-        + Sync,
->;
-
-#[cfg(feature = "fly")]
-#[doc(hidden)]
-#[derive(Clone)]
-pub struct AsyncFilterOptionsLoader {
-    load: FilterOptionsFn,
-    depends_on_query: bool,
-}
-
-#[cfg(feature = "fly")]
-impl AsyncFilterOptionsLoader {
-    pub(crate) fn viewer_only<F, Fut>(loader: F) -> Self
-    where
-        F: Fn(&crate::sdui::Viewer) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
-            + Send
-            + 'static,
-    {
-        Self {
-            load: std::sync::Arc::new(move |viewer, _query| Box::pin(loader(viewer))),
-            depends_on_query: false,
-        }
-    }
-
-    pub(crate) fn with_query<F, Fut>(loader: F) -> Self
-    where
-        F: Fn(&crate::sdui::Viewer, &crate::sdui::table::TableQuery) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
-            + Send
-            + 'static,
-    {
-        Self {
-            load: std::sync::Arc::new(move |viewer, query| Box::pin(loader(viewer, query))),
-            depends_on_query: true,
-        }
-    }
-
-    pub(crate) fn depends_on_query(&self) -> bool {
-        self.depends_on_query
-    }
-
-    pub(crate) fn call(
-        &self,
-        viewer: &crate::sdui::Viewer,
-        query: &crate::sdui::table::TableQuery,
-    ) -> FilterOptionsFuture {
-        (self.load)(viewer, query)
-    }
-}
 
 #[derive(Clone)]
 pub struct FilterOption {
@@ -247,12 +192,27 @@ impl SelectFilter {
     }
 
     fn labels(&self, filter: &PreparedFilter<'_>) -> Vec<String> {
-        let value = filter.value(&self.key);
-        self.resolved_options(filter)
+        let resolved = self.resolved_options(filter);
+        self.selected_options(filter, &resolved)
             .into_iter()
-            .filter(|(option_value, _)| contains_option(value, option_value))
             .map(|(_, label)| label)
             .collect()
+    }
+
+    /// 已选项的值与文字：在 `resolved` 里的按选项顺序，远程搜索时再接上不在当前这一页的。
+    fn selected_options(
+        &self,
+        filter: &PreparedFilter<'_>,
+        resolved: &[(String, String)],
+    ) -> Vec<(String, String)> {
+        let value = filter.value(&self.key);
+        let selected = resolved
+            .iter()
+            .filter(|(option_value, _)| contains_option(value, option_value))
+            .cloned();
+        #[cfg(feature = "fly")]
+        let selected = selected.chain(self.unlisted(filter, resolved));
+        selected.collect()
     }
 }
 

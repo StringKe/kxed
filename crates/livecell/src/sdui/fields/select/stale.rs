@@ -18,38 +18,42 @@ pub(super) struct OptionSource {
 
 impl OptionSource {
     pub(super) fn collect(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-        let mut options: Vec<SelectOption> = Vec::with_capacity(
-            self.options.len() + usize::from(self.clear_action_option.is_some()),
-        );
-        let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        let mut push_unique = |option: SelectOption| {
-            let value = option.value.get(ctx);
-            if let Some(&idx) = seen.get(&value) {
-                options[idx] = option;
-            } else {
-                seen.insert(value, options.len());
-                options.push(option);
-            }
-        };
-        if let Some(label) = &self.clear_action_option {
-            push_unique(SelectOption::new(CLEAR_ACTION_SENTINEL, label.clone()));
-        }
-        for option in self.options.iter().cloned() {
-            push_unique(option);
-        }
-        for option in self.resolver.get(ctx) {
-            push_unique(option);
-        }
+        let clear = self
+            .clear_action_option
+            .iter()
+            .map(|label| SelectOption::new(CLEAR_ACTION_SENTINEL, label.clone()));
+        let declared = clear
+            .chain(self.options.iter().cloned())
+            .chain(self.resolver.get(ctx));
         #[cfg(feature = "fly")]
-        if self.has_async {
-            for option in async_options::loaded(name, ctx) {
-                push_unique(option);
-            }
-        }
+        let declared = declared.chain(if self.has_async {
+            async_options::loaded(name, ctx)
+        } else {
+            Vec::new()
+        });
         #[cfg(not(feature = "fly"))]
         let _ = name;
-        options
+        dedupe(declared, ctx)
     }
+}
+
+/// 同值后出现的覆盖先出现的并保留位置。
+pub(super) fn dedupe(
+    declared: impl IntoIterator<Item = SelectOption>,
+    ctx: &ClosureCtx<'_>,
+) -> Vec<SelectOption> {
+    let mut options: Vec<SelectOption> = Vec::new();
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for option in declared {
+        let value = option.value.get(ctx);
+        if let Some(&idx) = seen.get(&value) {
+            options[idx] = option;
+        } else {
+            seen.insert(value, options.len());
+            options.push(option);
+        }
+    }
+    options
 }
 
 impl Select {

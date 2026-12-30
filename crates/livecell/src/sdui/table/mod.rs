@@ -23,6 +23,8 @@ pub use column::{
     RowActionBindings, SelectColumn, TableColumn, TagListColumn, TextColumn, TextInputColumn,
     ToggleColumn, cell_text, column_style, escape_segment, unescape_segment,
 };
+#[cfg(feature = "fly")]
+pub(crate) use component::filter_options::{FilterOptionsCtx, is_filter_options_event};
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{
     AdvancedSearch, AdvancedSearchPanel, AdvancedSearchPresentation, BarFilter, BatchTextFilter,

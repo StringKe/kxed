@@ -185,6 +185,7 @@ interface FakeScope {
   _nodes: Set<unknown>
   contains: (el: unknown) => boolean
   setAttribute: () => void
+  querySelectorAll: () => Element[]
 }
 
 function makeLocalHarness(initial: Record<string, string> = {}) {
@@ -205,7 +206,7 @@ function makeLocalHarness(initial: Record<string, string> = {}) {
   }
   const makeScope = (): FakeScope => {
     const nodes = new Set<unknown>()
-    return { _nodes: nodes, contains: (el) => nodes.has(el), setAttribute() {} }
+    return { _nodes: nodes, contains: (el) => nodes.has(el), setAttribute() {}, querySelectorAll: () => [] }
   }
   const store = fake<ConstructorParameters<typeof OptimisticFields>[0]>({
     get: (path: string) => values.get(path),

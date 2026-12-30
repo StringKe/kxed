@@ -3,11 +3,11 @@
 use super::FormState;
 use super::change::scoped_path;
 use super::reactivity_options::{
-    fetch_entry_remote_options, normalize_field_path, resolve_dep_path, row_scope_of,
-    store_remote_options,
+    fetch_entry_remote_options, normalize_field_path, row_scope_of, store_remote_options,
 };
 #[cfg(feature = "fly")]
 use crate::sdui::RenderOperation;
+use crate::sdui::fields::remote_options::resolve_dep_path;
 #[cfg(feature = "fly")]
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::schema::is_blank_value;

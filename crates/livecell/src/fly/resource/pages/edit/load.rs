@@ -7,7 +7,7 @@ use crate::fly::resource::{
     access::authorize, denied,
 };
 use crate::live::SubmitRejectionKind;
-use crate::sdui::{EventCtx, FormState, MountReason, ProcedureRunner, Viewer};
+use crate::sdui::{EventCtx, FormState, MountReason, Procedures, Viewer};
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
@@ -55,7 +55,7 @@ impl<R: ResourceContract> EditPage<R> {
     pub(super) async fn load(
         &mut self,
         viewer: &Viewer,
-        runner: Option<&dyn ProcedureRunner>,
+        procedures: Option<Procedures<'_>>,
         id: R::Id,
         reason: MountReason,
     ) {
@@ -79,10 +79,10 @@ impl<R: ResourceContract> EditPage<R> {
             let stateful =
                 crate::sdui::fields::select::async_options::load_stateful_schema_options(
                     &schema,
-                    None,
                     viewer,
                     &self.language,
                     &prepared,
+                    procedures,
                 )
                 .await?;
             Ok::<_, ResourceError>((prepared, expected, stateful))
@@ -94,6 +94,7 @@ impl<R: ResourceContract> EditPage<R> {
                 viewer,
                 &self.language,
             );
+        let runner = procedures.map(|procedures| procedures.runner());
         let refresh_actions = self
             .actions
             .refresh(resource, viewer, runner, [id_str], false);

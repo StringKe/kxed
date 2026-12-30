@@ -43,7 +43,6 @@ crates/livecell/src/sdui/fields/native/color.rs	swatch = swatch.attr("style", fo
 crates/livecell/src/sdui/fields/native/color.rs	.attr("style", format!("background-color:{hex}"));
 crates/livecell/src/sdui/fields/repeater/table.rs	cell = cell.attr("style", style);
 crates/livecell/src/sdui/fields/repeater/table.rs	cell = cell.attr("style", style);
-crates/livecell/src/sdui/fields/select_panel/mod.rs	.attr("x-data", picker_data);
 crates/livecell/src/sdui/fields/tags_input/mod.rs	.attr("x-data", format!("kxedTagsInput({options})"))
 crates/livecell/src/sdui/fields/textarea/mod.rs	textarea = textarea.base_style(limits.join("; "));
 crates/livecell/src/sdui/fields/toggle.rs	input = input.base_style(track);

@@ -344,12 +344,13 @@ async fn workbench_runs_async_hook_and_scoped_remote_options_without_cross_scope
     assert_eq!(async_hits.load(Ordering::SeqCst), 1);
     page.assert_see("SPEC-SKU99");
 
-    // 远程选项搜索仅命中对应 scope，不串扰兄弟表单。
+    // 打开页面时各取一次第一页；之后的搜索仅命中对应 scope，不串扰兄弟表单。
+    assert_eq!(right_remote_hits.load(Ordering::SeqCst), 1);
     page.set("field:right.assignee:search", "alice")
         .sync()
         .await
         .unwrap();
-    assert_eq!(right_remote_hits.load(Ordering::SeqCst), 1);
-    assert_eq!(left_remote_hits.load(Ordering::SeqCst), 0);
+    assert_eq!(right_remote_hits.load(Ordering::SeqCst), 2);
+    assert_eq!(left_remote_hits.load(Ordering::SeqCst), 1);
     page.assert_see("Right:alice");
 }

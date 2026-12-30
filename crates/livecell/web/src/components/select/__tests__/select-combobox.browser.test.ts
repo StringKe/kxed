@@ -29,13 +29,14 @@ const ROOT = `x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($even
 const page = (content: string) =>
   `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none"><button type="button" class="kxed-button">Before</button>${content}<button type="button" class="kxed-button">After</button></main>`
 
-const single = (options: string, search = '') =>
-  page(`<div class="kxed-select-panel" ${ROOT}>
+const singlePanel = (options: string, search = '', scope = ROOT) =>
+  `<div class="kxed-select-panel" ${scope}>
       <div class="kxed-select-trigger" x-on:click="showFromTrigger($event)">
         <input type="text" class="kxed-options-search kxed-select-search-input" aria-label="Region" ${COMBOBOX} ${search} x-on:input="show()" x-on:keydown.arrow-down="show()" x-on:keydown.arrow-up="show()" x-on:keydown.tab="close()">
       </div>
       <div class="kxed-select-dropdown" x-show="open" x-cloak="">${listbox(options)}</div>
-    </div>`)
+    </div>`
+const single = (options: string, search = '') => page(singlePanel(options, search))
 
 const multiple = (options: string) =>
   page(`<div class="kxed-select-panel" data-kxed-select-multiple ${ROOT}>
@@ -216,6 +217,49 @@ it('Esc 先收起，再按清掉留下的远程搜索词，没有词时才传给
   )
 })
 
+it('单选：远程搜索结果回写后面板保持展开，焦点仍在搜索框，方向键可选中', async () => {
+  // 服务端的 x-data 不带搜索词：带上的话结果回写会重建组件，面板收起。
+  const scope = `x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()"`
+  const model = 'data-livecell-model="field:region:search" data-livecell-events="input" data-livecell-debounce="0"'
+  await within(
+    page(singlePanel(pick(0, 'London'), `${model} value=""`, scope)),
+    async (opened) => {
+      const requests = await serve(opened)
+      await record(opened)
+      const input = opened.getByRole('combobox', { name: 'Region' })
+      await input.focus()
+      await opened.keyboard.type('du')
+      await expectReached(opened, DROPDOWN, true)
+      await expect.poll(() => requests.length).toBeGreaterThan(0)
+      await opened.evaluate((html) => window.kxedHooks.morph('p', window.element('.kxed-select-panel'), html), singlePanel(pick(0, 'Dubai') + pick(1, 'Dublin'), `${model} value="du"`, scope))
+      await expect.poll(() => opened.getByRole('option').allTextContents()).toStrictEqual(['Dubai', 'Dublin'])
+      await expectReached(opened, DROPDOWN, true)
+      expect(await input.getAttribute('aria-expanded')).toBe('true')
+      expect(await input.inputValue()).toBe('du')
+      await expectFocused(input)
+      await opened.keyboard.press('ArrowDown')
+      await opened.keyboard.press('ArrowDown')
+      expect(await current(input)).toBe('region-listbox-1')
+      await opened.keyboard.press('Enter')
+      expect(await recorded(opened)).toBe('Dublin')
+    },
+    OPTIONS,
+  )
+})
+
+it('单选：页面带来的搜索词留在搜索框里', async () => {
+  const scope = `x-data="kxedPicker()"`
+  await within(
+    page(singlePanel(pick(0, 'Dubai'), 'data-livecell-model="field:region:search" value="du"', scope)),
+    async (opened) => {
+      const input = opened.getByRole('combobox', { name: 'Region' })
+      await expect.poll(() => input.getAttribute('aria-expanded')).toBe('false')
+      expect(await input.inputValue()).toBe('du')
+    },
+    OPTIONS,
+  )
+})
+
 it('服务端补来更多选项后保留当前项，「加载更多」是方向键走得到的末项', async () => {
   await within(
     single(pick(0, 'Dubai') + MORE),
@@ -296,6 +340,48 @@ it('多选：Enter 连续勾选不收起，Tab 离开时收起并提交一次，
       await expectFocused(button(opened, 'Before'))
       await expectReached(opened, DROPDOWN, false)
       expect(requests.length, '没有改动不再提交').toBe(1)
+    },
+    OPTIONS,
+  )
+})
+
+it('多选：远程搜索换掉列表后，没提交的勾选与名称都还在，收起时一次提交全部', async () => {
+  const named = (index: number, value: string, label: string) =>
+    `<button id="region-listbox-${index}" type="button" role="option" tabindex="-1" class="kxed-select-option" aria-selected="false" data-kxed-value="${value}" data-livecell-key="option:region:${value}" data-livecell-label="${label}" data-livecell-click="$field.toggle" data-livecell-params='["region","${value}"]'>${label}</button>`
+  const tag = `<span class="kxed-tag kxed-select-tag" data-kxed-select-tag-value="par"><span>Paris</span><button type="button" class="kxed-tag-close" aria-hidden="true" tabindex="-1" data-kxed-select-remove-tag="par" data-livecell-click="$field.toggle" data-livecell-params='["region","par"]'>×</button></span>`
+  const content = (options: string) => multiple(options).replace('<span class="kxed-select-trigger-text">Pick</span>', `<span class="kxed-select-trigger-text kxed-select-tags">${tag}</span>`)
+  await within(
+    content(named(0, 'dxb', 'Dubai') + named(1, 'lon', 'London')),
+    async (opened) => {
+      const requests = await serve(opened)
+      const tags = () => opened.locator('[data-kxed-select-tag-value]').evaluateAll((items) => items.map((item) => item.firstElementChild?.textContent))
+      // 服务端还不知道这些勾选：每次搜索的结果都带着打开时的标签，选项全是未选中。
+      const search = (options: string) =>
+        opened.evaluate(
+          ([list, tagHtml]) => {
+            window.kxedHooks.morph('p', window.element('#region-listbox'), list)
+            window.kxedHooks.morph('p', window.element('.kxed-select-trigger-text'), tagHtml)
+          },
+          [listbox(options), `<span class="kxed-select-trigger-text kxed-select-tags">${tag}</span>`],
+        )
+      await opened.locator('.kxed-select-trigger').click({ position: { x: 2, y: 2 } })
+      await expectReached(opened, DROPDOWN, true)
+      await opened.getByRole('option', { name: 'Dubai' }).click()
+      expect(await tags()).toStrictEqual(['Paris', 'Dubai'])
+
+      await search(named(0, 'tyo', 'Tokyo'))
+      await expect.poll(tags).toStrictEqual(['Paris', 'Dubai'])
+      await opened.getByRole('option', { name: 'Tokyo' }).click()
+      await search(named(0, 'dxb', 'Dubai'))
+      await expect.poll(tags).toStrictEqual(['Paris', 'Dubai', 'Tokyo'])
+      expect(await chosen(opened), '重新搜到的已选项仍是选中').toStrictEqual(['Dubai'])
+      expect(requests.length).toBe(0)
+
+      // 点标签上的移除键同时收起下拉。
+      await opened.locator('[data-kxed-select-remove-tag="par"]').click()
+      await expectReached(opened, DROPDOWN, false)
+      await opened.locator('[data-livecell-revision="2"]').waitFor()
+      expect(requests.map((request) => request.updates)).toStrictEqual([[{ path: 'field:region', value: ['dxb', 'tyo'] }]])
     },
     OPTIONS,
   )

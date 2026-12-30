@@ -173,7 +173,10 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                     .test("/mixed-scope-order", Viewer::anonymous())
                     .await
                     .unwrap();
-                assert!(take_steps().is_empty());
+                // 打开页面时两份表单各取一次第一页。
+                let mut mounted = take_steps();
+                mounted.sort();
+                assert_eq!(mounted, vec!["remote-left--1", "remote-right--1"]);
 
                 // 修改 right.note：保持 watch -> sync -> async 顺序，各 1 次。
                 page.set("field:right.note", "changed")
@@ -269,6 +272,7 @@ async fn workbench_preserves_unscoped_top_level_nested_paths_alongside_scoped_fo
             .test("/mixed-scope-order", Viewer::anonymous())
             .await
             .unwrap();
+        take_steps();
 
         // 顶层嵌套路径 profile.note 归属默认表单 left。
         page.set("field:profile.note", "nested-ok")

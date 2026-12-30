@@ -102,7 +102,8 @@ function syncTagCapsules(root: Element, selectedValues: string[], labelByValue: 
   const host = container ?? existingRemoveButtons[0]?.closest<HTMLElement>('.kxed-select-trigger-text, .kxed-select-trigger') ?? triggerText
   if (!host) return false
   host.dataset.kxedTagHost = 'true'
-  const liveClick = root.querySelector('[role="option"][data-livecell-click="$field.toggle"]') !== null
+  // 远程搜索可能一项也没搜到，列表里没有选项时看已有标签与提交方式。
+  const liveClick = root.querySelector('[data-livecell-click="$field.toggle"], [data-kxed-commit-on-close]') !== null
 
   const existingTags = new Map<string, HTMLElement>()
   for (const tag of Array.from(host.querySelectorAll<HTMLElement>('[data-kxed-select-tag], [data-kxed-select-tag-value]'))) {
@@ -141,7 +142,8 @@ function syncClear(root: Element, hasSelection: boolean) {
   if (clearBtn) clearBtn.hidden = !hasSelection
 }
 
-export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlaceholder?: string) {
+// `knownLabels` 给出已选但不在当前列表里的选项名称。
+export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlaceholder?: string, knownLabels?: ReadonlyMap<string, string>) {
   const input = selectHiddenInput(root)
   const fieldPath = selectFieldPath(input)
   const multiple = isMultipleSelect(root, input)
@@ -149,7 +151,7 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
   const selectedValues = normalizeSelectedValues(rawValue, multiple, separator)
   const placeholder = explicitPlaceholder ?? readSelectPlaceholder(root)
 
-  const labelByValue = new Map<string, string>()
+  const labelByValue = new Map<string, string>(knownLabels)
   const matchedLabels: string[] = []
   let matchedNonEmpty = false
   let matchedLead: Element | null = null

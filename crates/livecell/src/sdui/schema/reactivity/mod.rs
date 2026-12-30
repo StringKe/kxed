@@ -48,9 +48,16 @@ impl From<&str> for FieldHookError {
     }
 }
 
+/// 浏览器只能看到 `message()`，带 source 的原文只进日志；启用 `fly` 时保留错误种类，无权仍是 403。
 impl From<crate::LiveError> for FieldHookError {
     fn from(error: crate::LiveError) -> Self {
-        Self::Message(error.to_string())
+        if std::error::Error::source(&error).is_some() {
+            tracing::warn!(target: "kxed::livecell", %error, "field hook failed");
+        }
+        #[cfg(feature = "fly")]
+        return Self::Resource(error.into());
+        #[cfg(not(feature = "fly"))]
+        Self::Message(error.message().to_owned())
     }
 }
 
@@ -58,6 +65,16 @@ impl From<crate::LiveError> for FieldHookError {
 impl From<crate::fly::ResourceError> for FieldHookError {
     fn from(error: crate::fly::ResourceError) -> Self {
         Self::Resource(error)
+    }
+}
+
+#[cfg(feature = "fly")]
+impl From<FieldHookError> for crate::fly::ResourceError {
+    fn from(error: FieldHookError) -> Self {
+        match error {
+            FieldHookError::Message(message) => Self::failed(message),
+            FieldHookError::Resource(error) => error,
+        }
     }
 }
 

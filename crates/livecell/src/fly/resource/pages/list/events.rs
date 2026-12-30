@@ -8,6 +8,7 @@ use crate::fly::resource::actions::ActionOutcome;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::fly::resource::{audit, denied};
+use crate::sdui::table::FilterOptionsCtx;
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, MountCtx, Viewer,
     cell_text,
@@ -46,7 +47,13 @@ impl<R: ResourceContract> ListPage<R> {
             )
             .await
         };
-        let load_filters = table_def.load_async_filter_options(viewer, &query, language, false);
+        let mut filter_options = serde_json::Map::new();
+        let input = FilterOptionsCtx {
+            viewer,
+            query: &query,
+            language,
+        };
+        let load_filters = table_def.load_async_filter_options(input, None, &mut filter_options);
         let load_widgets = async {
             if trash || missing_filter_ref {
                 header_widgets.clear();
@@ -56,8 +63,8 @@ impl<R: ResourceContract> ListPage<R> {
         };
         let (rows_res, filters_res, ()) = tokio::join!(load_and_auth, load_filters, load_widgets);
         match rows_res.and(filters_res) {
-            Ok(options) => {
-                self.filter_options = options;
+            Ok(()) => {
+                self.filter_options = filter_options;
                 self.last_filter_options_query = Some(query);
                 self.take_revealed_secret(viewer);
                 self.take_mounted_feedback(viewer);

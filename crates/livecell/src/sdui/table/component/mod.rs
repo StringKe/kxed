@@ -2,6 +2,8 @@
 
 mod derived;
 mod empty;
+#[cfg(feature = "fly")]
+pub(crate) mod filter_options;
 mod record;
 mod rows;
 mod skeleton;
@@ -274,64 +276,6 @@ impl Table {
             .into_iter()
             .map(|column| map(column, &ctx))
             .collect()
-    }
-
-    #[cfg(feature = "fly")]
-    pub(crate) async fn load_async_filter_options(
-        &self,
-        viewer: &Viewer,
-        query: &crate::sdui::table::TableQuery,
-        page: &impl crate::sdui::PageLanguage,
-        only_query_dependent: bool,
-    ) -> Result<serde_json::Map<String, Value>, crate::fly::ResourceError> {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut loaders = Vec::new();
-        for (key, loader) in self
-            .toolbar
-            .filters
-            .iter()
-            .flat_map(|filter| filter.async_options_loaders())
-            .chain(
-                self.toolbar
-                    .advanced_search
-                    .iter()
-                    .flat_map(|search| search.all_filters())
-                    .flat_map(|filter| filter.async_options_loaders()),
-            )
-        {
-            if only_query_dependent && !loader.depends_on_query() {
-                continue;
-            }
-            if seen.insert(key.clone()) {
-                loaders.push((key, loader));
-            }
-        }
-        if loaders.is_empty() {
-            return Ok(serde_json::Map::new());
-        }
-        let futures = loaders.into_iter().map(|(key, loader)| {
-            let future = loader.call(viewer, query);
-            async move { Ok::<_, crate::fly::ResourceError>((key, future.await?)) }
-        });
-        let resolved = futures_util::future::try_join_all(futures).await?;
-        let errors = BTreeMap::new();
-        let state = Value::Object(serde_json::Map::new());
-        let ctx = ClosureCtx::for_render(&errors, &state, viewer, RenderOperation::Direct, false)
-            .with_language(page.locale(), page.catalog());
-        let mut cache = serde_json::Map::with_capacity(resolved.len());
-        for (key, options) in resolved {
-            let items = options
-                .into_iter()
-                .map(|option| {
-                    serde_json::json!({
-                        "value": option.value(),
-                        "label": option.label_text(&ctx),
-                    })
-                })
-                .collect();
-            cache.insert(key, Value::Array(items));
-        }
-        Ok(cache)
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

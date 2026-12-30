@@ -3,9 +3,11 @@
 use super::FormState;
 use super::change::scoped_path;
 use crate::sdui::fields::remote_options::{self, RemoteOptionsQuery};
+#[cfg(feature = "fly")]
+use crate::sdui::fields::select::{async_options::lookup_cached, first_page::remember_page};
 use crate::sdui::schema::derived::FieldSet;
 use crate::sdui::schema::nested::{Collector, NestedField};
-use crate::sdui::schema::{ClosureCtx, IntoSchema, OptionsTrigger, Schema, resolve_sibling};
+use crate::sdui::schema::{ClosureCtx, IntoSchema, OptionsTrigger, Schema};
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, LiveResult, RenderOperation};
 use crate::store::get_path;
 use serde_json::{Map, Value};
@@ -165,64 +167,22 @@ pub(super) async fn fetch_entry_remote_options(
 ) -> Result<(Vec<Value>, bool), String> {
     let current_val = get_path(state, name).cloned().unwrap_or(Value::Null);
     let row_scope = row_scope_of(name);
-    if let Some(loader) = &entry.field.remote_options_loader {
-        let query = RemoteOptionsQuery {
-            viewer: ctx.viewer().clone(),
-            search: search.to_owned(),
-            page,
-            selected: remote_options::selected_values(&current_val),
-            field: name.to_owned(),
-            row_scope,
-            form_state: state.clone(),
-        };
-        let loaded = loader(query)
-            .await
-            .map_err(|err| err.localized_message(ctx))?;
-        let errors = BTreeMap::new();
-        let closure_ctx =
-            ClosureCtx::for_render(&errors, state, ctx.viewer(), RenderOperation::Event, false)
-                .with_language(ctx.locale(), ctx.catalog());
-        let options = remote_options::serialize_remote_options(&loaded.options, &closure_ctx);
-        return Ok((options, loaded.has_more));
-    }
-    let Some(procedure) = entry.field.options_procedure else {
-        return Ok((Vec::new(), false));
+    let query = RemoteOptionsQuery {
+        viewer: ctx.viewer().clone(),
+        search: search.to_owned(),
+        page,
+        selected: remote_options::selected_values(&current_val),
+        field: name.to_owned(),
+        row_scope,
+        form_state: state.clone(),
     };
-    let context = build_dependency_context(
-        &entry.field.reactivity.depends_on,
-        row_scope.as_deref(),
-        state,
-    );
-    let procedures = ctx.procedures().map_err(|err| err.to_string())?;
-    remote_options::fetch(procedures, procedure, search, page, current_val, context)
+    let errors = BTreeMap::new();
+    let closure_ctx =
+        ClosureCtx::for_render(&errors, state, ctx.viewer(), RenderOperation::Event, false)
+            .with_language(ctx.locale(), ctx.catalog());
+    remote_options::fetch_page(&entry.field, query, ctx.procedures(), &closure_ctx)
         .await
-        .map_err(|err| err.to_string())
-}
-
-pub(super) fn build_dependency_context(
-    deps: &[String],
-    row_scope: Option<&str>,
-    state: &Value,
-) -> Option<Map<String, Value>> {
-    if deps.is_empty() {
-        return None;
-    }
-    let mut map = Map::new();
-    for dep in deps {
-        let path = resolve_dep_path(dep, row_scope);
-        let key = dep.strip_prefix('/').unwrap_or(dep).to_owned();
-        let val = get_path(state, &path).cloned().unwrap_or(Value::Null);
-        map.insert(key, val);
-    }
-    Some(map)
-}
-
-pub(super) fn resolve_dep_path(dep: &str, row_scope: Option<&str>) -> String {
-    if let Some(abs) = dep.strip_prefix('/') {
-        abs.to_owned()
-    } else {
-        resolve_sibling(row_scope, dep)
-    }
+        .map_err(|err| err.localized_message(ctx))
 }
 
 pub(super) fn store_remote_options(
@@ -235,10 +195,16 @@ pub(super) fn store_remote_options(
 ) {
     let opt_key = remote_options::options_key(name);
     let more_key = remote_options::more_key(name);
-    if page > 1
-        && let Some(Value::Array(loaded)) = get_path(&form.initial, &opt_key).cloned()
-    {
-        options.splice(0..0, loaded);
+    let state = form.current(ctx.fields());
+    #[cfg(feature = "fly")]
+    remember_page(&mut form.async_options, name, page, options, &state);
+    let page_key = format!("{name}:page");
+    if page > 1 {
+        options.splice(0..0, shown_options(form, name));
+    } else if get_path(&state, &page_key).is_some() {
+        // 「加载更多」在这个页码上递增，换过一批结果后要从头数。
+        let target = scoped_path(form.scope.as_deref(), &page_key);
+        ctx.write_field(target, Value::from(0));
     }
     let options_val = Value::Array(std::mem::take(options));
     let more_val = Value::Bool(more);
@@ -246,6 +212,18 @@ pub(super) fn store_remote_options(
     overlay_path(&mut form.initial, &more_key, more_val.clone());
     ctx.write_field(scoped_path(form.scope.as_deref(), &opt_key), options_val);
     ctx.write_field(scoped_path(form.scope.as_deref(), &more_key), more_val);
+}
+
+/// 页面上正在展示的选项：还没有搜索或翻页时是页面打开时取的第一页。
+fn shown_options(form: &FormState, name: &str) -> Vec<Value> {
+    let stored = get_path(&form.initial, &remote_options::options_key(name));
+    #[cfg(feature = "fly")]
+    let stored =
+        stored.or_else(|| lookup_cached(&form.async_options, name, remote_options::OPTIONS));
+    stored
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 pub(super) fn overlay_path(root: &mut Value, path: &str, value: Value) {

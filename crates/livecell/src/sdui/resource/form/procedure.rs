@@ -93,11 +93,7 @@ impl FormState {
             _ => return Ok(false),
         };
         let row_scope = super::reactivity_options::row_scope_of(name);
-        let context = super::reactivity_options::build_dependency_context(
-            &depends_on,
-            row_scope.as_deref(),
-            &state,
-        );
+        let context = remote_options::dependency_context(&depends_on, row_scope.as_deref(), &state);
         let (mut options, more) = remote_options::fetch(
             ctx.procedures()?,
             procedure,

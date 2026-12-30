@@ -42,8 +42,7 @@ pub(super) fn render_trigger(
     };
     if state.multiple {
         let selected_items: Vec<(String, String)> = state
-            .configured_options
-            .iter()
+            .named_options()
             .filter_map(|option| {
                 let value = option.value.get(ctx);
                 state
@@ -110,8 +109,7 @@ pub(super) fn render_trigger(
     }
     let selected = state.selected_values.first().and_then(|value| {
         state
-            .configured_options
-            .iter()
+            .named_options()
             .find(|option| &option.value.get(ctx) == value)
             .map(|option| (option.label.get(ctx), option.lead_html()))
     });

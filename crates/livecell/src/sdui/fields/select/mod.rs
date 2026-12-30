@@ -3,7 +3,10 @@
 #[cfg(feature = "fly")]
 pub(crate) mod async_options;
 mod clearable;
+#[cfg(feature = "fly")]
+pub(crate) mod first_page;
 mod option;
+pub(crate) mod remote;
 mod stale;
 mod unique;
 
@@ -34,6 +37,7 @@ pub struct Select {
     searchable: Closure<bool>,
     clearable: Closure<bool>,
     remote_search: Closure<bool>,
+    remote_page: Option<remote::RemotePage>,
     search_value: Closure<String>,
     pub(super) search_target: Option<Closure<String>>,
     pub(super) search_placeholder: Closure<String>,
@@ -66,6 +70,7 @@ impl Select {
             searchable: Closure::value(false),
             clearable: Closure::value(false),
             remote_search: Closure::value(false),
+            remote_page: None,
             search_value: Closure::value(String::new()),
             search_target: None,
             search_placeholder: crate::sdui::i18n::msg("sdui-search"),
@@ -202,35 +207,6 @@ impl Select {
         self
     }
 
-    /// 选项来自一个 query：input 是 `OptionsInput { search, page, values }`（声明了 `depends_on` 时附带 `context`），输出 `Collection`，每项带 `value` 与 `label`。
-    /// 搜索与「加载更多」到达时由 `FormState::options` / `handle_schema_event` 调用它，结果写进 `<name>:options`。
-    pub fn remote(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.field.bind_options(procedure.into());
-        self.searchable = Closure::value(true);
-        self.remote_search = Closure::value(true);
-        self.sync_option_values();
-        self
-    }
-
-    /// 闭包式异步远程搜索：直接读取 `RemoteOptionsQuery` 中的搜索词、分页、已选值与当前表单/同行状态，无需单独注册 procedure。
-    pub fn remote_options<F, Fut, E>(mut self, loader: F) -> Self
-    where
-        F: Fn(super::remote_options::RemoteOptionsQuery) -> Fut + Send + Sync + 'static,
-        Fut: std::future::Future<Output = Result<super::remote_options::RemoteOptionsPage, E>>
-            + Send
-            + 'static,
-        E: Into<crate::sdui::FieldHookError>,
-    {
-        self.field.remote_options_loader = Some(std::sync::Arc::new(move |query| {
-            let fut = loader(query);
-            Box::pin(async move { fut.await.map_err(Into::into) })
-        }));
-        self.searchable = Closure::value(true);
-        self.remote_search = Closure::value(true);
-        self.sync_option_values();
-        self
-    }
-
     closure_builders! {
         search_value(value: String);
         search_target(target: String) => Some;
@@ -255,19 +231,20 @@ impl Select {
             let ctx = prepared.ctx();
             let multiple = self.multiple.get(&ctx);
             let searchable = self.searchable.get(&ctx);
-            let mut options = self.resolved_options(&prepared.name, &ctx);
-            let remote = self.field.options_procedure.is_some()
-                || self.field.remote_options_loader.is_some();
-            if remote {
-                options.extend(super::remote_options::loaded(&prepared.name, &ctx));
-            }
-            let has_more = self.has_more.get(&ctx)
-                || (remote && super::remote_options::has_more(&prepared.name, &ctx));
+            let (mut options, remote) = self.merge_remote(
+                &prepared.name,
+                &selected_values,
+                self.resolved_options(&prepared.name, &ctx),
+                &ctx,
+            );
+            let has_more = self.has_more.get(&ctx) || remote.has_more;
             if self.unique_across_items {
                 unique::disable_taken(&mut options, &prepared.name, &ctx, &selected_values);
             }
             if multiple && !options.is_empty() {
-                prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
+                // 列表外的已选项以标签显示、可以逐个移除，漏登记会让整组写入时把它们留下。
+                let offered = options.iter().chain(&remote.unlisted);
+                prepared.register_options(offered.map(|option| option.value.get(&ctx)));
             }
             let disabled = self.field.is_disabled(&ctx);
             let readonly = self.field.is_readonly(&ctx);
@@ -287,6 +264,7 @@ impl Select {
                     placeholder,
                     selected_values: &selected_values,
                     configured_options: &options,
+                    unlisted_options: &remote.unlisted,
                     searchable,
                     clearable: self.clearable.get(&ctx),
                     remote_search: self.remote_search.get(&ctx),

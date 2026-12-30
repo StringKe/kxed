@@ -6,7 +6,9 @@ use crate::fly::resource::{
     ResourceError, ResourceRoutes, ViewContent, ViewPage, ViewTab,
 };
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
-use crate::sdui::{LivecellRuntime, Schema, Select, SelectOption, TextInput, Viewer};
+use crate::sdui::{
+    LivecellRuntime, RemoteOptionsPage, Schema, Select, SelectOption, TextInput, Viewer,
+};
 use serde_json::{Value, json};
 
 #[derive(Clone)]
@@ -30,15 +32,23 @@ impl ResourceContract for Tickets {
 
     fn actions(&self) -> Vec<ResourceAction> {
         vec![
-            ResourceAction::new("assign", ActionScope::Record).quick_edit((Select::make(
-                "assignee",
-            )
-            .options_async(|_| async {
-                Ok(vec![
-                    SelectOption::new("u1", "候选甲"),
-                    SelectOption::new("u2", "候选乙"),
-                ])
-            }),)),
+            ResourceAction::new("assign", ActionScope::Record).quick_edit((
+                Select::make("assignee").options_async(|_| async {
+                    Ok(vec![
+                        SelectOption::new("u1", "候选甲"),
+                        SelectOption::new("u2", "候选乙"),
+                    ])
+                }),
+                Select::make("reviewer").remote_options(|_| async {
+                    Ok::<_, ResourceError>(RemoteOptionsPage::new(
+                        [
+                            SelectOption::new("r1", "复核甲"),
+                            SelectOption::new("r2", "复核乙"),
+                        ],
+                        false,
+                    ))
+                }),
+            )),
         ]
     }
 
@@ -56,7 +66,7 @@ impl ResourceContract for Tickets {
     }
 
     async fn list(&self, _: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        let rows = vec![json!({"id": 1, "title": "first", "assignee": "u2"})];
+        let rows = vec![json!({"id": 1, "title": "first", "assignee": "u2", "reviewer": "r2"})];
         Ok(MemoryRecords::new(rows).load(query).await?)
     }
 }
@@ -123,6 +133,9 @@ async fn opening_an_action_modal_renders_async_options() {
         page.set(marker.clone(), true).sync().await.unwrap();
         page.assert_see("候选甲");
         assert_selected(page.html(), "候选乙");
+        // 远程下拉是可搜索单选，已选名称写在触发输入框的 placeholder 上。
+        page.assert_see("复核甲");
+        assert!(page.html().contains("placeholder=\"复核乙\""));
 
         let remounted = page
             .set(marker, true)
@@ -131,6 +144,8 @@ async fn opening_an_action_modal_renders_async_options() {
             .unwrap();
         remounted.assert_see("候选甲");
         assert_selected(remounted.html(), "候选乙");
+        remounted.assert_see("复核甲");
+        assert!(remounted.html().contains("placeholder=\"复核乙\""));
     }
 }
 

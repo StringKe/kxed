@@ -116,10 +116,10 @@ impl ActionState {
         let form_state = self.modal_form_state(key, &action, record_snapshot.as_ref(), ctx);
         match async_options::load_schema_options_with_state(
             &schema,
-            None,
             ctx.viewer(),
             &*ctx,
             &form_state,
+            ctx.procedures().ok(),
         )
         .await
         {

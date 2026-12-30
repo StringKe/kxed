@@ -23,8 +23,7 @@ pub(super) fn render_search_trigger(
     let size = field.field.size.get(ctx);
     let selected = state.selected_values.first().and_then(|value| {
         state
-            .configured_options
-            .iter()
+            .named_options()
             .find(|option| &option.value.get(ctx) == value)
             .map(|option| option.label.get(ctx))
     });
