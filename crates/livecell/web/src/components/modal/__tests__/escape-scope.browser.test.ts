@@ -7,24 +7,36 @@ import { expectReached, launchBrowser, openPage } from '#tests/real-browser'
 let browser: Browser
 beforeAll(async () => {
   browser = await launchBrowser()
+  // 首次打开页面要现场打包全部脚本，在这里做完，不占第一条用例的时限。
+  await (await openPage(browser, '')).close()
 }, 60_000)
 afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
+// 面板带 data-livecell-validate-scope，与 Rust 一致：弹窗打开时搬到页面根外，改动记录靠它归到面板名下，页面 morph 时才认得出没提交的输入。
 const modal = (id: string, content: string) => `
   <div x-data="kxedDisclosure({trigger: '${id}Trigger', panel: '${id}Panel'})">
     <button id="${id}-open" type="button" x-ref="${id}Trigger" x-on:click="show()">打开</button>
     <div id="${id}" class="kxed-modal" data-kxed-backdrop-close="" x-show="open" x-cloak x-on:keydown.escape.window="escape($event)">
       <div id="${id}-backdrop" class="kxed-modal-backdrop" data-kxed-backdrop-close="" x-on:click="dismiss()"></div>
-      <div class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-ref="${id}Panel" x-on:keydown.tab="trap($event)">${content}</div>
+      <div class="kxed-modal-panel" role="dialog" aria-modal="true" data-livecell-validate-scope="" tabindex="-1" x-ref="${id}Panel" x-on:keydown.tab="trap($event)">${content}</div>
     </div>
   </div>`
 
 const page = (content: string) => `<main data-livecell-page="p" data-livecell-push="none">${content}</main>`
 
+type BlockedWindow = typeof window & { blocked: string[] }
+
+// 记下每次被拦下的弹窗。抖动标记 320ms 后就撤掉，弹窗收起又晚于按键：直接读标记或可见性，繁忙时会读晚或读早。
+const recordBlocked = () => {
+  const { blocked } = Object.assign(window, { blocked: [] as string[] })
+  addEventListener('kxed:backdrop-blocked', ({ target }) => target instanceof Element && target.matches('[data-kxed-backdrop-blocked="true"]') && blocked.push(target.id))
+}
+const blocked = (page: Page) => page.evaluate(() => (window as BlockedWindow).blocked)
+
 async function within(content: string, run: (page: Page) => Promise<void>) {
-  const opened = await openPage(browser, page(content))
+  const opened = await openPage(browser, page(content), { init: recordBlocked })
   try {
     await run(opened.page)
     expect(await opened.failures()).toStrictEqual([])
@@ -74,7 +86,7 @@ it.each<[string, string, (page: Page) => unknown, boolean]>([
       await expectReached(page, '#m', true)
       await edit(page)
       await close(page)
-      if (guarded) expect(await page.getAttribute('#m', 'data-kxed-backdrop-blocked')).toBe('true')
+      expect(await blocked(page)).toStrictEqual(guarded ? ['m'] : [])
       await expectReached(page, '#m', guarded)
     })
   }
@@ -87,7 +99,7 @@ it('焦点丢到 body 时 Escape 仍按最上层弹窗判断', async () => {
     await write('text', '新值')(page)
     await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await escape(page)
-    expect(await page.getAttribute('#m', 'data-kxed-backdrop-blocked')).toBe('true')
+    expect(await blocked(page)).toStrictEqual(['m'])
     await expectReached(page, '#m', true)
   })
 })
@@ -100,13 +112,13 @@ it('两层弹窗各看各的改动：下层改过不拦上层，上层留下的�
       <input type="hidden" x-ref="kxedModalState" data-livecell-model="field:${PATH}" data-livecell-debounce="0" value="${open}">
       <div id="nested" class="kxed-modal" data-livecell-key="modal:nested" data-kxed-backdrop-close="" x-show="open" x-cloak x-on:keydown.escape.window="escape($event)">
         <div class="kxed-modal-backdrop" data-kxed-backdrop-close="" x-on:click="dismiss()"></div>
-        ${open ? '<div class="kxed-modal-panel" role="dialog" aria-modal="true" tabindex="-1" x-init="panelReady()"><input id="inner" value="内层"></div>' : ''}
+        ${open ? '<div class="kxed-modal-panel" role="dialog" aria-modal="true" data-livecell-validate-scope="" tabindex="-1" x-init="panelReady()"><input id="inner" value="内层"></div>' : ''}
       </div>
     </div>`
   const region = (open: boolean) => `<main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">${modal('m', `<input id="text" value="原值">${nested(open)}`)}</main>`
   const caps = { protocol: 1, transport: ['post'] }
   for (const edited of [false, true]) {
-    const opened = await openPage(browser, region(false), { files: { '/live': { type: 'application/json', body: JSON.stringify(caps) } } })
+    const opened = await openPage(browser, region(false), { init: recordBlocked, files: { '/live': { type: 'application/json', body: JSON.stringify(caps) } } })
     const { page } = opened
     try {
       let revision = 1
@@ -123,8 +135,9 @@ it('两层弹窗各看各的改动：下层改过不拦上层，上层留下的�
       await escape(page)
       await expectReached(page, '#nested', false)
       await expectReached(page, '#m', true)
-      expect(await page.getAttribute('#nested', 'data-kxed-backdrop-blocked')).toBe(null)
+      expect(await blocked(page)).toStrictEqual([])
       await escape(page)
+      expect(await blocked(page)).toStrictEqual(edited ? ['m'] : [])
       await expectReached(page, '#m', edited)
       expect(await opened.failures()).toStrictEqual([])
     } finally {

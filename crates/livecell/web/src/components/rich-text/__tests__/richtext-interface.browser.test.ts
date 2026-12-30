@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from 'playwright-core'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { defined } from '#tests/defined'
-import { launchBrowser } from '#tests/real-browser'
+import { launchBrowser, openPage } from '#tests/real-browser'
 import type { RichTextConfig } from '../config'
 import { type AceHost, aceValue, componentPage, editable, field, formPage, toHtml, toolButton, toRich, within } from './richtext-page'
 
@@ -19,6 +19,8 @@ type ProbeWindow = typeof window & { Jodit: { instances: Record<string, JoditPro
 let browser: Browser
 beforeAll(async () => {
   browser = await launchBrowser()
+  // 首次打开页面要现场打包全部脚本，在这里做完，不占第一条用例的时限。
+  await (await openPage(browser, '', { richtext: true })).close()
 }, 60_000)
 afterAll(async () => {
   await browser?.close()
@@ -88,18 +90,19 @@ it('从右到左的空字段，占位文字从右边缘开始', async () => {
   })
 })
 
-// 编辑器界面里看得见或读屏读得到、却没有译成中文的文字；字体名、代码、单位与路径栏里的标签名本来就是英文。
+// 编辑器界面里看得见或读屏读得到、却没有译成中文的文字；字体名、代码与单位本来就是英文。
+// 路径栏的文字是光标所在元素的标签名，Jodit 延后刷新它，读到哪几个标签不确定，所以不查文字，只查它的 title。
 const untranslated = (page: Page) =>
   page.evaluate(() => {
     const found = new Set<string>()
-    const plain = /^(?:https?:\/\/|HTML|HEX|Id|hr|#[0-9A-F]{6}|\d+px|Arial|Courier New|Georgia|Lucida Sans Unicode|Tahoma|Times New Roman|Trebuchet MS|Helvetica|Impact|Verdana)$/
+    const plain = /^(?:https?:\/\/|HTML|HEX|Id|#[0-9A-F]{6}|\d+px|Arial|Courier New|Georgia|Lucida Sans Unicode|Tahoma|Times New Roman|Trebuchet MS|Helvetica|Impact|Verdana)$/
     const check = (text: string | null, element: Element) => {
       const value = text?.trim()
       if (value && /[A-Za-z]{2}/.test(value) && !/[一-鿿]/.test(value) && !plain.test(value) && !/^X+$/.test(value)) found.add(`${value} @ ${element.className || element.tagName}`)
     }
     for (const element of document.querySelectorAll('.jodit-container *, .jodit-box, .jodit-box *, .jodit-dialog *')) {
       if (!element.getClientRects().length || element.closest('.ace_scroller, .ace_gutter, style, .jodit-wysiwyg_iframe')) continue
-      for (const node of element.childNodes) if (node.nodeType === 3) check(node.textContent, element)
+      if (!element.matches('.jodit-xpath__item a')) for (const node of element.childNodes) if (node.nodeType === 3) check(node.textContent, element)
       for (const name of ['title', 'placeholder', 'aria-label']) check(element.getAttribute(name), element)
     }
     return [...found]
@@ -148,6 +151,8 @@ it('中文编辑器的工具栏、浮层、对话框与代码搜索里不残留�
       }
       for (const selector of ['a', 'img', 'td', 'hr']) {
         await content.locator(selector).first().click()
+        // Jodit 在点击分隔线后还排了一个 1ms 定时器再开一次浮层：让它先跑完，否则下面刚关掉的浮层又会打开。
+        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1)))
         await page.locator('.jodit-popup').first().waitFor()
         await audit(`${selector} popup`)
         await closed()
