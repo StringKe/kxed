@@ -1,6 +1,6 @@
 import type { WirePatchFrame, WirePatchOp } from '#runtime/protocol/index'
-import { patchDomTree } from './dom-tree-patch'
 import { captureUnconfirmedControls, ensureFormDirtyTracking, isControlUnconfirmed, restoreUnconfirmedControls } from './form-dirty'
+import { patchLiveTree } from './live-tree'
 import { applyOpInScope, applyWireOpInScope, type KxedViewPatchOp, type PatchApplyHost } from './patch-apply'
 import { checkTemplateId, ensureGlobalImeTracking, parseHtmlFragment } from './patch-guards'
 import { createSlotScope, hydrateScope } from './patch-hydrate'
@@ -100,7 +100,7 @@ export class KxedViewPatcher {
     const firstEl = frag.firstElementChild
     const sameWrapper = firstEl !== null && frag.childElementCount === 1 && ((this.#root.id && firstEl.id === this.#root.id) || (this.#root.hasAttribute('data-livecell-id') && firstEl.getAttribute('data-livecell-id') === this.#root.getAttribute('data-livecell-id')))
     if (sameWrapper) {
-      patchDomTree(this.#root, html)
+      patchLiveTree(this.#root, html)
     } else {
       const captured = captureUnconfirmedControls(this.#root)
       this.#root.innerHTML = html || ''

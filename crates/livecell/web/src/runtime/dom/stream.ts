@@ -1,5 +1,3 @@
-import { patchDomTree } from './dom-tree-patch'
-
 // 列表差量：data-kxed-stream 容器的直接子元素按 data-kxed-stream-key 识别。
 // 服务端不保留已插入的项，整页 morph 只把渲染里带 key 的项按 key 并入，不删浏览器里已有的项。
 const STREAM_ATTRIBUTE = 'data-kxed-stream'
@@ -38,15 +36,12 @@ export function streamDelete(name: string, key: string) {
   if (container) streamItem(container, key)?.remove()
 }
 
-// morph 跳过容器的子节点后调用：渲染出的带 key 项原位更新或接到末尾，其余已有项保持不动。
-export function mergeStreamChildren(from: Element, to: Element) {
-  for (const rendered of Array.from(to.children)) {
+// 渲染出的带 key 项与浏览器里已有的同 key 项配对；morph 跳过容器的子节点后按它原位更新或接到末尾，其余已有项保持不动。
+export function renderedStreamItems(from: Element, to: Element) {
+  return Array.from(to.children).flatMap((rendered): [Element, Element | undefined][] => {
     const key = rendered.getAttribute(STREAM_KEY_ATTRIBUTE)
-    if (!key) continue
-    const existing = streamItem(from, key)
-    if (existing) patchDomTree(existing, rendered.outerHTML)
-    else from.append(rendered.cloneNode(true))
-  }
+    return key ? [[rendered, streamItem(from, key)]] : []
+  })
 }
 
 export function isStreamPair(from: Node, to: Node) {

@@ -1,5 +1,5 @@
 import type { WirePatchOp } from '#runtime/protocol/index'
-import { patchDomTree } from './dom-tree-patch'
+import { patchLiveTree } from './live-tree'
 import { atomicMoveNode, parseHtmlFragment } from './patch-guards'
 
 function escapeAttrValue(value: string) {
@@ -74,7 +74,7 @@ export function applyRegionOp(root: Element, op: WirePatchOp) {
   if ('RegionPatch' in op) {
     const el = findUniqueRegion(root, op.RegionPatch.target)
     if (!el) return null
-    return patchDomTree(el, op.RegionPatch.html)
+    return patchLiveTree(el, op.RegionPatch.html)
   }
   if ('RegionInsert' in op) {
     const parent = findUniqueRegion(root, op.RegionInsert.parent)

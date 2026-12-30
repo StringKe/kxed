@@ -357,6 +357,29 @@ it('真实 Chromium 中同一帧的 RegionRemove、RegionMove、RegionInsert 全
   }
 })
 
+it('RegionPatch 保留浏览器自己的内容：ignore 节点里的、流式列表已有的项、还没送达的隐藏字段值', async () => {
+  const region = (label: string, hidden: string, items: string) => `<section id="box" data-livecell-key="box"><p>${label}</p><div id="slot" data-livecell-ignore=""></div><ul id="feed" data-kxed-stream="feed">${items}</ul><input id="carrier" type="hidden" data-livecell-bind="field:color" value="${hidden}"></section>`
+  const item = (key: string, text: string) => `<li data-kxed-stream-key="${key}">${text}</li>`
+  const { page, failures, close } = await openPage(browser, `<main id="lc-p" data-livecell-page="p" data-livecell-push="none">${region('old', 'red', item('a', 'A') + item('b', 'B'))}</main>`)
+  try {
+    const state = await page.evaluate(
+      (html) => {
+        window.element('#slot').innerHTML = '<svg></svg>'
+        const carrier = window.element<HTMLInputElement>('#carrier')
+        carrier.value = 'blue'
+        carrier.dispatchEvent(new Event('change', { bubbles: true }))
+        const applied = window.kxedHooks.patchFrame('p', window.element('#lc-p'), { base_seq: 0, next_seq: 1, templates: [], ops: [{ RegionPatch: { target: 'key:box', html } }] })
+        return { applied, label: window.element('#box p').textContent, slot: window.element('#slot').innerHTML, feed: Array.from(window.element('#feed').children, (child) => child.textContent), carrier: carrier.value }
+      },
+      region('new', 'red', item('b', 'B2') + item('c', 'C')),
+    )
+    expect(state).toStrictEqual({ applied: true, label: 'new', slot: '<svg></svg>', feed: ['A', 'B2', 'C'], carrier: 'blue' })
+    expect(await failures()).toStrictEqual([])
+  } finally {
+    await close()
+  }
+})
+
 it('真实 Chromium 中遇到无法解码的未知 PatchOp 时显示可见的重载提示，未保存的输入不清空', async () => {
   const { page, close } = await openPage(
     browser,

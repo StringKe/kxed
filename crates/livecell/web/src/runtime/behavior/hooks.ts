@@ -1,7 +1,6 @@
 import { modalStack } from '#runtime/dom/stack-manager'
 import { reportError } from '#runtime/protocol/errors'
-import { keepsClientValue } from '#runtime/dom/deferred-fields'
-import { patchDomTree } from '#runtime/dom/dom-tree-patch'
+import { patchLiveTree } from '#runtime/dom/live-tree'
 import type { KxedViewPatchOp } from '#runtime/dom/patch-apply'
 import { createViewPatcher, type KxedViewPatcher } from '#runtime/dom/view-patcher'
 import type { WirePatchFrame } from '#runtime/protocol/index'
@@ -9,7 +8,6 @@ import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, K
 import { rememberFocus } from './focus-keeper'
 import { KxedFrameScheduler } from './frame-scheduler'
 import { holdLeaving } from '#runtime/ui/leaving'
-import { isStreamPair, mergeStreamChildren } from '#runtime/dom/stream'
 import { restoreTopLayer } from '#runtime/dom/top-layer'
 
 interface HookEntry {
@@ -19,14 +17,6 @@ interface HookEntry {
 }
 
 const CORE_PRIORITY = 1000
-
-function ignoreMode(from: Node, to: Node) {
-  if (!from || !to || typeof (from as Element).hasAttribute !== 'function' || typeof (to as Element).hasAttribute !== 'function') return null
-  const fromEl = from as Element
-  const toEl = to as Element
-  if (!fromEl.hasAttribute('data-livecell-ignore') || !toEl.hasAttribute('data-livecell-ignore')) return null
-  return toEl.getAttribute('data-livecell-ignore') === 'children' ? 'children' : 'self'
-}
 
 // crypto.randomUUID 在非 secure context 与部分运行时上缺失，按能力探测而不是 UA 判定；回退路径用同一个 CSPRNG 拼 RFC 4122 v4，两条路径的熵相同。
 function randomToken() {
@@ -206,27 +196,15 @@ export class KxedHooks {
     this.emit('morph.updating', { target, element, html })
     this.#beforeUpdate()
     const restore = holdLeaving(target, element, html)
-    const streams: Array<[Element, Element]> = []
     let updated = element
     try {
-      const patchFn = typeof window !== 'undefined' && window.Kxed?.patchDomTree ? window.Kxed.patchDomTree : patchDomTree
       updated =
-        patchFn(element, html, {
+        patchLiveTree(element, html, {
           added: (node) => {
             if (!element.isConnected && node instanceof Element) updated = node
           },
           key: (candidate) => candidate.getAttribute('data-kx-key') || candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
-          updating: (from, to, skip, skipChildren) => {
-            const ignored = ignoreMode(from, to)
-            if (ignored === 'self') skip()
-            else if (ignored === 'children') skipChildren()
-            else if (isStreamPair(from, to)) {
-              skipChildren()
-              streams.push([from as Element, to as Element])
-            } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
-          },
         }) || updated
-      for (const [from, to] of streams) mergeStreamChildren(from, to)
       restore()
       const existingPatcher = this.#patchers.get(updated)
       if (existingPatcher) existingPatcher.hydrate()
