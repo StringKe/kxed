@@ -17,6 +17,7 @@ fn frame_is_named_locked_down_and_laid_out_at_the_logical_width() {
     assert_eq!(attribute(frame, "src"), Some("/preview/1"));
     assert_eq!(attribute(frame, "sandbox"), Some(""));
     assert_eq!(attribute(frame, "referrerpolicy"), Some("no-referrer"));
+    assert_eq!(attribute(frame, "loading"), Some("lazy"));
     assert!(
         html.contains("--kxed-phone-width:390;--kxed-phone-height:844"),
         "{html}"
@@ -42,6 +43,7 @@ fn srcdoc_is_escaped_and_replaces_an_earlier_address() {
         .render_to_string();
     let frame = frame(&html);
     assert_eq!(attribute(frame, "src"), None);
+    assert_eq!(attribute(frame, "loading"), Some("lazy"));
     let document = attribute(frame, "srcdoc").expect("srcdoc");
     assert!(
         document.starts_with("&lt;p title=&quot;a&quot;"),
@@ -61,6 +63,14 @@ fn missing_or_unsafe_sources_show_the_empty_state_instead_of_a_frame() {
         assert!(!html.contains("<iframe"), "{html}");
         assert!(html.contains("kxed-empty"), "{html}");
     }
+}
+
+#[test]
+fn empty_message_replaces_the_default_text() {
+    let html = PhonePreview::make("样例页")
+        .empty_message("保存后可预览")
+        .render_to_string();
+    assert!(html.contains("保存后可预览"), "{html}");
 }
 
 #[test]

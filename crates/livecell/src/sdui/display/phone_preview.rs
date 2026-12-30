@@ -21,6 +21,7 @@ pub struct PhonePreview {
     source: Option<Source>,
     width: u16,
     sandbox: String,
+    empty_message: Option<Closure<String>>,
 }
 
 impl PhonePreview {
@@ -31,7 +32,14 @@ impl PhonePreview {
             source: None,
             width: DEFAULT_WIDTH,
             sandbox: String::new(),
+            empty_message: None,
         }
+    }
+
+    /// 没有可预览内容时空状态里的那句话，缺省是通用的「暂无数据」。
+    pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
+        self.empty_message = Some(message.into_closure());
+        self
     }
 
     /// 预览的地址，接受 http、https 与相对地址，为空或其他协议时显示空状态。与 `srcdoc` 以后调用者为准。跨源地址要应用的 CSP 用 `frame-src` 放行，被嵌的页面也要允许本站嵌入。
@@ -75,6 +83,8 @@ impl PhonePreview {
                 .title(title.as_str())
                 .attr("sandbox", self.sandbox.as_str())
                 .attr("referrerpolicy", "no-referrer")
+                // 一页多个预览时，视口外的等滚到附近再载入；对 srcdoc 同样生效。
+                .attr("loading", "lazy")
                 .attr("data-livecell-key", format!("phone-preview-frame-{key:x}"))
                 .attr(name, value)
         });
@@ -98,7 +108,13 @@ impl PhonePreview {
                 let frame = frame.clone();
                 crate::view! { <iframe ..frame></iframe> }.render_to(s);
             }
-            None => EmptyState::make().simple().render_schema(ctx, s),
+            None => {
+                let mut empty = EmptyState::make().simple();
+                if let Some(message) = &self.empty_message {
+                    empty = empty.description(message.get(ctx));
+                }
+                empty.render_schema(ctx, s);
+            }
         });
         push_style(sink, display_style());
         crate::view! {
