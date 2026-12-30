@@ -1682,6 +1682,7 @@
 
 ### 修复
 
+- **导出的金额不再是最小单位（`kxed-livecell`：`fly`、`sdui`）**。`MoneyColumn` 此前导出 `12000`，`MultiMoneyColumn` 导出 `{"INR":12000}`，法币金额会被看大 100 倍。现在按主单位导出 `120.00` 和 `INR 120.00`，不带千分位。按旧文件自行换算的脚本要去掉换算。自定义列可用 `TableColumn::export_text()` 改写导出取值。见[导出与导入](crates/livecell/docs/FLY.md#导出与导入)。
 - **文件还在上传时不再能提交（`kxed-livecell`：`sdui`、`web`）**。`FileUpload`、`ImageUpload` 上传中显示「正在上传」状态行，表单提交、带校验的动作与向导换步等上传结束，焦点移到这一行；上传中不接第二批选择。自定义换步按钮写 `data-kxed-await-upload`。见[上传中不提交](crates/livecell/docs/SDUI-FIELDS.md#上传中不提交)。
 - **并发写授权数据不再撞版本号（`kxed-plugins`：`auth`）**。`SqlEntityStore` 的版本号改由 `sync_state` 里的计数行分配，此前两个并发事务可能拿到同一个号，读方按版本号拉增量时会漏掉一笔。不需要迁移。见[管理授权数据](crates/plugins/docs/AUTHZ.md#管理授权数据)。
 - **远程下拉的已选标签不再变成编号（`kxed-livecell`：`web`）**。纯本地字段勾选后直接搜索或翻页，请求现在带上当前已选值，取数函数的 `query.selected` 能读到它，不在本次结果里的已选项保留名称。

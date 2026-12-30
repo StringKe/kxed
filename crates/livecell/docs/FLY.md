@@ -1625,6 +1625,11 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 - 默认支持 CSV，使用 `CsvExportFormat` 和 `CsvImportFormat`。
 - 状态、布尔与图标列导出页面上的文字，没有登记叫法的取值导出原值。自定义列用 `TableColumn::state_labels()` 给出对照。
+- `MoneyColumn` 与 `MultiMoneyColumn` 按主单位导出，不带千分位和币种符号，小数点固定为 `.`。小数位取币种缺省值，`MoneyColumn::scale` 优先。
+  - `MoneyColumn` 只写数字，如 `-1234.50`。用 `currency_field` 时，把币种列一起放进表格，文件里才看得出币种。
+  - `MultiMoneyColumn` 每个币种写成 `<代码> <金额>`，按代码排序后用 ` / ` 连接，如 `INR -120.00 / USD 5.00`。`without_zero()` 隐藏的零值不写出。
+  - 空值导出空单元格，解析不了的取值按原值导出，两者都仍防公式注入。
+  - `MoneyColumn` 导出的数字可以直接导入到同币种、同位数的 `MoneyInput`。导入按表单字段解析，没有多币种格式。
 - 开启 `spreadsheet-xlsx` 并注册 [SpreadsheetPlugin](../../plugins/docs/SPREADSHEET.md#与-fly-管理后台集成) 后，支持导出 XLSX，导入 XLSX、XLS 和 ODS，以及下载模板和失败行。
 - 用 `TransferRoute::with_formats` 或 `SpreadsheetPlugin::with_fly_formats` 注册自定义格式。
 - 两者默认在列表页头。链式调用 `.in_toolbar()`（如 `ExportAction::make().in_toolbar()`、`ExportAction::with_format("xlsx", "Excel").in_toolbar()`）后改放表格工具条右侧选项区，与列设置、刷新同排：

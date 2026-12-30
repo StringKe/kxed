@@ -137,7 +137,7 @@ MoneyEntry::make("amount").currency(Currency::from_static("USDT")).scale(6);
 ```
 
 - `register_decimals` 同时作用于解析、表单、图表、汇总和所有金额组件。集群各节点要声明相同的值，已存的最小单位整数不会换算。超过 `Currency::MAX_DECIMALS`（18），或同一币种先后声明不同位数时 panic。
-- `scale` 只影响本组件的显示与汇总，并套到这一列出现的每个币种上。多币种混排的账本用 `register_decimals`，`MultiMoneyColumn` 与 `MultiMoneyEntry` 没有 `scale`。
+- `scale` 只影响本组件的显示、汇总与[列表导出](FLY.md#导出与导入)，并套到这一列出现的每个币种上。多币种混排的账本用 `register_decimals`，`MultiMoneyColumn` 与 `MultiMoneyEntry` 没有 `scale`。
 - `MoneyInput` 的 `currency` 或 `currency_field` 命中币种时按币种位数换算，不看列上的 `scale`。同一字段既录入又展示时用 `register_decimals`，否则两处位数不同，金额会差数个数量级。
 - 自己写导出时，`Currency::decimals()` 和相关格式化函数跟随声明。要跟随某列的 `scale`，给 `format_summary_scaled_i128` 或 `format_minor_grouped_i128` 传同一个位数。
 
