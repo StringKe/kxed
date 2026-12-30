@@ -125,6 +125,14 @@ export function clearRangeTexts(carriers: readonly Element[], snapshot: Snapshot
   }
 }
 
+// 单值日期选择器清空后的文字是占位，外观跟着值切换。
+export function markDateTexts(carriers: readonly Element[], empty: boolean, snapshot: Snapshot | null) {
+  for (const text of carriers.flatMap((carrier) => Array.from(carrier.closest('.kxed-date-picker')?.querySelectorAll<HTMLElement>('[data-kxed-date-text][data-kxed-placeholder]') ?? []))) {
+    snapshot?.attribute(text, 'class')
+    text.classList.toggle('kxed-date-input-placeholder', empty)
+  }
+}
+
 // 下拉触发器上的文字、标签与清除键跟着载体的值重画。
 export function syncSelectPanels(carriers: readonly Element[], value: unknown) {
   for (const carrier of carriers) {

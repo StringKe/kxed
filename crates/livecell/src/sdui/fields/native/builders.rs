@@ -36,6 +36,21 @@ macro_rules! temporal_builders {
                 self
             }
 
+            pub fn clearable(self) -> Self {
+                self.clearable_if(true)
+            }
+
+            /// 有值且可编辑时渲染清空按钮，点击以 `$field.select` 把字段写成空串。
+            pub fn clearable_if(mut self, clearable: impl $crate::sdui::IntoClosure<bool>) -> Self {
+                self.temporal.clearable = clearable.into_closure();
+                self
+            }
+
+            pub fn clear_label(mut self, label: impl $crate::sdui::IntoClosure<String>) -> Self {
+                self.temporal.clear_label = label.into_closure();
+                self
+            }
+
             /// 候选值列表，渲染成自定义面板顶部的快捷选项芯片。
             pub fn datalist(
                 mut self,

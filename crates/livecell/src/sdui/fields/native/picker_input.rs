@@ -2,9 +2,10 @@
 
 use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr, view};
 
 const DATE_INPUT: ElementKind = ElementKind::new("kxed-date-input");
+const DATE_CLEAR: ElementKind = ElementKind::new("kxed-date-range-clear");
 pub(super) const DATE_INPUT_TEXT: ElementKind = ElementKind::new("kxed-date-input-text");
 pub(super) const DATE_INPUT_PLACEHOLDER: ElementKind =
     ElementKind::new("kxed-date-input-placeholder");
@@ -111,6 +112,32 @@ pub(crate) fn render_trigger(
     });
 }
 
+/// 紧跟触发按钮的清空键，点击以 `$field.select` 把 `target` 写成空串；`shown` 是清空后本地先显示的文字。
+pub(super) fn clear_button(
+    prepared: &PreparedField<'_>,
+    ctx: &ClosureCtx<'_>,
+    target: &str,
+    label: String,
+    shown: &str,
+    marker: &'static str,
+) -> impl RenderSsr {
+    let extra = AttrBag::new()
+        .class(DATE_CLEAR.default_classes())
+        .data(marker, "")
+        .data("livecell-click", crate::sdui::FIELD_SELECT)
+        .data(
+            "livecell-params",
+            serde_json::json!([target, ""]).to_string(),
+        )
+        .data("livecell-label", shown);
+    crate::sdui::close_button(
+        label,
+        prepared.field().size.get(ctx),
+        crate::sdui::CloseVariant::Transparent,
+        extra,
+    )
+}
+
 /// 单值的可见文字；`label_path` 给出时乐观写值会直接换掉这段文字。
 pub(super) fn render_text(
     id: &str,
@@ -122,7 +149,8 @@ pub(super) fn render_text(
     let mut attrs = AttrBag::new()
         .id(id)
         .class(DATE_INPUT_TEXT.default_classes())
-        .data("kxed-date-text", "");
+        .data("kxed-date-text", "")
+        .data("kxed-placeholder", placeholder);
     if let Some(path) = label_path {
         attrs = attrs.data("livecell-selected-label", path);
     }

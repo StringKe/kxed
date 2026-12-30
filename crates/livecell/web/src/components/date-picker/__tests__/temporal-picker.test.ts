@@ -74,3 +74,23 @@ it('temporalPickerPlugin 处理时间选择的上下限与预设，日期时间�
   expect(dtInput.value).toBe('2026-09-05T10:15:30')
   expect(dtText.textContent, '日期时间的文字用服务端的显示格式').toBe('2026-09-05 10:15:30')
 })
+
+it('清空键把无 page 静态页的值写成空串、回显占位，焦点交回触发按钮', () => {
+  const dirs = registerPlugin(temporalPickerPlugin)
+  const root = new TestNode('div', ['kxed-date-picker'], { livecellDatePicker: '' })
+  const trigger = new TestNode('button', ['kxed-date-input'])
+  const text = new TestNode('span', [], { kxedDateText: '', kxedPlaceholder: 'Select date' })
+  Object.assign(text.classList, { toggle: (name: string, on: boolean) => (on ? text.classList.add(name) : text.classList.delete(name)) })
+  text.textContent = '2026-02-11'
+  trigger.append(text)
+  const clear = new TestNode('button', ['kxed-date-range-clear'], { kxedTemporalClear: '' })
+  const input = new TestNode('input', [], { kxedCarrier: '' })
+  input.value = '2026-02-11'
+  root.append(trigger, clear, input)
+
+  dirs['date-picker'].callback(root, { type: 'click', target: clear }, '')
+  expect(input.value).toBe('')
+  expect(text.textContent).toBe('Select date')
+  expect(text.classList.has('kxed-date-input-placeholder')).toBe(true)
+  expect(trigger.focused).toBe(true)
+})

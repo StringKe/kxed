@@ -77,7 +77,7 @@ fn the_date_input_is_a_button_with_formatted_text_and_a_hidden_carrier() {
     }
     assert!(button.contains(">2026-02-11<"), "{button}");
     for attr in [
-        "placeholder=",
+        " placeholder=",
         "pattern=",
         "min=",
         " required",
@@ -146,6 +146,35 @@ fn readonly_and_disabled_triggers_do_not_open() {
     assert!(!button.contains("x-on:click"), "{button}");
     assert!(button.contains(" disabled"), "{button}");
     assert!(!button.contains("data-kxed-readonly"), "{button}");
+}
+
+#[test]
+fn clearable_single_pickers_offer_a_named_button_only_with_an_editable_value() {
+    let state = json!({"at": "2026-02-11"});
+    let marker = "data-kxed-temporal-clear";
+    for html in [
+        render(state.clone(), DatePicker::make("at").clearable()),
+        render(state.clone(), DateTimePicker::make("at").clearable()),
+        render(json!({"at": "09:30"}), TimePicker::make("at").clearable()),
+    ] {
+        let clear = tag(&html, marker);
+        assert!(clear.starts_with("<button"), "{clear}");
+        assert!(clear.contains("aria-label=\"Clear\""), "{clear}");
+        assert!(
+            clear.contains("data-livecell-params=\"[&quot;at&quot;,&quot;&quot;]\""),
+            "{clear}"
+        );
+        assert!(!clear.contains("tabindex=\"-1\""), "{clear}");
+        assert!(html.find(marker) < html.find("data-kxed-carrier"), "{html}");
+    }
+    for html in [
+        render(json!({}), DatePicker::make("at").clearable()),
+        render(state.clone(), DatePicker::make("at")),
+        render(state.clone(), DatePicker::make("at").clearable().readonly()),
+        render(state, DatePicker::make("at").clearable().disabled()),
+    ] {
+        assert!(!html.contains(marker), "{html}");
+    }
 }
 
 #[test]

@@ -17,7 +17,6 @@ use crate::sdui::{
 };
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
-const RANGE_CLEAR: ElementKind = ElementKind::new("kxed-date-range-clear");
 
 /// 日期区间字段。
 pub struct RangePicker {
@@ -211,21 +210,8 @@ impl RangePicker {
             let suffix = prepared.field().suffix.as_ref().map(|s| s.get(&ctx));
             // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
             let clear_btn = show_clear.then(|| {
-                let extra = AttrBag::new()
-                    .class(RANGE_CLEAR.default_classes())
-                    .data("kxed-range-clear", "")
-                    .data("livecell-click", crate::sdui::FIELD_SELECT)
-                    .data(
-                        "livecell-params",
-                        serde_json::json!([target, ""]).to_string(),
-                    )
-                    .data("livecell-label", "");
-                crate::sdui::close_button(
-                    self.clear_label.get(&ctx),
-                    prepared.field().size.get(&ctx),
-                    crate::sdui::CloseVariant::Transparent,
-                    extra,
-                )
+                let label = self.clear_label.get(&ctx);
+                picker_input::clear_button(&prepared, &ctx, &target, label, "", "kxed-range-clear")
             });
 
             let prepared_ref = &prepared;

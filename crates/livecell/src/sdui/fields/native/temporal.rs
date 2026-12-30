@@ -10,7 +10,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx,
     field::{Field, FieldChrome},
 };
-use crate::sdui::{RenderSink, push_style, render_with_assets};
+use crate::sdui::{RenderSink, push_style, render_with_assets, view};
 
 /// 三个时间字段共享的声明面。走自定义月历或时间面板，不用浏览器原生控件。
 pub(super) struct Temporal {
@@ -22,6 +22,8 @@ pub(super) struct Temporal {
     pub(super) level: CalendarLevel,
     pub(super) calendar: CalendarOptions,
     pub(super) timezone: Option<TemporalTimezoneSource>,
+    pub(super) clearable: Closure<bool>,
+    pub(super) clear_label: Closure<String>,
 }
 
 impl Temporal {
@@ -35,6 +37,8 @@ impl Temporal {
             level: CalendarLevel::Day,
             calendar: CalendarOptions::new(),
             timezone: None,
+            clearable: Closure::value(false),
+            clear_label: crate::sdui::i18n::msg("sdui-clear"),
         }
     }
 }
@@ -107,6 +111,9 @@ pub(super) fn render(
         // 日期时间选日的乐观文字要带上当前时刻，由浏览器按载体值重画，不按渲染时刻覆盖。
         let label_path = (kind == TemporalKind::Date).then(|| ctx.item_path(&prepared.name));
         let text_id = picker_input::text_id(&prepared);
+        let target = ctx.item_path(&prepared.name);
+        let clear_label = (interactive && !display.is_empty() && temporal.clearable.get(&ctx))
+            .then(|| temporal.clear_label.get(&ctx));
         let render_input = |s: &mut RenderSink<'_>| {
             picker_input::render_trigger(
                 &trigger,
@@ -121,6 +128,18 @@ pub(super) fn render(
                 },
                 s,
             );
+            // 样式按紧邻触发按钮定位清空键，它必须排在载体之前。
+            if let Some(label) = &clear_label {
+                let button = picker_input::clear_button(
+                    &prepared,
+                    &ctx,
+                    &target,
+                    label.clone(),
+                    &placeholder,
+                    "kxed-temporal-clear",
+                );
+                s.render(view! { {&button} });
+            }
             picker_input::render_carrier(&prepared, &display, s);
         };
         match kind {

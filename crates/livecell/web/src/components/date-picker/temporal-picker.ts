@@ -42,7 +42,19 @@ function valueCarrier(root: HTMLElement) {
 
 function paintDisplay(root: HTMLElement, value: string) {
   const text = root.querySelector<HTMLElement>('[data-kxed-date-text]')
-  if (text && value) text.textContent = temporalDisplayText(value)
+  if (!text) return
+  const placeholder = text.dataset.kxedPlaceholder
+  if (value) text.textContent = temporalDisplayText(value)
+  else if (placeholder !== undefined) text.textContent = placeholder
+  if (placeholder !== undefined) text.classList.toggle('kxed-date-input-placeholder', !value)
+}
+
+// 清空键随服务端更新被摘掉，焦点先交回触发按钮。页面内的写值走键上的 `$field.select`，无 page 的静态页在这里写。日期时间根上两个指令都会进来，重复执行无副作用。
+function clearEvent(root: HTMLElement, input: HTMLInputElement, event: Event) {
+  if (event.type !== 'click' || !(event.target instanceof Element) || !event.target.closest('button[data-kxed-temporal-clear]')) return false
+  root.querySelector<HTMLElement>('.kxed-date-input')?.focus()
+  if (!root.closest('[data-livecell-page]') && input.value) commitTemporal(root, input, '')
+  return true
 }
 
 function commitTemporal(root: HTMLElement, input: HTMLInputElement, value: string) {
@@ -88,6 +100,7 @@ function syncTimeUi(root: HTMLElement, raw: string) {
 function timeEvent(root: HTMLElement, event: Event) {
   const input = valueCarrier(root)
   if (!input || input.disabled || input.readOnly || !(event.target instanceof Element)) return
+  if (clearEvent(root, input, event)) return
   if (event.type === 'input' || event.type === 'change') {
     if (event.target === input) {
       syncTimeUi(root, input.value)
@@ -145,7 +158,7 @@ function syncDays(root: HTMLElement, value: string) {
 function dateEvent(root: HTMLElement, event: Event) {
   if (!(event.target instanceof Element)) return
   const input = valueCarrier(root)
-  if (!input || input.disabled || input.readOnly) return
+  if (!input || input.disabled || input.readOnly || clearEvent(root, input, event)) return
   if (event.type !== 'click') {
     if (event.target === input) syncDays(root, input.value)
     return
