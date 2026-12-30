@@ -287,7 +287,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     const raw = loading?.dataset?.livecellTransport
     const transport = raw === 'websocket' || raw === 'post' ? raw : 'auto'
     const long = loading?.dataset?.livecellParts !== undefined
-    const batches = (long ? splitBatch([{ path: target, value }], [], {}, this.#interactions.limits, new Set([target]))?.filter((batch) => batch.length > 0) : undefined) ?? [[{ path: target, value }]]
+    const batches = (long ? splitBatch([{ path: target, value }], [], {}, this.#interactions.limits, new Set([target]))?.filter((batch) => batch.length > 0) : undefined) ?? [[...this.#interactions.ownerUpdates(target, loading), { path: target, value }]]
     // 拆开的长值不能按目标合并：后一次写入只替换整条命令，会留下半截的片。
     const command = batches.reduceRight<Command | undefined>(
       (next, updates) => ({ scope, target, payload: EMPTY, kind: 'event', loading, replace: batches.length === 1, operation: 'batch', dispatch: { kind: 'event', transport, updates, calls: [] }, optimistic: next ? undefined : tag && [tag], preferredTransport: transport, next }),

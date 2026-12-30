@@ -387,6 +387,32 @@ it('多选：远程搜索换掉列表后，没提交的勾选与名称都还在�
   )
 })
 
+it('纯本地的远程多选：搜索请求带上还没发出过的勾选，服务端才能认出已选项', async () => {
+  const content = `<script type="application/json" data-livecell-local>["region"]</script><form>
+      <input type="hidden" data-livecell-bind="field:region" data-livecell-value="array" value="">
+      <button type="button" role="option" aria-selected="false" data-kxed-value="dxb" data-livecell-click="$field.toggle" data-livecell-params='["region","dxb"]'>Dubai</button>
+      <input type="search" aria-label="Find" data-livecell-model="field:region:search">
+    </form>`
+  await within(
+    page(content),
+    async (opened) => {
+      const requests = await serve(opened)
+      await opened.getByRole('option', { name: 'Dubai' }).click()
+      expect(requests.length).toBe(0)
+      await opened.getByRole('searchbox', { name: 'Find' }).fill('zz')
+      await expect
+        .poll(() => requests.map((request) => request.updates))
+        .toStrictEqual([
+          [
+            { path: 'field:region', value: ['dxb'] },
+            { path: 'field:region:search', value: 'zz' },
+          ],
+        ])
+    },
+    OPTIONS,
+  )
+})
+
 it('多选：Esc 收起后焦点回到触发器', async () => {
   await within(
     multiple(toggle(0, 'Dubai')),

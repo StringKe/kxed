@@ -299,6 +299,14 @@ export class KxedInteractions {
     this.#composition = new WeakMap()
   }
 
+  // 纯本地字段的勾选要到动作批次才送出；远程选项的搜索与翻页得捎上它，否则取数拿不到已选值，已选项的名称随结果换掉。
+  ownerUpdates(target: string, trigger: HTMLElement) {
+    const owner = /^(field:.+):(?:search|page)$/.exec(target)?.[1]
+    if (!owner) return []
+    const value = this.#deferred.collect(trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')).get(owner)
+    return value === undefined ? [] : [{ path: owner, value }]
+  }
+
   // 把 debounce 中的值先算进来：submit/click 批次与重挂前的表单态抓取共用同一份 pending。
   flushPendingTimers(keep = false) {
     return this.#model.flush(keep)
