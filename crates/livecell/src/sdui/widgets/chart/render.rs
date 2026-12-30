@@ -2,7 +2,7 @@
 
 use super::data_table::{self, Drill};
 use super::option::{self, BuiltOption};
-use super::{ChartRenderer, ChartTheme, ChartWidget};
+use super::{ChartRenderer, ChartTheme, ChartWidget, number_format};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::widgets::{JsIsland, Widget};
 use crate::sdui::{RenderSink, push_style};
@@ -15,7 +15,7 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
     if crate::sdui::schema::nested::collecting(ctx) {
         return;
     }
-    let Some(built) = option::build(chart, ctx) else {
+    let Some(mut built) = option::build(chart, ctx) else {
         let msg = chart.empty_message.get(ctx);
         sink.render(crate::view! {
             <p class="kxed-chart-empty">{&msg}</p>
@@ -35,7 +35,12 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>, sink: &mut Rende
         events_map.insert("legendChange".to_string(), json!(legend_change));
         allowed_events.push(legend_change.clone());
     }
-    let table = data_table::from_option(&built.option, &built.meta, chart.on_click.is_some());
+    let (formats, format_meta) = number_format::resolve(chart, &built.option);
+    let drillable = chart.on_click.is_some();
+    let table = data_table::from_option(&built.option, &built.meta, &formats, drillable);
+    if let Some(meta) = format_meta {
+        built.meta.insert("numberFormats".to_string(), meta);
+    }
     let summary = table.summary(ctx);
     let payload = json!({
         "option": built.option,

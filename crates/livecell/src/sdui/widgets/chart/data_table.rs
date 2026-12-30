@@ -1,5 +1,6 @@
 //! 图表的等价数据表：折叠在图形下方，读屏与键盘用户由此读数据、触发下钻。
 
+use super::number_format::{SeriesFormat, series_list};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderSink, i18n, push_style};
 use serde_json::{Map, Value, json};
@@ -123,18 +124,44 @@ fn text(value: &Value) -> String {
     }
 }
 
-/// 从最终的 ECharts 选项取数，`option_patch` 与原始选项里的数据一并算在内。
-pub(super) fn from_option(option: &Value, meta: &Map<String, Value>, drill: bool) -> DataTable {
-    let mut rows = Vec::new();
-    let series = match &option["series"] {
-        Value::Array(list) => list.iter().collect(),
-        other => vec![other],
+/// 数组取值只格式化数值那一位，坐标与权重照原样；箱线与 K 线的每一位都是数值。
+fn formatted(value: &Value, format: Option<&SeriesFormat>, every: bool) -> String {
+    let Some((format, at)) = format else {
+        return text(value);
     };
-    for entry in series {
-        if entry["type"] == "sankey" {
-            sankey_rows(entry, meta, drill, &mut rows);
+    let number = |value: &Value| {
+        value
+            .as_f64()
+            .map_or_else(|| text(value), |n| format.text(n))
+    };
+    let Value::Array(items) = value else {
+        return number(value);
+    };
+    let shown = |(index, item)| {
+        if every || index == *at {
+            number(item)
         } else {
-            series_rows(option, entry, meta, &mut rows);
+            text(item)
+        }
+    };
+    let parts: Vec<String> = items.iter().enumerate().map(shown).collect();
+    parts.join(", ")
+}
+
+/// 从最终的 ECharts 选项取数，`option_patch` 与原始选项里的数据一并算在内。
+pub(super) fn from_option(
+    option: &Value,
+    meta: &Map<String, Value>,
+    formats: &[Option<SeriesFormat>],
+    drill: bool,
+) -> DataTable {
+    let mut rows = Vec::new();
+    for (entry, format) in series_list(option).into_iter().zip(formats) {
+        let format = format.as_ref();
+        if entry["type"] == "sankey" {
+            sankey_rows(entry, meta, format, drill, &mut rows);
+        } else {
+            series_rows(option, entry, meta, format, &mut rows);
         }
     }
     DataTable {
@@ -153,7 +180,13 @@ fn category(list: Option<&Vec<Value>>, index: Option<usize>) -> Option<String> {
     Some(text(item.get("value").unwrap_or(item)))
 }
 
-fn series_rows(option: &Value, series: &Value, meta: &Map<String, Value>, rows: &mut Vec<DataRow>) {
+fn series_rows(
+    option: &Value,
+    series: &Value,
+    meta: &Map<String, Value>,
+    format: Option<&SeriesFormat>,
+    rows: &mut Vec<DataRow>,
+) {
     let Some(data) = series["data"].as_array() else {
         return;
     };
@@ -169,21 +202,22 @@ fn series_rows(option: &Value, series: &Value, meta: &Map<String, Value>, rows: 
         let parts = value.as_array().map(Vec::as_slice).unwrap_or_default();
         let mut name = entry["name"].as_str().map(str::to_string);
         let mut group = series_name.clone();
-        let mut shown = text(value);
+        let every = series["type"] == "boxplot" || series["type"] == "candlestick";
+        let mut shown = formatted(value, format, every);
         match parts {
             [column, row, cell] if series["type"] == "heatmap" => {
                 name = category(x, index_of(column));
                 group = category(y, index_of(row)).unwrap_or_default();
-                shown = text(cell);
+                shown = formatted(cell, format, false);
             }
             [column, outlier] if x.is_some() => {
                 name = category(x, index_of(column));
-                shown = text(outlier);
+                shown = formatted(outlier, format, false);
             }
             [px, py, _]
                 if series["type"] == "scatter" && !meta.contains_key("scatterBubbleMax") =>
             {
-                shown = format!("{}, {}", text(px), text(py));
+                shown = formatted(&json!([px, py]), format, false);
             }
             _ => {}
         }
@@ -206,7 +240,13 @@ fn series_rows(option: &Value, series: &Value, meta: &Map<String, Value>, rows: 
 }
 
 /// 连线即全部数据；节点流量由连线推出，只在能下钻时列出，让节点也能用键盘触发。
-fn sankey_rows(series: &Value, meta: &Map<String, Value>, drill: bool, rows: &mut Vec<DataRow>) {
+fn sankey_rows(
+    series: &Value,
+    meta: &Map<String, Value>,
+    format: Option<&SeriesFormat>,
+    drill: bool,
+    rows: &mut Vec<DataRow>,
+) {
     let label = |id: &str| {
         let labels = meta.get("sankeyLabels");
         let found = labels.and_then(|labels| labels[id].as_str());
@@ -220,7 +260,7 @@ fn sankey_rows(series: &Value, meta: &Map<String, Value>, drill: bool, rows: &mu
         rows.push(DataRow {
             item,
             group: String::new(),
-            value: text(&value),
+            value: formatted(&value, format, false),
             params: json!({
                 "seriesName": "",
                 "name": name,

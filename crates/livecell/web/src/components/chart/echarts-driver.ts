@@ -3,6 +3,7 @@ import type * as Echarts from 'echarts'
 import type { KxedChartPayload, KxedIslandContext, KxedPlugin } from '#runtime/behavior/contract'
 import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
 import { createColorResolver, detectDarkTheme } from './echarts-colors'
+import { applyNumberFormats } from './number-format'
 
 declare global {
   interface Window {
@@ -39,6 +40,7 @@ function resolveOptionColors(resolver: ColorResolver, value: unknown): unknown {
 // JSON 里带不了函数，格式化函数按 meta 在这里补上。
 function applyFormatters(option: Record<string, unknown>, meta?: KxedChartPayload['meta']) {
   if (!meta || typeof meta !== 'object') return option
+  if (meta.numberFormats) applyNumberFormats(option, meta.numberFormats)
   const series = Array.isArray(option.series) ? (option.series as Series[]) : null
   const { sankeyLabels, gaugeUnit, scatterBubbleMax } = meta
   if (sankeyLabels && series?.[0]) {

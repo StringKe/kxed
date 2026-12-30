@@ -52,9 +52,26 @@ export interface KxedIslandContext {
 }
 
 // 内置岛屿的参数，字段与 Rust 端序列化出的 JSON 一一对应（sdui/widgets/chart、sdui/widgets/heatmap_overlay）。
+export interface KxedChartNumberFormat {
+  precision: number | null
+  // 取值除以 10 的几次方才是显示的单位。
+  shift: number
+  prefix: string
+  suffix: string
+}
+
 export interface KxedChartPayload {
   option: Record<string, unknown>
-  meta: { sankeyLabels?: Record<string, string>; gaugeUnit?: string; scatterBubbleMax?: number }
+  meta: {
+    sankeyLabels?: Record<string, string>
+    gaugeUnit?: string
+    scatterBubbleMax?: number
+    // at：取值是数组时哪一位是数值。
+    numberFormats?: {
+      series: ({ format: KxedChartNumberFormat; at: number } | null)[]
+      axes: { axis: 'xAxis' | 'yAxis'; index: number; format: KxedChartNumberFormat }[]
+    }
+  }
   renderer: 'canvas' | 'svg'
   theme: 'auto' | 'light' | 'dark'
   ariaLabel: string

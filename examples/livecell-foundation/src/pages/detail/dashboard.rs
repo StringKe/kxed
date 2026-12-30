@@ -1,11 +1,14 @@
 //! 订单仪表盘：同一条记录驱动统计卡（含行内 Sparkline）与 Apache ECharts 交互图表。
 
+use kxed::money::Currency;
 use kxed::plugins::livecell::sdui::{
-    ChartKind, ChartSeries, ChartWidget, Color, SchemaNode, Stat, StatWidget, Widgets,
+    ChartKind, ChartNumberFormat, ChartSeries, ChartWidget, Color, SchemaNode, Stat, StatWidget,
+    Widgets,
 };
 use kxed::serde_json::Value;
 
 pub fn widgets(record: &Value) -> Widgets {
+    let usd = ChartNumberFormat::money(Currency::from_static("USD")).major_units();
     let amounts = amounts(record);
     let revenue: f64 = amounts.iter().sum();
     let count = amounts.len().max(1) as f64;
@@ -37,6 +40,7 @@ pub fn widgets(record: &Value) -> Widgets {
             ChartWidget::make(ChartKind::Bar)
                 .heading("Revenue by line")
                 .labels(skus(record))
+                .number_format(usd)
                 .series(ChartSeries::new("Amount", amounts).color(Color::Primary)),
         )
         .widget(
@@ -45,6 +49,7 @@ pub fn widgets(record: &Value) -> Widgets {
                 .description(format!("Daily revenue, last {points} days"))
                 .column_span(2u8)
                 .labels(days)
+                .number_format(usd)
                 .series(ChartSeries::new("Revenue", trend).color(Color::Primary))
                 .series(ChartSeries::new("Target", vec![target; points]).color(Color::Warning)),
         )

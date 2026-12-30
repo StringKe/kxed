@@ -273,11 +273,11 @@ pub use versioning::{
     split_diff_rows,
 };
 pub use widgets::{
-    Bounds, BoxplotGroup, ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget,
-    ECHARTS_VERSION, GaugeChart, GaugeIndicator, GaugeSweep, HeatmapBackdrop, HeatmapOverlay,
-    HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, JsIsland, Plot, ReachSegment, SankeyLink,
-    SankeyNode, ScatterPoint, ScatterSeries, SliceLabels, Stat, StatWidget, Widget, WidgetChrome,
-    WidgetStatus, Widgets, render_widget, svg_number, tick_label,
+    Bounds, BoxplotGroup, ChartKind, ChartNumberFormat, ChartRenderer, ChartSeries, ChartTheme,
+    ChartWidget, ECHARTS_VERSION, GaugeChart, GaugeIndicator, GaugeSweep, HeatmapBackdrop,
+    HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, JsIsland, Plot, ReachSegment,
+    SankeyLink, SankeyNode, ScatterPoint, ScatterSeries, SliceLabels, Stat, StatWidget, Widget,
+    WidgetChrome, WidgetStatus, Widgets, render_widget, svg_number, tick_label,
 };
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 

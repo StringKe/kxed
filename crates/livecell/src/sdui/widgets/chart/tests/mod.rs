@@ -6,6 +6,7 @@ mod funnel;
 mod gauge;
 mod geometry;
 mod heatmap;
+mod number_format;
 mod pie;
 
 fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {

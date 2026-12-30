@@ -1,6 +1,6 @@
 # SDUI 详情与图表
 
-[组件索引](SDUI.md) · [表单投影](#从表单生成详情和列) · [详情项](#详情项) · [统计卡片](#统计卡片和图表) · [进度](#饼图仪表盘与半圆进度) · [分析图](#高级分析图谱热力图叠加层与客户端岛屿jsisland)
+[组件索引](SDUI.md) · [表单投影](#从表单生成详情和列) · [详情项](#详情项) · [统计卡片](#统计卡片和图表) · [数值格式](#图表的数值格式) · [进度](#饼图仪表盘与半圆进度) · [分析图](#高级分析图谱热力图叠加层与客户端岛屿jsisland)
 
 ## 只读详情与仪表盘
 
@@ -163,6 +163,42 @@ fn summary(trend: &[f64]) -> Widgets {
 - **图表事件** `on_click` 与 `on_legend_change` 把点击和图例变更传给服务端。
 - **等价数据表** `ChartWidget` 与 `HeatmapOverlay` 在图形下方带一张折叠的数据表，最多列 500 行。配了 `on_click` / `on_point_click` 时，项目列是按钮，回传参数与点击图形一致。原始选项只读取 `series[].data` 与桑基 `links`。
 - **单卡状态与时效** 支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）。宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
+
+### 图表的数值格式
+
+图表默认显示原始数值。用 `ChartWidget::number_format` 声明格式后，数值轴刻度、悬停提示、数据标签、热力图色阶与图下数据表都按它写，读屏念到的数据表与热力图概述也一样。点击图形回传的 `value` 仍是原始数值。
+
+<!-- 不编译：截取的片段，days、cents 与 players 由调用方查好 -->
+```rust,ignore
+use kxed::money::Currency;
+
+let deposits = ChartWidget::make(ChartKind::Bar)
+    .heading("每日充值金额")
+    .labels(days.clone())
+    .series(ChartSeries::new("充值", cents))
+    .number_format(ChartNumberFormat::money(Currency::from_static("USD")));
+let players = ChartWidget::make(ChartKind::Line)
+    .heading("每日活跃人数")
+    .labels(days)
+    .series(ChartSeries::new("人数", players))
+    .number_format(ChartNumberFormat::number().precision(0));
+```
+
+| 写法 | 什么时候用 | 喂的数 -> 显示 |
+| --- | --- | --- |
+| `number().precision(0)` | 人数、单数这类计数 | `1234` -> `1,234` |
+| `number().precision(2)` | 固定小数位的数量、倍数 | `1234.5` -> `1,234.50` |
+| `number()` | 小数位跟着取值走，与 `Stat::number` 相同 | `1234.5` -> `1,234.5` |
+| `percent().precision(1)` | 占比与转化率，喂 0 到 100 的百分数，与 `Stat::meter` 相同 | `12.34` -> `12.3%` |
+| `money(currency)` | 金额，默认喂最小货币单位，与 `MoneyColumn` 相同 | `123456` -> `$1,234.56` |
+| `money(currency).major_units()` | 金额已经换算成主单位 | `1234.56` -> `$1,234.56` |
+
+- 金额的小数位、符号与负号位置取自币种，`JPY` 没有小数，`USDT` 写在数字后面。`with_code()` 改用币种代码，如 `USD 1,234.56`。
+- 舍入结果为零时不带负号。没有数据的点在提示里显示「-」，不进数据表。
+- 声明了小数位时，相邻刻度的间隔不会小于最后一位小数，人数轴不会出现两个相同的整数。
+- 一条数值轴只画一种单位、一个币种。不同币种的数值大小不能直接比较，每个币种各画一张图。
+- `ChartWidget` 的结构化写法只有一条数值轴。金额与人数要画在同一张图时，用 `ChartWidget::echarts(option)` 声明两条 `yAxis`，再用 `axis_number_format(1, ..)` 给第二条单独指定格式，`yAxisIndex` 指向它的序列跟着用。`number_format` 管其余的轴。
+- `option_patch` 或原始选项里写了刻度模板 `{value}`、标签模板 `{c}` 时，模板保留，其中的数值按格式写。自己写了 `tooltip.formatter` 模板的提示不套用格式。散点图只格式化 y 轴的数值。
 
 ### 饼图、仪表盘与半圆进度
 
@@ -471,7 +507,7 @@ impl LiveComponent for HeatmapOverlayDemo {
 
 | 组件 | 数据形态与渲染行为 |
 | --- | --- |
-| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`。按声明顺序渲染交互漏斗与悬停提示，可绑定 `.on_click(...)` 回传点击阶段 |
+| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`。按声明顺序渲染交互漏斗与悬停提示，阶段名与数值在图形左侧排成一列，过长时折行。可绑定 `.on_click(...)` 回传点击阶段 |
 | `ChartKind::Heatmap` / `ChartWidget::heatmap()` | 每条 `ChartSeries` 代表一行、`labels` 代表列标签。自动生成交互 `visualMap` 连续色阶条并跳过非有限格 |
 | `ChartKind::Sankey` / `ChartWidget::sankey()` | 通过 `SankeyNode`（支持 `column` 固定层级与显示名映射）与 `SankeyLink` 描述有向流量，自动过滤自环与非正流量并开启邻接高亮 |
 | `ChartKind::Boxplot` / `ChartWidget::boxplot()` | 支持手填五数或 `BoxplotGroup::from_samples` 自动计算四分位并按 `1.5 * IQR` 分离离群点 |

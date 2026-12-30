@@ -22,9 +22,9 @@ mod tests;
 mod utc;
 
 pub use chart::{
-    BoxplotGroup, ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, ECHARTS_VERSION,
-    GaugeChart, GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries,
-    SliceLabels,
+    BoxplotGroup, ChartKind, ChartNumberFormat, ChartRenderer, ChartSeries, ChartTheme,
+    ChartWidget, ECHARTS_VERSION, GaugeChart, GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode,
+    ScatterPoint, ScatterSeries, SliceLabels,
 };
 pub use chrome::{WidgetChrome, widget_chrome_builders};
 pub use container::Widgets;

@@ -3,6 +3,7 @@
 mod advanced_types;
 pub(super) mod data_table;
 pub mod gauge;
+mod number_format;
 mod option;
 mod render;
 #[cfg(test)]
@@ -11,6 +12,7 @@ mod types;
 
 pub use advanced_types::{BoxplotGroup, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries};
 pub use gauge::{GaugeChart, GaugeIndicator, GaugeSweep};
+pub use number_format::ChartNumberFormat;
 pub use types::{ChartRenderer, ChartSeries, ChartTheme};
 
 use super::Widget;
@@ -19,6 +21,7 @@ use super::length::css_length;
 use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// ECharts 浏览器构建版本号，与 `assets/vendor/README.md` 同步。
 pub const ECHARTS_VERSION: &str = "6.1.0";
@@ -112,6 +115,8 @@ pub struct ChartWidget {
     pub(crate) empty_message: Closure<String>,
     pub(crate) legend: bool,
     pub(crate) slice_labels: SliceLabels,
+    number_format: Option<ChartNumberFormat>,
+    axis_number_formats: BTreeMap<usize, ChartNumberFormat>,
 }
 
 impl ChartWidget {
@@ -141,6 +146,8 @@ impl ChartWidget {
             empty_message: crate::sdui::i18n::msg("sdui-no-data"),
             legend: true,
             slice_labels: SliceLabels::Hidden,
+            number_format: None,
+            axis_number_formats: BTreeMap::new(),
         }
     }
 
@@ -248,6 +255,14 @@ impl ChartWidget {
         inverse_y() => inverse_y = true;
         intensity_color() => intensity_color = true;
         option_patch(patch: Value) => option_patch = Some(patch);
+        /// 数值格式，作用于数值轴刻度、悬停提示、数据标签与图下数据表；缺省显示原始数值。
+        number_format(format: ChartNumberFormat) => number_format = Some(format);
+    }
+
+    /// 原始选项里有多条数值轴时，单独指定第 `axis` 条（从 0 起）的格式，画在这条轴上的序列跟着用。
+    pub fn axis_number_format(mut self, axis: usize, format: ChartNumberFormat) -> Self {
+        self.axis_number_formats.insert(axis, format);
+        self
     }
 
     pub fn height(mut self, height: impl Into<String>) -> Self {

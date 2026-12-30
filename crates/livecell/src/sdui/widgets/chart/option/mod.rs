@@ -1,6 +1,7 @@
 //! 将 `ChartWidget` 结构化数据编译为标准 Apache ECharts 6.1.0 JSON 选项，自动过滤非有限值并支持深合并补丁。
 
 mod advanced;
+mod funnel;
 
 use super::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use crate::sdui::schema::ClosureCtx;
@@ -19,7 +20,7 @@ pub(crate) fn build(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Option<BuiltOp
         ChartKind::Boxplot => advanced::build_boxplot(chart, ctx)?,
         ChartKind::Scatter => advanced::build_scatter(chart)?,
         ChartKind::Pie | ChartKind::Doughnut => build_pie(chart)?,
-        ChartKind::Funnel => build_funnel(chart)?,
+        ChartKind::Funnel => funnel::build_funnel(chart)?,
         ChartKind::Heatmap => build_heatmap(chart)?,
         ChartKind::Bar | ChartKind::Line | ChartKind::Area => build_cartesian(chart)?,
     };
@@ -167,86 +168,6 @@ fn build_pie(chart: &ChartWidget) -> Option<BuiltOption> {
     })
 }
 
-fn build_funnel(chart: &ChartWidget) -> Option<BuiltOption> {
-    let mut items = Vec::new();
-    let mut names = Vec::new();
-    if chart.series.len() == 1 && chart.series[0].points().len() > 1 {
-        let s = &chart.series[0];
-        for (idx, &v) in s.points().iter().enumerate() {
-            if !v.is_finite() || v < 0.0 {
-                continue;
-            }
-            let name = chart
-                .labels
-                .get(idx)
-                .cloned()
-                .unwrap_or_else(|| (idx + 1).to_string());
-            names.push(name.clone());
-            let mut entry = Map::new();
-            entry.insert("name".to_string(), json!(name));
-            entry.insert("value".to_string(), json!(v));
-            if let Some(color) = s.color_value() {
-                entry.insert("itemStyle".to_string(), json!({ "color": color }));
-            }
-            items.push(Value::Object(entry));
-        }
-    } else {
-        for (idx, s) in chart.series.iter().enumerate() {
-            let mut has_val = false;
-            let mut sum = 0.0;
-            for &v in s.points() {
-                if v.is_finite() && v >= 0.0 {
-                    has_val = true;
-                    sum += v;
-                }
-            }
-            if !has_val || !sum.is_finite() {
-                continue;
-            }
-            let name = if s.label().is_empty() {
-                chart
-                    .labels
-                    .get(idx)
-                    .cloned()
-                    .unwrap_or_else(|| (idx + 1).to_string())
-            } else {
-                s.label().to_string()
-            };
-            names.push(name.clone());
-            let mut entry = Map::new();
-            entry.insert("name".to_string(), json!(name));
-            entry.insert("value".to_string(), json!(sum));
-            if let Some(color) = s.color_value() {
-                entry.insert("itemStyle".to_string(), json!({ "color": color }));
-            }
-            items.push(Value::Object(entry));
-        }
-    }
-    if items.is_empty() {
-        return None;
-    }
-    let option = json!({
-        "tooltip": { "trigger": "item", "formatter": "{b}: {c}" },
-        "legend": legend_json(chart.legend),
-        "series": [{
-            "type": "funnel",
-            "left": "10%",
-            "width": "80%",
-            "top": 16,
-            "bottom": if chart.legend { 44 } else { 16 },
-            "sort": "none",
-            "gap": 3,
-            "label": { "show": true, "position": "inside", "formatter": "{b} ({c})" },
-            "data": items,
-        }],
-    });
-    Some(BuiltOption {
-        option,
-        meta: Map::new(),
-        aria_detail: names.join(", "),
-    })
-}
-
 fn build_heatmap(chart: &ChartWidget) -> Option<BuiltOption> {
     let mut cells = Vec::new();
     let mut min_v = f64::INFINITY;
@@ -287,11 +208,15 @@ fn build_heatmap(chart: &ChartWidget) -> Option<BuiltOption> {
         },
         "series": [{ "type": "heatmap", "data": cells, "label": { "show": cells.len() <= 84 } }],
     });
+    let bound = |value: f64| match &chart.number_format {
+        Some(format) => format.text(value),
+        None => crate::sdui::widgets::svg::tick_label(value),
+    };
     let detail = format!(
         "{} ({}..{})",
         series_names(&chart.series),
-        crate::sdui::widgets::svg::tick_label(min_v),
-        crate::sdui::widgets::svg::tick_label(max_v),
+        bound(min_v),
+        bound(max_v),
     );
     Some(BuiltOption {
         option,
