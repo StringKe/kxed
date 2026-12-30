@@ -34,16 +34,17 @@ export function keepsClientValue(node: Node): node is HTMLInputElement {
   return marker !== '' && staged.has(marker)
 }
 
-// 回执渲染期间放开两类控件让服务端值落地：行选择，以及值已送达、之后没再变的非 live hidden 载体。
+// 回执渲染期间放开三类控件让服务端值落地：行选择，值已送达、之后没再变的非 live hidden 载体，以及随「重置」送达、之后没再变的全部控件。
 // 载体的改动记录等 DOM 更新成功才撤掉，失败时仍按未确认保留并重发。
 export function beginConfirmedRender(snapshots: readonly DirtyFieldSnapshot[] = []) {
-  const carriers = new Map<HTMLInputElement, DirtyFieldSnapshot>()
+  const carriers = new Map<HTMLElement, DirtyFieldSnapshot>()
   const rendering = snapshots.filter((snapshot) => {
     if (SELECTION_PATH.test(snapshot.path)) return true
     if (changedSince(snapshot) || staged.has(snapshot.path)) return false
-    const found = Array.from(snapshot.scope.querySelectorAll?.<HTMLInputElement>('input[type="hidden"][data-livecell-bind]') ?? []).filter((element) => element.dataset.livecellBind === snapshot.path && !element.dataset.livecellModel && resolveFormScope(element) === snapshot.scope)
+    const carrier = snapshot.yields ? '[data-livecell-bind]' : 'input[type="hidden"][data-livecell-bind]'
+    const found = Array.from(snapshot.scope.querySelectorAll?.<HTMLElement>(carrier) ?? []).filter((element) => element.dataset.livecellBind === snapshot.path && !element.dataset.livecellModel && resolveFormScope(element) === snapshot.scope)
     for (const element of found) carriers.set(element, snapshot)
-    return found.length > 0
+    return snapshot.yields === true || found.length > 0
   })
   const finishVersions = beginVersionRender(rendering)
   for (const element of carriers.keys()) settling.add(element)

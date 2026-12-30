@@ -6,7 +6,7 @@ import { batchBytes, batchLimits, longPaths, splitBatch } from './batch-split'
 import { blockedByPending } from './busy-state'
 import type { ClientValidation } from './client-validation'
 import { DeferredFields, stageField } from '#runtime/dom/deferred-fields'
-import { confirmDirtyFields, snapshotDirtyFields } from '#runtime/dom/form-dirty'
+import { confirmDirtyFields, repeatsTyping, snapshotDirtyFields } from '#runtime/dom/form-dirty'
 import { handleLocalDensityChange, parseJsonArg, tryLocalFieldClick } from '#runtime/dom/local-fields'
 import { FIELD_PREFIX } from '#runtime/dom/field-path'
 import { composing, readAction } from '#runtime/dom/event-action'
@@ -260,7 +260,7 @@ export class KxedInteractions {
     ]) {
       document.addEventListener(native, (event) => {
         if (native === 'change' && handleLocalDensityChange(event.target)) return
-        if (native === 'input' || native === 'change') this.#deferred.note(event.target)
+        if (native === 'input' || (native === 'change' && !repeatsTyping(event))) this.#deferred.note(event.target)
         if (native === 'input' && event.target instanceof Element && !composing(event)) this.#composition.delete(event.target)
         this.#interact(event, trigger)
       })

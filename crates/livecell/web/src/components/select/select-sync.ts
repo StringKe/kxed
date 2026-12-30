@@ -209,7 +209,11 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
     labelEl.textContent = matchedLabels[0]
     if (matchedLead) labelEl.prepend(matchedLead.cloneNode(true))
   } else if (selectedValues.length > 0) labelEl.textContent = selectedValues[0]
-  else setPlaceholderContent(labelEl, placeholder)
+  else if (labelEl.hasAttribute('data-kxed-select-label')) {
+    // 轻量下拉没有单独的占位：与服务端一样写空值选项的标签，没有空值选项时写第一项。
+    const idle = emptyOptions.at(0) ?? options.at(0)
+    labelEl.textContent = idle ? optionLabel(idle) : ''
+  } else setPlaceholderContent(labelEl, placeholder)
 }
 
 export function removeSelectTagValue(panel: Element, removeVal: string, triggerButton?: HTMLElement | null) {

@@ -4,7 +4,7 @@ import type { CommandTag } from '#runtime/protocol/index'
 import { FIELD_PREFIX, fieldPathSegments } from '#runtime/dom/field-path'
 import type { BindableElement } from '#runtime/dom/field-value'
 import { writeFieldValue } from '#runtime/dom/field-write'
-import { clickPeers, dateTimeTexts, labelElements, labelOf, setSelected, Snapshot, updatePeers, writeLabel } from '#runtime/dom/optimistic-dom'
+import { clearRangeTexts, clickPeers, dateTimeTexts, labelElements, labelOf, setSelected, Snapshot, syncSelectPanels, updatePeers, writeLabel } from '#runtime/dom/optimistic-dom'
 import { flashRollback, showOptimisticRollbackNotice } from '#runtime/ui/optimistic-toast'
 import { FIELD_TOGGLE, nextFieldValue, sameValue, selectedIn, temporalDisplayText } from '#runtime/dom/optimistic-value'
 
@@ -105,8 +105,10 @@ export class OptimisticFields {
 
   #writeText(path: string, value: unknown, label: string | undefined, record: Snapshot | null) {
     if (label === undefined) return
+    const carriers = this.#store.carriers(path)
     for (const element of labelElements(path)) writeLabel(element, label, record)
-    if (typeof value === 'string') for (const element of dateTimeTexts(this.#store.carriers(path))) writeLabel(element, value === '' ? label : temporalDisplayText(value), record)
+    if (typeof value === 'string') for (const element of dateTimeTexts(carriers)) writeLabel(element, value === '' ? label : temporalDisplayText(value), record)
+    if (value === '') clearRangeTexts(carriers, record)
   }
 
   // 点选之后控件还会被别的途径改值（选时刻、Esc 还原、移除标签、$set）：用到本地值之前先跟上控件，改回点选前的值就不再有本地改动。
@@ -151,10 +153,13 @@ export class OptimisticFields {
         setSelected(peer, selected, null)
       }
       this.#writeText(path, entry.value, entry.label, null)
+      // 值没变，下拉自己的监听不会重画：刚才的更新把触发器写回了服务端的旧值。
+      syncSelectPanels(carriers, entry.value)
       touched = true
     }
     for (const op of waiting) {
       this.#paint(op, null)
+      if (!op.plan.apply) syncSelectPanels(this.#store.carriers(op.path), op.plan.value)
       touched = true
     }
     if (touched) this.#store.bump()

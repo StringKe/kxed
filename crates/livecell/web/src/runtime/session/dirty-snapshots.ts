@@ -3,6 +3,8 @@ import { confirmDirtyFields, resolveFieldPath, resolveFormScope, SELECTION_PATH,
 import { controlGroupValue, type BindableElement } from '#runtime/dom/field-value'
 import type { Command, WireUpdate } from '#runtime/protocol/index'
 
+// 表格筛选区的提交与重置动作，重置的参数是 ["reset"]（src/sdui/table/state/drafts.rs）。
+const FILTERS_ACTION = /^\$table\..+\.\$filters$/
 const snapshotsByCommand = new WeakMap<Command, DirtyFieldSnapshot[]>()
 
 function resolveCommandScope(command: Command, root: HTMLElement | null): ParentNode | null {
@@ -48,7 +50,8 @@ export function captureCommandDirtySnapshots(command: Command, root: HTMLElement
     const raw = snapshotDirtyFields(resolveCommandScope(link, root), [...latestByPath.keys()])
     const intent = link.loading?.dataset?.livecellUpdate
     const captured = raw.filter((snapshot) => (intent === snapshot.path && SELECTION_PATH.test(intent)) || matchesScopeControl(snapshot, latestByPath.get(snapshot.path)))
-    setCommandDirtySnapshots(link, captured)
+    const yields = link.dispatch?.calls.some(({ method, params }) => FILTERS_ACTION.test(method) && params[0] === 'reset') === true
+    setCommandDirtySnapshots(link, yields ? captured.map((snapshot) => ({ ...snapshot, yields })) : captured)
   }
 }
 

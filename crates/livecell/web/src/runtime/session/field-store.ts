@@ -6,6 +6,7 @@ import type { WireUpdate } from '#runtime/protocol/index'
 import { clearStagedFields, stageField, unstageField } from '#runtime/dom/deferred-fields'
 import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from '#runtime/dom/field-path'
 import { fieldValue, type BindableElement } from '#runtime/dom/field-value'
+import { syncSelectPanels } from '#runtime/dom/optimistic-dom'
 import { isFormControl } from '#runtime/dom/patch-guards'
 import { PORTAL_ATTR } from '#runtime/dom/stack-manager'
 import { writeFieldValue } from '#runtime/dom/field-write'
@@ -185,11 +186,7 @@ export class KxedFieldStore implements KxedFieldState {
     writeFieldValue(controls, value)
     const marker = FIELD_PREFIX + path
     if (controls.length && SELECTION_PATH.test(marker)) markControlDirty(controls[0])
-    for (const control of controls) {
-      if (typeof control.closest !== 'function') continue
-      const panel = control.closest('.kxed-select-panel')
-      if (panel) window.Kxed?.syncSelectPanelUi?.(panel, value)
-    }
+    syncSelectPanels(controls, value)
     markFormDirty(controls[0] || this.#root())
     this.#staged.set(path, value)
     stageField(marker)

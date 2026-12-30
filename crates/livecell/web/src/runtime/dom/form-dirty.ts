@@ -5,6 +5,8 @@ export interface DirtyFieldSnapshot {
   readonly scope: Element | Document
   readonly path: string
   readonly version: number
+  /** 随「重置」一类动作送达：回执渲染时可见控件也服从服务端的值。 */
+  readonly yields?: boolean
 }
 
 export interface CapturedControlState {
@@ -23,6 +25,9 @@ let inputVersion = 0
 let scopedEntries = new WeakMap<object, Map<string, number>>()
 let dirtyControls = new WeakMap<Element, number>()
 let anonymousEntries = new WeakMap<Element, number>()
+const typedText = new WeakMap<Element, string>()
+const repeatedChanges = new WeakSet<Event>()
+const NOT_TEXT = new Set(['checkbox', 'radio', 'file', 'hidden'])
 const trackedDocuments = new WeakSet()
 const renderingVersions = new Set<number>()
 export const SELECTION_PATH = /^field:\$(?:table|list)\..+\.selected$/
@@ -46,13 +51,29 @@ export function changedSince({ scope, path, version }: DirtyFieldSnapshot) {
   return (scopedEntries.get(scope)?.get(path) ?? 0) > version
 }
 
+function takeTypedText(control: Element) {
+  const text = typedText.get(control)
+  typedText.delete(control)
+  const isText = control.tagName === 'TEXTAREA' || (control.tagName === 'INPUT' && !NOT_TEXT.has((control as HTMLInputElement).type))
+  return isText ? text : undefined
+}
+
+/** 文本框失焦时补发的 change，值与上次键入时相同：那次键入可能早已送达确认，再记一次就没有回执来撤，服务端之后的值会一直写不进去。 */
+export const repeatsTyping = (event: Event) => repeatedChanges.has(event)
+
 export function ensureFormDirtyTracking() {
   if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
   if (trackedDocuments.has(document)) return
   trackedDocuments.add(document)
   const onEdit = (event: Event) => {
     const target = event.target as Node | null
-    if (isFormControl(target)) markControlDirty(target)
+    if (!isFormControl(target)) return
+    if (event.type !== 'change') typedText.set(target, target.value)
+    else if (takeTypedText(target) === target.value) {
+      repeatedChanges.add(event)
+      return
+    }
+    markControlDirty(target)
   }
   document.addEventListener('input', onEdit, true)
   document.addEventListener('change', onEdit, true)

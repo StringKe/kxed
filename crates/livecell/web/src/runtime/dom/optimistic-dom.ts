@@ -116,6 +116,23 @@ export function dateTimeTexts(carriers: readonly Element[]) {
   })
 }
 
+// 日期区间清空后两端各自显示占位；选中区间时由 date-range 指令重画。
+export function clearRangeTexts(carriers: readonly Element[], snapshot: Snapshot | null) {
+  for (const text of carriers.flatMap((carrier) => Array.from(carrier.closest('[data-livecell-date-range]')?.querySelectorAll<HTMLElement>('[data-kxed-range-text]') ?? []))) {
+    snapshot?.attribute(text, 'class')
+    writeLabel(text, text.dataset.kxedPlaceholder ?? '', snapshot)
+    text.classList.add('kxed-date-input-placeholder')
+  }
+}
+
+// 下拉触发器上的文字、标签与清除键跟着载体的值重画。
+export function syncSelectPanels(carriers: readonly Element[], value: unknown) {
+  for (const carrier of carriers) {
+    const panel = carrier.closest('.kxed-select-panel')
+    if (panel) window.Kxed?.syncSelectPanelUi?.(panel, value)
+  }
+}
+
 // 与被点元素触发同一动作、作用在同一字段上的全部选项，连同各自的 params[1]。
 export function clickPeers(method: string, path: string) {
   const peers: Array<[HTMLElement, unknown]> = []
