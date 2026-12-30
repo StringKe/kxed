@@ -94,7 +94,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
                 (column.state_key(), labels)
             }),
         );
-    let export_tz = resolve_export_timezone(request.query.as_deref());
+    let export_tz = ViewerTimezone::from_query(request.query.as_deref());
     let column_labels =
         labels::visible_column_labels(&table, &request.viewer, &request.language, columns.len());
     let mut query = state.source_query();
@@ -177,18 +177,13 @@ async fn load<R: ResourceContract>(
     query: &TableQuery,
     export_tz: &ViewerTimezone,
 ) -> Result<RecordPage, ResourceError> {
-    crate::fly::panel::timezone::scope_async(export_tz.clone(), async {
-        authorize(resource, viewer, None, ResourceOperation::List).await?;
-        resource.list(viewer, query).await
-    })
-    .await
-}
-
-fn resolve_export_timezone(query: Option<&str>) -> ViewerTimezone {
-    query_param(query, "tz")
-        .and_then(|raw| percent_encoding::percent_decode_str(raw).decode_utf8().ok())
-        .and_then(|decoded| ViewerTimezone::new(decoded.as_ref()).ok())
-        .unwrap_or_else(ViewerTimezone::current)
+    export_tz
+        .clone()
+        .scope(async {
+            authorize(resource, viewer, None, ResourceOperation::List).await?;
+            resource.list(viewer, query).await
+        })
+        .await
 }
 
 type StateLabels = (fn(Option<&Value>) -> String, HashMap<String, String>);

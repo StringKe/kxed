@@ -34,6 +34,32 @@ fn legacy_iana_aliases_normalize_to_canonical_names() {
 }
 
 #[test]
+fn from_query_reads_tz_and_falls_back_on_missing_or_invalid_values() {
+    for (query, expected) in [
+        (Some("tz=Asia%2FDubai"), "Asia/Dubai"),
+        (Some("?a=1&tz=UTC&tz=Asia/Calcutta"), "Asia/Kolkata"),
+        (Some("tz=Etc/GMT+3"), "Etc/GMT+3"),
+        (Some("tz=Mars/Olympus_Mons"), "UTC"),
+        (Some("tz="), "UTC"),
+        (None, "UTC"),
+    ] {
+        let tz = ViewerTimezone::from_query(query);
+        assert_eq!(tz.as_str(), expected, "query={query:?}");
+    }
+}
+
+#[tokio::test]
+async fn scope_makes_the_timezone_current_only_while_the_future_runs() {
+    let dubai = ViewerTimezone::new("Asia/Dubai").unwrap();
+    let inside = dubai
+        .clone()
+        .scope(async { ViewerTimezone::current() })
+        .await;
+    assert_eq!(inside, dubai);
+    assert_eq!(ViewerTimezone::current(), ViewerTimezone::utc());
+}
+
+#[test]
 fn day_utc_range_handles_dst_spring_forward_and_fall_back() {
     let ny = ViewerTimezone::new("America/New_York").unwrap();
 

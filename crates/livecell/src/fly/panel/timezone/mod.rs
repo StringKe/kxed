@@ -80,6 +80,30 @@ impl ViewerTimezone {
         })
     }
 
+    /// 按内置表格导出的约定从下载请求的查询串取时区：读 `tz`，缺省或非法时回退 [`Self::current`]。
+    pub fn from_query(query: Option<&str>) -> Self {
+        query
+            .and_then(|query| {
+                query
+                    .trim_start_matches('?')
+                    .split('&')
+                    .filter_map(|pair| pair.split_once('='))
+                    .filter(|(key, _)| *key == "tz")
+                    .map(|(_, value)| value)
+                    .next_back()
+            })
+            // 只做百分号解码：`Etc/GMT+3` 里的 `+` 不能当成空格。
+            .and_then(|raw| percent_encoding::percent_decode_str(raw).decode_utf8().ok())
+            .and_then(|decoded| Self::new(decoded.as_ref()).ok())
+            .unwrap_or_else(Self::current)
+    }
+
+    /// 在这个时区下执行 `future`，期间 [`Self::current`]、日期范围筛选与时间格式化都按它计算。
+    /// 只覆盖 `future` 本身：它返回的流和另行 spawn 的任务读不到。
+    pub async fn scope<F: Future>(self, future: F) -> F::Output {
+        scope_async(self, future).await
+    }
+
     /// 面板之外的时间展示须留给浏览器换算，不能把服务端的 UTC 回退误作业务设置。
     pub(crate) fn scoped() -> Option<Self> {
         SYNC_TIMEZONE
