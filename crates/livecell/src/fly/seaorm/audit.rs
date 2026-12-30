@@ -181,9 +181,16 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         }
     }
 
-    /// 每个读写入口都经这里取 scope，可见过滤因此不会漏掉任何路径。
+    /// 写入与单条读取都经这里取 scope，只作用于未删除的行；只有列表与回收站另传可见条件。
     pub(super) async fn resolve(&self, viewer: &Viewer) -> StoreResult<DataScope<E>> {
-        let visible = self.visibility()?;
+        self.resolve_visible(viewer, self.visibility()?).await
+    }
+
+    pub(super) async fn resolve_visible(
+        &self,
+        viewer: &Viewer,
+        visible: Option<Condition>,
+    ) -> StoreResult<DataScope<E>> {
         let scope = (self.scope)(viewer.clone()).await?;
         Ok(match visible {
             Some(visible) => scope.restrict(visible),
@@ -197,6 +204,10 @@ impl<E: EntityTrait> SeaOrmStore<E> {
 
     pub(super) fn deleted(&self) -> StoreResult<Option<Condition>> {
         Ok(self.active()?.map(StoreAudit::removed))
+    }
+
+    pub(super) fn deleted_at(&self) -> StoreResult<Option<E::Column>> {
+        Ok(self.active()?.map(|audit| audit.deleted.at))
     }
 
     pub(super) fn stamp_created(

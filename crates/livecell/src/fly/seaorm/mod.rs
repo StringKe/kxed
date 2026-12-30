@@ -88,6 +88,7 @@ pub struct SeaOrmStore<E: EntityTrait> {
     key_field: String,
     default_sort: Option<(E::Column, SortDirection)>,
     audit: Audit<E>,
+    deleted_filter: Option<String>,
     tidb: Arc<OnceCell<bool>>,
     strict_indexed_filters: bool,
 }
@@ -138,6 +139,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             key_field: "id".to_string(),
             default_sort: None,
             audit: Audit::detect(),
+            deleted_filter: None,
             tidb: Arc::new(OnceCell::new()),
             strict_indexed_filters: false,
         })

@@ -19,7 +19,8 @@ where
     EntityKey<E>: Serialize,
 {
     pub async fn list(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<RecordPage> {
-        let scope = self.resolve(viewer).await?;
+        let visible = self.listed_visibility(query)?;
+        let scope = self.resolve_visible(viewer, visible).await?;
         self.list_scoped(&self.db, viewer, scope.condition, query)
             .await
     }
@@ -100,6 +101,13 @@ where
         let object = value
             .as_object_mut()
             .ok_or_else(|| ResourceError::failed("Record projection must be an object"))?;
+        if self.deleted_filter.is_some()
+            && let Some(column) = self.deleted_at()?
+        {
+            object
+                .entry("deleted_at")
+                .or_insert_with(|| json_value(&model.get(column)));
+        }
         object.insert(self.key_field.clone(), Value::String(key.clone()));
         Ok(Record::new(key, value))
     }
@@ -137,7 +145,9 @@ where
         for (name, value) in query.column_searches() {
             select = select.filter(self.column_search(name, value)?);
         }
-        let mut handled = std::collections::BTreeSet::new();
+        // 删除状态键决定的是可见范围，不是列条件。
+        let mut handled: std::collections::BTreeSet<&str> =
+            self.deleted_filter.as_deref().into_iter().collect();
         for stage in &self.filter_stages {
             if stage.is_triggered(query) {
                 for cond in stage.run_sync(viewer, query)? {

@@ -1,6 +1,75 @@
 use super::*;
 use crate::sdui::{TableQuery, TableSort};
 
+/// 删除状态筛选只改 `list` 的可见范围：缺省不变，记录带 `deleted_at`，写入与 `find` 仍够不到已删除的行。
+pub(in super::super) async fn deleted_filter(db: &DatabaseConnection) {
+    let member = actor("7", "audit-deleted-filter");
+    let store = ledgers(db)
+        .with_audit(recorder())
+        .unwrap()
+        .with_deleted_filter("deleted");
+    let kept = store
+        .create(&member, &json!({"title":"Kept"}))
+        .await
+        .unwrap()
+        .0;
+    let binned = store
+        .create(&member, &json!({"title":"Binned"}))
+        .await
+        .unwrap()
+        .0;
+    store.delete(&member, binned).await.unwrap();
+    let sorted = TableQuery::new().with_sort(TableSort::ascending("title"));
+    let with = |value: &str| sorted.clone().with_filter("deleted", json!(value));
+    let marks = |page: &RecordPage| -> Vec<bool> {
+        page.records()
+            .iter()
+            .map(|record| record.value()["deleted_at"].is_string())
+            .collect()
+    };
+    for (query, expected, deleted) in [
+        (sorted.clone(), vec!["Kept"], vec![false]),
+        (with("only"), vec!["Binned"], vec![true]),
+        (with("all"), vec!["Binned", "Kept"], vec![true, false]),
+    ] {
+        let page = store.list(&member, &query).await.unwrap();
+        assert_eq!(titles(&page), expected);
+        assert_eq!(page.total(), Some(expected.len() as u64));
+        assert_eq!(marks(&page), deleted);
+    }
+    let bin = store.list_deleted(&member, &with("all")).await.unwrap();
+    assert_eq!(titles(&bin), ["Binned"]);
+    assert_eq!(
+        kind(store.list(&member, &with("nope")).await),
+        ResourceErrorKind::Invalid
+    );
+    assert!(store.find(&member, binned).await.unwrap().is_none());
+    assert_eq!(
+        kind(
+            store
+                .update(&member, binned, &json!({"title":"Changed"}))
+                .await
+        ),
+        ResourceErrorKind::NotFound
+    );
+    assert_eq!(
+        kind(store.delete(&member, binned).await),
+        ResourceErrorKind::NotFound
+    );
+    assert_eq!(
+        kind(store.restore(&member, kept).await),
+        ResourceErrorKind::NotFound
+    );
+
+    let closed = ledgers(db).with_audit(recorder()).unwrap();
+    assert_eq!(
+        kind(closed.list(&member, &with("all")).await),
+        ResourceErrorKind::Denied
+    );
+    let page = closed.list(&member, &sorted).await.unwrap();
+    assert!(page.records()[0].value().get("deleted_at").is_none());
+}
+
 /// 回收站只列本租户、`restrict` 之内的已删除行；恢复清空 `deleted_*`、写 `updated_*` 并保留 `created_*`，再次恢复、恢复未删除的行与别的租户的行都是 `NotFound`；没有审计的 store 没有回收站。
 pub(in super::super) async fn trash_and_restore(db: &DatabaseConnection) {
     let tenant = "audit-trash";

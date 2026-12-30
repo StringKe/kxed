@@ -9,7 +9,7 @@ pub(super) use links::{has_many_association, many_to_many_restore};
 pub(super) use ordering::{pivot_time_cursor, time_cursor};
 pub(super) use purge::unaudited_target_delete;
 pub(super) use records::{fail_closed, stamps_and_soft_delete, visibility_and_scope};
-pub(super) use trash::trash_and_restore;
+pub(super) use trash::{deleted_filter, trash_and_restore};
 
 use super::*;
 use crate::fly::seaorm::{HasMany, ManyToMany, StoreError};

@@ -176,6 +176,7 @@ async fn backend(url: &str) {
         audit::has_many_association(&working).await;
         audit::many_to_many_restore(&working).await;
         audit::trash_and_restore(&working).await;
+        audit::deleted_filter(&working).await;
         audit::unaudited_target_delete(&working).await;
         audit::time_cursor(&working).await;
         audit::pivot_time_cursor(&working).await;
@@ -199,6 +200,7 @@ async fn sqlite_lists_and_restores_deleted_records() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
     schema(&db).await;
     audit::trash_and_restore(&db).await;
+    audit::deleted_filter(&db).await;
 }
 
 #[cfg(feature = "fly-sqlite")]
