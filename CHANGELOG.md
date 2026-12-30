@@ -1683,6 +1683,7 @@
 ### 修复
 
 - **带日期筛选的列表导出表头正确了（`kxed-livecell`：`fly`）**。此前前几列的表头写成日历的星期，其余退回字段名。现在表头直接取可见列的 `label`，并与单元格一样防公式注入。见[导出与导入](crates/livecell/docs/FLY.md#导出与导入)。
+- **统计卡里的金额不再从数字中间断开（`kxed-livecell`：`sdui`、`web`）**。把多币种金额拼成一串传给 `Stat::make` 时，窄卡片会把 `12.500000` 拆到两行。改用 `Stat::amounts(label, parts)`：每项整段不拆、项间换行，放不下时缩小字号，读屏按列表项逐个读出。`Stat::make` 的长网址折行不变。见 [SDUI-CHARTS](crates/livecell/docs/SDUI-CHARTS.md)。
 - **多币种金额不再粘在一起（`kxed-livecell`：`sdui`、`web`）**。`MultiMoneyColumn` 与 `MultiMoneyEntry` 的各币种此前首尾相连，`stacked()` 也不换行。现在按间距分隔、放不下时整个币种换行，`stacked()` 每个币种一行，读屏按列表项逐个读出。见[账本的小数位](crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位)。
 - **导出的金额不再是最小单位（`kxed-livecell`：`fly`、`sdui`）**。`MoneyColumn` 此前导出 `12000`，`MultiMoneyColumn` 导出 `{"INR":12000}`，法币金额会被看大 100 倍。现在按主单位导出 `120.00` 和 `INR 120.00`，不带千分位。按旧文件自行换算的脚本要去掉换算。自定义列可用 `TableColumn::export_text()` 改写导出取值。见[导出与导入](crates/livecell/docs/FLY.md#导出与导入)。
 - **文件还在上传时不再能提交（`kxed-livecell`：`sdui`、`web`）**。`FileUpload`、`ImageUpload` 上传中显示「正在上传」状态行，表单提交、带校验的动作与向导换步等上传结束，焦点移到这一行；上传中不接第二批选择。自定义换步按钮写 `data-kxed-await-upload`。见[上传中不提交](crates/livecell/docs/SDUI-FIELDS.md#上传中不提交)。

@@ -156,7 +156,7 @@ fn summary(trend: &[f64]) -> Widgets {
 
 - **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、说明、`extra`、`footer`、跨度与可见性。标题 16px、600 字重，下方不画分隔线；body 里的表格不论外壳是否画框都自带 1px 圆角外框与浅色表头。`bare()` 去掉卡片边框、背景与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
 - **`StatWidget` 与迷你图** `Stat` 排布标签、30px 字重 700 的主数值（图标在内容左侧垂直居中）与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
-- **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
+- **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。多币种金额用 `Stat::amounts(label, vec!["INR 423.45".to_string(), "USDT 12.500000".to_string()])`：各项是调用方格式化好的文本，项内不折行，项间换行，卡片放不下最长一项时整组缩小字号。
 - **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。每个新截止时间归零时都触发一次到期动作。
 - **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。
 - **图表选项** `option_patch` 深合并配置。`renderer` 选 Canvas 或 SVG，`theme` 选 Auto、Light 或 Dark。用 `without_legend` 隐藏图例。
