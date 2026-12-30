@@ -54,11 +54,14 @@
 | 前端调用统一身份的删除账号、签发 API key、提现 PIN、开启两步验证、登记 Passkey、自助绑解绑、重置密码或换票路由 | 前几类敏感操作要先完成近期验证，否则返回 403；首次设置 PIN 和没有确认手段的游客删号除外。PIN 连续输错返回 429，未验证的手机或邮箱不能重置密码，来源会话失效后票据作废 | [近期验证](docs/how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
 | 调用 `emergency_revoke_realm`、自己实现 `IdentityStore`，或开了游客会话并使用多个 Realm | 紧急吊销同时吊销该 Realm 的 API key。游客清理按 Realm 各用各的天数，没写进配置的 Realm 不再清理，`purge_expired_guests` 多一个 `realm_id` 参数 | [紧急吊销与游客清理](docs/how-to/UPGRADING.md#紧急吊销与游客清理按-realm-生效) |
+| 用了 `upsert_entity_on_tx` 或 `set_entity_active_on_tx`，或多实例滚动升级 SQL 权限存储 | 这类事务取号后，其他授权写入要等它结束：事务要短、放在业务写入之后，期间不要从另一条连接调用写方法。新旧实例并发写仍可能撞版本号 | [管理授权数据](crates/plugins/docs/AUTHZ.md#管理授权数据) |
 
 下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
 
 ### 新增
 
+- **金额可以指定小数位（`kxed-utils`：`money`；`kxed-livecell`：`sdui`）**。启动时用 `Currency::register_decimals` 声明账本对某个币种的位数，解析、表单、图表和金额组件按它换算；`MoneyColumn::scale`、`MoneyEntry::scale` 只改本组件的显示，`money::format_summary_scaled_i128` 按给定位数格式化。不声明时输出不变。见[账本的小数位](crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位)。
+- **自建下载路由取查看者时区（`kxed-livecell`：`fly`）**。`ViewerTimezone::from_query` 读查询串里的 `tz`，`ViewerTimezone::scope` 让格式化在该时区下执行，约定与内置导出相同。见[下载走自己的地址](crates/livecell/docs/FLY.md#下载走自己的地址)。
 - **手机框预览的空状态文案与延后载入（`kxed-livecell`：`sdui`）**。`PhonePreview::empty_message` 换掉空状态的缺省文案；iframe 带 `loading="lazy"`，视口外的预览滚到附近才载入。见 [PhonePreview](crates/livecell/docs/SDUI-DISPLAY.md#phonepreview)。
 - **认证表单的表单级错误（`kxed-livecell`：`sdui::AccountForm`）**。`AccountForm::error` 在字段上方显示 `role="alert"` 的提示，不把任何字段标为无效。见[认证表单](crates/livecell/docs/SDUI-FORMS.md#认证表单)。
 - **页面带常驻的读屏播报区（`kxed-livecell`：`page`、`web`）**。页面根之后输出 `#kxed-announce-polite` 与 `#kxed-announce-assertive`，内置组件经 `announce()` 播报；改写 `body` 插槽的应用保留 `announce-polite` 与 `announce-assertive`。
@@ -1679,6 +1682,8 @@
 
 ### 修复
 
+- **文件还在上传时不再能提交（`kxed-livecell`：`sdui`、`web`）**。`FileUpload`、`ImageUpload` 上传中显示「正在上传」状态行，表单提交、带校验的动作与向导换步等上传结束，焦点移到这一行；上传中不接第二批选择。自定义换步按钮写 `data-kxed-await-upload`。见[上传中不提交](crates/livecell/docs/SDUI-FIELDS.md#上传中不提交)。
+- **并发写授权数据不再撞版本号（`kxed-plugins`：`auth`）**。`SqlEntityStore` 的版本号改由 `sync_state` 里的计数行分配，此前两个并发事务可能拿到同一个号，读方按版本号拉增量时会漏掉一笔。不需要迁移。见[管理授权数据](crates/plugins/docs/AUTHZ.md#管理授权数据)。
 - **远程下拉的已选标签不再变成编号（`kxed-livecell`：`web`）**。纯本地字段勾选后直接搜索或翻页，请求现在带上当前已选值，取数函数的 `query.selected` 能读到它，不在本次结果里的已选项保留名称。
 - **动作弹窗里 `options_async` 的下拉打开后有选项了（`kxed-livecell`：`fly`）**。弹窗打开此前没有交给组件 `event()`，取数从不发生。现在打开与关闭都会交给 `event()`，自定义组件会多收到一次 `field:$ui:modal:<key>` 为 `true` 的更新。断线重挂时仍开着的弹窗重新取数。详情页主题页签里子表的动作弹窗，打开与字段改动现在能送到子表。
 - **筛选变化后图表不再变成灰色占位（`kxed-livecell`：`web`）**。服务端只下发变化区域时，浏览器此前没有跳过 `data-livecell-ignore` 节点，列表页表头、仪表盘和自定义页里的图表与其他 `JsIsland` 控件会被清空，刷新整页才恢复。流式列表已有的项和还没送达的隐藏字段值也会丢。现在区域更新与整页更新保留同样的内容。

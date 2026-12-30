@@ -191,7 +191,8 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 前者拖拽排序，释放时发出的参数见表后。后者拦截 `<form>` 提交，并传入 `params` 与 `metadata` |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态指示元素：分别在命令在途、存在未确认修改、WebSocket 断开时取消 `hidden` |
 | `data-livecell-field="<字段名>"` / `data-livecell-tag-remove="<容器 id>"` | 字段外壳分组与焦点归还。多选触发器按 Backspace 点击末尾未禁用的 `.kxed-tag-close` |
-| `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传与转存。它在场时拦下提交，范围见表后 |
+| `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传与转存、文件与图片字段的上传（状态行 `.kxed-upload-busy`）。它在场时拦下提交，范围见表后 |
+| `data-kxed-await-upload` | 挂在会卸掉当前字段的按钮上，向导的上一步与步骤头已带。作用域里有文件还在上传时点击不发请求，焦点移到上传状态行。写法 `<button data-livecell-click="..." data-kxed-await-upload>` |
 | `data-livecell-confirm-leave` | 挂在新建/编辑表单上。存在未获回执的改动或服务端 `data-kxed-unsaved` 时，拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框。关页签走 `beforeunload` |
 
 - `Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键。它是 subtle gray 的 ActionIcon，表格单元格用 sm，JsonView 用 xs，其余默认 md。它不带悬停说明，`copy_label` 是可访问名。

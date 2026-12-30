@@ -466,7 +466,7 @@ MoneyInput::make("amount")
     .max("999999.99")
 ```
 
-- `currency` 同时按币种决定小数位。没有币种时默认两位，可用 `scale(..)` 改。币种写在记录里时用 `currency_field(字段名)`。
+- `currency` 同时按币种决定小数位。没有币种时默认两位，可用 `scale(..)` 改。币种写在记录里时用 `currency_field(字段名)`。账本精度不是币种缺省值时，启动时声明[账本的小数位](SDUI-DISPLAY.md#账本的小数位)。
 - 数字值按最小单位解释，字符串值按元解释。`.value("128.5")` 显示 128.50 元。
 - 记录里存的是元时调用 `major_units()`，否则金额会缩小 100 倍。
 - `min` 与 `max` 写元，用字符串是为了避免浮点误差。
@@ -628,6 +628,10 @@ ImageUpload::make("photos")
 - `upload_url` 的接口返回 JSON `{token, name, content_type, size}`。
 - `presign_url` 的接口返回 `{url, content_type, token, complete_url}`。浏览器用 `PUT` 把文件传到 `url`，再请求 `complete_url`。`complete_url` 是空串时不请求，直接使用 `token`。
 - 返回的 `token` 仍要通过字段的 `verify_token`。
+
+### 上传中不提交
+
+文件还在上传时，字段里显示一行「正在上传」。这时提交表单或点带校验的动作不会发请求，焦点移到这一行。上传完成或失败后恢复。向导的上一步与步骤头同样等上传结束。上传中不接新的选择。机制见[全局委托属性](LIVECELL.md#全局委托属性)里的 `data-kxed-pending`。
 
 ### 大小和数量限制
 

@@ -65,6 +65,14 @@ permit(principal in Role::"admin", action == Biz::Action::"Manage", resource);
 
 写入时传入真实操作者和原因。提交后用 `CedarAuthorizer::reload_from_store` 更新运行中的策略与模板，跨应用见[清单与快照](AUTH-SYNC.md)。操作示例见[内存和 SQL 存储测试](../src/auth/engine/tests/entity_store_admin.rs)。
 
+`SqlEntityStore` 的版本号由 `sync_state` 表里 `state_key = 'revision'` 的计数行分配，写事务按版本号顺序排队。不需要迁移，第一次写入时建这一行并接着现有最大版本号往上数。没改到任何行的写入（例如删除不存在的实体）也会占一个号。全部实例换到同一版本前，新旧实例并发写仍可能撞号。
+
+`upsert_entity_on_tx` 与 `set_entity_active_on_tx` 取号后，其他授权写入要等调用方事务结束，所以：
+
+- 事务要短，放在末尾、改完业务行之后调用，否则两个事务可能互相等锁。
+- 持有这类事务时不要再经另一条连接调用同一存储的写方法，那样会自己等自己直到锁超时。
+- 传入不在事务中的普通连接时，不保证并发版本号唯一。
+
 ### 同一人在不同站点有不同权限
 
 例如用户能管理甲站，但只能查看乙站。把「管理」和「查看」分别写成 `StoredPolicyTemplate`。使用 `?principal`、`?resource` 占位，每条 `StoredTemplateLink` 绑定一个主体和一个站点。分别检查甲站管理通过、乙站只读、未授权的丙站不可见。

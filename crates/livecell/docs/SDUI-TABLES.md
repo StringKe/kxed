@@ -613,7 +613,7 @@ Table::make(state)
 | `ColorColumn` | 色块 | 默认只画色块，`with_value()` 同时显示色值。不认识的颜色按文字显示 |
 | `ProgressColumn` | 进度条 | 默认范围 0 到 100。默认不显示数值，`with_value()` 打开 |
 | `RatingColumn` | 星级，只读 | 默认 5 颗星。值四舍五入到整星，超出范围按边界显示 |
-| `MoneyColumn` | 金额 | 默认把值当最小货币单位整数，1234 显示为 12.34。存元为单位的值时调用 `major_units()` |
+| `MoneyColumn` | 金额 | 默认把值当最小货币单位整数，1234 显示为 12.34。存元为单位的值时调用 `major_units()`，小数位不是币种缺省值时见[账本的小数位](SDUI-DISPLAY.md#账本的小数位) |
 | `JsonColumn` | 可展开的 JSON | 默认最多 4 层、每层 20 项、共 100 个节点 |
 
 可以直接编辑的列见[动作驱动列与行内编辑](#动作驱动列与行内编辑)。下面是几种列的写法，`state` 是页面持有的 `TableState`：

@@ -1662,7 +1662,7 @@ fn actions(&self) -> Vec<ResourceAction> {
     vec![ResourceAction::page("export")
         .configure(|action| action.label("Export").icon(icons::download()))
         .query_link(|_: &ClosureCtx<'_>| {
-            format!("/payouts/export?export_tz={}", ViewerTimezone::current().as_str())
+            format!("/payouts/export?tz={}", ViewerTimezone::current())
         })]
 }
 
@@ -1671,7 +1671,16 @@ async fn authorize_action(&self, viewer: &Viewer, action: &str, _: Option<&u64>)
 }
 ```
 
-- **查询串** 固定参数写在 `url` 里，表格查询接在后面，键与列表地址栏相同，例如 `/payouts/export?export_tz=Asia/Dubai&payouts_f_status=paid`。页码、游标与每页条数不带。地址栏里与固定参数同名的键丢掉，以 `url` 里的为准。与 `table_defaults` 相同的条件和默认页签的附加筛选不写进地址，下载路由不能只按参数过滤：要用同一份默认查询、表格能力与页签声明建 `TableState`，`read_location` 后取 `source_query()`。筛选、搜索或排序一变，页面重渲染时 `href` 一起变，点击、复制链接和中键打开拿到的都是列表此刻的范围。
+下载路由用同一个参数名取回时区，在它的作用域里查数据并格式化。`query` 是请求地址里的查询串。
+
+<!-- 不编译：下载处理函数的片段，build_csv 代表应用自己的查询与拼装 -->
+```rust,ignore
+let tz = ViewerTimezone::from_query(query);
+let csv = tz.scope(async { build_csv().await }).await;
+```
+
+- **时区** `from_query` 读 `tz`，缺省或非法时回退 `ViewerTimezone::current()`，与内置导出一致。`scope` 只覆盖传入的 future，返回后才被轮询的流式响应体和另行 spawn 的任务读不到它，这些地方用 `tz.format_iso(..)`，或对每块数据单独 `scope`。
+- **查询串** 固定参数写在 `url` 里，表格查询接在后面，键与列表地址栏相同，例如 `/payouts/export?tz=Asia/Dubai&payouts_f_status=paid`。页码、游标与每页条数不带。地址栏里与固定参数同名的键丢掉，以 `url` 里的为准。与 `table_defaults` 相同的条件和默认页签的附加筛选不写进地址，下载路由不能只按参数过滤：要用同一份默认查询、表格能力与页签声明建 `TableState`，`read_location` 后取 `source_query()`。筛选、搜索或排序一变，页面重渲染时 `href` 一起变，点击、复制链接和中键打开拿到的都是列表此刻的范围。
 - **打开方式** 默认新标签页，路由返回 `Content-Disposition: attachment` 时浏览器直接下载，返回错误时能看到原因，列表页不受影响。不想开标签页时加 `.configure(|action| action.extra_attribute("download", ""))`，失败时浏览器只提示下载失败，看不到原因。
 - **显示条件** `authorize_action`、`visible_if`、`in_toolbar` 与「More」照常生效，动作不进 `run_action`。没有表格的新建、详情和编辑页不显示。地址里的筛选快照已过期时也不显示，以免下载整表。目标路由要自己复核权限。
 - **自定义页面** 实现 `PageContract::query_link_table`，返回 `Some(self.table.state())`，页头与 `PageBody::toolbar` 里的 `query_link` 就取这张 `FlyTable` 的查询。

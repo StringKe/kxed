@@ -120,7 +120,26 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `money::format_minor_grouped_i128` | `i128` 汇总值和小数位数 | 见下方断言 |
 | `money::format_minor_ungrouped_i64` | 同 `i64` 版本，用于表单回显 | `(123456, 2)` 得 `1234.56` |
 
-`decimals` 由调用方给出，6 位精度的账本直接传 `6`。`MoneyColumn` 与 `MoneyEntry` 的小数位由币种决定（自定义币种固定 2 位），精度不同的列改用文本列加本组函数。已经持有 `Money` 时用 `Money::format_plain`、`Money::format_with_symbol` 或 `Money::format_with_code`。
+`decimals` 由调用方给出，6 位精度的账本直接传 `6`。已经持有 `Money` 时用 `Money::format_plain`、`Money::format_with_symbol` 或 `Money::format_with_code`。要带币种符号又要自定小数位时用 `money::format_summary_scaled_i128`。
+
+### 账本的小数位
+
+`MoneyColumn`、`MoneyEntry` 等组件缺省按 `Currency::decimals()` 换算：内置币种 0、2 或 3 位（`USDT`、`USDC` 是 2 位），自定义币种 2 位。账本精度不同时有两种改法。
+
+<!-- 不编译：截取的片段，省略 use 与外层函数 -->
+```rust,ignore
+// 整个进程：启动时、构造任何界面组件之前声明
+Currency::from_static("USDT").register_decimals(6);
+
+// 只改一列或一项
+MoneyColumn::make("amount").currency(Currency::from_static("USDT")).scale(6);
+MoneyEntry::make("amount").currency(Currency::from_static("USDT")).scale(6);
+```
+
+- `register_decimals` 同时作用于解析、表单、图表、汇总和所有金额组件。集群各节点要声明相同的值，已存的最小单位整数不会换算。超过 `Currency::MAX_DECIMALS`（18），或同一币种先后声明不同位数时 panic。
+- `scale` 只影响本组件的显示与汇总，并套到这一列出现的每个币种上。多币种混排的账本用 `register_decimals`，`MultiMoneyColumn` 与 `MultiMoneyEntry` 没有 `scale`。
+- `MoneyInput` 的 `currency` 或 `currency_field` 命中币种时按币种位数换算，不看列上的 `scale`。同一字段既录入又展示时用 `register_decimals`，否则两处位数不同，金额会差数个数量级。
+- 自己写导出时，`Currency::decimals()` 和相关格式化函数跟随声明。要跟随某列的 `scale`，给 `format_summary_scaled_i128` 或 `format_minor_grouped_i128` 传同一个位数。
 
 <!-- 不编译：摘自 crates/utils/src/money/tests.rs，测试断言片段 -->
 ```rust,ignore
