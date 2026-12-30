@@ -181,6 +181,93 @@ fn html_render_includes_warning_copy_button_dismiss_and_localized_copy() {
     assert!(hi_html.contains("केवल एक बार दिखाया जाता है"), "{hi_html}");
 }
 
+fn render_reveal(secret: &OneTimeSecret, action: Option<&str>) -> String {
+    let mut reveal = SecretReveal::new(secret);
+    if let Some(action) = action {
+        reveal = reveal.dismiss_action(action);
+    }
+    let language = Language::parse("en").expect("en");
+    let ctx = RenderCtx::new("secret-test", 0).with_locale(language.locale(), None);
+    let html = reveal.render(ctx).render_to_string();
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+    html
+}
+
+#[test]
+fn modal_form_is_a_locked_dialog_while_the_default_stays_an_inline_card() {
+    let secret = OneTimeSecret::new("ABC234")
+        .title("Access code")
+        .warning("Tell it to staff only.")
+        .label("Open https://example.com/i")
+        .copy_label("Copy code")
+        .dismiss_label("Copied");
+
+    assert!(!secret.is_modal());
+    let card = render_reveal(&secret, Some(ACTION_DISMISS_SECRET));
+    assert!(
+        card.starts_with(
+            "<section class=\"kxed-secret-reveal\" role=\"status\" aria-live=\"polite\" data-kxed-secret-reveal=\"once\">"
+        ),
+        "{card}"
+    );
+    assert!(card.ends_with("</section>"), "{card}");
+    for absent in ["kxed-modal", "x-data=\"kxedDisclosure", "secret-length"] {
+        assert!(!card.contains(absent), "{absent}: {card}");
+    }
+
+    let secret = secret.modal();
+    assert!(secret.is_modal());
+    let dialog = render_reveal(&secret, Some(ACTION_DISMISS_SECRET));
+    for expected in [
+        "x-data=\"kxedDisclosure({openOnMount: true})\"",
+        "data-kxed-backdrop-close=\"false\"",
+        "data-kxed-escape-close=\"false\"",
+        "data-kxed-overlay-size=\"lg\"",
+        "role=\"dialog\"",
+        "aria-modal=\"true\"",
+        "aria-label=\"Access code\"",
+        "x-on:keydown.tab=\"trap($event)\"",
+        "data-kxed-secret-length=\"short\"",
+        "data-livecell-copy=\"ABC234\"",
+        "aria-label=\"Copy code\"",
+        "Tell it to staff only.",
+        "Open https://example.com/i",
+        "data-livecell-click=\"$resource.dismiss_secret\"",
+    ] {
+        assert!(dialog.contains(expected), "{expected}: {dialog}");
+    }
+    for absent in [
+        "escape($event)",
+        "dismiss()",
+        "data-kxed-secret-reveal=\"once\"",
+    ] {
+        assert!(!dialog.contains(absent), "{absent}: {dialog}");
+    }
+
+    // 没绑关闭动作时按钮在浏览器里收起弹窗，不会关不掉。
+    let local = render_reveal(&secret, None);
+    assert!(local.contains("x-on:click=\"dismiss()\""), "{local}");
+    assert!(!local.contains("data-livecell-click"), "{local}");
+}
+
+#[test]
+fn modal_form_steps_the_font_down_for_longer_secrets() {
+    for (chars, length) in [
+        (16, "short"),
+        (17, "medium"),
+        (48, "medium"),
+        (49, "long"),
+        (64, "long"),
+    ] {
+        let secret = OneTimeSecret::new("密".repeat(chars)).modal();
+        let html = render_reveal(&secret, None);
+        assert!(
+            html.contains(&format!("data-kxed-secret-length=\"{length}\"")),
+            "{chars}: {html}"
+        );
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct ApiKeyRecord {
     id: u64,

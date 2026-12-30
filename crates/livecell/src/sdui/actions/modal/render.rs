@@ -13,7 +13,7 @@ use serde_json::Value;
 const STATE_REF: &str = "kxedModalState";
 
 /// 根整体淡入淡出、面板同时缩放，actions.css 按根上的阶段 class 取起止态。
-const TRANSITION: [(&str, &str); 4] = [
+pub(crate) const TRANSITION: [(&str, &str); 4] = [
     ("x-transition:enter", "kxed-modal-enter"),
     ("x-transition:enter-start", "kxed-modal-hidden"),
     ("x-transition:leave", "kxed-modal-leave"),

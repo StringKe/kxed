@@ -72,6 +72,7 @@ pub struct OneTimeSecret {
     label: Option<String>,
     copy_label: Option<String>,
     dismiss_label: Option<String>,
+    modal: bool,
 }
 
 impl OneTimeSecret {
@@ -84,6 +85,7 @@ impl OneTimeSecret {
             label: None,
             copy_label: None,
             dismiss_label: None,
+            modal: false,
         }
     }
 
@@ -93,6 +95,8 @@ impl OneTimeSecret {
         label(label: impl Into<String>) => label = Some(label.into());
         copy_label(label: impl Into<String>) => copy_label = Some(label.into());
         dismiss_label(label: impl Into<String>) => dismiss_label = Some(label.into());
+        /// 改用居中弹窗、大字显示，适合要念给别人或抄写的短码；缺省是页面顶部的卡片。只能点确认按钮关闭，按 Esc 与点遮罩都会被拦下。
+        modal() => modal = true;
     }
 
     /// 显式读取明文，仅供渲染回显卡片与一次性复制使用。
@@ -118,6 +122,11 @@ impl OneTimeSecret {
 
     pub fn dismiss_label_text(&self) -> Option<&str> {
         self.dismiss_label.as_deref()
+    }
+
+    /// 是否用弹窗大字显示。自己转存 `OneTimeSecret` 的应用要连同文案一起保存。
+    pub const fn is_modal(&self) -> bool {
+        self.modal
     }
 }
 

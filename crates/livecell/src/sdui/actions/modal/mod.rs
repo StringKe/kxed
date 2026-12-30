@@ -1,7 +1,7 @@
 //! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合写在 `modal_open_field` 下，关着时只渲染遮罩外壳，打开后由那次 store 写入触发的重绘取回面板。
 
 mod preview;
-mod render;
+pub(super) mod render;
 #[cfg(test)]
 mod render_tests;
 mod slide_over;

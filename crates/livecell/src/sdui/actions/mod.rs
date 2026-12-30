@@ -31,6 +31,8 @@ pub use copy_button::CopyButton;
 pub use diagnostic::{ActionDiagnostic, DiagnosticHealth};
 pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
+#[cfg(feature = "fly")]
+pub(crate) use modal::render::TRANSITION as MODAL_TRANSITION;
 #[cfg(test)]
 pub(crate) use modal::testing as modal_testing;
 pub use modal::{MODAL_FIELD_ROOT, Modal, modal_field, modal_open_field, modal_scope};

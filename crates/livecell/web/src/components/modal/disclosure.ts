@@ -32,6 +32,8 @@ export interface DisclosureOptions {
   panel?: string
   // 行内动作弹窗的开合路径：服务端只在 store 记为打开时渲染面板，开合经隐藏 input 立即回传换回面板。
   path?: string
+  // 没有触发键的弹窗：服务端渲染出来就打开，不再渲染就关掉。
+  openOnMount?: boolean
 }
 
 // 弹出层的开合与焦点：Popover、Popconfirm、Modal、筛选浮层与动作组共用。
@@ -131,11 +133,20 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
           leaveStack(true)
         }
       })
+      // 等产生它的那次动作结算：动作自己的弹窗先收起、把焦点还给触发键，本弹窗才记得住焦点该还到哪里。
+      if (options.openOnMount) self.$nextTick(() => self.show('entry'))
     },
     destroy() {
       floating?.stop(true)
       floating = null
       leaveStack(false)
+      const place = returnPlace
+      if (!options.openOnMount || !self.open || !place) return
+      const root = self.$el
+      // 组件原地重建时根还在页面上，焦点不动。
+      queueMicrotask(() => {
+        if (!root.isConnected && (!document.activeElement || document.activeElement === document.body)) place()?.focus()
+      })
     },
     toggle(focus?: string) {
       if (self.open) self.close()
