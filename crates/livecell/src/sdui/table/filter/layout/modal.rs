@@ -78,7 +78,7 @@ pub(crate) fn render_with(
     let active_count = area.advanced_active_count()
         + leading
             .iter()
-            .filter(|filter| filter.summary(&area.prepared(**filter)).is_some())
+            .filter(|filter| area.is_active(**filter))
             .count();
     let modal_id = area.id("advanced-filter-modal");
     let label = search.resolved_title(&area.ctx, &area.texts.advanced);

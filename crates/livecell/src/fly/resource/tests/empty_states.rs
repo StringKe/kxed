@@ -110,7 +110,7 @@ async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
     );
 }
 
-/// 只有已关闭工单的列表，`table_defaults` 初始筛出未关闭的；`ADJUSTABLE` 决定表格有没有登记 status 筛选器。
+/// 只有已关闭工单的列表，`table_defaults` 初始筛出未关闭的；`ADJUSTABLE` 决定表格有没有登记 status 筛选器，登记时另给空态说明。
 struct Tickets<const ADJUSTABLE: bool>;
 
 impl<const ADJUSTABLE: bool> ResourceContract for Tickets<ADJUSTABLE> {
@@ -133,6 +133,10 @@ impl<const ADJUSTABLE: bool> ResourceContract for Tickets<ADJUSTABLE> {
         TableQuery::new().with_filter("status", json!("open"))
     }
 
+    fn empty_description(_page: &impl PageLanguage) -> Option<String> {
+        ADJUSTABLE.then(|| "Closed tickets are under another status.".to_owned())
+    }
+
     fn form() -> Schema {
         Schema::new()
     }
@@ -151,7 +155,7 @@ impl<const ADJUSTABLE: bool> ResourceContract for Tickets<ADJUSTABLE> {
     }
 }
 
-async fn mount_tickets<const ADJUSTABLE: bool>() -> String {
+async fn mount_tickets<const ADJUSTABLE: bool>(query: Option<&str>) -> String {
     let runtime = LivecellRuntime::default();
     let routes = ResourceRoutes::new("/tickets");
     runtime
@@ -159,30 +163,34 @@ async fn mount_tickets<const ADJUSTABLE: bool>() -> String {
             ListPage::with_routes(Tickets::<ADJUSTABLE>, routes.clone())
         })
         .expect("tickets route");
-    let mounted = runtime.mount("/tickets", None, Viewer::anonymous()).await;
+    let mounted = runtime.mount("/tickets", query, Viewer::anonymous()).await;
     mounted.expect("mount tickets").html
 }
 
-/// 登记了筛选器的默认筛选是用户可调的初始值：结果为空时保留表格、工具条与清除筛选，不是首次使用。
+/// 登记了筛选器的默认筛选没动过时，不算用户加的条件：为空时用资源自己的说明。改成别的值才说没有匹配，清除筛选回到默认值。
 #[tokio::test]
-async fn an_empty_list_under_an_adjustable_default_filter_offers_clearing_it() {
-    let html = mount_tickets::<true>().await;
-    assert!(html.contains("<table"), "{html}");
-    assert!(html.contains("data-state=\"empty\""), "{html}");
-    assert!(html.contains("No matching records"), "{html}");
-    assert!(html.contains("Clear filters"), "{html}");
+async fn an_empty_list_offers_clearing_only_after_a_default_filter_is_changed() {
+    let untouched = mount_tickets::<true>(None).await;
+    assert!(untouched.contains("data-state=\"empty\""), "{untouched}");
     assert!(
-        html.contains("tickets_f_status="),
-        "清除筛选要清掉默认值：{html}"
+        untouched.contains("Closed tickets are under another status."),
+        "{untouched}"
     );
-    assert!(!html.contains("Nothing here yet"), "{html}");
-    assert!(html.contains("/tickets/create"), "{html}");
+    assert!(!untouched.contains("No matching records"), "{untouched}");
+    assert!(!untouched.contains("Clear filters"), "{untouched}");
+
+    let changed = mount_tickets::<true>(Some("tickets_f_status=stuck")).await;
+    assert!(changed.contains("No matching records"), "{changed}");
+    assert!(!changed.contains("Closed tickets are under"), "{changed}");
+    assert!(changed.contains("Clear filters"), "{changed}");
+    assert!(changed.contains("href=\"/tickets\""), "{changed}");
+    assert!(!changed.contains("tickets_f_status=\""), "{changed}");
 }
 
 /// 没登记筛选器的默认筛选是 Resource 声明的列表范围，URL 改不了：范围内为空说明还没有记录，没有可清的筛选。
 #[tokio::test]
 async fn an_empty_list_under_a_fixed_default_scope_has_no_filters_to_clear() {
-    let html = mount_tickets::<false>().await;
+    let html = mount_tickets::<false>(None).await;
     assert!(html.contains("Nothing here yet"), "{html}");
     assert!(html.contains("<table"), "{html}");
     assert!(!html.contains("Clear filters"), "{html}");

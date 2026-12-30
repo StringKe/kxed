@@ -11,6 +11,7 @@ mod derived;
 mod empty_title;
 mod filter_bar;
 mod filter_custom;
+mod filter_defaults;
 mod filter_keys;
 mod filter_layout;
 #[cfg(feature = "fly")]

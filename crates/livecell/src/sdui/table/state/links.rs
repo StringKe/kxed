@@ -75,34 +75,41 @@ impl TableState {
         )
     }
 
-    /// 清掉这几维筛选之后的地址。指示条上的每一颗都是一个可分享、可回退的链接，浏览器回退因此能把刚清掉的筛选原样带回来。
+    /// 这几维筛选回到默认值（没有默认值就清掉）之后的地址。指示条上的每一颗都是一个可分享、可回退的链接，浏览器回退因此能把刚清掉的筛选原样带回来。
     pub fn clear_filters_url<S: AsRef<str>>(&self, names: &[S]) -> String {
         let mut query = self.query.clone();
         for name in names {
-            query.clear_filter(name.as_ref());
+            let name = name.as_ref();
+            match self.defaults.filter(name) {
+                Some(value) => query.set_filter(name, value.clone()),
+                None => query.clear_filter(name),
+            }
         }
         self.url_for(&query)
     }
 
-    /// 结果集是否被用户可调的条件收窄。`defaults` 里没登记筛选器的筛选 URL 改不了，是声明的数据范围而不是条件，为空时没有可清的东西，不算。
+    /// 结果集是否被用户加的条件收窄。与 `defaults` 相同的取值是页面声明的初始范围，不算；清掉默认值只会放宽范围，也不算。
     pub fn has_active_filters(&self) -> bool {
-        let query = &self.query;
-        !query.search().trim().is_empty()
-            || query
-                .column_searches()
-                .values()
-                .any(|term| !term.trim().is_empty())
-            || query.filters() != self.defaults.filters()
+        let (query, defaults) = (&self.query, &self.defaults);
+        self.has_active_search()
+            || query.column_searches().iter().any(|(column, term)| {
+                !term.trim().is_empty() && defaults.column_searches().get(column) != Some(term)
+            })
             || query
                 .filters()
-                .keys()
-                .any(|name| self.capabilities().allows_filter(name))
+                .iter()
+                .any(|(name, value)| defaults.filter(name) != Some(value))
     }
 
-    /// 清掉全部筛选、全局搜索与单列搜索之后的地址。
+    pub(crate) fn has_active_search(&self) -> bool {
+        let term = self.query.search();
+        !term.trim().is_empty() && term != self.defaults.search()
+    }
+
+    /// 全部筛选、全局搜索与单列搜索回到默认值之后的地址。
     pub fn clear_all_filters_url(&self) -> String {
         let mut query = self.query.clone();
-        query.reset_filters_to(&TableQuery::new());
+        query.reset_filters_to(&self.defaults);
         self.url_for(&query)
     }
 

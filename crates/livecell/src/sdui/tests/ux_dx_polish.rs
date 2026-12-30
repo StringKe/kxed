@@ -78,7 +78,8 @@ async fn table_empty_state_shows_reset_button_when_filtered_and_default_icon_whe
     );
 
     let mut filtered = TableState::new("items", Arc::new(MemoryRecords::new(Vec::new())))
-        .with_defaults(TableQuery::new().with_search("ghost"));
+        .declare(crate::sdui::TableCapabilities::new().global_search());
+    filtered.read_location("/items", Some("items_search=ghost"));
     filtered.load().await;
     let filtered_html = Table::make(&filtered)
         .column(TextColumn::make("name"))

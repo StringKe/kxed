@@ -27,7 +27,7 @@ pub(crate) fn render(
     let mut seen_keys: BTreeSet<Vec<String>> = BTreeSet::new();
     if let Some(search) = &area.search {
         let term = area.state.query().search().trim();
-        if !term.is_empty() {
+        if area.state.has_active_search() {
             chips.push(Chip {
                 clear_aria: format!("{clear_word} {}", search.label),
                 label: search.label.clone(),

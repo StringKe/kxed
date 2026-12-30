@@ -136,7 +136,7 @@ fn write_bar(
     let adv_active = filters
         .advanced
         .iter()
-        .filter(|f| f.summary(&area.prepared(**f)).is_some())
+        .filter(|f| area.is_active(**f))
         .count();
     let fields_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         for filter in &filters.basic {

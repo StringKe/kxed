@@ -108,7 +108,7 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let mut controls = Vec::with_capacity(filters.len());
     for filter in filters {
         let prepared = PreparedFilter::new(frame.state, frame.ctx, filter.keys());
-        if filter.summary(&prepared).is_some() {
+        if prepared.is_changed() && filter.summary(&prepared).is_some() {
             active += 1;
         }
         let label = filter.label(&frame.ctx);
@@ -166,7 +166,9 @@ pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let mut tags = Vec::new();
     for filter in &frame.table.toolbar.filters {
         let prepared = PreparedFilter::new(frame.state, frame.ctx, filter.keys());
-        if let Some(text) = filter.indicator(&prepared) {
+        if prepared.is_changed()
+            && let Some(text) = filter.indicator(&prepared)
+        {
             tags.push((text, prepared.clear_url()));
         }
     }

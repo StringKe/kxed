@@ -65,7 +65,7 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     true
 }
 
-/// 一个筛选标签与它的浮层。返回值表示这一维当前是否生效。收起的高级筛选只在生效时露出，已应用的条件不会藏进「展开」。
+/// 一个筛选标签与它的浮层。返回值表示这一维是否与默认值不同。收起的高级筛选有取值时露出，已应用的条件不会藏进「展开」。
 fn write_item(
     area: &FilterArea<'_>,
     index: usize,
@@ -83,7 +83,9 @@ fn write_item(
         Some(_) => None,
         None => filter.idle_summary(&area.ctx),
     };
-    let idle_attr = idle.as_ref().map(|_| "true");
+    // 默认值照常显示，用弱化色，不带清除键。
+    let active = summary.is_some() && applied.is_changed();
+    let idle_attr = (!active).then_some("true");
     let panel_id = format!("{}-{index}", area.id("light-filter"));
     let clear = area.text(&area.texts.clear);
 
@@ -106,11 +108,11 @@ fn write_item(
         .attr("x-ref", TRIGGER_REF)
         .attr("x-bind:aria-expanded", "open ? 'true' : 'false'")
         .attr("x-on:click", "toggle('first')");
-    if summary.is_some() {
+    if active {
         trigger_attrs = trigger_attrs.data("kxed-active", "true");
     }
 
-    let clear_link = summary.as_ref().map(|_| {
+    let clear_link = active.then(|| {
         crate::sdui::close_link(
             format!("{clear} {label}"),
             crate::sdui::Size::Sm,
@@ -158,7 +160,7 @@ fn write_item(
             <div ..&panel_attrs>{&panel_body}</div>
         </div>
     });
-    summary.is_some()
+    active
 }
 
 /// 「展开」与「收起」切换高级筛选，开合存在表格状态里，与查询卡的展开键同一个字段。

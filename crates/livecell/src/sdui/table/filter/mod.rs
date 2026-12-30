@@ -139,6 +139,7 @@ pub trait TableFilter: Send + Sync + 'static {
     /// 展开到 Chips 条上的 `(标签, 值摘要, 清除地址)` 条目；复合条件格可按激活子筛选项拆条。
     fn active_chips(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String, String)> {
         self.summary(filter)
+            .filter(|_| filter.is_changed())
             .map(|value| vec![(self.label(filter.ctx()), value, filter.clear_url())])
             .unwrap_or_default()
     }
@@ -253,7 +254,15 @@ impl<'a> PreparedFilter<'a> {
         self.keys.iter().any(|key| self.value(key).is_some())
     }
 
-    /// 清掉本筛选器全部维度之后的地址。清除走链接而不是按钮：它是可分享、可回退的状态。
+    /// 已生效的取值是否与默认值不同。标签、条数与清除入口只认这种筛选，默认值是页面声明的初始范围。
+    pub fn is_changed(&self) -> bool {
+        let (query, defaults) = (self.state.query(), self.state.defaults());
+        self.keys
+            .iter()
+            .any(|key| query.filter(key) != defaults.filter(key))
+    }
+
+    /// 本筛选器全部维度回到默认值之后的地址。清除走链接而不是按钮：它是可分享、可回退的状态。
     pub fn clear_url(&self) -> String {
         self.state.clear_filters_url(&self.keys)
     }

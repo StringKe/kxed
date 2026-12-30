@@ -144,19 +144,24 @@ impl<'a> FilterArea<'a> {
             .is_some_and(|search| !search.is_empty())
     }
 
+    /// 用户改过、与默认值不同且有取值的筛选。
+    pub(super) fn is_active(&self, filter: &dyn TableFilter) -> bool {
+        let prepared = self.prepared(filter);
+        prepared.is_changed() && filter.summary(&prepared).is_some()
+    }
+
     pub(super) fn advanced_active_count(&self) -> usize {
         self.advanced_search.map_or(0, |search| {
             search
                 .all_filters()
                 .into_iter()
-                .filter(|filter| filter.summary(&self.prepared(*filter)).is_some())
+                .filter(|filter| self.is_active(*filter))
                 .count()
         })
     }
 
     pub(super) fn active_count(&self) -> usize {
-        let search_active =
-            usize::from(self.search.is_some() && !self.state.query().search().trim().is_empty());
+        let search_active = usize::from(self.search.is_some() && self.state.has_active_search());
         let mut seen = std::collections::BTreeSet::new();
         let mut count = search_active;
         for filter in self.filters.iter().map(|f| &**f).chain(
@@ -164,7 +169,7 @@ impl<'a> FilterArea<'a> {
                 .into_iter()
                 .flat_map(AdvancedSearch::all_filters),
         ) {
-            if seen.insert(filter.keys()) && filter.summary(&self.prepared(filter)).is_some() {
+            if seen.insert(filter.keys()) && self.is_active(filter) {
                 count += 1;
             }
         }

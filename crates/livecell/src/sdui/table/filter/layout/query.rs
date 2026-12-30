@@ -81,7 +81,7 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
             .enumerate()
             .filter(|(idx, f)| {
                 is_folded_index(area, *idx, explicit_advanced, visible_quota)
-                    && f.summary(&area.prepared(&***f)).is_some()
+                    && area.is_active(&***f)
             })
             .count()
     } else {
