@@ -141,7 +141,7 @@ function syncDays(root: HTMLElement, value: string) {
   }
 }
 
-// 载体改值（选时刻、Esc 还原）后重画日格；DatePicker 快捷芯片与无 WS 静态演示页下的日格点击兜底，存在 livecell page 时交由服务端 $field.* 接管。
+// 载体改值（选时刻会补上默认日期）后重画日格；DatePicker 快捷芯片与无 WS 静态演示页下的日格点击兜底，存在 livecell page 时交由服务端 $field.* 接管。
 function dateEvent(root: HTMLElement, event: Event) {
   if (!(event.target instanceof Element)) return
   const input = valueCarrier(root)

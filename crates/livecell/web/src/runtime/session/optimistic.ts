@@ -111,7 +111,7 @@ export class OptimisticFields {
     if (value === '') clearRangeTexts(carriers, record)
   }
 
-  // 点选之后控件还会被别的途径改值（选时刻、Esc 还原、移除标签、$set）：用到本地值之前先跟上控件，改回点选前的值就不再有本地改动。
+  // 点选之后控件还会被别的途径改值（选时刻、移除标签、$set）：用到本地值之前先跟上控件，改回点选前的值就不再有本地改动。
   // DOM 更新途中控件里可能是服务端渲染的值，不能当成用户改的。
   #follow() {
     if (this.#morphing) return

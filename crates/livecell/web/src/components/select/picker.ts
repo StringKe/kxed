@@ -3,7 +3,7 @@ import { announceResultsSoon } from '#runtime/ui/announce-results'
 import { FIELD_TOGGLE, nextFieldValue } from '#runtime/dom/optimistic-value'
 import type { KxedBrowser } from '#runtime/behavior/contract'
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { rememberPicker } from './picker-restore'
+import { rememberRange } from './picker-restore'
 import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from './select-sync'
 import { finishLeaveIfStalled, component, emitInput, type AlpineMagics } from '#runtime/behavior/alpine'
 
@@ -106,7 +106,6 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
   let lifetime: AbortController | undefined
   let commit: ReturnType<typeof commitOnClose> | null = null
   let restore: (() => void) | null = null
-  let cancelled = false
   const anyMatches = (scope: HTMLElement) => {
     void self.optionsRevision
     const search = self.search
@@ -180,8 +179,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
         commit?.toggled(Boolean(value))
         const popup = root.querySelector<HTMLElement>(POPUPS)
         if (value) {
-          cancelled = false
-          restore = root.classList.contains('kxed-date-picker') ? rememberPicker(root, kxed) : null
+          restore = root.hasAttribute('data-livecell-date-range') ? rememberRange(root) : null
           floating?.stop(true)
           floating = attachFloating(findAnchor(root), popup)
           const enterPopup = (panel: HTMLElement) => {
@@ -231,8 +229,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
         if (!left && (!active || active === document.body || popup?.contains(active))) {
           ;(root.querySelector<HTMLElement>('.kxed-select-search-input') ?? root.querySelector<HTMLElement>(TRIGGERS))?.focus()
         }
-        // 区间只选了起点就收起也算取消。放在归还焦点之后：重画月历会移除当前聚焦的日格。
-        if (restore && (cancelled || root.dataset.kxedRangePhase === 'picking')) restore()
+        // 点选即写入，收起都保留当前值；只有区间单选了起点不成有效值，收起时还原。放在归还焦点之后：重画月历会移除当前聚焦的日格。
+        if (root.dataset.kxedRangePhase === 'picking') restore?.()
         restore = null
         finishLeaveIfStalled(popup)
       })
@@ -259,7 +257,6 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser) {
       }
       event.stopPropagation()
       if (event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
-      cancelled = true
       self.open = false
     },
     listId() {

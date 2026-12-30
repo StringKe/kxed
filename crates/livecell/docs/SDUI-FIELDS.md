@@ -517,7 +517,7 @@ fn dates(value: String) {
   - 按钮右侧没有默认图标，需要时用 `suffix`。
 - **显示格式** 显示文字由服务端按时间显示规则生成：`DateTimePicker` 显示 `2026-09-05 14:30`（`T` 换成空格，`Z` 显示为 `UTC`），`DatePicker` 与 `TimePicker` 原样显示值，`RangePicker` 显示「开始 至 结束」，空的一端显示 `start_placeholder`/`end_placeholder`。浏览器本地选值时用同一规则改写文字。
 - **禁用与只读** 禁用的按钮带 `disabled`，套字段外壳的禁用外观。只读的按钮带 `data-kxed-readonly="true"`，外观不变、光标恢复默认，点击不打开浮层。
-- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。Esc 关闭浮层，值还原成打开前的值，焦点回到按钮。区间只选了起点就收起也还原。
+- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。点选当下就写入值，按 Esc 与点面板外都只关闭浮层、保留已选的值，按 Esc 后焦点回到按钮。区间只选了起点就收起时，两端还原成打开前的值。
 - **读屏** 按钮名称是字段名接当前值，浮层是同名对话框。日历是 `grid`，选中态在单元格上，日期按钮的名称是带星期的完整日期，今天带 `aria-current="date"`。时、分、秒列是有名称的 `listbox`。
   - 每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天、第一个可用的顺序取。时间列没有「今天」这一档。
   - 「今天」按页面设置的查看者时区算。页面没设时，服务端先按 UTC 标，浏览器再按本地时区改标日面板和区间月历。
@@ -526,7 +526,7 @@ fn dates(value: String) {
   - 日面板首尾用相邻月份的日期补满整周，这些格子标 `data-kxed-outside`，可以点选。周末格子标 `data-weekend`。
   - 年面板列本十年的 10 年。
   - `DatePicker` 选日发 `$field.select`，声明了 `live()` 时改发 `field:{name}` 更新，组件能收到。`DateTimePicker` 选日发 `$field.date`。日面板翻月发 `$field.prev`/`$field.next`，月、年面板翻页发 `$field.select`。
-- **时间面板** 只有时、分（步长小于 60 秒时加秒）数字列与快捷项，点面板外或按 Esc 关闭。
+- **时间面板** 只有时、分（步长小于 60 秒时加秒）数字列与快捷项，没有确定按钮，点面板外或按 Esc 关闭，已选的时刻保留。
 - **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`。
 - **限制可选日期** `disabled_dates` 传一组 `YYYY-MM-DD`，这些日期不能点选。`first_day_of_week(n)` 设每周第一列，1 是周一，7 是周日。
 - **快捷值与秒** `datalist` 在面板顶部放几个可直接点选的值。时间默认按分钟选，`with_seconds()` 打开秒，`without_seconds()` 去掉秒。
