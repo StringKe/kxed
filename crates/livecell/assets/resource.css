@@ -265,6 +265,53 @@
     gap: var(--kxed-space-2);
   }
 
+  /* 弹窗打开后移到 body 末端，原处只剩外层，不占页面的行距。 */
+  .kxed-secret-reveal-scope {
+    display: contents;
+  }
+
+  /* 弹窗大字形态：密钥居中、折行不滚动，字号按服务端标的长度档位取，复制键在行尾居中。 */
+  .kxed-secret-reveal-panel {
+    gap: var(--kxed-space-3);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+
+    & > * {
+      flex: none;
+    }
+
+    & .kxed-code-pre {
+      /* 两侧都让出复制键的宽度，文字才居中。 */
+      padding: var(--kxed-space-4) calc(var(--kxed-space-3) * 2 + var(--kxed-icon-button-md));
+      font-size: var(--kxed-font-size-md);
+      font-weight: var(--kxed-font-weight-bold);
+      font-variant-ligatures: none;
+      text-align: center;
+      white-space: pre-wrap;
+    }
+
+    & [data-kxed-secret-length="medium"] .kxed-code-pre {
+      font-size: var(--kxed-font-size-h3);
+      line-height: var(--kxed-line-height-h3);
+    }
+
+    & [data-kxed-secret-length="short"] .kxed-code-pre {
+      font-size: var(--kxed-font-size-h1);
+      line-height: var(--kxed-line-height-h1);
+      letter-spacing: 0.04em;
+    }
+
+    & .kxed-code-block > [data-kxed-copy-button] {
+      top: 50%;
+      inset-inline-end: var(--kxed-space-3);
+      translate: 0 -50%;
+    }
+
+    & > .kxed-modal-footer {
+      margin-top: 0;
+    }
+  }
+
   .kxed-resource-feedback {
     display: grid;
     gap: var(--kxed-space-3);

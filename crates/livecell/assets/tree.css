@@ -57,6 +57,14 @@
   /* 原因占满一行时方向名按词折，不被面板的 overflow-wrap 拆成一字一行。 */
   .kxed-menu-item:has(> .kxed-tree-move-reason) {
     overflow-wrap: normal;
+
+    & > .kxed-menu-label {
+      min-width: min-content;
+    }
+    & > .kxed-tree-move-reason {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   }
 
   .kxed-tree-item {

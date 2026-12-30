@@ -184,6 +184,15 @@
       }
     }
 
+    /* 带徽章的项文字折行，徽章不被挤出去。 */
+    &.kxed-button:has(> .kxed-action-badge) {
+      white-space: normal;
+
+      & > .kxed-action-badge {
+        flex: none;
+      }
+    }
+
     &:is(:disabled, [aria-disabled="true"]) {
       color: var(--kxed-disabled-color);
       cursor: not-allowed;

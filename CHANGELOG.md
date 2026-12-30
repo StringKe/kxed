@@ -217,6 +217,8 @@
   - **拨号发现与多副本并发扇出**：`MeshPeerConfig` 新增 `dial_mode`（`MeshDialMode::Failover` / `All`，后者对静态 IP 与 DNS 全记录 A/AAAA 各自建链并按 `mesh.dns_refresh_interval` 周期对账，单 peer 总上限 `MAX_PEER_TOTAL_CONNECTIONS = 64`）；`MeshClient` 新增 `instances() -> Vec<MeshInstanceInfo>`；`MeshPeerClient` 新增无 Ack 并发扇出 `broadcast` 与 `.concurrency(1..=256)`（默认 `DEFAULT_BROADCAST_CONCURRENCY = 16`），`broadcast` / `broadcast_all` 共享截止预算、自动跳过排水实例并在 `MeshBroadcastReport` 中报告 `skipped_draining`、`has_failures()` 与 `is_partial()`；新增指标 `kxed_mesh_rejects_total`、`kxed_mesh_sessions_evict_total` 与 `kxed_mesh_broadcast_failure_total`。
   - **上层同步多副本扇出**：`AuthSyncHub::broadcast_invalidation` 升级为并发扇出全部在线健康副本并返回 `AuthzInvalidationReport`（含 `AuthzInvalidationFailure`）；`FlySwitcherHub::publish_entries` 升级为并发扇出并返回 `SwitcherPublishReport`（含 `SwitcherPublishFailure`）；无状态 SSO `HubRevocationBroadcaster` 升级为 `broadcast` 全副本推送。详见[应用间通信](crates/plugins/docs/MESH.md)。
 
+- **图表可以声明数值格式（`kxed-livecell`：`sdui`、`web`）**。`ChartWidget::number_format(ChartNumberFormat)` 把千分位数字、固定小数位、百分比或金额写进数值轴刻度、悬停提示、数据标签与图下数据表，金额的喂数单位与写法同 `MoneyColumn`。原始选项有多条数值轴时用 `axis_number_format` 分别指定。没有声明时输出不变。用法见[图表的数值格式](crates/livecell/docs/SDUI-CHARTS.md#图表的数值格式)。
+- **一次性密钥可以用弹窗大字显示（`kxed-livecell`、`kxed`：`fly`）**。`OneTimeSecret::modal()` 把页面顶部的卡片换成居中弹窗，密钥用大号等宽字居中，过长时换小字号并折行，适合要念给别人或抄写的访问码。弹窗只能点确认按钮关闭，按 Esc 与点遮罩会被拦下。缺省仍是卡片，输出不变。`is_modal()` 供自己转存 `OneTimeSecret` 的应用一起保存。用法见[一次性展示密钥](crates/livecell/docs/FLY.md#一次性展示密钥)。
 - **Fly 资源页面级操作结果提示（`kxed-livecell`、`kxed`：`fly`）**。新增 `ResourceFeedbackStore`、`ACTION_DISMISS_FEEDBACK`、`DEFAULT_FEEDBACK_TTL`、`MAX_PENDING_FEEDBACKS` 与 `ResourceContract::feedback()`，将 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form` 与 `on_form_change` 写入的 `Alert` 绑定到当前操作者会话及本次操作/挂载的一次性结果编号，在新建、编辑、详情、列表及内嵌关联子表页面顶部持久显示（可跨新建保存后的站内跳转与 `_kxed_result` 整页重载传递，不跨用户、会话或标签页泄漏），直到用户关闭或执行下一次写操作；写入页面级提示后自动跳过通用默认成功通知，并自动滚入视口。用法见[页面级操作结果提示](crates/livecell/docs/FLY.md#页面级操作结果提示)。
 - **框架内部表的中文注释（MySQL / TiDB）**。领域事件三表、状态机两表、账户会话两表、OAuth 身份绑定表、审计日志表与迁移记录表的建表语句带上简体中文表、列与索引注释；已有库经新增的幂等迁移与启动探测合并补齐表与列注释（保留已有索引不删建，仅在声明索引缺失时补建带注释索引），其它方言不写注释。设置与功能开关、动态翻译、SQL 缓存、通知、会话存储、可靠推送、汇总账本、检索同步、Webhook outbox 与入站去重、交付制品、Passkey、授权引擎与 OAuth 服务端各表同样补齐，新增的注释迁移以 `m20261220_` 开头，需要并入应用 `Migrator::migrations()` 的模块迁移数随之加一。
 - **CloudFront KeyValueStore 客户端与 SigV4A 签名（`kxed-plugins`、`kxed`：`cloudfront`、`aws-sigv4a`）**。`CloudFrontKvsClient` 按 KVS ARN 读、列、写、删键，`put_key_latest`、`delete_key_latest` 自动取最新 `ETag` 并在被抢先时重试一次；`AwsSigV4aSigner` 按 AWS SDK 的派生规则生成 ECDSA P-256 签名。`CloudFrontError::is_stale_etag()` 也识别 KeyValueStore 的 `ConflictException`。
@@ -589,6 +591,7 @@
 
 #### 后台页面与表单
 
+- **列表页的统计卡与图表可以排到筛选下面（`kxed-livecell`：`fly`）**。`ListPage::header_widgets_below_filters()` 把 `header_summary` / `header_widgets` 的部件放到页签与筛选之后、表格之前，适合先选条件再看指标的报表页。缺省位置不变。
 - **富文本字段支持 HTML 模式、正文图片和站内链接目标（`kxed-livecell`：`sdui`）**。用法见[富文本正文](crates/livecell/docs/SDUI-FIELDS.md#富文本正文)。
   - 模式：最上面一行切换「富文本 | HTML」，一次只显示一种，两边改的是同一份 HTML。不编辑时正文逐字节不变。
   - 选项：`RichText::options` 收 Jodit 的全部原生选项，`preset(RichTextPreset)` 选默认行为。`LivecellRuntime::set_rich_text_defaults(RichTextDefaults)` 登记应用级默认，页面脚本可以定义 `window.kxedRichTextSetup` 处理函数型选项。
@@ -1664,6 +1667,10 @@
 
 ### 修复
 
+- **筛选变化后图表不再变成灰色占位（`kxed-livecell`：`web`）**。服务端只下发变化区域时，浏览器此前没有跳过 `data-livecell-ignore` 节点，列表页表头、仪表盘和自定义页里的图表与其他 `JsIsland` 控件会被清空，刷新整页才恢复。流式列表已有的项和还没送达的隐藏字段值也会丢。现在区域更新与整页更新保留同样的内容。
+- **图表的「查看数据」展开后不再盖住下面的内容（`kxed-livecell`：`web`）**。数据表留在文档流里往下推，点别处或按 Esc 不会收起。
+- **漏斗图的阶段标签不再压字（`kxed-livecell`：`sdui`）**。标签此前画在图形里，数值小的阶段放不下。现在阶段名与数值在图形左侧排成一列，窄容器里也完整显示。
+- **筛选停在默认值时不再算「已筛选」（`kxed-livecell`：`sdui`、`fly`）**。`table_defaults()` 给筛选声明默认值后，空表此前一直显示「没有匹配的记录」，资源的 `empty_description` 用不上，默认值还显示成已生效条件标签。现在只有与默认值不同的取值才算。「清除筛选」、单个标签的清除键和 `clear_filters_url` / `clear_all_filters_url` 改为回到默认值，此前会把默认值一起清掉。要看默认范围之外的数据，在筛选控件里改选。
 - **第三方登录接管未验证邮箱的账号时，撤销它的全部凭据（`kxed-plugins`：`identity`）**。此前只撤销密码和会话，账号里原有的两步验证、Passkey 和 API key 仍然有效。
 - **来源会话失效后，它签发的换票不能再用（`kxed-plugins`：`identity`）**。`exchange_session_ticket` 与 `/session/exchange` 此前不查来源会话，登出或紧急吊销前签的票据在有效期内仍能换出新会话。现在返回 `invalid_login_challenge`（HTTP 401）。
 - **恢复账号时逐条检查再注册策略（`kxed-plugins`：`identity`）**。同一标识先后在几个 Realm 删除过时，`reopen_erased_account` 此前只看第一条记录。现在任一被删账号的策略是 `Forbid` 就返回 `identity_retired`。
@@ -1675,7 +1682,7 @@
 - **品牌位、可关闭页签与小按钮的读屏名称和点击区（`kxed-livecell`：`sdui`、`web`）**。`Brand` 的名称隐藏时改用隐藏文字，不再写 `aria-label`，logo 里的文字计入可访问名。有可关闭页签的 `Tabs`，`role="tablist"` 移到页签条之后的 `.kxed-sr-only` 元素上；`.kxed-tab-list` 不再带这个角色，按它查找的样式或测试要改。`Select` 清除键（`xs`、`sm`）与 `JsonView` 复制键放大到 24px，图标大小不变。
 - **按 Esc 关不掉弹窗或抽屉时给出提示（`kxed-livecell`：`sdui`、`web`）**。有未保存改动或设了不许 Esc 关闭时，通知区显示原因；自带语言文件的应用补 `livecell-escape-blocked-unsaved`、`livecell-escape-blocked-locked`。
 - **版本回滚确认改用表单确认弹窗（`kxed-livecell`：`fly`）**。对话框与确认键有名称，打开后焦点进弹窗，Esc 或取消后归还。
-- **日期、时间与区间选择器能用读屏和键盘完成（`kxed-livecell`：`sdui`、`web`）**。触发按钮读出字段名与当前值，浮层是有名称的对话框，日历是 `grid` 且日期名称完整，时间列是有名称的 `listbox` 并在打开时获得焦点，Esc 还原打开前的值。样式或测试按日期按钮的 `aria-selected` 匹配的，改匹配单元格。
+- **日期、时间与区间选择器能用读屏和键盘完成（`kxed-livecell`：`sdui`、`web`）**。触发按钮读出字段名与当前值，浮层是有名称的对话框，日历是 `grid` 且日期名称完整，时间列是有名称的 `listbox` 并在打开时获得焦点，按 Esc 收起后焦点回到触发按钮、已选的值保留。区间只选了起点就收起时还原。样式或测试按日期按钮的 `aria-selected` 匹配的，改匹配单元格。
 - **资源列表的表格有了名称，账户页令牌吊销键带令牌名（`kxed-livecell`：`sdui`、`fly`，`kxed-plugins`）**。没有 `caption` 时表格与滚动区取页头标题。
 - **近期验证输错密码计入账户退避（`kxed-plugins`：`identity`）**。`POST /api/auth/recent-auth/confirm` 原先不计失败次数，现在与改密入口一致，触发限次时返回 429。
 - **账户登录退避告警可以触发（`kxed-plugins`：`identity`）**。新增指标 `kxed_identity_login_limit_saturation_total{limit="account"}`；查询无人导出指标的 `KxedFlyLoginLimitSaturated` 改为 `KxedIdentityLoginLimitSaturated`，按告警名配置的路由与静默要同步改。

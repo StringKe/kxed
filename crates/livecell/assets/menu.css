@@ -84,6 +84,7 @@
       background: var(--kxed-menu-item-hover);
     }
     & .kxed-action-badge {
+      flex: none;
       margin-inline-start: auto;
     }
   }
@@ -154,6 +155,11 @@
           margin-inline-start: var(--kxed-space-2);
         }
       }
+    }
+
+    /* 带徽章的项要保持 flex 才能把徽章推到行尾，文字改为折行，徽章不被挤出去。 */
+    &.kxed-button:has(> .kxed-action-badge) {
+      white-space: normal;
     }
 
     /* 悬停与键盘焦点各管各的：鼠标点开菜单后没有项带焦点底色，悬停时也只有一处高亮。 */
