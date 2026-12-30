@@ -3,7 +3,7 @@
 
 use futures_util::future::join_all;
 use kxed_core::http::response::Response;
-use kxed_livecell::fly::account::AccountPage;
+use kxed_livecell::fly::account::{AccountForm, AccountPage};
 pub use kxed_livecell::hooks::{
     AccountHook, HookAccountPageKind as AccountPageKind, OverrideHookMode,
 };
@@ -87,6 +87,15 @@ impl AccountPageCtx {
     /// 当前请求的 `return_to` 目标路径（若存在）。
     pub fn return_to(&self) -> Option<&str> {
         self.0.return_to.as_deref()
+    }
+
+    /// 异步钩子里画账户表单卡片，带本页的 CSRF 与语言；`key` 须在页面内唯一，规则同 `AccountForm::render_card_to`。
+    pub fn form_card(
+        &self,
+        key: &str,
+        form: AccountForm,
+    ) -> impl RenderSsr + Send + 'static + use<> {
+        form.into_card(key, self.csrf(), self.locale())
     }
 }
 

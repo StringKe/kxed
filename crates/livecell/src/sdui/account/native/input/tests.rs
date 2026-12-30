@@ -132,6 +132,27 @@ fn tooltip_renders_a_labelled_question_mark_instead_of_visible_text() {
     assert!(!doc.contains("class=\"kxed-helper\""), "{doc}");
 }
 
+#[test]
+fn length_limits_reach_the_input() {
+    let doc = AccountPage::new("Sign in")
+        .form(
+            AccountForm::new("/login", "Sign in")
+                .input(
+                    AccountInput::text("username", "Username", "")
+                        .min_length(3)
+                        .max_length(32),
+                )
+                .input(AccountInput::text("nickname", "Nickname", "")),
+        )
+        .document("csrf");
+    let username = tag_containing(&doc, "name=\"username\"");
+    assert!(username.contains("minlength=\"3\""), "{username}");
+    assert!(username.contains("maxlength=\"32\""), "{username}");
+    let nickname = tag_containing(&doc, "name=\"nickname\"");
+    assert!(!nickname.contains("minlength"), "{nickname}");
+    assert!(nickname.contains("maxlength=\"4096\""), "{nickname}");
+}
+
 fn tag_containing<'a>(doc: &'a str, needle: &str) -> &'a str {
     let idx = doc
         .find(needle)

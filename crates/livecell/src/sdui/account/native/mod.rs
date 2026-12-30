@@ -85,17 +85,31 @@ impl AccountForm {
     }
 
     /// 在 `AccountHook` 槽位里渲染与内置账户卡片同标记的表单卡片（`section.kxed-account-card`），原生 POST 到 `action` 并带 CSRF；CSRF 与语言取自 hook 上下文。
-    /// `key` 区分同页的多张卡片，参与 `id` 与字段 id 的生成，须在页面内唯一。
+    /// `key` 区分同页的多张卡片，参与 `id`、`data-section` 与字段 id 的生成，须在页面内唯一。
     /// 在 `AccountHook` 以外的槽位调用会 panic。
     pub fn render_card_to(&self, key: &str, hook: &RenderHookCtx<'_>, sink: &mut RenderSink<'_>) {
         let HookPayload::Account { csrf, .. } = *hook.payload() else {
             panic!("AccountForm::render_card_to 只能在 AccountHook 槽位里调用");
         };
-        let lang = hook.locale().to_string();
+        self.card_to(key, csrf, &hook.locale().to_string(), sink);
+    }
+
+    /// 与 `render_card_to` 同一张卡片，供拿不到 hook 上下文的异步渲染使用：CSRF 与语言由调用方给出。
+    pub fn into_card(
+        self,
+        key: &str,
+        csrf: &str,
+        lang: &str,
+    ) -> impl RenderSsr + Send + 'static + use<> {
+        let (key, csrf, lang) = (key.to_owned(), csrf.to_owned(), lang.to_owned());
+        Lazy::new(move |sink: &mut RenderSink<'_>| self.card_to(&key, &csrf, &lang, sink))
+    }
+
+    fn card_to(&self, key: &str, csrf: &str, lang: &str, sink: &mut RenderSink<'_>) {
         let id = format!("kxed-account-card-{key}");
         view! {
-            <section class="kxed-account-card" id={&id}>
-                {Lazy::new(|s| self.render_to(csrf, key, &lang, None, s))}
+            <section class="kxed-account-card" id={&id} data-section={key}>
+                {Lazy::new(|s| self.render_to(csrf, key, lang, None, s))}
             </section>
         }
         .render_to(sink);

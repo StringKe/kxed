@@ -20,6 +20,8 @@ pub struct AccountInput {
     helper: Option<String>,
     tooltip: Option<String>,
     error: Option<String>,
+    min_length: Option<usize>,
+    max_length: Option<usize>,
 }
 
 /// 输入项缺省可选，与 schema 字段同向，必填项写 `.required()`。
@@ -45,6 +47,8 @@ impl AccountInput {
             helper: None,
             tooltip: None,
             error: None,
+            min_length: None,
+            max_length: None,
         }
     }
 
@@ -81,6 +85,10 @@ impl AccountInput {
         /// 未显式调用时，非密码框且 `autocomplete="off"` 的普通输入默认自动忽略。
         with_ignore_password_manager(ignore: bool) => ignore_password_manager = Some(ignore);
         required() => required = true;
+        /// 浏览器端的长度校验；只拦正常提交，服务端仍须自行校验。
+        min_length(value: usize) => min_length = Some(value);
+        /// 缺省上限为 4096。
+        max_length(value: usize) => max_length = Some(value);
         autofocus() => autofocus = true;
         /// 密码输入显示可访问的显隐切换按钮。
         revealable() => revealable = true;
@@ -122,7 +130,10 @@ impl AccountInput {
             .attr("name", &self.name)
             .attr("id", &id)
             .attr("autocomplete", &self.autocomplete)
-            .attr("maxlength", "4096");
+            .attr("maxlength", self.max_length.unwrap_or(4096).to_string());
+        if let Some(min_length) = self.min_length {
+            input = input.attr("minlength", min_length.to_string());
+        }
         if let Some(inputmode) = &self.inputmode {
             input = input.attr("inputmode", inputmode);
         }

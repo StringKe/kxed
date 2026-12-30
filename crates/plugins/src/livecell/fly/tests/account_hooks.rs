@@ -11,10 +11,11 @@ use kxed_core::http::Router;
 use kxed_core::http::StatusCode;
 use kxed_core::http::response::IntoResponse;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::RenderCtx;
+use kxed_livecell::fly::account::{AccountForm, AccountInput};
 use kxed_livecell::hooks::{
     HookAmbient, HookScope, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
 };
+use kxed_livecell::{Locale, RenderCtx};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -67,6 +68,59 @@ async fn async_and_sync_hooks_merge_by_weight_and_seq() {
         },
     );
     assert_eq!(html, "[sync-w-10][async-w0][sync-w10][async-w20]");
+}
+
+#[tokio::test]
+async fn async_hook_form_card_matches_sync_hook_card() {
+    fn form() -> AccountForm {
+        AccountForm::new("/account/username", "Save")
+            .heading("Username")
+            .input(
+                AccountInput::current_password("current_password", "Password")
+                    .required()
+                    .min_length(3),
+            )
+    }
+    let mut async_reg = AsyncAccountHookRegistry::new();
+    async_reg.register(
+        AccountHook::PageAfter,
+        HookScope::AccountPage(AccountPageKind::Profile),
+        0,
+        |ctx| async move { Some(ctx.form_card("username", form())) },
+    );
+    let mut sync_reg = RenderHookRegistry::new();
+    sync_reg.add(RenderHookRegistration::new(
+        AccountHook::PageAfter,
+        |hook, sink| form().render_card_to("username", hook, sink),
+    ));
+
+    let ambient = HookAmbient::new().with_account_page(AccountPageKind::Profile);
+    let page_ctx = crate::livecell::fly::AccountPageCtx::new(
+        Arc::from("/account"),
+        None,
+        "zh-CN",
+        "csrf-9",
+        None,
+    );
+    let pre = async_reg.pre_render(&ambient, &page_ctx).await;
+
+    let zh = Locale::parse("zh-CN").unwrap();
+    let runtime = RenderHookRuntime::new(&sync_reg, ambient);
+    let ctx = RenderCtx::new("test", 0)
+        .with_locale(&zh, None)
+        .with_hook_runtime(runtime);
+    let (sync_html, _) = ctx.render_hook_string(
+        AccountHook::PageAfter,
+        kxed_livecell::hooks::HookPayload::Account {
+            base: "/account",
+            csrf: "csrf-9",
+        },
+    );
+    assert!(
+        sync_html.contains("data-section=\"username\""),
+        "{sync_html}"
+    );
+    assert_eq!(pre[0].html, sync_html);
 }
 
 #[tokio::test]

@@ -210,6 +210,7 @@ fn hook_renders_form_card_with_builtin_markup_and_csrf() {
 
     for needle in [
         "class=\"kxed-account-card\" id=\"kxed-account-card-rename\"",
+        "data-section=\"rename\"",
         "action=\"/account/rename\"",
         "name=\"csrf\" value=\"csrf-9\"",
         "kxed-field",
