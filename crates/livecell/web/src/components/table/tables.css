@@ -393,6 +393,23 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 多币种金额按行内排版，对齐沿用单元格的 text-align；币种之间的空格就是间距与换行点，加宽用 word-spacing。 */
+  .kxed-multi-money {
+    /* 数值列的单元格不折行，这里要放开，放不下时按币种换行。 */
+    white-space: normal;
+    word-spacing: var(--kxed-space-3);
+
+    & > .kxed-money-value {
+      display: inline-block;
+      white-space: nowrap;
+      word-spacing: normal;
+    }
+
+    &[data-stacked] > .kxed-money-value {
+      display: block;
+    }
+  }
+
   /* 空容器与包装层不产生盒子。 */
   .kxed-table-action-bar-slot {
     display: contents;

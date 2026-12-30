@@ -368,6 +368,13 @@ fn multi_money_column_and_entry_format_each_currency_independently_without_mixin
     let html = render_to_string(|sink| col.cell(&prepared, sink));
 
     assert!(html.contains("class=\"kxed-multi-money\""), "{html}");
+    // 读屏与复制按币种分开：列表项之间留一个空格
+    let plain = crate::sdui::strip_kx_anchors(&html);
+    assert!(
+        plain.contains("role=\"list\"") && plain.matches("role=\"listitem\"").count() == 2,
+        "{plain}"
+    );
+    assert!(plain.contains("</span> <span"), "{plain}");
     assert!(
         html.contains("data-kxed-currency=\"INR\"") && html.contains("₹120.00"),
         "{html}"

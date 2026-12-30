@@ -126,10 +126,14 @@ impl MultiMoneyDisplay {
         sink.render(view! {
             <span
                 class="kxed-multi-money"
+                role="list"
                 data-stacked={stacked}
                 data-infolist={infolist_attr}
             >
                 @for (idx, item) in items.iter().enumerate() key=idx {
+                    @if idx > 0 {
+                        {" "}
+                    }
                     {render_multi_item(item, colored)}
                 }
             </span>
@@ -172,6 +176,7 @@ fn render_multi_item(item: &MultiMoneyItem, colored: bool) -> impl View {
     view! {
         <span
             class={&class}
+            role="listitem"
             data-kxed-currency={code}
             data-kxed-money-sign={sign_state}
             data-kxed-money-zero-placeholder={zero_placeholder}
