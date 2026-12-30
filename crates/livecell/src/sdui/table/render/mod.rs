@@ -150,6 +150,9 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         hooks::render(&frame, TableHook::FilterIndicatorsBefore, s);
         toolbar::indicators(&frame, s);
         hooks::render(&frame, TableHook::FilterIndicatorsAfter, s);
+        if let Some(below) = &table.toolbar.below {
+            below.render(&frame.ctx, s);
+        }
         action_bar::render(&frame, false, s);
         hooks::render(&frame, TableHook::ContentBefore, s);
         scroll_region(&frame, s);
@@ -201,6 +204,9 @@ fn collect_fields(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>
     }
     if let Some(source) = &table.toolbar.actions {
         source.get(ctx).render(ctx, sink);
+    }
+    if let Some(below) = &table.toolbar.below {
+        below.render(ctx, sink);
     }
     if let Some(source) = &table.rows.bulk_actions {
         source.get(ctx).render(ctx, sink);

@@ -204,7 +204,7 @@ impl<R: ResourceContract> ListPage<R> {
         if let Some(back) = self.back_link() {
             table = table.forbidden_actions([back.variant_default()]);
         }
-        let table = self.apply_inline_editability(table);
+        let table = self.place_header_widgets(self.apply_inline_editability(table));
         // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
         let deletable =
             self.resource.supports_delete() && self.any_row_allows(ResourceOperation::Delete);

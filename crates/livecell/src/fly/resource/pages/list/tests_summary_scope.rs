@@ -123,6 +123,51 @@ impl ResourceContract for SummaryScopeRes {
 }
 
 #[tokio::test]
+async fn header_widgets_move_below_tabs_and_filters_only_when_asked() {
+    for below in [false, true] {
+        let runtime = LivecellRuntime::default();
+        runtime
+            .page("/orders", move || {
+                let page = ListPage::make(SummaryScopeRes::new()).header_summary(|_, _, query| {
+                    let region = query.filter("region").cloned().unwrap_or(Value::Null);
+                    async move { Ok(vec![Stat::make("Scope", format!("in-{region}"))]) }
+                });
+                match below {
+                    true => page.header_widgets_below_filters(),
+                    false => page,
+                }
+            })
+            .expect("register page");
+        let mut page = runtime
+            .test("/orders", Viewer::anonymous())
+            .await
+            .expect("mount");
+        page.assert_see("in-null");
+        for region in ["us", "eu"] {
+            page.set("field:$table.orders.f_region", json!(region))
+                .sync()
+                .await
+                .expect("filter");
+            page.assert_see(&format!("in-\"{region}\""));
+            let html = page.html();
+            let at = |needle: &str| {
+                assert_eq!(html.matches(needle).count(), 1, "{needle}: {html}");
+                html.find(needle).expect(needle)
+            };
+            let widgets = at("data-kxed-header-widgets=\"true\"");
+            let tabs = at("class=\"kxed-table-tabs\"");
+            let filters = at("class=\"kxed-bar-filter\"");
+            let rows = at("class=\"kxed-table-scroll\"");
+            let expected = match below {
+                true => [tabs, filters, widgets, rows],
+                false => [widgets, tabs, filters, rows],
+            };
+            assert!(expected.is_sorted(), "{html}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn pagination_sort_and_per_page_skip_summary_while_scope_mutation_and_refresh_rerun() {
     let res = SummaryScopeRes::new();
     let summary_calls = Arc::new(AtomicUsize::new(0));

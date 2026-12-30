@@ -26,6 +26,7 @@ pub(crate) struct TableToolbar {
     pub size: Size,
     pub extra: Option<SchemaSlot>,
     pub actions: Option<SchemaSource>,
+    pub below: Option<SchemaSlot>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
     pub filters_layout_explicit: bool,
@@ -70,6 +71,7 @@ impl TableToolbar {
             size: Size::Sm,
             extra: None,
             actions: None,
+            below: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Bar,
             filters_layout_explicit: false,
@@ -148,6 +150,13 @@ impl Table {
     #[cfg(feature = "fly")]
     pub(crate) fn toolbar_actions(mut self, schema: impl IntoSchema) -> Self {
         self.toolbar.actions = Some(schema.into_schema());
+        self
+    }
+
+    /// Fly 列表页放在页签与筛选之后、批量操作条与表格之前的内容。
+    #[cfg(feature = "fly")]
+    pub(crate) fn below_filters(mut self, content: impl IntoSchemaSlot) -> Self {
+        self.toolbar.below = Some(content.into_schema_slot());
         self
     }
 

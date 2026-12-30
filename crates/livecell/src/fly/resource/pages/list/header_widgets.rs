@@ -2,10 +2,13 @@
 
 use super::ListPage;
 use crate::fly::resource::{ResourceContract, ResourceError};
+use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{
-    ComponentFuture, RenderCtx, SchemaComponentExt, Stat, StatWidget, TableQuery, Viewer, Widgets,
+    ComponentFuture, RenderCtx, RenderSink, RenderSsr, SchemaComponentExt, Stat, StatWidget, Table,
+    TableQuery, Viewer, Widgets,
 };
 use std::future::Future;
+use std::sync::Arc;
 
 type WidgetsLoader<R> = Box<
     dyn for<'a> Fn(
@@ -19,8 +22,9 @@ type WidgetsLoader<R> = Box<
 
 pub(super) struct HeaderWidgetsState<R> {
     loader: Option<WidgetsLoader<R>>,
-    widgets: Option<Widgets>,
+    widgets: Option<Arc<Widgets>>,
     last_query: Option<TableQuery>,
+    below_filters: bool,
 }
 
 impl<R> Default for HeaderWidgetsState<R> {
@@ -29,6 +33,7 @@ impl<R> Default for HeaderWidgetsState<R> {
             loader: None,
             widgets: None,
             last_query: None,
+            below_filters: false,
         }
     }
 }
@@ -48,7 +53,7 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
             return;
         };
         match loader(resource, viewer, query).await {
-            Ok(widgets) if !widgets.is_empty() => self.widgets = Some(widgets),
+            Ok(widgets) if !widgets.is_empty() => self.widgets = Some(Arc::new(widgets)),
             Ok(_) | Err(_) => self.widgets = None,
         }
         self.last_query = Some(query.clone());
@@ -128,23 +133,49 @@ impl<R: ResourceContract> ListPage<R> {
             .await;
     }
 
+    /// 部件改排在页签与筛选之后、表格之前，适合先选条件再看指标与图表的报表页。缺省在页签与筛选上面。
+    pub fn header_widgets_below_filters(mut self) -> Self {
+        self.header_widgets.below_filters = true;
+        self
+    }
+
+    fn visible_header_widgets(&self, below_filters: bool) -> Option<HeaderWidgets> {
+        if self.header_widgets.below_filters != below_filters
+            || self.error.is_some()
+            || self.trash
+            || self.table.has_missing_filter_ref()
+        {
+            return None;
+        }
+        self.header_widgets.widgets.clone().map(HeaderWidgets)
+    }
+
     pub(super) fn render_header_widgets<'a>(
         &'a self,
         ctx: RenderCtx<'a>,
-    ) -> Option<impl kxed_view::View + 'a> {
-        if self.error.is_some() || self.trash || self.table.has_missing_filter_ref() {
-            return None;
+    ) -> Option<impl RenderSsr + 'a> {
+        let widgets = self.visible_header_widgets(false)?;
+        Some(crate::Lazy::new(move |sink: &mut RenderSink<'_>| {
+            widgets.render_schema(&crate::sdui::resource::closure_ctx(&ctx), sink);
+        }))
+    }
+
+    pub(super) fn place_header_widgets(&self, table: Table) -> Table {
+        match self.visible_header_widgets(true) {
+            Some(widgets) => table.below_filters(widgets),
+            None => table,
         }
-        let widgets = self
-            .header_widgets
-            .widgets
-            .as_ref()
-            .filter(|w| !w.is_empty())?;
-        let closure_ctx = crate::sdui::resource::closure_ctx(&ctx);
-        Some(kxed_view::view! {
+    }
+}
+
+struct HeaderWidgets(Arc<Widgets>);
+
+impl SchemaComponent for HeaderWidgets {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        sink.render(kxed_view::view! {
             <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
-                {widgets.view_in(&closure_ctx)}
+                {self.0.view_in(ctx)}
             </div>
-        })
+        });
     }
 }
