@@ -12,6 +12,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 缩字号按自身宽度算，横排里要占满余下的宽度，否则尺寸容器的宽度是 0。 */
+  .kxed-stat-value-row > .kxed-stat-amounts {
+    flex: 1;
+  }
+
   .kxed-stat-prefix,
   .kxed-stat-suffix {
     color: var(--kxed-muted);

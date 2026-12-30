@@ -23,6 +23,22 @@ impl Stat {
                     <span class={class}>{&text}</span>
                 });
             }
+            StatValue::Amounts(amounts) => {
+                let amounts = amounts.get(ctx);
+                let chars = amounts.iter().map(|text| text.chars().count()).max();
+                let chars = chars.unwrap_or(1);
+                let class = format!("{class} kxed-stat-amounts");
+                s.render(crate::view! {
+                    <span class={&class} style=format!("--kxed-stat-chars:{chars}") role="list">
+                        @for (idx, text) in amounts.iter().enumerate() key=idx {
+                            @if idx > 0 {
+                                {" "}
+                            }
+                            <span role="listitem">{text}</span>
+                        }
+                    </span>
+                });
+            }
             StatValue::Number(number) => {
                 let formatted = self.format.format(*number, ctx);
                 s.render(crate::view! {

@@ -41,6 +41,24 @@ fn numbers_use_precision_grouping_and_custom_separators() {
     assert!(!broken.contains("NaN"));
 }
 
+/// 多段金额每段一个列表项，读屏与复制靠项间空格分开；缩字号按最长一段的字符数。
+#[test]
+fn amount_stats_render_one_list_item_per_part() {
+    let html = markup(Stat::amounts(
+        "Deposits",
+        vec!["INR 423.45".to_string(), "USDT 12.500000".to_string()],
+    ));
+    assert!(
+        html.contains("class=\"kxed-stat-value kxed-stat-amounts\""),
+        "{html}"
+    );
+    assert!(html.contains("style=\"--kxed-stat-chars:14\""), "{html}");
+    assert!(
+        html.contains("<span role=\"listitem\">INR 423.45</span> <span role=\"listitem\">USDT 12.500000</span>"),
+        "{html}"
+    );
+}
+
 /// 金额与 `NumberColumn::currency`、`NumberEntry::currency` 同一个字符串：符号进数值文本，负号在符号前。
 #[test]
 fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {

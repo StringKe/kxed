@@ -36,6 +36,14 @@ impl Stat {
         Self::with_value(label, StatValue::text(value))
     }
 
+    /// 多段金额：每项是一段已格式化的文本（如 `INR 423.45`），段内不折行，段间换行；卡片放不下最长的一段时整组缩小字号。
+    pub fn amounts(
+        label: impl IntoClosure<String>,
+        amounts: impl IntoClosure<Vec<String>>,
+    ) -> Self {
+        Self::with_value(label, StatValue::Amounts(amounts.into_closure()))
+    }
+
     /// 数字取值，浮点与整数计数都直接传，按 `precision` 与千分位规则在服务端写成文本。
     pub fn number(label: impl IntoClosure<String>, value: impl Into<StatNumber>) -> Self {
         Self::with_value(label, StatValue::Number(value.into().0))

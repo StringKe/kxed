@@ -172,6 +172,8 @@
     --kxed-progress-size-lg: 0.75rem;
     --kxed-progress-size-xl: 1rem;
     --kxed-stat-value-size: 1.875rem;
+    /* shortcut: 加粗等宽数字与大写币种代码的单字符宽度估值（相对字号），换更宽的字体要跟着调。 */
+    --kxed-stat-char-width: 0.65;
     --kxed-stat-affix-font-size: 0.65em;
     --kxed-stat-icon-size: 2.875rem;
     --kxed-stat-diff-gap: 0.1875rem;

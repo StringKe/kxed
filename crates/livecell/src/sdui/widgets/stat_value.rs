@@ -113,6 +113,7 @@ stat_number_from!(f32, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 /// 统计块的取值来源。倒计时只下发截止时间，剩余时间由浏览器按本机时钟逐秒计算。
 pub(super) enum StatValue {
     Text(Closure<String>),
+    Amounts(Closure<Vec<String>>),
     Number(f64),
     Countdown(super::countdown::Countdown),
 }

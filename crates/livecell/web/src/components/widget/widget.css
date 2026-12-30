@@ -232,6 +232,21 @@
     font-variant-numeric: tabular-nums;
     word-break: keep-all;
   }
+  /* 多段金额：段内不折行，最长一段放不下时按卡内宽度缩字号。 */
+  .kxed-stat-amounts {
+    display: block;
+    container-type: inline-size;
+    word-spacing: var(--kxed-space-3);
+
+    > [role="listitem"] {
+      display: inline-block;
+      --kxed-stat-amount-fit: calc(100cqi / (var(--kxed-stat-chars) * var(--kxed-stat-char-width)));
+
+      font-size: min(var(--kxed-stat-value-size), var(--kxed-stat-amount-fit));
+      white-space: nowrap;
+      word-spacing: normal;
+    }
+  }
   .kxed-stat-description {
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
