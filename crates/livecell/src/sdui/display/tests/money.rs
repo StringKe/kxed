@@ -18,6 +18,64 @@ fn render_column_cell(col: &MoneyColumn, data: serde_json::Value) -> String {
 }
 
 #[test]
+fn money_scale_overrides_currency_decimals_in_cells_summaries_and_entries() {
+    let usdt = Currency::from_static("USDT");
+    let col = MoneyColumn::make("amount")
+        .currency(usdt)
+        .scale(6)
+        .summarize();
+    let html = render_column_cell(&col, json!({"amount": -1_234_567}));
+    assert!(html.contains("-1.234567 USDT"), "{html}");
+
+    let total = json!({"amount": 9_007_199_254_740_993i64});
+    assert_eq!(
+        col.column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&ClosureCtx::empty().for_record(&total)),
+        "9,007,199,254.740993 USDT"
+    );
+
+    let whole = MoneyColumn::make("amount").currency(usdt).scale(0);
+    let html = render_column_cell(&whole, json!({"amount": 1500}));
+    assert!(html.contains("1,500 USDT"), "{html}");
+
+    let html = Infolist::make(json!({"amount": "12.000001"}))
+        .entry(
+            MoneyEntry::make("amount")
+                .currency(usdt)
+                .major_units()
+                .scale(6),
+        )
+        .render_to_string();
+    assert!(html.contains("12.000001 USDT"), "{html}");
+}
+
+#[test]
+fn registered_currency_decimals_reach_money_columns() {
+    // 声明是进程级的：只用本用例独占的自定义币种码。
+    Currency::from_static("LCSIXDP").register_decimals(6);
+    let col = MoneyColumn::make("amount").currency_field("currency");
+    let six = render_column_cell(&col, json!({"amount": 1, "currency": "LCSIXDP"}));
+    assert!(six.contains("LCSIXDP 0.000001"), "{six}");
+    let two = render_column_cell(&col, json!({"amount": 1, "currency": "USD"}));
+    assert!(two.contains("$0.01"), "{two}");
+
+    let multi = MultiMoneyColumn::make("balances").summarize();
+    let totals = json!({"balances": {"LCSIXDP": 2_500_000, "JPY": 1500}});
+    assert_eq!(
+        multi
+            .column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&ClosureCtx::empty().for_record(&totals)),
+        "¥1,500 / LCSIXDP 2.500000"
+    );
+}
+
+#[test]
 fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
     let col = MoneyColumn::make("amount").currency(Currency::from_static("USD"));
     assert_eq!(col.column().align, ColumnAlign::End);

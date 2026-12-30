@@ -5,10 +5,13 @@ use super::currency_table::{BUILTIN_CURRENCIES, lookup_meta};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::str::FromStr;
+use std::sync::{PoisonError, RwLock};
 
 const MIN_CODE_LEN: usize = 2;
 const MAX_CODE_LEN: usize = 8;
 const DEFAULT_CUSTOM_DECIMALS: u8 = 2;
+
+static REGISTERED_DECIMALS: RwLock<Vec<(Currency, u8)>> = RwLock::new(Vec::new());
 
 /// 币种标识（值拷贝、零堆分配）：内置全量活跃 ISO 4217 币种与常见稳定币，并支持 2 到 8 位合法自定义币种码。
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -59,9 +62,42 @@ impl Currency {
         }
     }
 
-    /// 最小货币单位对应的小数位数（标准币种为 0、2 或 3 位，自定义币种默认 2 位）。
+    /// 可声明的小数位上限。
+    pub const MAX_DECIMALS: u8 = 18;
+
+    /// 最小货币单位对应的小数位数：优先取 [`Currency::register_decimals`] 的声明，
+    /// 否则标准币种为 0、2 或 3 位，自定义币种默认 2 位。
     pub fn decimals(&self) -> u8 {
-        lookup_meta(self.code()).map_or(DEFAULT_CUSTOM_DECIMALS, |meta| meta.decimals)
+        let registered = REGISTERED_DECIMALS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|(currency, _)| currency == self)
+            .map(|&(_, decimals)| decimals);
+        registered.unwrap_or_else(|| {
+            lookup_meta(self.code()).map_or(DEFAULT_CUSTOM_DECIMALS, |meta| meta.decimals)
+        })
+    }
+
+    /// 声明本进程账本对这个币种使用的小数位数（如 6 位记账的 `USDT`），解析、格式化、表单与图表统一按它换算。
+    /// 要在启动时、构造任何界面组件之前调用，集群各节点一致；已存的最小单位整数不会换算。
+    /// 超过 [`Currency::MAX_DECIMALS`]，或同一币种先后声明了不同的位数时 panic。
+    pub fn register_decimals(self, decimals: u8) {
+        assert!(
+            decimals <= Self::MAX_DECIMALS,
+            "{self} decimals {decimals} exceeds {}",
+            Self::MAX_DECIMALS
+        );
+        let mut registered = REGISTERED_DECIMALS
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        match registered.iter().find(|(currency, _)| *currency == self) {
+            Some(&(_, existing)) => assert!(
+                existing == decimals,
+                "{self} decimals already registered as {existing}, got {decimals}"
+            ),
+            None => registered.push((self, decimals)),
+        }
     }
 
     /// 符号是否习惯放在数字之后（例如 `1,234.56 USDT`、`1,234.56 USDC`）。

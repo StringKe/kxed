@@ -8,6 +8,7 @@ mod empty;
 mod indicator;
 mod money;
 mod money_value;
+mod multi_money;
 mod number;
 mod phone_preview;
 mod qr;
@@ -27,8 +28,9 @@ pub(crate) use empty::EMPTY_TEXT;
 pub use empty::EmptyValue;
 pub(crate) use empty::{empty_text, render_empty};
 pub use indicator::{Indicator, IndicatorPosition};
-pub(crate) use money::{MoneyDisplay, MultiMoneyDisplay};
+pub(crate) use money::MoneyDisplay;
 pub use money_value::MoneyValue;
+pub(crate) use multi_money::MultiMoneyDisplay;
 pub(crate) use number::{
     CURRENCY_PRECISION, NumberFormat, currency_text, number_format_builders, viewer_locale_text,
 };

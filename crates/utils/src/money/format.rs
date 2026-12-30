@@ -35,8 +35,19 @@ pub fn format_summary_i128(
     show_code: bool,
     force_plus: bool,
 ) -> String {
+    format_summary_scaled_i128(amount, currency, currency.decimals(), show_code, force_plus)
+}
+
+/// 同 [`format_summary_i128`]，小数位由调用方给定。
+pub fn format_summary_scaled_i128(
+    amount: i128,
+    currency: Currency,
+    decimals: u8,
+    show_code: bool,
+    force_plus: bool,
+) -> String {
     let sign = sign_prefix(amount < 0, amount > 0, force_plus);
-    let body = format_minor_unsigned(false, amount.unsigned_abs(), currency.decimals(), true);
+    let body = format_minor_unsigned(false, amount.unsigned_abs(), decimals, true);
     attach_currency(sign, &body, currency, show_code)
 }
 

@@ -10,7 +10,7 @@ mod tests;
 pub use currency::Currency;
 pub use format::{
     format_minor_grouped_i64, format_minor_grouped_i128, format_minor_ungrouped_i64,
-    format_summary_i128,
+    format_summary_i128, format_summary_scaled_i128,
 };
 pub use parse::{parse_minor_units_i64, parse_minor_units_i128};
 

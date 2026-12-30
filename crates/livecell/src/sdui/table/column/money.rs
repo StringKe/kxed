@@ -78,6 +78,15 @@ impl MoneyColumn {
         self
     }
 
+    /// 指定本列最小货币单位的小数位数（`currency_field` 的每一行同样适用），超过 [`Currency::MAX_DECIMALS`] 时 panic。
+    /// 只影响显示：`MoneyInput` 的 `currency_field` 命中时按币种位数换算，动态币种的账本用
+    /// [`Currency::register_decimals`]。
+    pub fn scale(self, scale: u8) -> Self {
+        assert!(scale <= Currency::MAX_DECIMALS, "money scale out of range");
+        self.display.write().expect("money display lock").scale = Some(scale);
+        self
+    }
+
     /// 金额严格为 0 时显示的占位文案（如 `"-"` 或 `"—"`），替代 `$0.00`。
     pub fn zero_placeholder(self, placeholder: impl IntoClosure<String>) -> Self {
         self.display

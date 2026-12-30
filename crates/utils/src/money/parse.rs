@@ -2,11 +2,9 @@
 
 use super::{Currency, Money, MoneyError};
 
-const MAX_SUPPORTED_DECIMALS: u8 = 18;
-
 /// 将十进制金额字符串精确解析为最小货币单位整数（`i64`）。
 pub fn parse_minor_units_i64(input: &str, decimals: u8) -> Result<i64, MoneyError> {
-    if decimals > MAX_SUPPORTED_DECIMALS {
+    if decimals > Currency::MAX_DECIMALS {
         return Err(MoneyError::Overflow);
     }
     let (negative, magnitude) = parse_unsigned_magnitude(input, decimals)?;
@@ -26,7 +24,7 @@ pub fn parse_minor_units_i64(input: &str, decimals: u8) -> Result<i64, MoneyErro
 
 /// 将十进制金额字符串精确解析为最小货币单位整数（`i128`，用于大额汇总与表单边界比对）。
 pub fn parse_minor_units_i128(input: &str, decimals: u8) -> Result<i128, MoneyError> {
-    if decimals > MAX_SUPPORTED_DECIMALS {
+    if decimals > Currency::MAX_DECIMALS {
         return Err(MoneyError::Overflow);
     }
     let (negative, magnitude) = parse_unsigned_magnitude_u128(input, decimals)?;

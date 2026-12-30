@@ -360,6 +360,41 @@ fn serde_round_trip_preserves_currency_and_minor_units() {
     );
 }
 
+// 声明是进程级的：只用本用例独占的自定义币种码，避免影响并行用例。
+#[test]
+fn registered_decimals_drive_parse_and_format() {
+    let token = ccy("UTSIXDP");
+    assert_eq!(token.decimals(), 2);
+    token.register_decimals(6);
+    token.register_decimals(6);
+    assert_eq!(token.decimals(), 6);
+    assert_eq!(
+        Money::parse("-0.000001", token),
+        Ok(Money::from_minor(-1, token))
+    );
+    assert_eq!(
+        Money::from_minor(i64::MIN, token).format_plain(),
+        "-9,223,372,036,854.775808"
+    );
+
+    let whole = ccy("UTZERODP");
+    whole.register_decimals(0);
+    assert_eq!(Money::from_minor(-1234, whole).format_plain(), "-1,234");
+}
+
+#[test]
+#[should_panic(expected = "already registered")]
+fn conflicting_decimals_registration_panics() {
+    ccy("UTCLASH").register_decimals(6);
+    ccy("UTCLASH").register_decimals(8);
+}
+
+#[test]
+#[should_panic(expected = "exceeds")]
+fn oversized_decimals_registration_panics() {
+    ccy("UTHUGE").register_decimals(Currency::MAX_DECIMALS + 1);
+}
+
 fn any_currency() -> impl Strategy<Value = Currency> {
     prop::sample::select(Currency::builtin().collect::<Vec<_>>())
 }
