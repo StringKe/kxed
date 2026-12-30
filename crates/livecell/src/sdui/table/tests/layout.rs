@@ -187,7 +187,9 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert!(page.contains("style=\"max-height:20rem\""));
     assert!(page.contains("data-max-height"));
     assert!(page.contains("data-sticky-head"));
-    assert!(page.contains("style=\"min-width:60rem\""));
+    assert!(
+        page.contains("style=\"min-width:60rem;--kxed-col-name:initial;--kxed-col-id:initial\"")
+    );
     assert!(page.contains("x-bind:data-shadow-start=\"start\""));
     assert!(
         page.contains(

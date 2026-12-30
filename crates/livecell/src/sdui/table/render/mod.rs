@@ -303,6 +303,12 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     {
         style.push(format!("--kxed-table-sticky-top:{offset}"));
     }
+    style.extend(
+        frame
+            .columns
+            .iter()
+            .filter_map(|column| column.column().width_reset()),
+    );
     if !style.is_empty() {
         attrs = attrs.attr("style", style.join(";"));
     }

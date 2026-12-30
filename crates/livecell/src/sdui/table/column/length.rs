@@ -23,3 +23,17 @@ pub(crate) fn css_length(raw: &str) -> Option<&str> {
     }
     (digits > 0 && unit <= 4).then_some(text)
 }
+
+/// 一列的宽度变量名。列名里不能直接写进变量名的字符换成 `_` 加码点。
+pub(super) fn width_property(name: &str) -> String {
+    use std::fmt::Write as _;
+    let mut property = String::from("--kxed-col-");
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_') {
+            property.push(ch);
+        } else {
+            let _ = write!(property, "_{:x}", u32::from(ch));
+        }
+    }
+    property
+}

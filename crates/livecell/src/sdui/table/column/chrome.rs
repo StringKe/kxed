@@ -1,6 +1,6 @@
 //! 列的通用外壳：`Column` 承载所有列共用的状态，本身不是列。它只持有 label、排序、宽度、说明文字与可见性这类状态，单元格 HTML 由持有它的列自己渲染。
 
-use super::length::css_length;
+use super::length::{css_length, width_property};
 use crate::sdui::infolist::EntryWeight;
 use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
@@ -269,16 +269,31 @@ impl Column {
         self.styled(attributes, ctx, &[], extra_style)
     }
 
+    fn declared_width(&self) -> Option<&str> {
+        if self.grow {
+            return Some("100%");
+        }
+        self.width.as_deref().and_then(css_length)
+    }
+
+    /// 写在 `<table>` 上的宽度变量初值：`initial` 让单元格取自己声明的宽度，也挡住外层表格同名列的变量继承进来。
+    /// 自动布局取同列单元格宽度的最大值，浏览器调宽时改这一个变量，表头与全部行才一起变窄。
+    pub(crate) fn width_reset(&self) -> Option<String> {
+        self.declared_width()
+            .map(|_| format!("{}:initial", width_property(&self.name)))
+    }
+
     /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，分开写入会互相覆盖：`AttrBag::attr` 对同名属性是覆盖式写入。
     pub(crate) fn box_style(&self) -> Vec<String> {
         let mut declarations: Vec<String> = Vec::new();
         if let Some(align) = self.align.style() {
             declarations.push(align.to_string());
         }
-        if self.grow {
-            declarations.push("width:100%".to_string());
-        } else if let Some(width) = self.width.as_deref().and_then(css_length) {
-            declarations.push(format!("width:{width}"));
+        if let Some(width) = self.declared_width() {
+            declarations.push(format!(
+                "width:var({}, {width})",
+                width_property(&self.name)
+            ));
         }
         if let Some(width) = self.min_width.as_deref().and_then(css_length) {
             let formatted = if width.bytes().all(|b| b.is_ascii_digit() || b == b'.') {

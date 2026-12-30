@@ -1,13 +1,16 @@
 import { isRtl } from '#runtime/dom/direction'
 import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
-import { announce } from '#runtime/ui/announce'
 
 export const MIN_COL_WIDTH = 72
 const MAX_AUTOFIT_WIDTH = 640
 const STORAGE_PREFIX = 'kxed:table-col-widths:'
-// 按 storageKey 内存缓存已解析列宽，避免每次 morph.updated 重复读 localStorage 与 JSON.parse。
-const widthsCache = new Map<string, Record<string, number>>()
+// 按 storageKey 内存缓存已解析列宽，避免每次 morph.updated 重复读 localStorage 与 JSON.parse。raw 是缓存对应的存储原文。
+const widthsCache = new Map<string, { raw: string | null; widths: Record<string, number> }>()
+// 没有「重置」入口的表格不写存储，拖过的列宽只留在内存里供局部更新后恢复，刷新页面即回到声明宽度。
+const sessionWidths = new Map<string, Record<string, number>>()
 let cachedStorage: Storage | null = null
+// 浏览器改写前表头（或它引用的宽度变量）与 col 的宽度。px 是最近一次写上去的值，对不上说明局部更新换过声明，要重新记。
+const declaredWidths = new WeakMap<HTMLElement, { px: string; width: string; minWidth: string; col: string }>()
 
 function getLocalStorage() {
   try {
@@ -30,13 +33,29 @@ export function tableStorageKey(table: Element) {
   return table.getAttribute('data-livecell-key') || table.closest('[data-livecell-key]')?.getAttribute('data-livecell-key') || table.id || null
 }
 
-function readWidths(storageKey: string) {
-  const storage = syncCacheStorage()
+function storedText(storageKey: string) {
+  try {
+    return syncCacheStorage()?.getItem(`${STORAGE_PREFIX}${storageKey}`) ?? null
+  } catch {
+    return null
+  }
+}
+
+// recheck 用在写入前与收到 storage 事件时：存储原文变了说明别的标签页改过，以存储为准；没变就沿用缓存，写不进存储时内存里的列宽才不会丢。
+function readWidths(storageKey: string, recheck = false) {
+  syncCacheStorage()
   const cached = widthsCache.get(storageKey)
-  if (cached) return cached
+  if (cached && !recheck) return cached.widths
+  const raw = storedText(storageKey)
+  if (cached?.raw === raw) return cached.widths
+  const widths = parseWidths(raw)
+  widthsCache.set(storageKey, { raw, widths })
+  return widths
+}
+
+function parseWidths(raw: string | null) {
   const out = Object.create(null) as Record<string, number>
   try {
-    const raw = storage?.getItem(`${STORAGE_PREFIX}${storageKey}`)
     if (raw) {
       const parsed: unknown = JSON.parse(raw)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -49,40 +68,135 @@ function readWidths(storageKey: string) {
       }
     }
   } catch {
-    return out
+    // 内容损坏按没有已存列宽处理。
   }
-  widthsCache.set(storageKey, out)
   return out
+}
+
+// 认的是服务端渲染的按钮在不在，不看它可不可见：窄屏卡片只用 CSS 藏起列设置，仍是同一张有面板的表。
+function hasReset(table: Element, key: string) {
+  return Array.from(table.closest('.kxed-table-wrap')?.querySelectorAll('button[data-kxed-columns-reset]') ?? []).some((button) => tableStorageKey(button) === key)
+}
+
+function tableWidths(table: Element, key: string, recheck = false) {
+  return hasReset(table, key) ? readWidths(key, recheck) : (sessionWidths.get(key) ?? (Object.create(null) as Record<string, number>))
 }
 
 export function saveColumnWidth(table: Element, colKey: string, width: number) {
   if (!colKey || FORBIDDEN_KEYS.has(colKey)) return
   const key = tableStorageKey(table)
   if (!key) return
-  const storage = syncCacheStorage()
-  const widths = readWidths(key)
+  const widths = tableWidths(table, key, true)
   widths[colKey] = Math.max(MIN_COL_WIDTH, Math.round(width))
-  widthsCache.set(key, widths)
+  if (!hasReset(table, key)) {
+    sessionWidths.set(key, widths)
+    return
+  }
   try {
-    storage?.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(widths))
+    syncCacheStorage()?.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(widths))
   } catch {
     // 隐私模式或配额满时静默忽略持久化失败。
   }
+  widthsCache.set(key, { raw: storedText(key), widths })
+  syncColumnResets()
+}
+
+const WIDTH_PROPERTY = /^var\((--kxed-col-[\w-]+),/
+
+// 声明了宽度的列，表头与每行单元格都读表上的同一个变量，调宽改变量；没声明的列只改表头。
+function headerWidth(table: HTMLTableElement, th: HTMLElement) {
+  const property = WIDTH_PROPERTY.exec(th.style.width)?.[1]
+  return property ? table.style.getPropertyValue(property).trim() : th.style.width
+}
+
+function setHeaderWidth(table: HTMLTableElement, th: HTMLElement, width: string) {
+  const property = WIDTH_PROPERTY.exec(th.style.width)?.[1]
+  if (property) table.style.setProperty(property, width)
+  else th.style.width = width
+}
+
+function columnElement(table: HTMLTableElement, th: HTMLElement) {
+  const index = Array.from(th.parentElement?.children ?? []).indexOf(th)
+  const col = index < 0 ? null : table.querySelectorAll('colgroup > col')[index]
+  return col instanceof HTMLElement ? col : null
 }
 
 export function applyColumnWidth(table: HTMLTableElement, th: HTMLElement, width: number) {
   const clamped = Math.max(MIN_COL_WIDTH, Math.round(width))
   const px = `${clamped}px`
-  if (th.style.width !== px) th.style.width = px
+  const col = columnElement(table, th)
+  const known = declaredWidths.get(th)
+  const colWidth = col?.style.width ?? ''
+  const current = headerWidth(table, th)
+  const { minWidth } = th.style
+  declaredWidths.set(th, {
+    px,
+    width: current === known?.px ? known.width : current,
+    minWidth: minWidth === known?.px ? known.minWidth : minWidth,
+    col: colWidth === known?.px ? known.col : colWidth,
+  })
+  if (current !== px) setHeaderWidth(table, th, px)
   if (th.style.minWidth !== px) th.style.minWidth = px
   th.querySelector('[data-kxed-col-resize]')?.setAttribute('aria-valuenow', String(clamped))
-  const row = th.parentElement
-  if (!row) return
-  const colIndex = Array.from(row.children).indexOf(th)
-  if (colIndex < 0) return
-  const cols = table.querySelectorAll('colgroup > col')
-  const col = cols[colIndex]
-  if (col instanceof HTMLElement && col.style.width !== px) col.style.width = px
+  if (col && col.style.width !== px) col.style.width = px
+}
+
+/** 「重置」按钮所属的表格：删掉已存列宽，表头回到服务端声明的宽度。返回动过的表格。 */
+export function clearColumnWidths(button: Element) {
+  const key = tableStorageKey(button)
+  if (!key) return []
+  try {
+    syncCacheStorage()?.removeItem(`${STORAGE_PREFIX}${key}`)
+  } catch {
+    // 存储不可用时只清内存里的列宽。
+  }
+  // 留一个空记录而不是删缓存：存储读得到却删不掉时，旧列宽不会再读回来。
+  widthsCache.set(key, { raw: storedText(key), widths: Object.create(null) as Record<string, number> })
+  return reapplyWidths([key])
+}
+
+/** 别的标签页改了已存列宽（key 为 null 是整个存储被清空）：缓存以存储为准，页面上的表格跟着变。返回动过的表格。 */
+export function followStoredWidths(storageKey: string | null) {
+  const keys = Array.from(widthsCache.keys()).filter((key) => storageKey === null || storageKey === `${STORAGE_PREFIX}${key}`)
+  for (const key of keys) readWidths(key, true)
+  return reapplyWidths(keys)
+}
+
+// 有已存列宽的列套用存储的值，其余的列回到服务端声明的宽度。
+function reapplyWidths(keys: string[]) {
+  const tables = Array.from(document.querySelectorAll('table')).filter((table) => {
+    const key = tableStorageKey(table)
+    return key !== null && keys.includes(key) && hasReset(table, key)
+  })
+  for (const table of tables) {
+    restoreTableWidths(table)
+    const widths = readWidths(tableStorageKey(table) ?? '')
+    table.querySelectorAll<HTMLElement>('th [data-kxed-col-resize]').forEach((handle) => {
+      if (Object.hasOwn(widths, handle.getAttribute('data-kxed-col-resize') ?? '')) return
+      handle.removeAttribute('aria-valuenow')
+      const th = handle.closest('th')
+      const declared = th && declaredWidths.get(th)
+      if (!declared) return
+      declaredWidths.delete(th)
+      if (headerWidth(table, th) === declared.px) setHeaderWidth(table, th, declared.width)
+      if (th.style.minWidth === declared.px) th.style.minWidth = declared.minWidth
+      const col = columnElement(table, th)
+      if (col?.style.width === declared.px) col.style.width = declared.col
+    })
+    syncResizeValues(table)
+  }
+  syncColumnResets()
+  return tables
+}
+
+/** 列宽只存在浏览器里，服务端只按列显示决定「重置」是否置灰；有已存列宽时这里把按钮放开。 */
+export function syncColumnResets() {
+  document.querySelectorAll<HTMLButtonElement>('button[data-kxed-columns-reset]').forEach((button) => {
+    const key = tableStorageKey(button)
+    // 服务端只在列显示不是默认时才写更新目标。
+    const disabled = !button.hasAttribute('data-livecell-update') && (!key || Object.keys(readWidths(key)).length === 0)
+    if (button.disabled !== disabled) button.disabled = disabled
+  })
 }
 
 // 键盘调宽：左右键各 16px，Shift 为 48px，RTL 下方向取反；返回是否处理了该键。
@@ -111,7 +225,7 @@ export function restoreTableWidths(table: HTMLTableElement) {
   syncResizeValues(table)
   const key = tableStorageKey(table)
   if (!key) return
-  const widths = readWidths(key)
+  const widths = tableWidths(table, key)
   let hasStored = false
   for (const _ in widths) {
     hasStored = true
@@ -126,7 +240,7 @@ export function restoreTableWidths(table: HTMLTableElement) {
     if (!th || !colKey || !Object.hasOwn(widths, colKey)) continue
     const target = Math.max(MIN_COL_WIDTH, Math.round(widths[colKey]))
     const px = `${target}px`
-    if (th.style.width === px && th.style.minWidth === px) continue
+    if (headerWidth(table, th) === px && th.style.minWidth === px) continue
     applyColumnWidth(table, th, target)
   }
 }
@@ -156,24 +270,10 @@ export function buildLogicalGrid(rows: Iterable<HTMLTableRowElement>) {
   return map
 }
 
-function headerDataRows(table: HTMLTableElement) {
+export function headerDataRows(table: HTMLTableElement) {
   const tHead = table.tHead
   if (!tHead) return []
   return Array.from(tHead.rows).filter((tr) => !tr.classList.contains('kxed-table-search-row') && !tr.querySelector('input[type="search"], input[data-kxed-column-search]'))
-}
-
-function headerLabelMap(table: HTMLTableElement) {
-  const labels = new Map<number, string>()
-  const rows = headerDataRows(table)
-  const grid = buildLogicalGrid(rows)
-  for (const [cell, span] of grid.entries()) {
-    if (span.colEnd - span.colStart !== 1) continue
-    const clone = cell.cloneNode(true) as HTMLElement
-    clone.querySelectorAll('.kxed-sort-index, .kxed-sr-only, [data-kxed-col-resize]').forEach((n) => n.remove())
-    const text = (clone.textContent || '').trim()
-    if (text) labels.set(span.colStart, text)
-  }
-  return labels
 }
 
 function measureCellIntrinsicWidth(cell: HTMLElement) {
@@ -210,132 +310,4 @@ export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement) {
     }
   }
   return Math.min(MAX_AUTOFIT_WIDTH, Math.max(MIN_COL_WIDTH, maxWidth))
-}
-
-function extractPrimaryCellText(cell: HTMLElement) {
-  const attr = cell.getAttribute('data-numeric-value')
-  if (attr !== null && attr.trim() !== '') return attr.trim()
-  let out = ''
-  for (const node of Array.from(cell.childNodes)) {
-    if (node instanceof Element && node.matches('.kxed-table-description, .kxed-sr-only, button, [data-kxed-copy], [data-livecell-copy]')) continue
-    const piece = (node.textContent ?? '').trim()
-    if (!piece) continue
-    out = out ? `${out} ${piece}` : piece
-  }
-  return out
-}
-
-function parseNumericCell(raw: string) {
-  let text = raw.trim().replace(/\u2212/g, '-')
-  if (!text) return null
-  let negative = false
-  if (text.startsWith('(') && text.endsWith(')')) {
-    negative = true
-    text = text.slice(1, -1).trim()
-  }
-  text = text.replace(/^(?:R\$|US\$|HK\$|NT\$|[¥￥$€£])\s*/, '').trim()
-  if (text.startsWith('-')) {
-    negative = !negative
-    text = text.slice(1).trim()
-  }
-  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text)) {
-    text = text.replace(/\./g, '').replace(',', '.')
-  } else if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)) {
-    text = text.replace(/,/g, '')
-  }
-  if (!/^\d+(?:\.\d+)?$/.test(text)) return null
-  const num = Number(text)
-  if (!Number.isFinite(num)) return null
-  const dot = text.indexOf('.')
-  const decimals = dot >= 0 ? Math.min(4, text.length - dot - 1) : 0
-  return { value: negative ? -num : num, decimals }
-}
-
-function findStatsTarget(table: HTMLTableElement) {
-  const wrap = table.closest('.kxed-table-wrap')
-  const inWrap = wrap?.querySelector<HTMLElement>('[data-kxed-selection-stats]')
-  if (inWrap) return inWrap
-  const inParent = table.parentElement?.querySelector<HTMLElement>('[data-kxed-selection-stats]')
-  if (inParent) return inParent
-  const key = tableStorageKey(table)
-  if (!key) return null
-  const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(key) : key.replace(/["\\]/g, '\\$&')
-  return document.querySelector<HTMLElement>(`[data-kxed-selection-stats="${escaped}"]`)
-}
-
-function formatNumber(sum: number, decimals: number) {
-  const normalized = Math.round(sum * 1e6) / 1e6
-  return normalized.toLocaleString(undefined, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: Math.max(decimals, 2),
-  })
-}
-
-function clearStatsTarget(target: HTMLElement) {
-  if (target.textContent !== '') target.textContent = ''
-  if (target.hasAttribute('data-selected-count')) target.removeAttribute('data-selected-count')
-}
-
-const ROW_SELECTED = 'input[data-kxed-row-select]:checked'
-
-export function updateSelectionStats(table: HTMLTableElement) {
-  const target = findStatsTarget(table)
-  if (!target) return
-  // 只认行的选择状态：开关列等单元格里的勾选框不算选中。没有选中行时提前退出，避免每次 morph.updated 全量扫描 tbody.rows。
-  if (typeof table.querySelector === 'function' && table.querySelector(`tbody tr[aria-selected="true"], tbody ${ROW_SELECTED}`) === null) {
-    clearStatsTarget(target)
-    return
-  }
-  const selectedRows: HTMLTableRowElement[] = []
-  for (const tbody of Array.from(table.tBodies)) {
-    for (let i = 0; i < tbody.rows.length; i += 1) {
-      const row = tbody.rows[i]
-      if (row.getAttribute('aria-selected') === 'true' || row.querySelector(ROW_SELECTED) !== null) {
-        selectedRows.push(row)
-      }
-    }
-  }
-  if (selectedRows.length === 0) {
-    clearStatsTarget(target)
-    return
-  }
-  const labels = headerLabelMap(table)
-  const sums = new Map<number, { label: string; sum: number; decimals: number }>()
-  for (const row of selectedRows) {
-    for (let colIdx = 0; colIdx < row.cells.length; colIdx += 1) {
-      const cell = row.cells[colIdx]
-      // data-numeric="false" 用于排序号这类相加没有意义的数值列。
-      if (!cell.matches('.kxed-table-number:not([data-numeric="false"]), [data-numeric="true"]')) continue
-      const parsed = parseNumericCell(extractPrimaryCellText(cell))
-      if (!parsed) continue
-      const existing = sums.get(colIdx)
-      if (existing) {
-        existing.sum += parsed.value
-        existing.decimals = Math.max(existing.decimals, parsed.decimals)
-      } else {
-        sums.set(colIdx, { label: labels.get(colIdx) ?? '', sum: parsed.value, decimals: parsed.decimals })
-      }
-    }
-  }
-  // 已选条数由批量操作条显示，这里只写合计。
-  if (sums.size === 0) {
-    clearStatsTarget(target)
-    return
-  }
-  const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')
-  // 先写进离屏容器再比对：内容没变就不动，也不重复播报。
-  const next = document.createElement('div')
-  for (const [colIdx, entry] of sums.entries()) {
-    const sumSpan = document.createElement('span')
-    sumSpan.setAttribute('data-kxed-stats-sum', String(colIdx))
-    const valueStrong = document.createElement('strong')
-    valueStrong.textContent = formatNumber(entry.sum, entry.decimals)
-    const prefix = isZh ? (entry.label ? `${entry.label}合计：` : '合计：') : entry.label ? `${entry.label} sum: ` : 'Sum: '
-    sumSpan.append(prefix, valueStrong)
-    next.append(sumSpan)
-  }
-  target.setAttribute('data-selected-count', String(selectedRows.length))
-  if (target.innerHTML === next.innerHTML) return
-  target.replaceChildren(...Array.from(next.childNodes))
-  announce(Array.from(target.children, (sum) => sum.textContent).join(' '))
 }

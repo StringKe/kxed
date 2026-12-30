@@ -46,6 +46,11 @@ async fn select_all_writes_every_column_at_once_and_reset_greys_out_at_the_decla
     let reset = button(&html, "Reset");
     assert!(reset.contains("disabled"), "已经等于默认列：{reset}");
     assert!(!reset.contains("data-livecell-update"), "{reset}");
+    assert!(reset.contains("data-kxed-columns-reset"), "{reset}");
+    assert!(
+        !select_all.contains("data-kxed-columns-reset"),
+        "{select_all}"
+    );
     assert!(
         !html.contains("disabled data-livecell-debounce"),
         "两列可见时都能取消"

@@ -15,11 +15,42 @@ async fn width_alignment_and_wrapping_share_one_style_declaration() {
     let html =
         render(|table| table.column(TextColumn::make("name").align_end().width("10rem").wrap()))
             .await;
-    assert!(html.contains("style=\"text-align:end;width:10rem;white-space:normal\""));
-    assert_eq!(html.matches("style=").count(), 3, "一个表头加两行单元格");
+    assert_eq!(
+        html.matches(
+            "style=\"text-align:end;width:var(--kxed-col-name, 10rem);white-space:normal\""
+        )
+        .count(),
+        3,
+        "一个表头加两行单元格：{html}"
+    );
+    assert_eq!(html.matches("style=").count(), 4, "另有表格自己的一条");
 
     let grown = render(|table| table.column(TextColumn::make("name").grow())).await;
-    assert!(grown.contains("style=\"width:100%\""));
+    assert!(
+        grown.contains("style=\"width:var(--kxed-col-name, 100%)\""),
+        "{grown}"
+    );
+}
+
+/// 变量在每张表上重置：展开行里嵌的表有同名列时，不会继承外层表格被拖过的宽度。
+#[tokio::test]
+async fn every_column_with_a_width_resets_its_variable_on_the_table_element() {
+    let html = render(|table| {
+        table
+            .column(TextColumn::make("name").width("10rem"))
+            .column(TextColumn::make("team.name").width("6rem"))
+            .column(TextColumn::make("email"))
+    })
+    .await;
+    assert!(
+        html.contains("style=\"--kxed-col-name:initial;--kxed-col-team_2ename:initial\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("width:var(--kxed-col-team_2ename, 6rem)"),
+        "{html}"
+    );
+    assert!(!html.contains("--kxed-col-email"), "{html}");
 }
 
 #[tokio::test]

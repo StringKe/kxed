@@ -448,14 +448,14 @@ Table::make(state)
 - **列显隐与密度**
   - 工具条上的列设置入口只显示图标，名称（`columns_label`）只进可访问名，不带悬停说明。
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
-  - 列设置顶栏固定显示「已显示 N / M 列」与「全选」「重置」，列表区限高 18rem、在区内滚动。「全选」勾上全部列，「重置」回到 `hidden_by_default()` 声明的默认列，各写一次 `<表>_cols`。已经全选或已经是默认列时，对应按钮置灰。整张表只剩一列可见时，它的勾选框禁用。
+  - 列设置顶栏固定显示「已显示 N / M 列」与「全选」「重置」，列表区限高 18rem、在区内滚动。「全选」勾上全部列，已经全选时置灰。「重置」回到 `hidden_by_default()` 声明的默认列，同时删除这张表在浏览器里保存的列宽，恢复列声明的宽度。显示的列已是默认、也没有保存过列宽时，「重置」置灰。两个按钮各写一次 `<表>_cols`，只恢复列宽时不写。整张表只剩一列可见时，它的勾选框禁用。
   - 地址里有 `<表>_cols` 时，它就是完整的可见列清单。没有列入的列都收起，`always_visible()` 的列除外。
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
   - 列设置默认只在用得上时出现，满足一条即可：有 `hidden_by_default()` 列（且非 `always_visible()`），写了 `reorderable_columns()` 或 `pinnable_columns()`，或地址里已带 `<表>_cols`。其余表格（包括全部列均默认显示的宽表）不放，工具条因此不会为它单独占一行。总要放就写 `with_column_settings()`。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI-DESIGN.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列。`Table::stacked_on_narrow()` 在 36rem 以下把每行排成卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
-- **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../web/src/components/table/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
+- **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px，声明了更大 `min_width` 的列与截断列受各自的最小宽度限制。`width()` 与 `grow()` 只是初始宽度，可以拖得更窄或更宽：表头与每行单元格都写 `width:var(--kxed-col-<列名>, <声明的宽度>)`，浏览器调宽时改表格上的这个变量。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../web/src/components/table/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。列设置里的「重置」删除保存的列宽，恢复声明的宽度，不影响其他表格。没有列设置面板的表格不保存列宽，调整只在当前页面有效，刷新后回到声明的宽度。分享地址不带列宽。
 - **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。指针点击不画焦点框与底色，开始用键盘操作后才显示。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../web/src/components/table/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮，点击发送 `TableState::reload_action()`。文案由 `Table::refresh_label` 定制。`FiltersLayout::Query` 且有查询控件时，按钮改排在表单操作行「查询」「重置」之后。
 - **整行可点** 声明了 `record_url` 或 `record_action` 的行，点行内任意非交互区域都进入记录，指针显示手型。链接只写在标题列上，键盘与读屏每行只有这一个入口，点其余格子由[浏览器](../web/src/components/table/table-row-link.ts)触发它。

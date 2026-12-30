@@ -31,7 +31,7 @@ function isRowHighlightDisabled(table: Element) {
   return table.getAttribute('data-kxed-row-highlight') === 'false' || table.closest('[data-kxed-row-highlight="false"]') !== null
 }
 
-function hasTextSelection() {
+export function hasTextSelection() {
   if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false
   const text = window.getSelection()?.toString()
   return typeof text === 'string' && text.length > 0

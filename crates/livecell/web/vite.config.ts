@@ -40,6 +40,7 @@ const FALSY_FALLBACK: Record<string, string[]> = {
     'src/components/select/custom-select.ts',
     'src/components/select/select-sync.ts',
     'src/components/table/table-grid-helpers.ts',
+    'src/components/table/table-grid-stats.ts',
     'src/components/table/table-row-highlight.ts',
     'src/components/time-display/local-time.ts',
     'src/components/tooltip/tooltip.ts',

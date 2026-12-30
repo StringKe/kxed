@@ -1,34 +1,14 @@
 import { readFileSync } from 'node:fs'
-import type { Browser, Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { defined } from '#tests/defined'
-import { launchBrowser, nextFrame, openPage, type OpenPageOptions } from '#tests/real-browser'
+import { nextFrame } from '#tests/real-browser'
+import { useTablePage } from './table-grid-page'
 
 type ProbeWindow = typeof window & { __copied: string[] }
 
-const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
-
-let browser: Browser
-
-beforeAll(async () => {
-  browser = await launchBrowser()
-}, 60_000)
-
-afterAll(async () => {
-  await browser?.close()
-}, 30_000)
-
-async function within(body: string, run: (page: Page) => Promise<void>, options: OpenPageOptions = {}) {
-  const head = `<style>${STYLE}</style>${options.head ?? ''}`
-  const opened = await openPage(browser, body, { ...options, head })
-  try {
-    await run(opened.page)
-    return await opened.failures()
-  } finally {
-    await opened.close()
-  }
-}
+const within = useTablePage()
 
 it('宽表格横向滚动，单元格默认不换行、[data-wrap="true"] 换行，网格样式取自 token', async () => {
   const body = `
@@ -162,9 +142,10 @@ it('多列固定在挂载与 morph 后都算出累加的 --kxed-pin-offset，dat
 
 it('拖动改列宽最窄停在 72px，双击按内容自适应，列宽存进 localStorage 并在 morph 后恢复', async () => {
   const body = `
-    <div id="host" style="width: 600px;">
+    <div id="host" class="kxed-table-wrap" data-livecell-key="orders-grid" style="width: 600px;">
+      <button type="button" data-kxed-columns-reset="" disabled>Reset</button>
       <div class="kxed-table-scroll">
-        <table id="resize-table" class="kxed-table" data-livecell-key="orders-grid">
+        <table id="resize-table" class="kxed-table">
           <thead class="kxed-table-head">
             <tr>
               <th id="th-code" class="kxed-table-header-cell" style="width: 120px; min-width: 120px;">
@@ -400,9 +381,10 @@ it('勾选行时统计条更新选中行数，并实时汇总 .kxed-table-number
 
 it('morph.updated 复用缓存的列宽、不写未变化的 DOM，没有选中行时也不逐行扫描', async () => {
   const body = `
-    <div id="host" class="kxed-table-wrap" style="width: 560px;">
+    <div id="host" class="kxed-table-wrap" data-livecell-key="cache-grid" style="width: 560px;">
+      <button type="button" data-kxed-columns-reset="" disabled>Reset</button>
       <div class="kxed-table-scroll">
-        <table id="cache-table" class="kxed-table" data-livecell-key="cache-grid">
+        <table id="cache-table" class="kxed-table">
           <thead class="kxed-table-head">
             <tr>
               <th id="th-code" class="kxed-table-header-cell" data-pin="start" style="width: 140px; min-width: 140px;">

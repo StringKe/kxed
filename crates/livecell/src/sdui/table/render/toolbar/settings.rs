@@ -115,7 +115,7 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
 }
 
 /// 列表上方的固定顶栏：「已显示 N / M 列」与「全选」「重置」。两个按钮各写一次完整的列集合，只产生一次状态变化；
-/// 已经全选、或已经等于这张表声明的默认列时置灰。
+/// 已经全选、或已经等于这张表声明的默认列时置灰；「重置」还恢复列宽，存有列宽时由浏览器放开。
 fn head(frame: &Frame<'_>, columns: &[(usize, &Column)], shown: usize, sink: &mut RenderSink<'_>) {
     let toggleable: Vec<&Column> = columns
         .iter()
@@ -147,32 +147,28 @@ fn head(frame: &Frame<'_>, columns: &[(usize, &Column)], shown: usize, sink: &mu
     });
     let buttons = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         let select_all = frame.ctx.sdui("sdui-table-columns-select-all");
-        column_set_button(frame, &select_all, &all, current == all, s);
+        column_set_button(frame, &select_all, &all, current == all)
+            .render_schema(&frame.ctx.without_position(), s);
         let reset = frame.ctx.sdui("sdui-table-columns-reset");
-        column_set_button(frame, &reset, &defaults, current == defaults, s);
+        // 已存列宽只有浏览器知道：table-grid 按这个标记放开按钮，点击时一并清掉列宽。
+        column_set_button(frame, &reset, &defaults, current == defaults)
+            .extra_attribute("data-kxed-columns-reset", "")
+            .render_schema(&frame.ctx.without_position(), s);
     });
     sink.render(crate::view! {
         <div class="kxed-table-column-actions">{&buttons}</div>
     });
 }
 
-fn column_set_button(
-    frame: &Frame<'_>,
-    label: &str,
-    names: &[&str],
-    already: bool,
-    sink: &mut RenderSink<'_>,
-) {
-    let mut button = Button::make(label.to_owned()).subtle().size(Size::Xs);
+fn column_set_button(frame: &Frame<'_>, label: &str, names: &[&str], already: bool) -> Button {
+    let button = Button::make(label.to_owned()).subtle().size(Size::Xs);
     if already {
-        button = button.disabled();
-    } else {
-        button = button
-            .extra_attribute("data-livecell-update", frame.state.columns_target())
-            .extra_attribute("data-livecell-update-value", json!(names).to_string())
-            .extra_attribute("data-livecell-optimistic", "false");
+        return button.disabled();
     }
-    button.render_schema(&frame.ctx.without_position(), sink);
+    button
+        .extra_attribute("data-livecell-update", frame.state.columns_target())
+        .extra_attribute("data-livecell-update-value", json!(names).to_string())
+        .extra_attribute("data-livecell-optimistic", "false")
 }
 
 /// 面板按用户排过的顺序列出全部在场的列，不做固定列的分区：面板排的是偏好顺序。

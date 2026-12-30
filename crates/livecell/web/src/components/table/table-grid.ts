@@ -2,9 +2,10 @@ import { reportError } from '#runtime/protocol/errors'
 import { isRtl } from '#runtime/dom/direction'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 import { applyCopyFeedback, writeClipboardText } from '#components/copy'
-import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
+import { applyColumnWidth, clearColumnWidths, followStoredWidths, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, syncColumnResets } from './table-grid-helpers'
 import { preparePinnedColumns, syncPinnedColumns } from './table-grid-pin'
-import { hasOpenOverlay } from './table-row-highlight'
+import { updateSelectionStats } from './table-grid-stats'
+import { hasOpenOverlay, hasTextSelection } from './table-row-highlight'
 import { rowLinkFor } from './table-row-link'
 
 export { syncPinnedColumns }
@@ -44,12 +45,6 @@ function setFocusedCell(cell: HTMLTableCellElement | null) {
   if (!cell.hasAttribute('tabindex')) cell.tabIndex = -1
   cell.focus({ preventScroll: false })
   cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-}
-
-function hasTextSelection() {
-  if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return false
-  const text = window.getSelection()?.toString()
-  return typeof text === 'string' && text.length > 0
 }
 
 function moveFocusByArrow(current: HTMLTableCellElement, key: string) {
@@ -180,6 +175,7 @@ export const tableGridPlugin: KxedPlugin = {
         }
         updateSelectionStats(table)
       }
+      syncColumnResets()
     }
 
     const onPointerDown = (event: PointerEvent) => {
@@ -257,6 +253,12 @@ export const tableGridPlugin: KxedPlugin = {
         suppressClickHandle = null
         return
       }
+      const reset = event.target.closest('[data-kxed-columns-reset]')
+      if (reset) {
+        // 不拦事件：列显示不是默认时按钮带着更新目标，会话层照常写一次列集合；只改过列宽时没有目标，不发请求。
+        clearColumnWidths(reset).forEach(syncPinnedColumns)
+        return
+      }
       if (event.metaKey || event.ctrlKey || event.altKey || hasTextSelection()) return
       const selectAll = event.target.closest('.kxed-table-select-all')
       if (selectAll) {
@@ -324,6 +326,7 @@ export const tableGridPlugin: KxedPlugin = {
     document.addEventListener('click', onClick, { capture: true, signal })
     document.addEventListener('change', onChange, { signal })
     window.addEventListener('keydown', onKeydown, { signal })
+    window.addEventListener('storage', (event) => followStoredWidths(event.key).forEach(syncPinnedColumns), { signal })
     const disposers = [
       kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element ?? document, true)),
       kxed.hook('page.changed', () => {

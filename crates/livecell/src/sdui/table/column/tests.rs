@@ -300,7 +300,7 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
     });
     assert!(
         cell.contains(
-            "style=\"text-align:end;width:12rem;white-space:normal;font-size:var(--kxed-font-size-xs);color:var(--kxed-danger-text)\""
+            "style=\"text-align:end;width:var(--kxed-col-name, 12rem);white-space:normal;font-size:var(--kxed-font-size-xs);color:var(--kxed-danger-text)\""
         ),
         "{cell}"
     );
@@ -311,7 +311,9 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         sink.render(crate::view! { <th ..&attrs></th> });
     });
     assert!(
-        header.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
+        header.contains(
+            "style=\"text-align:end;width:var(--kxed-col-name, 12rem);white-space:normal\""
+        ),
         "{header}"
     );
     assert!(!header.contains("--kxed-danger"), "{header}");
@@ -321,7 +323,9 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         sink.render(crate::view! { <td ..&attrs></td> });
     });
     assert!(
-        summary.contains("style=\"text-align:end;width:12rem;white-space:normal\""),
+        summary.contains(
+            "style=\"text-align:end;width:var(--kxed-col-name, 12rem);white-space:normal\""
+        ),
         "{summary}"
     );
 }
