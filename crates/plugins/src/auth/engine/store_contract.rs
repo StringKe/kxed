@@ -145,6 +145,47 @@ async fn empty_full_snapshot_clears_sql_policies_but_empty_delta_keeps_them()
     check_policies(&store).await
 }
 
+#[cfg(feature = "seaorm")]
+pub(super) async fn check_concurrent_revisions(store: std::sync::Arc<super::SqlEntityStore>) {
+    const WRITERS: u64 = 8;
+    const ROUNDS: u64 = 5;
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(WRITERS as usize));
+    let writers = (0..WRITERS).map(|writer| {
+        let (store, barrier) = (store.clone(), barrier.clone());
+        tokio::spawn(async move {
+            let actor = Actor::system();
+            let mut published = Vec::new();
+            barrier.wait().await;
+            for round in 0..ROUNDS {
+                let id = format!("{writer}-{round}");
+                let entity = StoredEntity::new(EntityUid::new("Group", id.clone()).unwrap());
+                store.upsert_entity(entity, &actor, "录入").await.unwrap();
+                let policy = StoredPolicy {
+                    id,
+                    source: "permit(principal, action, resource);".into(),
+                    enabled: true,
+                    revision: 0,
+                };
+                published.push(store.put_policy(policy, &actor, "发布").await.unwrap());
+            }
+            published
+        })
+    });
+    let mut published: Vec<u64> = futures_util::future::join_all(writers)
+        .await
+        .into_iter()
+        .flat_map(|joined| joined.unwrap())
+        .collect();
+    published.sort_unstable();
+    published.dedup();
+    assert_eq!(published.len() as u64, WRITERS * ROUNDS, "{published:?}");
+    // 每次写入各占一个号，最大值等于写入总数才说明实体与策略之间也没有撞号。
+    assert_eq!(
+        store.current_revision().await.unwrap(),
+        2 * WRITERS * ROUNDS
+    );
+}
+
 pub(super) async fn check_policies(store: &dyn EntityStore) -> Result<(), AuthzError> {
     let mut revision = store.authoritative_revision().await?;
     for count in 1..=4 {

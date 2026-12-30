@@ -227,7 +227,9 @@ impl SqlEntityStore {
         Ok(false)
     }
 
-    /// 在调用方已开启的 SQL 事务或连接上原子写入实体与同事务审计（事务提交后建议调用方失效本地闭包缓存）。
+    /// 在调用方已开启的 SQL 事务上原子写入实体与审计（提交后建议失效本地闭包缓存）；不在事务中的连接不保证版本号唯一。
+    /// 版本号行锁持有到事务结束：放在末尾、改完业务行之后调用（[`Self::set_entity_active_on_tx`] 同样），否则可能互相等锁；
+    /// 持有该事务时不要经另一条连接调用本存储的写方法，那样会自己等自己直到锁超时。
     pub async fn upsert_entity_on_tx<C: ConnectionTrait>(
         &self,
         tx: &C,
@@ -242,7 +244,7 @@ impl SqlEntityStore {
         }
         let backend = tx.get_database_backend();
         let now = now_utc_us();
-        let rev = self.current_revision_on(tx, backend).await? + 1;
+        let rev = self.next_revision_on(tx, backend).await?;
         let _existed = self
             .upsert_entity_row_on(tx, backend, &entity, rev, now, actor)
             .await?;

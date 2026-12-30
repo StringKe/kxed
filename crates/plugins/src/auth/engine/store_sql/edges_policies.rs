@@ -21,7 +21,7 @@ impl SqlEntityStore {
             self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin grant_edge tx failed: {err}"))
             })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
         let edges = &self.tables.edges;
 
         let del_sql = format!(
@@ -118,7 +118,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin revoke_edge tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
         let edges = &self.tables.edges;
 
         let sql = format!(
@@ -229,7 +229,7 @@ impl SqlEntityStore {
             self.db.begin().await.map_err(|err| {
                 AuthzError::Unavailable(format!("begin put_policy tx failed: {err}"))
             })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
         let policies = &self.tables.policies;
 
         let del_sql = format!(

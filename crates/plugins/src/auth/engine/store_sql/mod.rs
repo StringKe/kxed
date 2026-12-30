@@ -8,6 +8,7 @@ mod edges_policies;
 mod entities;
 mod manifests;
 mod queries;
+mod revision;
 mod schema;
 mod store_impl;
 mod sync_state;

@@ -178,6 +178,8 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin create_entity_unique tx failed: {err}"))
         })?;
+        // 先取号再查重：SQLite 的先读后写事务升级写锁时直接 BUSY，不排队。
+        let rev = self.next_revision_on(&tx, backend).await?;
         let entities = &self.tables.entities;
         // 事务内先做大小写不敏感查重（含软删除行），使区分大小写的排序规则（如 TiDB utf8mb4_bin / SQLite）下也能查出重复。
         let check_sql = format!(
@@ -205,7 +207,6 @@ impl SqlEntityStore {
             )));
         }
 
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
         self.insert_entity_row_on(&tx, &entity, rev, now, actor, true)
             .await?;
 
@@ -245,7 +246,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin upsert_entities_atomic tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
         let mut events = Vec::with_capacity(entities.len());
         for entity in &entities {
             let _existed = self

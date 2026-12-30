@@ -248,6 +248,8 @@ impl SqlEntityStore {
             }
             DeltaApplyAction::RebuildFull | DeltaApplyAction::Apply => {}
         }
+        self.reserve_revision_on(&tx, backend, delta.revision)
+            .await?;
         let rev = delta.revision as i64;
         let replace_full = delta.is_full || action == DeltaApplyAction::RebuildFull;
         if replace_full {

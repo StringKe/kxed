@@ -133,7 +133,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin link_template tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
 
         let del_sql = format!(
             "DELETE FROM {table} WHERE link_id = {}",
@@ -231,6 +231,8 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin unlink_template tx failed: {err}"))
         })?;
+        // 先取号再读：SQLite 的先读后写事务升级写锁时直接 BUSY，不排队。
+        let rev = self.next_revision_on(&tx, backend).await?;
         let sel_sql = format!(
             "SELECT principal_type, principal_id FROM {table} WHERE link_id = {} AND deleted_at IS NULL",
             Self::placeholder(backend, 1)
@@ -261,7 +263,6 @@ impl SqlEntityStore {
             }
         }
 
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
         let upd_sql = format!(
             "UPDATE {table} SET deleted_at = {}, deleted_by_id = {}, deleted_by_type = {}, updated_at = {}, revision = {} \
              WHERE link_id = {} AND deleted_at IS NULL",

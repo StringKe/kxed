@@ -74,7 +74,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin put_manifest tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
         manifest.revision = rev;
 
         let del_sql = format!(

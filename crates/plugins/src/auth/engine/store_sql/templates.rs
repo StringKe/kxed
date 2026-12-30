@@ -104,7 +104,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin put_policy_template tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
 
         let del_sql = format!(
             "DELETE FROM {table} WHERE template_id = {}",
@@ -187,7 +187,7 @@ impl SqlEntityStore {
         let tx = self.db.begin().await.map_err(|err| {
             AuthzError::Unavailable(format!("begin delete_policy_template tx failed: {err}"))
         })?;
-        let rev = self.current_revision_on(&tx, backend).await? + 1;
+        let rev = self.next_revision_on(&tx, backend).await?;
 
         for (table, label) in [
             (&tpl_table, "delete policy template"),

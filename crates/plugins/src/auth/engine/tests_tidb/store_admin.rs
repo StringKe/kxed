@@ -1,4 +1,5 @@
 use super::support::with_temp_tidb;
+use crate::auth::engine::store_contract::check_concurrent_revisions;
 use crate::auth::engine::{
     CedarAuthorizer, EntityStatus, EntityStore, SqlAuthzAuditSink, SqlEntityStore, StoredEdge,
     StoredEntity,
@@ -149,6 +150,50 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
             Some(&AttrValue::String("active".to_owned()))
         );
         assert_eq!(roles[0].status, EntityStatus::Active);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires local TiDB/MySQL instance at 127.0.0.1:4000"]
+async fn tidb_concurrent_writers_never_share_a_revision() {
+    with_temp_tidb(|db, _db_name| async move {
+        let store = SqlEntityStore::new(db);
+        store.ensure_schema().await.unwrap();
+        check_concurrent_revisions(Arc::new(store)).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires local TiDB/MySQL instance at 127.0.0.1:4000"]
+async fn tidb_transaction_with_a_stale_snapshot_gets_a_fresh_revision() {
+    with_temp_tidb(|db, _db_name| async move {
+        let store = SqlEntityStore::new(db.clone());
+        store.ensure_schema().await.unwrap();
+        let actor = Actor::system();
+        let employee = |id: &str| StoredEntity::new(EntityUid::new("Employee", id).unwrap());
+
+        let tx = db.begin().await.unwrap();
+        // 目标不存在，只为在另一笔写入提交前固定本事务的快照。
+        let missing = EntityUid::new("Employee", "missing").unwrap();
+        assert!(
+            !store
+                .set_entity_active_on_tx(&tx, &missing, true, &actor, "snapshot")
+                .await
+                .unwrap()
+        );
+        store
+            .upsert_entity(employee("first"), &actor, "first")
+            .await
+            .unwrap();
+        let first = store.current_revision().await.unwrap();
+        store
+            .upsert_entity_on_tx(&tx, employee("second"), &actor, "second")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.current_revision().await.unwrap(), first + 1);
     })
     .await;
 }
