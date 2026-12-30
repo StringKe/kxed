@@ -431,6 +431,14 @@ Table::make(state)
 - `AdvancedSearch` 里的 `SelectFilter` 同样自动接入 `options_async` / `options_async_with_query`。同一轮加载按字段键去重，基础与高级搜索使用相同键时应共用相同的选项规则。重载失败时页面会提示错误并保留已有缓存，下一次查询重载时再试。见[列表事件](../src/fly/resource/pages/list/mod.rs)和[选项加载器](../src/sdui/table/component/mod.rs)。
 - 数据源已自行处理某个筛选键时，用 `query.without_filter("site")` 取得移除该键的查询副本。要同时取出原值，用可变查询的 `take_filter("site")`。二者都保留当前页码和游标，见[查询实现](../src/sdui/table/query/mod.rs)。
 
+#### 服务端搜索的筛选项
+
+候选项多到要服务端搜索时用 `SelectFilter::remote_options(loader)`，取数函数与表单的[远程选项](SDUI-FIELDS.md#远程选项)同型，隐含可搜索，可再接 `.multiple()`。`ListPage` 与独立的 `FlyTable` 都支持。
+
+- `query.form_state` 是各筛选键的生效值，用 `query.get_str("market")` 读同页其他筛选。`query.field` 是筛选键，`query.selected` 是生效值加未应用的草稿。
+- 打开页面与筛选范围变化时取第一页。搜索和「加载更多」只换选项，不重新取列表。
+- 第一页取不到时列表照常打开，标签显示原值。用户搜索时照常报错。
+
 ### 工具栏和列
 
 - **区域顺序与吸顶**

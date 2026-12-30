@@ -8,6 +8,7 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
+| 用了 `Select::remote` 或 `remote_options` 的 Fly 表单 | 打开页面时就会取第一页，取数函数要能处理空搜索词并返回仍有效的已选项 | [远程选项](crates/livecell/docs/SDUI-FIELDS.md#远程选项) |
 | 样式或测试按 `:disabled` 匹配只读的勾选框、单选、开关、下拉、滑块或颜色，或按 `alertdialog`、`.kxed-version-rollback-dialog` 匹配回滚确认 | 只读控件不再带 `disabled`，改带 `aria-readonly` 或 `data-kxed-readonly`，原生提交会带上它的值；只读的 `Repeater`/`Builder` 子字段同样渲染为只读。回滚确认改用表单确认弹窗 | [选择类只读](crates/livecell/docs/SDUI-DESIGN.md) |
 | 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING-PAGES.md#livecell--sdui--fly-统一组合与契约升级) |
 | 插件表前缀、Identity 存储、Notify 批量、DomainEvents 订阅、事务或前端 SSR 脱水 | 统一走 `AppStorageDefaults` 与 `_` 表前缀；`IdentityPlugin::default()` 跟随 `identity.backend`；`Notify` 自定义后端须显式实现原子批量；`DomainEvents` 默认逐条投递（按实体水位须显式 `.latest_per_entity()`）；非 SQL 句柄写前拒绝 SQL 事务 | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
@@ -591,6 +592,11 @@
 
 #### 后台页面与表单
 
+- **日期与时间选择器可以清空（`kxed-livecell`：`sdui`）**。`DatePicker`、`DateTimePicker`、`TimePicker` 新增与 `RangePicker` 同名的 `clearable()`、`clearable_if(..)` 与 `clear_label(..)`。见[日期字段](crates/livecell/docs/SDUI-FIELDS.md#日期字段)。
+- **下拉筛选可以服务端搜索（`kxed-livecell`：`sdui`、`fly`）**。新增 `SelectFilter::remote_options(loader)`，与表单的 `Select::remote_options` 用同一种取数函数。见[服务端搜索的筛选项](crates/livecell/docs/SDUI-TABLES.md#服务端搜索的筛选项)。
+- **列表可以查看已软删除的行（`kxed-livecell`：`fly-seaorm`）**。`SeaOrmStore::with_deleted_filter(key)` 按查询取值在未删除、已删除与全部之间切换，缺省不开启。见[审计与软删除](crates/livecell/docs/FLY.md#审计与软删除)。
+- **异步账户 hook 可以画账户卡片（`kxed-livecell`、`kxed-plugins`）**。新增 `AccountPageCtx::form_card`、`AccountForm::into_card`、`AccountInput::min_length` 与 `max_length`。hook 画出的卡片带 `data-section`。见[认证表单](crates/livecell/docs/SDUI-FORMS.md#认证表单)。
+- **手机框预览与固定宽侧栏（`kxed-livecell`：`sdui`）**。新增 `PhonePreview` 与 `Grid::sidebar`。见 [PhonePreview](crates/livecell/docs/SDUI-DISPLAY.md#phonepreview) 和[固定宽侧栏](crates/livecell/docs/SDUI-LAYOUT.md#固定宽侧栏)。
 - **列表页的统计卡与图表可以排到筛选下面（`kxed-livecell`：`fly`）**。`ListPage::header_widgets_below_filters()` 把 `header_summary` / `header_widgets` 的部件放到页签与筛选之后、表格之前，适合先选条件再看指标的报表页。缺省位置不变。
 - **富文本字段支持 HTML 模式、正文图片和站内链接目标（`kxed-livecell`：`sdui`）**。用法见[富文本正文](crates/livecell/docs/SDUI-FIELDS.md#富文本正文)。
   - 模式：最上面一行切换「富文本 | HTML」，一次只显示一种，两边改的是同一份 HTML。不编辑时正文逐字节不变。
@@ -1313,6 +1319,10 @@
 
 #### 表格、弹窗和表单默认行为
 
+- **远程下拉打开页面时就取第一页（`kxed-livecell`：`fly`）**。`Select::remote`、`Select::remote_options` 以及 `Transfer`、`Cascader` 的 remote 原先只在搜索时调用，现在 Fly 表单打开时带已选值调用一次，慢查询会拖慢打开速度。取不到时只记日志，页面照常打开。约定见[远程选项](crates/livecell/docs/SDUI-FIELDS.md#远程选项)。
+  - 静态、异步与远程选项按值去重，后面的来源覆盖标签。空串不再作为已选值传给取数函数。
+  - 字段联动钩子与按过程名取选项返回的 `LiveError` 保留错误种类，页面只显示公开文案，带来源的原文只进日志。
+  - 新增 `From<FieldHookError> for fly::ResourceError`。
 - **`RichText` 的编辑器从 Trix 换成 Jodit，不再过滤 HTML（破坏性，`kxed-livecell`：`sdui`）**。迁移步骤见[RichText 字段迁移](docs/how-to/UPGRADING-PAGES.md#richtext-字段迁移从文档-json-到-html)。
   - 取值仍是 HTML 字符串，框架只限制长度，规则的 key 是 `rich_text`。正文来源不可信时由应用处理。
   - `RichTextTool::Heading` 拆成 `Heading2` 与 `Heading3`。删除 `RichTextTool::symbol_key` 与 `Dehydrate.sanitize_html`。独立函数 `sanitize_html` 不变。
@@ -2028,6 +2038,8 @@
 
 #### 展示组件
 
+- **统计卡里的长串在卡内折行（`kxed-livecell`：`sdui`）**。数值、说明、对比文字或页脚里放长网址这类不含空格的长串时，卡片原先被撑宽，页面出现横向滚动。
+
 - **`Image` 设置 `dimensions` 与 `ImageFit::Contain` 时被原图固有尺寸撑破轨道并裁切（`kxed-livecell`：`sdui`）**。
   - 原先 `.kxed-image` 作为 `inline-grid` 未锁定行列轨道且写入固定像素高度，极高图（如 `390×844`）或极宽图会将隐式轨道撑大，使 `img.kxed-image-img` 超出容器高度并被 `overflow: hidden` 裁切；同时自定义 `fallback`（如 `Alert::warning`）受 `max-width: 3rem` 挤压，且带定位的 fallback 可能在 `contain` 留白处露出。
   - 现在 `dimensions(w, h)` 输出 `width`、`max-height`、`aspect-ratio` 与 `data-kxed-sized`，配合 `media.css` 将定尺寸框内的图片和占位锁在容器边界内：极高、极宽、正方图在 `ImageFit::Contain` 下完整居中缩放不裁切，窄容器内按比例等比收缩，图片可见时实底盖住占位，加载失败隐藏图片后自定义 `fallback` 正常居中显示；`Cover`、`Fill` 等其他 `ImageFit` 行为不变。
@@ -2318,6 +2330,8 @@
 
 #### 表单、校验和上传
 
+- **可搜索下拉的远程结果返回后面板不再自己收起（`kxed-livecell`：`sdui`、browser runtime）**。服务端原先把搜索词写进面板的 `x-data`，结果回写时属性值变化，组件整个重建，面板关闭，要再点一次才看到结果。现在 `x-data` 固定为 `kxedPicker()`，初始搜索词从搜索框的 `value` 读取，输入后面板保持展开、焦点留在搜索框。
+
 - **一次动作带的字段更新超过单条消息上限时自动拆分**。以前改过的非 live 字段合计超过单条请求上限或 128 项，提交会被「提交内容过大」拦下。现在浏览器把字段更新拆成几条消息依次发送，最后一条带动作，任何一条失败动作都不再发出。单个更新自己装不进一条消息时仍然拦下。多语言页签里的多个长文本字段因此可以一次保存。
 
 - **服务端在同一次动作里改写刚送达的字段后，页面跟着变**。组件用 `EventCtx::write_field` 把本条消息送来的字段改回上次渲染的值时，增量结果为空，浏览器会留着用户刚输入的内容。现在这种回执按整页同步，控件显示服务端的值。改写该字段的上层或下层路径同样处理。
@@ -2394,6 +2408,8 @@
 - **日期展示**。同时启用 Fly 和 SDUI 时，面板外的 `viewer_time_zone()` 继续采用浏览器时区，面板内显式设置的 UTC 仍然生效。
 
 #### 页面、组件与重连
+
+- **关闭页签后焦点停在另一个页签的关闭键上（`kxed-livecell`：`browser`）**。点关闭按钮现在先把焦点交给所属页签，再发关闭请求。浏览器本地切换的页签条关掉末尾的选中页签时改选前一个，不再没有面板被选中。
 
 - **Capacitor 传输与 rpc-ts client 把同一个错误映射成不同的 `RpcError`（`@kxed/capacitor`）**。
   - 原生插件抛出的错误，Capacitor 不解析 `message` 里的 JSON，认不出时一律报成断连错误，rpc-ts 则报 status 0 的 `rpc_failed`。

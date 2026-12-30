@@ -106,8 +106,7 @@ let column = TextColumn::make("tags").html_with(|ctx, sink| {
 | `sdui::TextBlock` 等宽字体 | 用 `sdui::Code` 行内形态 |
 | 详情长文本保留换行 | 共享函数给 `sdui::TextEntry` 挂应用类名和样式文件。长单词折行默认已有，不必补 |
 | 聊天气泡、会话工作台 | 单向记录用 `sdui::Timeline` 或 `sdui::List`；必须做成对话界面时用 `fly::FrontendPage` |
-| 手机框预览、固定像素宽的侧栏列 | 整个编辑器用 `fly::FrontendPage`；只缺一小块时写一处共享组件 |
-| `sdui::AccountInput` 的多行输入、长度与自动填充设置 | 登录后的页面改用 `fly::PageContract` 加 `fly::FlyForm`；只能在账户页时写一处共享函数 |
+| `sdui::AccountInput` 的多行输入与自动填充设置 | 登录后的页面改用 `fly::PageContract` 加 `fly::FlyForm`；只能在账户页时写一处共享函数 |
 | 密钥展示的弹窗形态 | 沿用页内卡片，不改它的结构 |
 | 授权服务端页面的默认样式 | 实现 `provider::OAuthPageRenderer` 返回整页 |
 | 按语义断言表单动作区与反馈条 | 测试断言可见文字、提交结果和存储读回，不断言 `kxed-` 类名与 `data-kxed-*` |

@@ -156,13 +156,41 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 | 固定枚举 | `Select::options` | 构建字段时提供 `SelectOption` |
 | 页面已有的状态 | `options_with` | 渲染时同步求值。需要联动时先把上游字段值[同步到服务端](SDUI-FORMS.md#服务端字段变化回调) |
 | 进入页面时可以一次取全 | 启用 `fly`，调用 `Select::options_async` | Fly 新建、编辑和仪表盘筛选器挂载时，按 `Viewer` 并发加载并缓存在 `$async_options`。加载器返回 `Result<Vec<SelectOption>, ResourceError>`，出错会影响页面挂载。资源页与表格的动作弹窗改在打开时加载，重挂时仍开着的弹窗重新加载，出错按动作失败提示；自定义页 `PageActions` 的弹窗不加载 |
-| 搜索或分批加载 | `Select::remote` | 绑定查询并开启远程搜索。由 `FormState::options` 转交 `OptionsInput { search, page, values }`，结果是含 `value` 和 `label` 的 `Collection`，写入 `<name>:options` |
+| 搜索或分批加载 | `Select::remote` / `Select::remote_options` | 绑定查询或闭包并开启远程搜索。`remote` 的输入是 `OptionsInput { search, page, values }`，输出是含 `value` 和 `label` 的 `Collection`。Fly 表单打开时取[第一页](#远程选项) |
 
 挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。
 
 `Schema::options_procedures` 返回表单里所有 `remote` 查询的名字，可在启动时核对它们都已注册。
 
 `Select` 默认没有清空按钮，也不会追加「未选择」选项。对可选字段调用 `.clearable()`，有值且可以编辑时才显示清空按钮。条件清空用 `.clearable_if(...)`。
+
+### 远程选项
+
+`Select::remote_options` 用闭包取数，`Select::remote` 用 Procedure，两者行为相同。列表筛选的 [`SelectFilter::remote_options`](SDUI-TABLES.md#服务端搜索的筛选项) 可以共用同一个函数。
+
+<!-- 不编译：省略了 use 导入与应用自己的查询函数 -->
+```rust,ignore
+async fn sites(query: RemoteOptionsQuery) -> Result<RemoteOptionsPage, ResourceError> {
+    let page = find_sites(&query.search, query.page, &query.selected).await?;
+    let options = page.items.into_iter().map(|site| SelectOption::new(site.id, site.name));
+    Ok(RemoteOptionsPage::new(options, page.has_more))
+}
+
+Select::make("site_id").remote_options(sites);
+SelectFilter::make("site_id").remote_options(sites).multiple();
+```
+
+- **第一页** Fly 新建页、编辑页、动作弹窗与 `FlyForm::load` 打开时，以空搜索词、第 1 页和已选值调用一次。慢查询会拖慢打开速度。
+- **已选值的名称** 把 `query.selected`（`remote` 的输入是 `values`）里仍有效的项一并返回，已选值不在第一页也有名称。没返回的显示原值。空串不算已选值。
+- **依赖字段** 声明了 `depends_on` 时只返回当前条件下仍有效的已选项。把失效的也返回，`clear_when_not_in_options` 就清不掉它。
+- **失败** 第一页取不到只记 `warn` 日志，页面照常打开。用户搜索时照常报错。
+- **合并** 静态、异步与远程选项按值去重，后面的来源覆盖标签，位置取先出现的。远程选项只保留 `value` 和 `label`。
+- **Repeater** 行内字段没有 `depends_on` 时整列取一次，`selected` 是各行已选值的并集，`field` 是 `rows.*.owner` 这种模板名。有 `depends_on` 时按行各取一次。
+- **行内限制** 带 `depends_on` 的行内选项按行下标缓存。删行或移位后可能沿用原来那行的选项，新增的行在依赖变化或搜索前没有选项。`options_async_with` 相同。
+- **不取第一页的场合** 普通 `LiveComponent` 用 `FormState::options` 的表单、单独调用 `FlyForm::load_async_options`、仪表盘筛选器与查看页。
+- **页码** Fly 表单换搜索词后，「加载更多」从第 1 页接着数。`FormState::options` 没有这一步，换词后可能接着旧页码取。
+
+### 其他带候选的字段
 
 `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选由服务端计算和过滤。后三个字段的浮层与列表样式在 `pickers.css`，`Cascader` 的分列与勾选框另在 `cascader.css`，触发框的外框在 `input.css`；`Transfer` 的样式在 `transfer.css`。后三个字段带浮层，外壳是 `.kxed-picker-root`。浏览器只负责开合浮层、用键盘移动当前项（`combobox.ts`）和写回选中值。
 
@@ -505,6 +533,7 @@ fn dates(value: String) {
     DatePicker::make("period").level(CalendarLevel::Month).max("2026-12");
     DatePicker::make("founded").level(CalendarLevel::Year);
     RangePicker::make("stay").label("Stay").min("2026-01-01").clearable();
+    DatePicker::make("business_date").label("Business date").clearable();
     let stay = DateRange::parse(&value).filter(DateRange::is_complete);
     let _ = stay;
 }
@@ -535,7 +564,11 @@ fn dates(value: String) {
 - **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels`、`weekday_labels`、`previous_month_label` 与 `next_month_label`。
 - **`RangePicker`**
   - 字段值写成 `YYYY-MM-DD/YYYY-MM-DD`，用 `DateRange::parse` 解析。浏览器端的 `dateRangePlugin` 把它写进 `data-kxed-carrier` 载体，服务端用 `date_range*` 规则校验。
-  - 支持 `start_placeholder`/`end_placeholder`、`disabled_start_if`/`disabled_end_if` 与 `clearable()`。两端都禁用时按钮禁用，只禁用一端时浮层里只改另一端。
+  - 支持 `start_placeholder`/`end_placeholder` 与 `disabled_start_if`/`disabled_end_if`。两端都禁用时按钮禁用，只禁用一端时浮层里只改另一端。
+- **清空** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 缺省没有清空按钮，写 `.clearable()` 或 `.clearable_if(..)` 打开。
+  - 字段可编辑且有值时显示。点击后值写成空串，回显变回占位文字，`DatePicker`、`DateTimePicker` 与 `TimePicker` 把焦点交回触发按钮。
+  - 必填字段同样显示，空值由必填校验拦下。按钮的可读名称用 `.clear_label(..)` 改。
+  - 只在浏览器本地写值的字段，按钮的出现和消失要到下一次服务端更新。
 
 ### TagsInput 与 PillsInput
 

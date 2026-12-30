@@ -1811,6 +1811,32 @@ async fn run_action(&self, viewer: &Viewer, _: &str, target: &ActionTarget<i64>,
   - `delete` 写入 `updated_*` 与 `deleted_*`。
   - `SeaOrmStore::list_deleted` 与 `restore` 直接对接[回收站](#回收站)，恢复时清空 `deleted_*`。
   - 多对多中间表重新 `attach` 已软删的关联时恢复原行，避免唯一索引冲突。
+- **在列表里查看已删除的行** 调用 `SeaOrmStore::with_deleted_filter(key)` 后，`list` 与 `records` 按查询里这个键的取值决定范围。缺省不开启，带这个键的查询按未声明列拒绝。
+
+| 取值 | 范围 |
+| --- | --- |
+| 无取值或空串 | 未删除 |
+| `only` | 已删除 |
+| `all` | 全部 |
+| 其他 | `Invalid` |
+
+<!-- 不编译：store 与 audit 由应用装配 -->
+```rust,ignore
+let store = store.with_audit(audit)?.with_deleted_filter("deleted");
+
+SelectFilter::make("deleted")
+    .label("删除状态")
+    .placeholder("未删除")
+    .options([FilterOption::new("only", "已删除"), FilterOption::new("all", "全部")]);
+
+// 自定义行动作只给未删除的行。
+ResourceAction::new("disable", ActionScope::Record).when_field_eq("deleted_at", serde_json::Value::Null);
+```
+
+  - 开启后记录带 `deleted_at`（RFC 3339 或 null）。projection 自己写了同名字段时保留 projection 的值。
+  - `find`、写操作、批量、恢复、回收站和关联关系不受影响。已删除的行没有详情页，也不能改删。
+  - 框架不会替应用收起已删除行的编辑、删除和整行链接，应用按 `deleted_at` 是否为 null 收起。
+  - 有列表权限的人都能在地址栏用这个键看到已删除的行，不要求回收站的 `Restore` 权限。要按人限制，在 Resource 的 `list` 里检查 `query.filter(key)`。
 
 ### 一对多关联
 

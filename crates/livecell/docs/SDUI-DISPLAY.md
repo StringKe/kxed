@@ -211,6 +211,24 @@ fn media(members: &[Member], product: &Product) {
 - **`Avatar` 与 `AvatarGroup`** `Avatar::make(name)` 提取首字母与 `alt`，底色缺省灰色（`color` 覆盖），尺寸缺省 `Size::Md`，支持 `src`、`size`、`square()`。`AvatarGroup` 超 `max` 折为 `+k` 徽标，Tooltip 用 `sdui-avatar-more` 列出余项。
 - **`Image::make(src, alt)`** `alt` 必填，默认带 `loading="lazy"`。`src` 放行 `is_safe_href` 通过的地址与 `data:image/` 开头的地址（含 `data:image/svg+xml;base64,...`，`<img>` 里的 SVG 不执行脚本），其他 `data:` 仍拒绝；应用的 CSP 须允许 `img-src data:`。支持 `fit(ImageFit)`、`dimensions(width, height)`（宽容器内保持设定尺寸，父宽更窄时按比例等比收缩，图片本体与占位均锁在框内不溢出）、带单位长度的 `radius(...)`、`rounded()`、`circle()`、包裹 `<figure>` 的 `caption(...)` 与失败占位 `fallback(...)`。没给 `dimensions` 时图片铺满所在容器宽度。
 
+### PhonePreview
+
+`PhonePreview` 在手机外框里放一个 iframe。页面按固定逻辑宽度排版，容器变窄时整页等比缩小，不放大。常配 [`Grid::sidebar`](SDUI-LAYOUT.md#固定宽侧栏) 放在表单右侧。
+
+<!-- 不编译：form_fields 是应用自己的字段 -->
+```rust,ignore
+Grid::make(1)
+    .schema(form_fields)
+    .sidebar(416, PhonePreview::make("样例页预览").src("/preview/1").sandbox("allow-scripts"))
+```
+
+- **名称与来源** `make(title)` 的 `title` 是 iframe 的可读名称，同一页多个预览要各不相同。`src(url)` 接受 http、https 与相对地址，`srcdoc(html)` 放内联文档，两者以后调用的为准。地址为空或协议不对时显示空状态。
+- **尺寸** `width(px)` 缺省 390，高度按 390×844 的比例换算。416 的侧栏正好放下缺省屏幕加外框。
+- **沙箱** `sandbox(tokens)` 缺省空串，即全部限制。iframe 固定带 `referrerpolicy="no-referrer"`。同源页面同时给 `allow-scripts` 与 `allow-same-origin` 时能自行解除沙箱。
+- **CSP** 跨源地址要应用的 `content_security_policy` 用 `frame-src` 放行，被嵌的页面也要允许本站嵌入。缺省的 `frame-ancestors 'none'` 会拒绝。
+- **`srcdoc` 的限制** 内联文档沿用本页 CSP，内联脚本不执行，图片只能同源或 `data:`。fanout 推送的标记带 `srcdoc` 时会被拒绝。
+- **局部更新** 地址、内容与 `sandbox` 都没变时 iframe 原地保留，任一变化就换一个新的。
+
 ### 分页
 
 `Pagination` 与 `PaginationState` 为脱离 `Table` 和 `List` 自定义取数的场景提供独立分页导航。
@@ -409,4 +427,5 @@ Schema::new()
 
 单字段多语言优先用 `LocalizedTabs::field(field_name, locales, build)`，按 `<field>.<locale>` 自动拼装嵌套路径。它默认启用紧凑字段模式（`compact`、`Size::Xs`、`Surface::Plain`），并把面板内子字段的标签自动转为仅读屏可见的 `kxed-sr-only`，避免与外层 `Tabs::label` 重复；需要保留子字段可见标签时调用 `without_auto_hidden_labels()` 或 `without_auto_hidden_labels_if(...)`，外观也可通过 `compact_if(false)`、`contained()`、`size(...)`、`surface(...)` 覆写。需要按语种定制单个页签时，调用 `tab_visible`、`tab_badge` 与 `tab_badge_color`（优先于全局 `badge_color`）。
 
+- **关闭页签** `editable_card` 页签点关闭按钮或按 Delete，焦点交给所属页签，关闭后落到相邻页签。浏览器本地切换的页签条关掉末尾的选中页签时改选前一个。改选发生在服务端确认之前，关闭被拒绝或用户取消确认时，选中项留在前一个。
 - **向导校验跳步与按钮联动** 提交校验失败落在非当前步骤时，`Wizard` 自动切到首个出错步骤。表单外壳可通过 `observe_wizard(|| ...)` 读取 `WizardPosition { step, last }`，在到达末步前隐藏新建提交按钮或将编辑保存按钮降为描边次按钮。

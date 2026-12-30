@@ -140,6 +140,13 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | `Dashboard` | 分 header/body/footer 排布 widget，支持 `data(Value)`/`set_data` 与整页 `state(ViewState)`/`set_state`/`view_state()`/`status_view`（单卡状态见[只读详情与仪表盘](SDUI-CHARTS.md#只读详情与仪表盘)） |
 | `ResourcePage` | 提供标题、页头动作、`status(impl SchemaComponent)` 与 `meta(text)`。`meta` 在页头右侧显示一条次要文字（例如更新时间），排在动作按钮左边，可多次调用，窄屏折到标题下方。将 `render_form(ctx, schema, submit, cancel)` 返回的视图传给 `page.render(ctx, body)` 可组成表单页（CRUD 约束见 [Fly](FLY.md)） |
 
+### 固定宽侧栏
+
+`Grid::sidebar(width_px, 组件)` 在栅格右侧加一列固定像素宽的侧栏，放预览、摘要一类内容，例如 [`PhonePreview`](SDUI-DISPLAY.md#phonepreview)。
+
+- `Grid` 原有的列数和子项归主列，列数按主列宽度切换。
+- 主列放不下 20rem 时，侧栏整列落到主列下面居中。容器比侧栏窄时侧栏跟着收窄。
+
 ## 反馈
 
 反馈组件同步显示传入的状态。取数和轮询由宿主负责。

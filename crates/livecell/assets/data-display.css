@@ -290,4 +290,52 @@
   .kxed-cell-empty {
     color: var(--kxed-muted);
   }
+
+  /* 手机外框。屏幕最宽等于逻辑宽度，iframe 因此只缩小不放大。 */
+  .kxed-phone-preview {
+    width: 100%;
+    max-width: calc(var(--kxed-phone-width) * 1px + 2 * var(--kxed-space-3) + 2px);
+    margin-inline: auto;
+    border: 1px solid var(--kxed-border);
+    border-radius: var(--kxed-radius-xl);
+    padding: var(--kxed-space-3);
+    background: var(--kxed-surface);
+  }
+
+  /* 描边用 box-shadow：border 会占掉内容宽高，缩放后的页面就与屏幕对不齐。 */
+  .kxed-phone-preview-screen {
+    display: grid;
+    align-content: center;
+    position: relative;
+    overflow: hidden;
+    container-type: inline-size;
+    aspect-ratio: var(--kxed-phone-width) / var(--kxed-phone-height);
+    border-radius: var(--kxed-radius-lg);
+    box-shadow: 0 0 0 1px var(--kxed-border);
+
+    &:focus-within {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
+
+    /* CSS 不能直接做长度相除，tan(atan2()) 换出无单位的缩放比；100cqi 要先经注册过的 <length> 变量算成像素。页面没写底色时按浏览器默认的白底看，深色模式下同样。 */
+    > iframe {
+      --kxed-phone-fit: 100cqi;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: calc(var(--kxed-phone-width) * 1px);
+      height: calc(var(--kxed-phone-height) * 1px);
+      border: 0;
+      background: var(--kxed-white);
+      transform: scale(min(1, tan(atan2(var(--kxed-phone-fit), calc(var(--kxed-phone-width) * 1px)))));
+      transform-origin: 0 0;
+    }
+  }
+
+  @property --kxed-phone-fit {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0;
+  }
 }

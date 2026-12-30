@@ -110,6 +110,9 @@
 | 可增删的子行、键值编辑 | `sdui::Repeater`、`sdui::KeyValue`、`sdui::Builder` | 增删行脚本 |
 | 字段按 JSON 或分隔字符串存取 | `KeyValue::json_object`、`KeyValue::json_string`、`Repeater::json_string`、`TagsInput::delimited` | 水合与提交时手写序列化 |
 | 下拉选项异步读取、显式清空 | `Select::options_async`、`Select::options_async_with`、`Select::clear_action_option` 配 `sdui::ClearableChange` | 弹窗打开前自查选项、自定哨兵值 |
+| 下拉候选服务端搜索，表单与筛选共用 | `Select::remote_options` 与 `SelectFilter::remote_options` | 一次载入全表、自写搜索接口 |
+| 日期、时间可清空 | `DatePicker::clearable` 等 | 旁边另放一个「清除」按钮 |
+| 手机框预览 | `sdui::PhonePreview` 配 `Grid::sidebar` | 手写手机外框和缩放样式 |
 | 域名、HTTP 地址、JSON 对象、分金额区间校验 | `sdui::Rule::domain`、`sdui::Rule::http_url`、`sdui::Rule::json_object`、`sdui::Rule::minor_money_range` | 提交回调里手写 if |
 | 穿梭框、树形选择 | `sdui::Transfer`、`sdui::TreeSelect` | 两个列表加按钮 |
 | 图片与文件上传 | `sdui::ImageUpload`、`sdui::FileUpload`，都要写 `FileUpload::verify_token`，见[文件与图片字段](../../../crates/livecell/docs/SDUI-FIELDS.md#文件与图片字段) | 上传接口和进度条 |
