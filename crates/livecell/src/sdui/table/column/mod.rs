@@ -64,6 +64,9 @@ pub use tag_list::TagListColumn;
 use crate::sdui::RenderSink;
 use serde_json::Value;
 
+/// [`TableColumn::export_text`] 返回的改写器。
+pub(crate) type ExportText = Box<dyn Fn(&Value, Option<&Value>) -> Option<String> + Send + Sync>;
+
 /// 一列的合同：交出 chrome 供表头与单元格外壳使用，再按行渲染单元格内容。
 /// 第三方列实现它就能与内置列混排，主题槽位用 `ElementKind::new` 自行声明，链式 builder 用 `column_builders!` 生成，单元格内容经 `PreparedColumn::decorated` 出。
 pub trait TableColumn: Send + Sync + 'static {
@@ -94,6 +97,11 @@ pub trait TableColumn: Send + Sync + 'static {
     /// 取值在 `state_labels` 里的查找键，认多种写法的列在这里归一。
     fn state_key(&self) -> fn(Option<&Value>) -> String {
         cell_text
+    }
+
+    /// 导出时改写本列取值，参数是整行记录与本列取值；没有改写器或它返回 `None` 时按原值导出。
+    fn export_text(&self) -> Option<ExportText> {
+        None
     }
 
     /// 行内编辑关联的动作名。
@@ -139,6 +147,10 @@ impl TableColumn for Box<dyn TableColumn> {
 
     fn state_key(&self) -> fn(Option<&Value>) -> String {
         (**self).state_key()
+    }
+
+    fn export_text(&self) -> Option<ExportText> {
+        (**self).export_text()
     }
 
     fn inline_action(&self) -> Option<&str> {

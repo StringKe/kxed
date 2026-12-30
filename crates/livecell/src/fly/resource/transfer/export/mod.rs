@@ -7,6 +7,8 @@ mod labels_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_money;
+#[cfg(test)]
 mod tests_pagination;
 
 use super::TransferRequest;
@@ -16,7 +18,9 @@ use crate::fly::resource::access::{authorize, authorize_batch_checked};
 use crate::fly::resource::{
     ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
-use crate::sdui::table::{MAX_PER_PAGE, MemoryRecords, RecordPage, TableQuery, TableState};
+use crate::sdui::table::{
+    ExportText, MAX_PER_PAGE, MemoryRecords, RecordPage, TableQuery, TableState,
+};
 use crate::sdui::temporal::TemporalColumnKind;
 use crate::sdui::{Viewer, cell_text};
 use futures_util::stream::{self, BoxStream, StreamExt};
@@ -87,11 +91,11 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         &request.language,
         |column, _| column.temporal_kind(),
     ));
-    let state_labels =
+    let column_texts =
         Arc::new(
             table.map_visible_columns(&request.viewer, &request.language, |column, ctx| {
                 let labels: HashMap<_, _> = column.state_labels(ctx).into_iter().collect();
-                (column.state_key(), labels)
+                (column.state_key(), labels, column.export_text())
             }),
         );
     let export_tz = ViewerTimezone::from_query(request.query.as_deref());
@@ -140,7 +144,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         query,
         columns,
         temporal_kinds,
-        state_labels,
+        column_texts,
         export_tz,
         pending: Some(first),
         session: Some(session),
@@ -186,7 +190,12 @@ async fn load<R: ResourceContract>(
         .await
 }
 
-type StateLabels = (fn(Option<&Value>) -> String, HashMap<String, String>);
+/// 一列的导出文字来源：状态键、状态叫法与取值改写器。
+type ColumnText = (
+    fn(Option<&Value>) -> String,
+    HashMap<String, String>,
+    Option<ExportText>,
+);
 
 struct Pager<R> {
     resource: Arc<R>,
@@ -194,7 +203,7 @@ struct Pager<R> {
     query: TableQuery,
     columns: Arc<Vec<String>>,
     temporal_kinds: Arc<Vec<Option<TemporalColumnKind>>>,
-    state_labels: Arc<Vec<StateLabels>>,
+    column_texts: Arc<Vec<ColumnText>>,
     export_tz: ViewerTimezone,
     pending: Option<RecordPage>,
     session: Option<Box<dyn ExportSession>>,
@@ -239,7 +248,7 @@ impl<R: ResourceContract> Pager<R> {
                 &self.viewer,
                 &self.columns,
                 &self.temporal_kinds,
-                &self.state_labels,
+                &self.column_texts,
                 &self.export_tz,
                 &page,
             )
@@ -294,7 +303,7 @@ async fn collect_rows<R: ResourceContract>(
     viewer: &Viewer,
     columns: &[String],
     temporal_kinds: &[Option<TemporalColumnKind>],
-    state_labels: &[StateLabels],
+    column_texts: &[ColumnText],
     export_tz: &ViewerTimezone,
     page: &RecordPage,
 ) -> Result<Vec<Vec<String>>, ResourceError> {
@@ -319,11 +328,14 @@ async fn collect_rows<R: ResourceContract>(
                 .map(|(index, column)| {
                     let kind = temporal_kinds.get(index).copied().flatten();
                     let cell = lookup(value, column);
-                    match state_labels
-                        .get(index)
-                        .and_then(|(key, labels)| labels.get(&key(cell)))
-                    {
-                        Some(label) => kxed_utils::text::sanitize_spreadsheet_cell(label),
+                    let text = column_texts.get(index).and_then(|(key, labels, rewrite)| {
+                        labels
+                            .get(&key(cell))
+                            .cloned()
+                            .or_else(|| rewrite.as_ref()?(value, cell))
+                    });
+                    match text {
+                        Some(text) => kxed_utils::text::sanitize_spreadsheet_cell(&text),
                         None => labels::format_export_cell(cell, kind, export_tz),
                     }
                 })

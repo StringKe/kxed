@@ -1,10 +1,10 @@
 //! 多币种金额表格列：接收 `{"INR": 12000, "USD": 500}` 币种映射，严格按币种分别格式化展示，绝不跨币种相加。
 
-use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
+use super::{ExportText, TableColumn};
 use crate::sdui::display::MultiMoneyDisplay;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{Assets, Lazy, RenderSink};
@@ -133,6 +133,15 @@ impl TableColumn for MultiMoneyColumn {
             }),
             sink,
         );
+    }
+
+    fn export_text(&self) -> Option<ExportText> {
+        let display = self
+            .display
+            .read()
+            .expect("multi money display lock")
+            .clone();
+        Some(Box::new(move |_, value| display.export_text(value)))
     }
 }
 

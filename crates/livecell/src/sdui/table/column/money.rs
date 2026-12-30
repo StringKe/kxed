@@ -1,10 +1,10 @@
 //! 金额表格列：强制 `tabular-nums` 等宽右对齐、千分位、静态或动态币种、可选正负号与 WCAG AA 盈亏语义色，零 `f64`。
 
-use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
+use super::{ExportText, TableColumn};
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{Assets, RenderSink};
@@ -79,7 +79,7 @@ impl MoneyColumn {
     }
 
     /// 指定本列最小货币单位的小数位数（`currency_field` 的每一行同样适用），超过 [`Currency::MAX_DECIMALS`] 时 panic。
-    /// 只影响显示：`MoneyInput` 的 `currency_field` 命中时按币种位数换算，动态币种的账本用
+    /// 只影响显示与导出：`MoneyInput` 的 `currency_field` 命中时按币种位数换算，动态币种的账本用
     /// [`Currency::register_decimals`]。
     pub fn scale(self, scale: u8) -> Self {
         assert!(scale <= Currency::MAX_DECIMALS, "money scale out of range");
@@ -123,6 +123,13 @@ impl TableColumn for MoneyColumn {
         }
         let fallback = amount.is_none().then(|| cell.display_text());
         cell.decorated((amount, fallback), sink);
+    }
+
+    fn export_text(&self) -> Option<ExportText> {
+        let display = self.display.read().expect("money display lock").clone();
+        Some(Box::new(move |record, value| {
+            display.export_text(record, value)
+        }))
     }
 }
 

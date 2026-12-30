@@ -1,6 +1,6 @@
 //! `MoneyColumn` 与 `MoneyEntry` 共用的零 `f64` 金额解析、动态币种降级与盈亏语义色渲染。
 
-use crate::sdui::schema::{Closure, ClosureCtx};
+use crate::sdui::schema::{Closure, ClosureCtx, lookup};
 use crate::sdui::value::cell_text;
 use crate::sdui::{View, view};
 use kxed_utils::money::{
@@ -48,13 +48,26 @@ impl MoneyDisplay {
 
     /// 解析行内币种：优先读取 `currency_field`（支持全量 ISO 4217、稳定币及 2 到 8 位合法自定义代码，拒绝非法与 XSS 字符），失败时降级到静态币种。
     pub(crate) fn resolve_currency(&self, ctx: &ClosureCtx<'_>) -> Option<Currency> {
-        if let Some(field) = &self.currency_field {
-            let raw = cell_text(ctx.get(field));
-            if let Ok(currency) = Currency::custom(&raw) {
-                return Some(currency);
-            }
-        }
-        self.currency
+        self.currency_from(
+            self.currency_field
+                .as_ref()
+                .and_then(|field| ctx.get(field)),
+        )
+    }
+
+    fn currency_from(&self, field_value: Option<&Value>) -> Option<Currency> {
+        Currency::custom(&cell_text(field_value))
+            .ok()
+            .or(self.currency)
+    }
+
+    /// 导出写法：主单位十进制，不带币种、正号与零值占位；解析不了时返回 `None`，由调用方按原值写出。
+    pub(crate) fn export_text(&self, record: &Value, value: Option<&Value>) -> Option<String> {
+        let field = self.currency_field.as_ref();
+        let currency = self.currency_from(field.and_then(|field| lookup(record, field)));
+        let decimals = self.decimals(currency);
+        let minor = parse_value_minor_i128(value?, decimals, self.minor_units)?;
+        Some(export_amount(minor, decimals))
     }
 
     /// 渲染金额节点：严格零 `f64`，合法 ISO/自定义币种保留标识，非法/XSS 字符不拼 raw 字符，所有文本经 `HtmlBuffer::push_escaped` 自动转义。
@@ -161,6 +174,11 @@ pub(crate) fn parse_value_minor_i128(
         }
         _ => None,
     }
+}
+
+/// 不带千分位：电子表格会把带千分位的数字当文本。
+pub(super) fn export_amount(minor: i128, decimals: u8) -> String {
+    format_minor_grouped_i128(minor, decimals).replace(',', "")
 }
 
 /// 未知币种降级：仅输出精确纯数字与正负号，不拼接原始未知币种字符串以防 XSS。

@@ -15,6 +15,8 @@ mod tests;
 pub mod url;
 pub mod wire;
 
+#[cfg(feature = "fly")]
+pub(crate) use column::ExportText;
 pub use column::{
     ActionSelectColumn, ActionToggleColumn, BadgeColumn, BooleanColumn, BoundRowAction,
     CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup,

@@ -1,6 +1,8 @@
 //! `MultiMoneyColumn` 与 `MultiMoneyEntry` 共用的逐币种解析、格式化与渲染。
 
-use super::money::{FALLBACK_DECIMALS, format_unknown_currency, parse_value_minor_i128};
+use super::money::{
+    FALLBACK_DECIMALS, export_amount, format_unknown_currency, parse_value_minor_i128,
+};
 use crate::sdui::schema::{Closure, ClosureCtx};
 use crate::sdui::{RenderSink, View, view};
 use kxed_utils::money::{Currency, format_summary_i128};
@@ -47,22 +49,9 @@ impl MultiMoneyDisplay {
         ctx: &ClosureCtx<'_>,
         raw: Option<&Value>,
     ) -> Vec<MultiMoneyItem> {
-        let Some(Value::Object(map)) = raw else {
-            return Vec::new();
-        };
-        let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-        entries.sort_by_key(|(a, _)| *a);
-
-        let mut items = Vec::with_capacity(entries.len());
-        for (raw_code, amount_val) in entries {
-            let currency = Currency::custom(raw_code).ok();
-            let decimals = currency.map_or(FALLBACK_DECIMALS, |ccy| ccy.decimals());
-            let Some(minor) = parse_value_minor_i128(amount_val, decimals, self.minor_units) else {
-                continue;
-            };
-            if minor == 0 && self.hide_zero {
-                continue;
-            }
+        let amounts = self.amounts(raw);
+        let mut items = Vec::with_capacity(amounts.len());
+        for (currency, decimals, minor) in amounts {
             if minor == 0
                 && let Some(placeholder) = &self.zero_placeholder
             {
@@ -88,6 +77,41 @@ impl MultiMoneyDisplay {
             });
         }
         items
+    }
+
+    /// 按币种代码排序的 `(币种, 小数位, 最小单位金额)`；解析不了的项与 `hide_zero` 命中的零值不在内。
+    fn amounts(&self, raw: Option<&Value>) -> Vec<(Option<Currency>, u8, i128)> {
+        let Some(Value::Object(map)) = raw else {
+            return Vec::new();
+        };
+        let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+        entries.sort_by_key(|(a, _)| *a);
+        entries
+            .into_iter()
+            .filter_map(|(raw_code, amount)| {
+                let currency = Currency::custom(raw_code).ok();
+                let decimals = currency.map_or(FALLBACK_DECIMALS, |ccy| ccy.decimals());
+                let minor = parse_value_minor_i128(amount, decimals, self.minor_units)?;
+                (minor != 0 || !self.hide_zero).then_some((currency, decimals, minor))
+            })
+            .collect()
+    }
+
+    /// 导出写法：`<代码> <主单位金额>` 按币种用 `" / "` 连接；取值不是币种映射时返回 `None`，由调用方按原值写出。
+    pub(crate) fn export_text(&self, raw: Option<&Value>) -> Option<String> {
+        raw.filter(|value| value.is_object())?;
+        let parts: Vec<String> = self
+            .amounts(raw)
+            .into_iter()
+            .map(|(currency, decimals, minor)| {
+                let amount = export_amount(minor, decimals);
+                match currency {
+                    Some(ccy) => format!("{} {amount}", ccy.code()),
+                    None => amount,
+                }
+            })
+            .collect();
+        Some(parts.join(" / "))
     }
 
     pub(crate) fn render_items(
