@@ -1,5 +1,6 @@
 use super::{VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent};
 use crate::fly::resource::{RELATION_QUERY_KEY, parse_relation_query};
+use crate::sdui::{modal_open_field, modal_scope};
 
 /// 从 URL query 解析 `tab` 参数值。
 pub fn parse_view_tab_query(query: Option<&str>) -> Option<String> {
@@ -57,5 +58,10 @@ pub(super) fn target_matches_relation(target: &str, slug: &str) -> bool {
         || target.starts_with(&format!("fly_action:{slug}:"))
         || target.starts_with(&format!("field:$table.{seg}."))
         || target.starts_with(&format!("$table.{seg}."))
-        || target.starts_with(&format!("field:$modal.fly_action:{slug}:"))
+        || {
+            // 子表动作弹窗的开合与字段写入，弹窗 key 以子表的动作命名空间开头。
+            let key = format!("fly-action:{slug}:");
+            target.starts_with(&format!("field:{}", modal_open_field(&key)))
+                || target.starts_with(&format!("field:{}", modal_scope(&key)))
+        }
 }

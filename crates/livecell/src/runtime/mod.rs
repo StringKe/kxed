@@ -40,6 +40,7 @@ mod realtime;
 pub(crate) mod recovery;
 mod relay;
 mod remount;
+mod remount_modals;
 mod replay;
 mod retired;
 mod retiring;

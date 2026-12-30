@@ -52,7 +52,7 @@ pub const FIELD_NEXT: &str = "$field.next";
 pub const FIELD_PREV: &str = "$field.prev";
 pub const FIELD_LOAD_MORE: &str = "$field.loadMore";
 
-/// 纯界面状态（弹窗开合）的顶层键前缀：写入落进 store 后照常整页重绘，但不作为字段更新交给组件（关闭弹窗写入的 `false` 除外），组件跳过重绘也不会让弹窗面板取不回来。
+/// 纯界面状态的顶层键前缀：写入落进 store 后照常整页重绘，但不作为字段更新交给组件。弹窗开合（`$ui:modal:`）例外，组件要靠它在打开时取数、关闭时清掉预览。
 pub const UI_STATE_PREFIX: &str = "$ui:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,10 +262,9 @@ fn apply(
             let Some(value) = rebind(store, &path, value, base) else {
                 return Ok(FieldApply::Dropped);
             };
-            let closing_modal = path.starts_with("$ui:modal:")
-                && (value == Value::Bool(false) || value.as_str() == Some("false"));
+            let ui_only = path.starts_with(UI_STATE_PREFIX) && !path.starts_with("$ui:modal:");
             write_path(store, &path, value, meter)?;
-            Ok(if path.starts_with(UI_STATE_PREFIX) && !closing_modal {
+            Ok(if ui_only {
                 FieldApply::Consumed
             } else {
                 FieldApply::Written

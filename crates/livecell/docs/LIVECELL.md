@@ -1019,7 +1019,7 @@ impl LiveComponent for Slugger {
 | 3. 结算与失败回滚 | 收到回执后按服务端 DOM 显示。没有收到回执就失败时，还原到点击前的快照。命令在途期间的点击照常生效，表单批次不再重复提交该路径，避免翻转两次 |
 
 - `$field.*` 调用改了字段值时（含 `add`、`remove`、`reorder`、`duplicate`、`append`），以 `field:<path>` 更新转发给组件，值取 store 里的新值，表单因此计入未保存。`$field.next`、`$field.prev` 与向导步骤这类只移动视图位置的调用不转发。
-- 顶层键以 `$ui:` 开头的 `field:` 更新是界面状态，例如 `Action` 弹窗开合 `$ui:modal:<key>`。它写入 store 并照常整页重绘，不交给组件 `event`。只有关闭弹窗时写入的 `false` 会作为字段更新交给 `event`。重挂回放时同样写入。
+- 顶层键以 `$ui:` 开头的 `field:` 更新是界面状态。它写入 store 并照常整页重绘，除弹窗开合外不交给组件 `event`。`Action` 弹窗开合 `$ui:modal:<key>` 的打开与关闭都作为字段更新交给 `event`，组件在打开时取弹窗要用的数据，在关闭时清掉预览。重挂回放时同样写入，仍开着的弹窗会再向 `event` 发一次打开，只保留写回的字段值。
 - 元素设置 `data-livecell-optimistic="false"` 时，跳过本地写入，只发命令。`update` 的目标不是 `field:`，或值由服务端解析（如 `{"$toggle": key}`）时也一样。
 
 ### 7.4 客户端校验

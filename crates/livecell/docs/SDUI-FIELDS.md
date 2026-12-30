@@ -155,7 +155,7 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 | --- | --- | --- |
 | 固定枚举 | `Select::options` | 构建字段时提供 `SelectOption` |
 | 页面已有的状态 | `options_with` | 渲染时同步求值。需要联动时先把上游字段值[同步到服务端](SDUI-FORMS.md#服务端字段变化回调) |
-| 进入页面时可以一次取全 | 启用 `fly`，调用 `Select::options_async` | Fly 新建、编辑和仪表盘筛选器挂载时，按 `Viewer` 并发加载并缓存在 `$async_options`。加载器返回 `Result<Vec<SelectOption>, ResourceError>`，出错会影响页面挂载 |
+| 进入页面时可以一次取全 | 启用 `fly`，调用 `Select::options_async` | Fly 新建、编辑和仪表盘筛选器挂载时，按 `Viewer` 并发加载并缓存在 `$async_options`。加载器返回 `Result<Vec<SelectOption>, ResourceError>`，出错会影响页面挂载。资源页与表格的动作弹窗改在打开时加载，重挂时仍开着的弹窗重新加载，出错按动作失败提示；自定义页 `PageActions` 的弹窗不加载 |
 | 搜索或分批加载 | `Select::remote` | 绑定查询并开启远程搜索。由 `FormState::options` 转交 `OptionsInput { search, page, values }`，结果是含 `value` 和 `label` 的 `Collection`，写入 `<name>:options` |
 
 挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。

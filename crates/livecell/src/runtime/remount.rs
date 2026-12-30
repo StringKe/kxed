@@ -29,7 +29,7 @@ pub struct Remounted {
 }
 
 impl LivecellRuntime {
-    /// 在全新 incarnation 上重建 page：新 mount 的组件不执行 `event()`，只回放 `field:` 前缀的表单态快照并整体重渲染。
+    /// 在全新 incarnation 上重建 page：只回放 `field:` 前缀的表单态快照并整体重渲染，组件 `event()` 只对仍开着的弹窗执行。
     /// 版本封条只传给 mount；表单值仍不可信。
     pub async fn remount(
         &self,
@@ -241,7 +241,7 @@ impl LivecellRuntime {
                 &mut event,
                 &base,
             ) {
-                // 弹窗开合这类 `$ui:` 界面状态写入同样落地（Consumed），重挂后照原样打开。
+                // 弹窗开合与其余 `$ui:` 界面状态写入同样落地，重挂后照原样打开。
                 Ok(crate::store::FieldApply::Written | crate::store::FieldApply::Consumed) => {
                     restored += 1
                 }
@@ -270,6 +270,8 @@ impl LivecellRuntime {
                 _ => return Err(RuntimeError::InvalidMessage),
             }
         }
+        self.reopen_modals(&message.updates, &mut state, viewer, mounted.locale.clone())
+            .await;
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
         let language = self.inner.language(mounted.locale.clone());

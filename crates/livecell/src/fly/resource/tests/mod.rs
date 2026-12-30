@@ -28,6 +28,7 @@ mod inline_edit;
 mod last_page;
 mod modal_defaults;
 mod modal_defaults_edge;
+mod modal_open_dispatch;
 mod modals;
 mod operation;
 mod operation_auth_ctx;
