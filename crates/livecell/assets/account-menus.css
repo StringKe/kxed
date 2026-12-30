@@ -48,6 +48,7 @@
     padding: var(--kxed-space-1);
     background: var(--kxed-surface-elevated);
     box-shadow: var(--kxed-shadow-md);
+    overflow-wrap: anywhere;
 
     &:focus {
       outline: none;
@@ -163,6 +164,25 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    /* 按钮项不折行：直接写在 flex 项里的文字出不了省略号，改成块，宽度封在面板内容宽。 */
+    &.kxed-button:not(:has(> .kxed-action-badge)) {
+      display: block;
+      max-width: calc(min(22rem, 100vw - 2rem) - 2 * (var(--kxed-space-1) + 1px));
+      padding-block: max(var(--kxed-space-1), (var(--kxed-row-height-dense) - 1lh) / 2);
+      text-overflow: ellipsis;
+
+      & > .kxed-button-section {
+        vertical-align: text-bottom;
+
+        &[data-position="start"] {
+          margin-inline-end: var(--kxed-spacing-xs);
+        }
+        &[data-position="end"] {
+          margin-inline-start: var(--kxed-spacing-xs);
+        }
+      }
+    }
 
     &:is(:disabled, [aria-disabled="true"]) {
       color: var(--kxed-disabled-color);

@@ -24,6 +24,7 @@
     text-align: start;
     /* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
     white-space: normal;
+    overflow-wrap: anywhere;
     outline: none;
   }
 
@@ -41,6 +42,7 @@
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-md);
     white-space: normal;
+    overflow-wrap: anywhere;
     pointer-events: none;
 
     &[hidden] {

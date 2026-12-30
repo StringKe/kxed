@@ -23,8 +23,9 @@
     position: absolute;
     display: grid;
     gap: 0;
+    --kxed-menu-max-width: min(20rem, calc(100vw - 2 * var(--kxed-space-4)));
     min-width: 11rem;
-    max-width: min(20rem, calc(100vw - 2 * var(--kxed-space-4)));
+    max-width: var(--kxed-menu-max-width);
     border: 1px solid var(--kxed-popover-border);
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-1);
@@ -32,6 +33,7 @@
     color: var(--kxed-text);
     box-shadow: var(--kxed-shadow-md);
     text-align: start;
+    overflow-wrap: anywhere;
     outline: none;
 
     &[data-placement^="bottom"] {
@@ -117,6 +119,8 @@
     justify-content: flex-start;
     gap: var(--kxed-space-2);
     width: 100%;
+    /* 面板的内容宽：不折行的长项按它截断，不把面板的列撑到面板之外。 */
+    max-width: calc(var(--kxed-menu-max-width) - 2 * (var(--kxed-space-1) + 1px));
     height: auto;
     min-height: var(--kxed-menu-row);
     border: 0;
@@ -132,6 +136,25 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    /* 直接写在 flex 项里的文字出不了省略号，单行项改成块。 */
+    &.kxed-button:not(:has(> .kxed-action-badge)),
+    &.kxed-link:not(:has(> *)) {
+      display: block;
+      overflow: clip;
+      text-overflow: ellipsis;
+
+      & > .kxed-button-section {
+        vertical-align: text-bottom;
+
+        &[data-position="start"] {
+          margin-inline-end: var(--kxed-space-2);
+        }
+        &[data-position="end"] {
+          margin-inline-start: var(--kxed-space-2);
+        }
+      }
+    }
 
     /* 悬停与键盘焦点各管各的：鼠标点开菜单后没有项带焦点底色，悬停时也只有一处高亮。 */
     &:hover,

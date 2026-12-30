@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Browser } from 'playwright-core'
 import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
+import { launchBrowser, nextFrame, openPage, styles } from '#tests/real-browser'
 
 type OverflowWindow = typeof window & { __overflow: number[] }
 
@@ -115,6 +115,87 @@ it('带箭头的提示在触发键上居中，靠边时移进视口且箭头仍�
       await page.keyboard.press('Escape')
       await nextFrame(page)
     }
+    expect(await failures()).toStrictEqual([])
+  } finally {
+    await close()
+  }
+})
+
+it('没有空格的长串在提示与浮层面板里折行，完整留在面板内', async () => {
+  const long = 'http://host/code?ad_id={{ad.id}}&utm_source={{site_source_name}}&utm_medium=paid&utm_campaign={{campaign.id}}_' + 'x'.repeat(80)
+  const body = `
+    <div id="host" style="--kxed-delay-tooltip-open: 0ms; --kxed-delay-tooltip-close: 0ms; padding: 200px; white-space: nowrap">
+      <button id="cell" type="button" data-kxed-tooltip-text="${long.replaceAll('&', '&amp;')}">link</button>
+      <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="">
+        <button id="inline" type="button">inline</button>
+        <span id="inline-panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="">${long.replaceAll('&', '&amp;')}</span>
+      </div>
+      <div class="kxed-overlay-anchor"><div id="overlay-panel" class="kxed-overlay-panel" data-placement="bottom"><p class="kxed-popconfirm-title">${long.replaceAll('&', '&amp;')}</p></div></div>
+      <div class="kxed-overlay-anchor"><div id="filter-panel" class="kxed-light-filter-panel" style="white-space: normal"><div class="kxed-field"><label class="kxed-label">${long.replaceAll('&', '&amp;')}</label></div></div></div>
+    </div>`
+  const { page, failures, close } = await openPage(browser, body, { head: styles('overlay.css', 'field-shell.css', 'filter-light.css'), viewport: { width: 1000, height: 800 } })
+  // 逐行量文字：面板之外的那一段也算在内。
+  const measure = (selector: string) =>
+    page.evaluate((selector) => {
+      const panel = window.element(selector)
+      const box = panel.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(panel)
+      const lines = Array.from(range.getClientRects())
+      return {
+        text: panel.textContent,
+        width: box.width,
+        inside: lines.length > 1 && lines.every((line) => line.left >= box.left && line.right <= box.right && line.top >= box.top && line.bottom <= box.bottom),
+        scrolls: panel.scrollWidth > panel.clientWidth || panel.scrollHeight > panel.clientHeight,
+      }
+    }, selector)
+  try {
+    for (const [trigger, panel, limit] of [
+      ['#cell', '#kxed-tooltip-singleton', 18 * 16],
+      ['#inline', '#inline-panel', 18 * 16],
+      ['', '#overlay-panel', 22 * 16],
+      ['', '#filter-panel', 22 * 16],
+    ] as const) {
+      if (trigger) {
+        await page.focus(trigger)
+        await page.waitForSelector(`${panel}[data-kxed-placement]`, { timeout: 1_000 })
+      }
+      const { width, ...rest } = await measure(panel)
+      expect.soft(rest, panel).toStrictEqual({ text: long, inside: true, scrolls: false })
+      expect.soft(width, panel).toBeLessThanOrEqual(limit)
+    }
+    expect(await failures()).toStrictEqual([])
+  } finally {
+    await close()
+  }
+})
+
+it('菜单、顶栏下拉与账户面板装得下没有空格的长串：单行项出省略号，其余文字折行', async () => {
+  const long = 'averyverylong'.repeat(12)
+  const row = (id: string, className: string, content = long) => `<div class="kxed-menu-row"><button type="button" id="${id}" class="${className} kxed-menu-item" role="menuitem">${content}</button></div>`
+  const panels = [
+    `<div class="kxed-menu-panel" data-placement="bottom-start">${row('action', 'kxed-button')}${row('icon', 'kxed-button', `<span class="kxed-button-section" data-position="start"><svg viewBox="0 0 16 16"></svg></span>${long}`)}${row('link', 'kxed-link')}
+      <div class="kxed-menu-group"><div id="group" class="kxed-menu-heading">${long}</div></div></div>`,
+    `<ul class="kxed-topnav-panel"><li><span id="heading" class="kxed-topnav-heading">${long}</span><ul class="kxed-topnav-children"><li><a class="kxed-topnav-link"><span id="nav" class="kxed-topnav-label">${long}</span></a></li></ul></li></ul>`,
+    `<div class="kxed-tenant-switcher-panel"><p id="workspaces" class="kxed-tenant-switcher-heading">${long}</p><a id="tenant" class="kxed-tenant-switcher-item">${long}</a></div>`,
+    `<div class="kxed-user-menu-panel"><div class="kxed-user-menu-items"><button id="account" type="button" class="kxed-button" role="menuitem">${long}</button></div></div>`,
+    `<div class="kxed-light-filter-panel"><div class="kxed-field"><p id="helper" class="kxed-helper">${long}</p></div></div>`,
+  ]
+  const body = panels.map((panel) => `<div style="position: relative; width: 800px; height: 300px">${panel}</div>`).join('')
+  const { page, failures, close } = await openPage(browser, body, { head: styles('buttons.css', 'field-shell.css', 'filter-light.css', 'menu.css', 'panel-topnav.css', 'account-menus.css'), viewport: { width: 1000, height: 800 } })
+  try {
+    const texts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('[id]')).map((element) => {
+        const panel = window.defined(element.closest('[class$="-panel"]'))
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const box = element.getBoundingClientRect()
+        const wraps = Array.from(range.getClientRects()).every((line) => line.left >= box.left && line.right <= box.right)
+        const cut = getComputedStyle(element).textOverflow === 'ellipsis' && getComputedStyle(element).display === 'block' && element.scrollWidth > element.clientWidth
+        return `${element.id}: ${panel.scrollWidth > panel.clientWidth ? '溢出' : wraps ? '折行' : cut ? '省略号' : '裁掉'}`
+      }),
+    )
+    expect(texts).toStrictEqual(['action: 省略号', 'icon: 省略号', 'link: 折行', 'group: 折行', 'heading: 折行', 'nav: 省略号', 'workspaces: 折行', 'tenant: 折行', 'account: 省略号', 'helper: 折行'])
     expect(await failures()).toStrictEqual([])
   } finally {
     await close()

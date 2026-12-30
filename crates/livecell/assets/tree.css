@@ -54,6 +54,11 @@
     font-size: var(--kxed-font-size-xs);
   }
 
+  /* 原因占满一行时方向名按词折，不被面板的 overflow-wrap 拆成一字一行。 */
+  .kxed-menu-item:has(> .kxed-tree-move-reason) {
+    overflow-wrap: normal;
+  }
+
   .kxed-tree-item {
     position: relative;
     outline: none;

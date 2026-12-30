@@ -183,7 +183,7 @@
     color: var(--kxed-muted);
     font-size: var(--kxed-input-description-size);
     line-height: var(--kxed-line-height-tight);
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
   .kxed-error {
     color: var(--kxed-danger);
