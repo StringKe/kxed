@@ -1,7 +1,7 @@
 //! `FlyForm` 的渲染配置与自由表单外壳装配。
 
 use super::FlyForm;
-use super::confirm::FormConfirmView;
+use super::confirm_view::FormConfirmView;
 use super::shell::{FormShell, render_form_shell};
 use crate::fly::i18n;
 use crate::sdui::{Button, Color, Link, RenderCtx, Schema, SchemaComponent, SchemaNode, Text};

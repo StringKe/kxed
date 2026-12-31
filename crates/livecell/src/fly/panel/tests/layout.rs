@@ -67,7 +67,7 @@ async fn panels_default_to_the_side_layout_and_show_groups_as_sidebar_sections()
 async fn links_to_every_resource_page_carry_the_shape_that_page_declares() {
     let runtime = grouped(None);
     let work = html(&runtime, "/admin/work").await;
-    let list = "data-kxed-skeleton=\"list/n0.2kc\"";
+    let list = "data-kxed-skeleton=\"list/n0.2kcl\"";
     assert!(link(&work, "/admin/notes").contains(list), "{work}");
     assert!(
         !link(&work, "/admin/work").contains("data-kxed-skeleton"),

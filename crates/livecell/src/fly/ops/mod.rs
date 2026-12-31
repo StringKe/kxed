@@ -17,9 +17,10 @@ pub use audit::{
     audit_history_relation,
 };
 pub use audit_log::{
-    AuditActionLabelResolver, AuditActorBatchResolver, AuditActorMatch, AuditExtraColumnExtractor,
-    AuditExtraColumnKind, AuditLogExtraColumn, AuditLogFilter, AuditLogPresenter, AuditLogRecord,
-    AuditLogSort, AuditLogSortColumn, AuditLogSource, AuditSubjectBatchResolver,
+    AuditActionLabelResolver, AuditActorBatchResolver, AuditActorMatch, AuditChangeView,
+    AuditExtraColumnExtractor, AuditExtraColumnKind, AuditLogExtraColumn, AuditLogFilter,
+    AuditLogPresenter, AuditLogRecord, AuditLogSort, AuditLogSortColumn, AuditLogSource,
+    AuditSubjectBatchResolver, audit_change_view,
 };
 pub use dead_letters::DeadLettersResource;
 pub use queues::QueuesResource;

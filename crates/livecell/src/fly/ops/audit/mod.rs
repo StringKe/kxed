@@ -1,4 +1,4 @@
-//! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持搜索框与 `kind`、`action`、`entity`、`subject_id`、`actor_id`、`request_id`、日期区间筛选，游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
+//! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持搜索框与 `kind`、`action`、`entity`、`subject_id`、`actor_id`、`request_id`、日期区间筛选，游标分页，详情页展示改动对比表，原始记录与脱敏字段默认收起。
 
 mod detail;
 mod history_format;
@@ -12,14 +12,15 @@ mod view;
 #[cfg(test)]
 mod view_tests;
 
+use crate::fly::ViewerTimezone;
 use crate::fly::i18n::{msg, text};
 use crate::fly::ops::AuditLogPresenter;
 use crate::fly::{RecordHeading, ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    Badge, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
-    TableSort, TableState, TextEntry, cell_text,
+    Badge, ClosureCtx, Color, Icon, Infolist, MessageArg, PageLanguage, PreEscaped, Schema,
+    Section, Surface, Table, TableQuery, TableSort, TableState, TextEntry, cell_text,
 };
-use detail::{changes_entry, summary_infolist};
+use detail::{changes_entry, changes_table, info_infolist, summary_infolist};
 pub use history_relation::{
     AuditHistoryAuthorizer, RecordAuditHistoryResource, audit_history_relation,
 };
@@ -27,6 +28,22 @@ pub use labels::audit_entity_candidates;
 use labels::{KIND_COLORS, action_label_key, color_of, entity_label_key, kind_label_key};
 use serde_json::Value;
 use view::build_table;
+
+/// 按查看者时区写 `YYYY-MM-DD HH:mm:ss`，原值带小数秒时补上毫秒；解析不了就照原样。
+fn heading_time(created_at: &str) -> String {
+    let Ok(mut time) = ViewerTimezone::current().format_iso(created_at) else {
+        return created_at.to_owned();
+    };
+    if let Some((_, fraction)) = created_at.split_once('.') {
+        let millis: String = fraction
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .take(3)
+            .collect();
+        time = format!("{time}.{millis:0<3}");
+    }
+    time
+}
 
 /// 操作审计日志只读资源页。只对 `operators` 登记的运维开放，其他人在导航里看不到这一页，直接打开得到无权页。
 #[derive(Clone, Default)]
@@ -71,6 +88,10 @@ impl ResourceContract for AuditLogResource {
         Some(crate::fly::icons::audit_log())
     }
 
+    fn table_heading_icon() -> Option<PreEscaped<String>> {
+        Self::icon()
+    }
+
     fn empty_heading(page: &impl PageLanguage) -> Option<String> {
         Some(text(page, "fly-audit-log-empty", &[]))
     }
@@ -101,14 +122,28 @@ impl ResourceContract for AuditLogResource {
         format!("{entity} · {action}")
     }
 
-    /// 标题旁是类型徽章，标题下是日志 ID。
+    /// 标题旁是类型徽章，标题下是操作者与时间。
     fn record_heading(record: &Value, page: &impl PageLanguage) -> RecordHeading {
         let kind = cell_text(record.get("kind"));
         let label = kind_label_key(&kind).map_or_else(|| kind.clone(), |key| text(page, key, &[]));
-        let id = cell_text(record.get("id"));
+        let mut actor = cell_text(record.get("actor_label"));
+        if actor.is_empty() {
+            actor = cell_text(record.get("actor"));
+        }
+        if actor == "system" {
+            actor = text(page, "fly-audit-log-actor-system", &[]);
+        }
+        let time = heading_time(&cell_text(record.get("created_at")));
         RecordHeading::new()
             .status(Badge::make(label).color(color_of(&KIND_COLORS, &kind)))
-            .subheading(text(page, "fly-audit-log-heading-id", &[("id", id.into())]))
+            .subheading(text(
+                page,
+                "fly-audit-log-heading-actor",
+                &[
+                    ("actor", actor.as_str().into()),
+                    ("time", time.as_str().into()),
+                ],
+            ))
     }
 
     fn table(state: &TableState) -> Table {
@@ -139,18 +174,48 @@ impl ResourceContract for AuditLogResource {
     }
 
     fn detail(record: &Value) -> Schema {
-        let overview = Section::make(msg("fly-audit-log-label")).schema(
-            Schema::new().component(
-                summary_infolist(record)
-                    .horizontal()
-                    .columns(1u8)
-                    .columns_sm(2u8)
-                    .columns_md(3u8)
-                    .surface(Surface::Plain),
-            ),
-        );
-        let changes = Section::make(msg("fly-audit-log-changes"))
-            .collapsible()
+        let overview = Section::make(msg("fly-audit-log-info"))
+            .icon(Icon::ClipboardList)
+            .schema(
+                Schema::new().component(
+                    info_infolist(record)
+                        .horizontal()
+                        .columns(1u8)
+                        .columns_sm(2u8)
+                        .columns_md(3u8)
+                        .surface(Surface::Plain),
+                ),
+            );
+        let compared = record.get("change_compared") == Some(&Value::Bool(true));
+        let mut changes = Section::make(msg("fly-audit-log-changes"))
+            .icon(Icon::Edit)
+            .schema(
+                Schema::new().component(
+                    Infolist::make(record.clone())
+                        .surface(Surface::Plain)
+                        .entry(changes_table(compared)),
+                ),
+            );
+        if compared {
+            let count = record
+                .get("change_rows")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            changes = changes.heading_badge(
+                Badge::make(move |ctx: &ClosureCtx<'_>| {
+                    text(
+                        ctx,
+                        "fly-audit-log-change-count",
+                        &[("count", MessageArg::Number(count as f64))],
+                    )
+                })
+                .color(Color::Gray),
+            );
+        }
+        let has_redacted = !cell_text(record.get("redacted_summary")).is_empty();
+        let raw = Section::make(msg("fly-audit-log-raw"))
+            .icon(Icon::Code)
+            .collapsed()
             .schema(
                 Schema::new().component(
                     Infolist::make(record.clone())
@@ -158,12 +223,15 @@ impl ResourceContract for AuditLogResource {
                         .entry(
                             TextEntry::make("redacted_summary")
                                 .label(msg("fly-audit-log-redacted"))
-                                .placeholder(msg("fly-audit-log-redacted-none")),
+                                .visible(has_redacted),
                         )
                         .entry(changes_entry().hidden_label()),
                 ),
             );
-        Schema::new().component(overview).component(changes)
+        Schema::new()
+            .component(overview)
+            .component(changes)
+            .component(raw)
     }
 
     fn record_value(record: &Value) -> Value {

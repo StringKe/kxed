@@ -37,6 +37,7 @@ pub struct NotesData {
     pub load_failures: u32,
     pub load_denied: bool,
     pub create_failure: Option<ResourceError>,
+    pub delete_failure: Option<ResourceError>,
     pub access_failures: u32,
     pub access_failures_after_action: u32,
     pub vanished: std::collections::BTreeSet<u64>,
@@ -308,6 +309,9 @@ impl ResourceContract for Notes {
     async fn delete(&self, viewer: &Viewer, id: &u64) -> Result<(), ResourceError> {
         self.check_viewer(viewer)?;
         let mut notes = self.data();
+        if let Some(error) = notes.delete_failure.take() {
+            return Err(error);
+        }
         let before = notes.rows.len();
         notes.rows.retain(|row| Self::record_id(row) != *id);
         if notes.rows.len() == before {

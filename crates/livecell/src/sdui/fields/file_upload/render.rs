@@ -100,7 +100,8 @@ pub(super) fn render_upload(
         .role("group")
         .data("upload-entry", entry.name())
         .boolean("data-single", !multiple)
-        .boolean("data-filled", !entries.is_empty());
+        .boolean("data-filled", !entries.is_empty())
+        .boolean("data-upload-tile", core.view.tile);
     if core.view.avatar {
         root_attrs = root_attrs.class(ElementKind::FILE_AVATAR.default_classes());
     }
@@ -127,6 +128,7 @@ pub(super) fn render_upload(
         multiple,
         pickable,
         local_preview: status_config.local_preview,
+        tile: core.view.tile,
         policy: policy_ref,
         hints: hints_ref,
     };

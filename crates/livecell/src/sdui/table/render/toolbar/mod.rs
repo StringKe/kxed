@@ -1,34 +1,40 @@
-//! 工具条：起始侧是全局搜索与筛选入口，末尾侧是产品动作、分组、密度与列设置。
-//! 每页条数随分页条渲染。选中之后的批量动作在独立的 `ActionBar` 里；「已生效筛选」指示条与查询表单是工具条的兄弟节点，它们整行铺开。
+//! 标题带：起始侧是标题或占标题位置的页签，末尾侧依次是全局搜索、产品动作、分组、密度与列设置；两者都没有时搜索靠起始侧。筛选与「已生效筛选」标签排在第二行。
+//! 列表页的标题带里有筛选行时，搜索框移到第二行开头。
+//! 每页条数随分页条渲染。选中之后的批量动作在独立的 `ActionBar` 里；查询表单是标题带的兄弟节点，整行铺开。
 
 mod columns;
 mod controls;
 mod filters;
 mod settings;
 
-use super::{Frame, hooks};
+use super::{Frame, hooks, tabs};
 use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
+use crate::sdui::icons;
 use crate::sdui::schema::{ElementKind, PositionDefault, Size};
 use crate::sdui::table::filter::FiltersLayout;
 use crate::sdui::table::url::KEY_SEARCH;
-use crate::sdui::{AttrBag, AttrBagExt, RenderSink, render_with_assets};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style, render_with_assets};
 
 pub(super) use controls::per_page_select;
 
-pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+/// 一段已渲染的内容与它登记的资源。
+type Part = (String, kxed_view::Assets);
+
+/// 标题带，`with_filters` 为真时筛选排在它的第二行。
+pub(super) fn render(frame: &Frame<'_>, with_filters: bool, sink: &mut RenderSink<'_>) {
     let table = frame.table;
-    let mut bar_filter = false;
-    let (search_html, search_assets) = render_with_assets(|s| {
+    let search = render_with_assets(|s| {
         hooks::render(frame, TableHook::ToolbarStart, s);
-        if table.toolbar.searchable && table.toolbar.filters_layout != FiltersLayout::Query {
+        if table.toolbar.filters_layout == FiltersLayout::Query {
+            filters::query_trigger(frame, s);
+        } else if table.toolbar.searchable {
             hooks::render(frame, TableHook::ToolbarSearchBefore, s);
             search(frame, s);
             hooks::render(frame, TableHook::ToolbarSearchAfter, s);
         }
-        bar_filter = filters::panel(frame, s) && table.toolbar.filters_layout == FiltersLayout::Bar;
     });
-    let (options_html, options_assets) = render_with_assets(|s| {
+    let options = render_with_assets(|s| {
         if let Some(slot) = &table.toolbar.extra {
             slot.render(&frame.ctx, s);
         }
@@ -42,36 +48,113 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         settings::panel(frame, s);
         hooks::render(frame, TableHook::ToolbarEnd, s);
     });
-    if search_html.is_empty() && options_html.is_empty() {
+    let mut parts = Vec::with_capacity(4);
+    if tabs::in_title_band(frame) {
+        let strip = render_with_assets(|s| tabs::render(frame, s));
+        parts.push(("kxed-table-toolbar-tabs", strip));
+    }
+    // 查询表单排布的搜索段只有窄屏的「筛选」键，留在第一行。
+    let search_in_row = with_filters
+        && table.toolbar.page_filters_above.is_some()
+        && table.toolbar.filters_layout != FiltersLayout::Query;
+    if search_in_row {
+        let row = render_with_assets(|s| {
+            let (html, assets) = &search;
+            if !html.is_empty() {
+                s.assets.extend_assets(assets);
+                let html = crate::PreEscaped(html.as_str());
+                s.render(crate::view! {
+                    <div class="kxed-table-toolbar-search">{html}</div>
+                });
+            }
+            filter_controls(frame, s);
+        });
+        parts.push(("kxed-table-toolbar-options", options));
+        parts.push(("kxed-table-toolbar-filters", row));
+    } else {
+        parts.push(("kxed-table-toolbar-search", search));
+        parts.push(("kxed-table-toolbar-options", options));
+        if with_filters {
+            parts.push(("kxed-table-toolbar-filters", filter_row(frame)));
+        }
+    }
+    let heading = table
+        .view
+        .heading
+        .as_deref()
+        .map(|heading| (heading, table.view.heading_badge.as_deref()));
+    bar(frame, heading, &parts, sink);
+}
+
+/// 筛选不在容器里时单独成一条工具条，排在上方部件之前。
+pub(super) fn filter_bar(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    let parts = [("kxed-table-toolbar-filters", filter_row(frame))];
+    bar(frame, None, &parts, sink);
+}
+
+/// 筛选控件与「已生效筛选」标签同在一行，放不下时标签折到下一行。
+fn filter_row(frame: &Frame<'_>) -> Part {
+    render_with_assets(|s| filter_controls(frame, s))
+}
+
+fn filter_controls(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    filters::panel(frame, sink);
+    hooks::render(frame, TableHook::FilterIndicatorsBefore, sink);
+    filters::indicators(frame, sink);
+    hooks::render(frame, TableHook::FilterIndicatorsAfter, sink);
+}
+
+fn bar(
+    frame: &Frame<'_>,
+    heading: Option<(&str, Option<&str>)>,
+    parts: &[(&'static str, Part)],
+    sink: &mut RenderSink<'_>,
+) {
+    let shown: Vec<(&str, crate::PreEscaped<&str>)> = parts
+        .iter()
+        .filter(|(_, (html, _))| !html.is_empty())
+        .map(|(class, (html, _))| (*class, crate::PreEscaped(html.as_str())))
+        .collect();
+    if heading.is_none() && shown.is_empty() {
         return;
     }
-    sink.assets.extend_assets(&search_assets);
-    sink.assets.extend_assets(&options_assets);
-    let mut bar_attrs = AttrBag::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
-    if let Some(size) = table.toolbar.size.data_value() {
-        bar_attrs = bar_attrs.data(Size::DATA, size);
+    for (_, (_, assets)) in parts {
+        sink.assets.extend_assets(assets);
     }
-    // 顶部筛选栏放不进一行时由浏览器量宽度，把筛选栏挪到右侧按钮之后另起一行。
-    if bar_filter {
-        bar_attrs = bar_attrs.attr("x-data", "kxedToolbarWrap()");
+    if heading.is_some_and(|(_, badge)| badge.is_some()) {
+        push_style(sink, crate::sdui::display::display_style());
     }
-    let search_raw = (!search_html.is_empty()).then_some(crate::PreEscaped(search_html.as_str()));
-    let options_raw =
-        (!options_html.is_empty()).then_some(crate::PreEscaped(options_html.as_str()));
+    let mut attrs = AttrBag::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
+    if let Some(size) = frame.table.toolbar.size.data_value() {
+        attrs = attrs.data(Size::DATA, size);
+    }
+    let icon = frame
+        .table
+        .view
+        .heading_icon
+        .clone()
+        .unwrap_or_else(icons::table);
     sink.render(crate::view! {
-        <div ..&bar_attrs>
-            @if let Some(html) = search_raw {
-                <div class="kxed-table-toolbar-search">{html}</div>
+        <div ..&attrs>
+            @if let Some((heading, badge)) = heading {
+                <h2 class="kxed-table-heading">
+                    <span class="kxed-table-heading-icon" aria-hidden="true">{&icon}</span>
+                    {heading}
+                    @if let Some(badge) = badge {
+                        <span class="kxed-badge kxed-color-gray" data-variant="light">{badge}</span>
+                    }
+                </h2>
             }
-            @if let Some(html) = options_raw {
-                <div class="kxed-table-toolbar-options">{html}</div>
+            @for (class, html) in &shown key=*class {
+                <div class={*class}>{html}</div>
             }
         </div>
     });
 }
 
-pub(super) fn indicators(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
-    filters::indicators(frame, sink);
+/// 标题带与白面板之间隔着筛选行或查询表单。
+pub(super) fn has_filter_area(frame: &Frame<'_>) -> bool {
+    filters::has_area(frame)
 }
 
 pub(super) fn query_wrap_attrs(frame: &Frame<'_>, wrap: AttrBag) -> AttrBag {

@@ -1,10 +1,11 @@
-//! 表单写入失败的反馈位置：非字段的服务错误常驻在提交区上方，不发通知，下一次提交清除；
+//! 写入失败的反馈位置：表单的非字段错误常驻在提交区上方，不发通知，下一次提交清除；删除被拒写在确认弹窗里；
 //! 新建与编辑页声明离开守卫，只读页不声明。
 
 use super::derived::{field_errors, morphed, runtime_for};
+use super::modals::open_all;
 use super::pages::runtime_for as notes_runtime;
 use super::support::{Drafts, Notes};
-use crate::fly::resource::{ACTION_SAVE, ResourceError};
+use crate::fly::resource::{ACTION_DELETE, ACTION_SAVE, ResourceError};
 use crate::sdui::Viewer;
 use serde_json::json;
 
@@ -100,6 +101,49 @@ async fn a_failed_edit_save_keeps_the_error_on_the_form_and_a_saved_form_drops_t
     page.assert_dont_see(ALERT)
         .assert_see(CONFIRM_LEAVE)
         .assert_dont_see(UNSAVED);
+}
+
+/// 业务拒绝写在仍开着的删除弹窗里；系统故障照旧由页面反馈，不登记校验错误，弹窗随之收起。
+#[tokio::test]
+async fn a_refused_delete_explains_itself_inside_the_open_dialog() {
+    for (path, params) in [
+        ("/notes", vec![json!("1")]),
+        ("/notes/1", vec![]),
+        ("/notes/1/edit", vec![]),
+    ] {
+        let notes = Notes::seed();
+        let runtime = notes_runtime(&notes);
+        let mut page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+        open_all(&mut page, "delete").await;
+
+        notes.fail_next_delete(ResourceError::conflict("Two orders still use it"));
+        let refused = page.call(ACTION_DELETE, params.clone()).await.unwrap();
+        assert!(!morphed(refused, TOAST), "{path}");
+        let errors = field_errors(refused);
+        assert!(
+            errors.len() == 1 && errors[0].starts_with("$modal:"),
+            "{path}: {errors:?}"
+        );
+        let html = page.html();
+        let error = html.find("kxed-modal-error").expect("dialog error");
+        assert!(
+            html[error..].contains("Two orders still use it"),
+            "{path}: {html}"
+        );
+        assert!(!html.contains(ALERT), "{path}: {html}");
+
+        notes.fail_next_delete(ResourceError::failed("Storage is unavailable"));
+        let failed = page.call(ACTION_DELETE, params).await.unwrap();
+        assert!(field_errors(failed).is_empty(), "{path}");
+        // 列表页用通知反馈，详情页与编辑页写在页面里。
+        let notified = morphed(failed, "Storage is unavailable");
+        page.assert_dont_see("kxed-modal-error");
+        assert!(
+            notified || page.html().contains("Storage is unavailable"),
+            "{path}"
+        );
+        assert_eq!(notes.titles(), ["First note", "Second note"], "{path}");
+    }
 }
 
 #[tokio::test]

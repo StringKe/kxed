@@ -1,6 +1,8 @@
 mod render;
 
-use super::choice::{GridDirection, OptionGrid, choice_style, define_choice_option};
+use super::choice::{
+    GridDirection, OptionGrid, choice_style, define_choice_option, option_columns_builders,
+};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, field::Field, field_api::field_builders,
 };
@@ -144,11 +146,7 @@ impl CheckboxList {
         self
     }
 
-    /// 选项分成几列排布。列数缺省时保持单列，输出不带任何栅格属性。
-    pub fn columns(mut self, columns: impl IntoClosure<u16>) -> Self {
-        self.grid.set_columns(columns);
-        self
-    }
+    option_columns_builders!();
 
     /// 多列时的填充顺序，默认逐行铺开。
     pub fn grid_direction(mut self, direction: GridDirection) -> Self {

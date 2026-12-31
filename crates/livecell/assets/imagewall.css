@@ -193,6 +193,47 @@
     }
   }
 
+  /* 平铺格：方块撑满所在列，字段名排到方块下方。格旁的限制提示只留给读屏。 */
+  .kxed-field:has(> .kxed-file-upload[data-upload-tile]) {
+    & > :is(label.kxed-label:not(.kxed-sr-only), .kxed-field-title, .kxed-field-header, .kxed-field-label-row) {
+      order: 1;
+      margin-block: var(--kxed-field-meta-gap) 0;
+    }
+
+    & > :is(.kxed-helper, .kxed-error) {
+      order: 2;
+    }
+  }
+
+  .kxed-file-upload[data-upload-tile] {
+    .kxed-image-tile {
+      width: 100%;
+    }
+
+    .kxed-upload-hint {
+      position: absolute;
+      min-width: 0;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .kxed-image-tile-actions {
+      inset: var(--kxed-space-1) var(--kxed-space-1) auto auto;
+      border-radius: var(--kxed-radius);
+      opacity: 1;
+    }
+  }
+
+  /* 手机上 Grid 默认只排一列，平铺格太小的内容不值得占整行，保留两列。 */
+  @container kxed (width < 36rem) {
+    .kxed-grid:has(> * > .kxed-file-upload[data-upload-tile]) {
+      --kxed-cols-now: 2;
+    }
+  }
+
   /* 头像模式：正方形方块裁为圆形，链接焦点环同步圆角，底部操作条随弧面内缩。 */
   .kxed-file-avatar {
     .kxed-image-tile,

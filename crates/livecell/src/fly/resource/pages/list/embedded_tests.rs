@@ -191,7 +191,7 @@ async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_an
     assert_eq!(parent.rows.lock().unwrap().len(), 2);
 }
 
-/// 页签里的子表上方只有工具条一行：新建并进工具条，页头不渲染；列少又没有默认隐藏列，不放列设置。
+/// 单张子表用标题带写明关联名称，不出页签；新建并进工具条，页头不渲染；列少又没有默认隐藏列，不放列设置。
 #[tokio::test]
 async fn embedded_relation_puts_header_actions_in_the_table_toolbar() {
     let parent = ChildItems::seeded();
@@ -210,6 +210,12 @@ async fn embedded_relation_puts_header_actions_in_the_table_toolbar() {
     let panel = &html[html
         .find("data-kxed-relation-panel=\"notes\"")
         .expect("relation panel")..];
+    let heading = format!(
+        "<h2 class=\"kxed-view-relation-heading\"><span class=\"kxed-table-heading-icon\" aria-hidden=\"true\">{}</span><span>Notes</span></h2>",
+        crate::sdui::icons::table().0
+    );
+    assert!(panel.contains(&heading), "{panel}");
+    assert!(!html.contains("role=\"tablist\""), "{html}");
     assert!(!panel.contains("kxed-resource-page-header"), "{panel}");
     let toolbar = panel
         .find("class=\"kxed-table-toolbar-options\"")

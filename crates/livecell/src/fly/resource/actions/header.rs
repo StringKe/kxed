@@ -1,14 +1,13 @@
 //! 页头操作按「主入口、回收站切换、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。
-//! 删除在「More」菜单末尾，用分隔线隔开，菜单里只会有它一项时直接平铺；总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的也收进「More」。
+//! 删除与 `in_more_menu` 的动作始终收在「More」里，只有一项也不平铺，删除在末尾用分隔线隔开；总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的也收进「More」。
 
 use super::header_control::{HeaderControl, WithRecord, build_header_control};
 use super::{ActionKind, ActionScope, ActionState, ResourceAction};
 use crate::sdui::{
-    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, RenderOperation, ResourcePage,
-    Schema, SchemaNode, TableState, Variant, Viewer,
+    Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, ResourcePage, Schema, SchemaNode,
+    TableState, Variant,
 };
 use serde_json::Value;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// 页头最多平铺的操作控件数，溢出时「More」触发按钮占其中一个，与行操作上限一致。
@@ -34,7 +33,10 @@ impl ResourceAction {
 
     /// 单条记录的页头会放这个动作；放行与按记录的可见性另判。
     pub(crate) fn in_record_header(&self) -> bool {
-        self.scope == ActionScope::Record && !self.in_toolbar && !self.is_column_control()
+        self.scope == ActionScope::Record
+            && !self.in_toolbar
+            && self.detail_section.is_none()
+            && !self.is_column_control()
     }
 }
 
@@ -77,41 +79,68 @@ impl ActionState {
         menu_key: &str,
     ) -> Vec<SchemaNode> {
         let projection = record.map(|(_, value)| Arc::new(value.clone()));
-        let errors = BTreeMap::new();
-        let viewer = self.viewer.clone().unwrap_or_else(Viewer::anonymous);
-        let empty_val = Value::Null;
-        let mut eval_ctx = ClosureCtx::for_render(
-            &errors,
-            record.map_or(&empty_val, |(_, value)| value),
-            &viewer,
-            RenderOperation::Direct,
-            false,
-        );
-        if let Some((_, value)) = record {
-            eval_ctx = eval_ctx.with_record(value);
+        self.with_eval_ctx(record.map(|(_, value)| value), |eval_ctx| {
+            let actions = self.page_actions(
+                record.map(|(id, _)| id),
+                eval_ctx,
+                projection.as_ref(),
+                in_toolbar,
+                header.table,
+            );
+            pack_header_controls(
+                header,
+                actions,
+                eval_ctx,
+                projection,
+                menu_key,
+                HEADER_ACTION_LIMIT,
+            )
+        })
+    }
+
+    /// 一个动作在这一页上的控件；没放行、不可见、不属于这一页或只属于表格列时是 `None`。
+    pub(super) fn control(
+        &self,
+        action: &ResourceAction,
+        record: Option<&str>,
+        eval_ctx: &ClosureCtx<'_>,
+        projection: Option<&Arc<Value>>,
+        table: Option<&TableState>,
+    ) -> Option<HeaderControl> {
+        if action.is_column_control() {
+            return None;
         }
-        let actions = self.page_actions(
-            record,
-            &eval_ctx,
-            projection.clone(),
-            in_toolbar,
-            header.table,
-        );
-        pack_header_controls(
-            header,
-            actions,
-            &eval_ctx,
-            projection,
-            menu_key,
-            HEADER_ACTION_LIMIT,
-        )
+        let id = match action.scope {
+            ActionScope::Page => None,
+            ActionScope::Record => Some(record?.to_owned()),
+            ActionScope::Bulk => return None,
+        };
+        if !self.allowed.get(&action.name)?.contains(&id)
+            || !action.is_visible_in(eval_ctx)
+            || !action.action.is_rendered(eval_ctx)
+        {
+            return None;
+        }
+        let mut control = if action.kind == ActionKind::QueryLink {
+            action.query_link_control(table, eval_ctx)?
+        } else {
+            let method = self.method_for(&action.name);
+            let key = self.action_key(&action.name, id.as_deref());
+            let projection = projection.filter(|_| id.is_some()).cloned();
+            let arguments = id.map(Value::String).into_iter().collect();
+            build_header_control(action, method, key, arguments, projection)
+        };
+        // 可见性上面已按记录裁决过。页头渲染时 ctx 的 state 是页面而不是记录，`visible` 再求一次读不到记录字段，
+        // 会把已放行的动作又藏起来，「More」里没有可见项时整个菜单都不出。
+        control.chrome_mut().visible = Closure::value(true);
+        Some(control)
     }
 
     fn page_actions(
         &self,
-        record: Option<(&str, &Value)>,
+        record: Option<&str>,
         eval_ctx: &ClosureCtx<'_>,
-        projection: Option<Arc<Value>>,
+        projection: Option<&Arc<Value>>,
         in_toolbar: Option<bool>,
         table: Option<&TableState>,
     ) -> Vec<(bool, HeaderControl)> {
@@ -119,44 +148,15 @@ impl ActionState {
         // 详情页头第一个平铺的主色动作画成实心，其余保持描边，主次一眼可辨。
         let mut solid_free = record.is_some();
         for action in &self.actions {
-            if in_toolbar.is_some_and(|wanted| action.in_toolbar != wanted) {
-                continue;
-            }
-            if action.is_column_control() {
-                continue;
-            }
-            let id = match action.scope {
-                ActionScope::Page => None,
-                ActionScope::Record if record.is_some() => record.map(|(id, _)| id.to_string()),
-                _ => continue,
-            };
-            if !self
-                .allowed
-                .get(&action.name)
-                .is_some_and(|allowed| allowed.contains(&id))
+            if action.detail_section.is_some()
+                || in_toolbar.is_some_and(|wanted| action.in_toolbar != wanted)
             {
                 continue;
             }
-            if !action.is_visible_in(eval_ctx) || !action.action.is_rendered(eval_ctx) {
+            let Some(mut control) = self.control(action, record, eval_ctx, projection, table)
+            else {
                 continue;
-            }
-            let arguments = id.clone().map(Value::String).into_iter().collect();
-            let method = self.method_for(&action.name);
-            let key = self.action_key(&action.name, id.as_deref());
-            let record_arc = (action.scope == ActionScope::Record)
-                .then(|| projection.clone())
-                .flatten();
-            let mut control = if action.kind == ActionKind::QueryLink {
-                match action.query_link_control(table, eval_ctx) {
-                    Some(control) => control,
-                    None => continue,
-                }
-            } else {
-                build_header_control(action, method, key, arguments, record_arc)
             };
-            // 可见性上面已按记录裁决过。页头渲染时 ctx 的 state 是页面而不是记录，`visible` 再求一次读不到记录字段，
-            // 会把已放行的动作又藏起来，「More」里没有可见项时整个菜单都不出。
-            control.chrome_mut().visible = Closure::value(true);
             let chrome = control.chrome_mut();
             if solid_free
                 && !action.in_more_menu
@@ -181,7 +181,7 @@ pub(crate) fn pack_header_controls(
     menu_key: &str,
     inline_limit: usize,
 ) -> Vec<SchemaNode> {
-    let (mut pinned, mut actions): (Vec<_>, Vec<_>) =
+    let (pinned, actions): (Vec<_>, Vec<_>) =
         actions.into_iter().partition(|(in_menu, _)| *in_menu);
     let primary = header.primary.map(Link::button);
     let toggle = header.toggle.map(Link::button);
@@ -189,11 +189,6 @@ pub(crate) fn pack_header_controls(
     let menu_items = pinned.len() + usize::from(header.delete.is_some());
     let count = actions.len() + usize::from(primary.is_some()) + usize::from(toggle.is_some());
     let fits = count + usize::from(menu_items > 0) <= inline_limit;
-    // 菜单里只会有一项时，这一项与触发键占的名额一样，直接平铺，与列表行一致。
-    let lone = fits && menu_items == 1;
-    if lone {
-        actions.append(&mut pinned);
-    }
     let split = |controls: Vec<(bool, HeaderControl)>| -> (Vec<HeaderControl>, Vec<HeaderControl>) {
         controls
             .into_iter()
@@ -208,9 +203,7 @@ pub(crate) fn pack_header_controls(
         nodes.extend(toggle.map(SchemaNode::component));
         nodes.extend(normal_actions.into_iter().map(SchemaNode::component));
         nodes.extend(danger_actions.into_iter().map(SchemaNode::component));
-        if lone {
-            nodes.extend(header.delete.map(SchemaNode::component));
-        } else if menu_items > 0 {
+        if menu_items > 0 {
             let menu = more_menu(
                 menu_key,
                 pinned_normal,

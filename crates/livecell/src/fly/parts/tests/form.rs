@@ -8,7 +8,7 @@ use crate::fly::parts::{
 use crate::sdui::fields::{Select, SelectOption, TextInput};
 use crate::sdui::{
     Button, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
-    RenderCtx, RenderSsr, RenderSsrExt, Schema, Viewer,
+    RenderCtx, RenderSsr, RenderSsrExt, Schema, Section, Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -415,6 +415,29 @@ fn fly_form_render_supports_read_only_and_binds_upload_page_context() {
         FlyFormSubmitRejection::Validation,
         FlyFormSubmitRejection::Validation
     );
+}
+
+#[test]
+fn a_fly_form_with_one_section_keeps_its_actions_in_that_block() {
+    let draw = |names: &[&'static str]| {
+        let schema = names.iter().fold(Schema::new(), |schema, name| {
+            let fields = Schema::new().component(TextInput::make(*name));
+            schema.component(
+                Section::make(*name)
+                    .columns(1u8)
+                    .columns_md(3u8)
+                    .schema(fields),
+            )
+        });
+        FlyForm::new()
+            .render(RenderCtx::new("test", 0), schema, FlyFormRender::new())
+            .render_to_string()
+    };
+    let one = draw(&["rules"]);
+    assert!(!one.contains("data-kxed-blocks"), "{one}");
+    assert!(!one.contains("kxed-resource-form-footer"), "{one}");
+    let two = draw(&["rules", "limits"]);
+    assert!(two.contains("data-kxed-blocks"), "{two}");
 }
 
 #[test]

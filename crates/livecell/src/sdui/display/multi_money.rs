@@ -140,17 +140,12 @@ impl MultiMoneyDisplay {
         });
     }
 
-    /// 多币种汇总格式化：按币种分别格式化并用 `" / "` 连接，绝不跨币种相加。
-    pub(crate) fn format_summary(&self, ctx: &ClosureCtx<'_>, field_name: &str) -> String {
-        let items = self.resolve_items(ctx, ctx.get(field_name));
-        if items.is_empty() {
-            return String::new();
-        }
-        items
+    /// 多币种汇总：每个币种一段格式化好的金额，绝不跨币种相加。
+    pub(crate) fn summary_parts(&self, ctx: &ClosureCtx<'_>, field_name: &str) -> Vec<String> {
+        self.resolve_items(ctx, ctx.get(field_name))
             .into_iter()
             .map(|item| item.text)
-            .collect::<Vec<_>>()
-            .join(" / ")
+            .collect()
     }
 }
 

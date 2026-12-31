@@ -2,7 +2,8 @@ use super::{Repeater, RepeaterColumn, RepeaterItem};
 use crate::sdui::schema::{AsField, ClosureCtx};
 pub(super) use crate::sdui::strip_kx_anchors;
 use crate::sdui::{
-    Dehydrator, RenderOperation, Schema, SchemaComponentExt, TextInput, Validator, Viewer,
+    Condition, Dehydrator, RenderOperation, Schema, SchemaComponentExt, TextInput, Validator,
+    Viewer,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -25,6 +26,16 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
 }
 
 #[test]
+fn collapsed_except_first_opens_only_the_first_item() {
+    let html = members().collapsed_except_first().render_to_string();
+    assert_eq!(html.matches("{open: true}").count(), 1, "{html}");
+    assert!(
+        html.find("{open: true}") < html.find("{open: false}"),
+        "{html}"
+    );
+}
+
+#[test]
 fn collapsible_items_toggle_local_alpine_state_only() {
     let html = members().collapsed().render_to_string();
     assert!(
@@ -33,6 +44,11 @@ fn collapsible_items_toggle_local_alpine_state_only() {
     );
     assert!(html.contains("x-on:click=\"toggleItem()\""), "{html}");
     assert!(html.contains("aria-label=\"Toggle Item 1\""), "{html}");
+    // 折叠键排在删除之后，读屏与键盘顺序同视觉顺序。
+    assert!(
+        html.find("aria-label=\"Remove Item 1\"") < html.find("aria-label=\"Toggle Item 1\""),
+        "{html}"
+    );
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
@@ -279,6 +295,68 @@ fn item_label_falls_back_to_content_and_stays_per_item() {
     assert!(
         html.contains("class=\"kxed-repeater-label\">d@e.f</span>"),
         "{html}"
+    );
+}
+
+#[test]
+fn sort_controls_lead_the_item_header() {
+    let html = members()
+        .item_label(|_: &ClosureCtx<'_>| "Ada".to_string())
+        .render_to_string();
+    assert!(
+        html.find("kxed-repeater-order") < html.find("kxed-repeater-label"),
+        "{html}"
+    );
+}
+
+#[test]
+fn item_color_is_whitelisted_and_status_is_readable_text() {
+    let html = with_state(
+        json!({"members": [{"c": "#ffda80"}, {"c": "red;position:fixed"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("members")
+                .item_color(|ctx: &ClosureCtx<'_>| {
+                    ctx.get("c")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .item_status(|_: &ClosureCtx<'_>| ("13/13".to_string(), crate::sdui::Color::Gray))
+                .schema(Schema::new().component(TextInput::make("c")))
+                .render_schema_to_string(ctx)
+        },
+    );
+    assert!(
+        html.contains("style=\"--kxed-repeater-dot-color:#ffda80\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("kxed-repeater-dot\"").count(), 1, "{html}");
+    assert_eq!(html.matches(">13/13<").count(), 2, "{html}");
+}
+
+#[test]
+fn section_items_validate_header_fields_and_skip_hidden_body() {
+    let providers = || {
+        Repeater::make("providers")
+            .section_items()
+            .item_header(Schema::new().component(TextInput::make("mode").required()))
+            .item_body_visible_when(Condition::field("mode").eq("on"))
+            .schema(Schema::new().component(TextInput::make("name").required()))
+    };
+    let store = json!({"providers": [
+        {"mode": "off", "name": ""},
+        {"mode": "on", "name": ""},
+        {"mode": "", "name": ""},
+    ]});
+    let errors = Validator::new().field(&providers()).run(&store);
+    assert_eq!(
+        errors.keys().collect::<Vec<_>>(),
+        ["providers.1.name", "providers.2.mode"]
+    );
+    let submitted = Dehydrator::new().field(&providers()).apply(&store);
+    assert_eq!(
+        submitted,
+        json!({"providers": [{"mode": "off"}, {"mode": "on", "name": ""}, {"mode": ""}]})
     );
 }
 

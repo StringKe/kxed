@@ -2,22 +2,26 @@
 
 mod actions;
 mod item;
+mod item_heading;
 mod json_codec;
+mod limits;
 mod render;
 mod render_body;
+mod section_items;
 mod table;
 #[cfg(test)]
 mod tests;
 
 pub use item::{RepeaterColumn, RepeaterItem};
 
-use actions::{ItemPlan, item_count};
+use actions::ItemPlan;
 use json_codec::dehydrate_json_string;
 
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
-    SchemaSource, field::Field, field_api::field_builders, nested::collecting, validation::Rule,
+    SchemaSource, field::Field, field_api::field_builders, nested::collecting,
 };
+use crate::sdui::{Color, Condition, PreEscaped};
 use std::sync::Arc;
 
 /// 一维数组模式下单个 item 的构造器：入参是 `<name>.<index>` 这个完整 store key。
@@ -56,8 +60,15 @@ pub struct Repeater {
     item_actions: Option<SchemaSource>,
     add_label: Closure<String>,
     item_label: Option<Closure<String>>,
+    pub(super) item_color: Option<Closure<String>>,
+    pub(super) item_status: Option<Closure<(String, Color)>>,
+    pub(super) section_items: bool,
+    pub(super) item_icon: Option<Closure<PreEscaped<String>>>,
+    item_header: Option<SchemaSource>,
+    pub(super) item_body_visible_when: Option<Condition>,
     collapsible: Closure<bool>,
     collapsed: Closure<bool>,
+    first_open: bool,
     cloneable: Closure<bool>,
     reorderable: Closure<bool>,
     min_items: Option<usize>,
@@ -82,8 +93,15 @@ impl Repeater {
             item_actions: None,
             add_label: crate::sdui::i18n::msg("sdui-repeater-add"),
             item_label: None,
+            item_color: None,
+            item_status: None,
+            section_items: false,
+            item_icon: None,
+            item_header: None,
+            item_body_visible_when: None,
             collapsible: Closure::value(false),
             collapsed: Closure::value(false),
+            first_open: false,
             cloneable: Closure::value(false),
             reorderable: Closure::value(true),
             min_items: None,
@@ -176,13 +194,6 @@ impl Repeater {
         self.add_label(label)
     }
 
-    /// 每条 item 的标题。闭包在 item 作用域求值，因此能用 `ctx.get("name")` 读本条内容。
-    /// 显式声明的 `RepeaterItem::label` 优先于它。
-    pub fn item_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.item_label = Some(label.into_closure());
-        self
-    }
-
     pub fn collapsible(self) -> Self {
         self.collapsible_if(true)
     }
@@ -195,6 +206,12 @@ impl Repeater {
     /// 初始收起。收起本身蕴含可折叠，否则条目会永远打不开。
     pub fn collapsed(self) -> Self {
         self.collapsed_if(true)
+    }
+
+    /// 只展开第一条，其余收起。页面上新增的条目默认展开，带错误的条目由浏览器展开并聚焦，手动展开状态跨重绘保留。
+    pub fn collapsed_except_first(mut self) -> Self {
+        self.first_open = true;
+        self.collapsed()
     }
 
     pub fn collapsed_if(mut self, collapsed: impl IntoClosure<bool>) -> Self {
@@ -220,44 +237,6 @@ impl Repeater {
     pub fn without_reordering_if(mut self, off: impl IntoClosure<bool>) -> Self {
         let off = off.into_closure();
         self.reorderable = Closure::new(move |ctx| !off.get(ctx));
-        self
-    }
-
-    /// 条数下限。同时挡住删除按钮并注册一条服务端规则，去掉按钮属性也绕不过判定。
-    pub fn min_items(mut self, minimum: usize) -> Self {
-        self.min_items = Some(minimum);
-        self.field
-            .rules
-            .push(Rule::custom_with_key("min_items", move |value, ctx| {
-                if item_count(value) >= minimum {
-                    return Ok(());
-                }
-                Err(crate::sdui::i18n::count(
-                    ctx,
-                    "sdui-rule-min-items",
-                    minimum,
-                ))
-            }));
-        self
-    }
-
-    /// 条数上限，可以是随 schema state 变化的闭包。同时挡住新增按钮并注册一条服务端规则。
-    pub fn max_items(mut self, maximum: impl IntoClosure<usize>) -> Self {
-        let maximum = maximum.into_closure();
-        self.max_items = Some(maximum.clone());
-        self.field
-            .rules
-            .push(Rule::custom_with_key("max_items", move |value, ctx| {
-                let maximum = maximum.get(ctx);
-                if item_count(value) <= maximum {
-                    return Ok(());
-                }
-                Err(crate::sdui::i18n::count(
-                    ctx,
-                    "sdui-rule-max-items",
-                    maximum,
-                ))
-            }));
         self
     }
 
@@ -293,18 +272,6 @@ impl Repeater {
         items
     }
 
-    pub(super) fn item_label_for(
-        &self,
-        item: &RepeaterItem,
-        ctx: &ClosureCtx<'_>,
-    ) -> Option<String> {
-        item.label
-            .as_ref()
-            .or(self.item_label.as_ref())
-            .map(|label| label.get(ctx))
-            .filter(|text| !text.is_empty())
-    }
-
     pub(super) fn add_name(&self, ctx: &ClosureCtx<'_>) -> String {
         actions::action_name(&self.add_action, crate::sdui::FIELD_ADD, ctx)
     }
@@ -332,8 +299,9 @@ impl Repeater {
             deletable: interactive && count > self.min_items.unwrap_or(0),
             cloneable,
             addable: interactive && self.addable_shape(ctx, count),
-            collapsible: self.collapsible.get(ctx),
-            collapsed: self.collapsed.get(ctx),
+            collapsible: !self.section_items && self.collapsible.get(ctx),
+            collapsed: !self.section_items && self.collapsed.get(ctx),
+            first_open: self.first_open,
             clone_payload: cloneable
                 && !collecting(ctx)
                 && self.add_name(ctx).starts_with("$field."),

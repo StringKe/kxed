@@ -110,6 +110,17 @@ export class KxedUiState {
     return this.#unconfirmed.size > 0 || form.hasAttribute('data-kxed-unsaved')
   }
 
+  /** 贴底保存栏上的「有未保存的修改」：只看它所在的表单，同页其他表单的改动不算。 */
+  #syncUnsavedNotes() {
+    const notes = document.querySelectorAll<HTMLElement>('.kxed-resource-form-unsaved')
+    for (let index = 0; index < notes.length; index += 1) {
+      const form = notes[index].closest<HTMLElement>(CONFIRM_LEAVE)
+      if (!form) continue
+      const typed = this.#unconfirmed.size > 0 && Array.from(form.querySelectorAll<HTMLElement>(FIELD)).some((input) => this.#unconfirmed.has(input.dataset.livecellModel ?? input.dataset.livecellBind ?? ''))
+      notes[index].hidden = !typed && !form.hasAttribute('data-kxed-unsaved')
+    }
+  }
+
   // 捕获阶段先于站内导航与默认跳转：先作废这次点击或 Shift+Enter 再问；选择离开后重放同一链接，这时本页已不拦截，站内导航照常接手。
   #confirmLeave(event: Event, isKeydown: boolean) {
     if (!(event.target instanceof Element) || event.defaultPrevented) return
@@ -267,6 +278,7 @@ export class KxedUiState {
       () => this.#offline,
       (element, active) => syncOfflineScent(element, active, this.#lastDisconnect),
     )
+    this.#syncUnsavedNotes()
     this.#syncLeaveGuard(this.#unsaved())
   }
 

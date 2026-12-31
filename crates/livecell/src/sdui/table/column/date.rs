@@ -4,6 +4,7 @@ use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
+use crate::sdui::display::render_empty;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::temporal::{DateFormat, TemporalColumnKind, TimestampUnit, date_format_builders};
 use crate::sdui::{Lazy, RenderSink, RenderSsr};
@@ -82,7 +83,7 @@ impl TableColumn for DateColumn {
             return;
         }
         if raw_state.is_empty() && custom_text.is_none() {
-            cell.decorated(cell.display_text(), sink);
+            render_empty(&cell.display_text(), sink);
             return;
         }
         let display = self

@@ -76,6 +76,10 @@
     }
   }
 
+  .kxed-table-truncate-text[data-kxed-truncate-start] {
+    direction: rtl;
+  }
+
   .kxed-table-progress {
     display: inline-flex;
     align-items: center;

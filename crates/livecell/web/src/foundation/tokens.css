@@ -230,9 +230,13 @@
     --kxed-surface: light-dark(var(--kxed-white), var(--kxed-dark-6));
     --kxed-surface-elevated: light-dark(var(--kxed-white), var(--kxed-dark-6));
     --kxed-subtle: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
+    /* 区块容器的灰底，夹在页面底色与白面板之间；两种配色下都比页面底色深一档，三层才分得开。 */
+    --kxed-block-bg: light-dark(var(--kxed-gray-2), var(--kxed-dark-9));
     --kxed-text: light-dark(var(--kxed-black), var(--kxed-dark-0));
     --kxed-bright: light-dark(var(--kxed-black), var(--kxed-white));
     --kxed-muted: light-dark(var(--kxed-gray-6), var(--kxed-dark-2));
+    /* 表头与区块灰底上的次要文字：muted 压在灰底上对比不够 4.5:1。 */
+    --kxed-muted-strong: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
     --kxed-combobox-chevron-color: light-dark(var(--kxed-gray-6), var(--kxed-dark-3));
     --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
     --kxed-table-head-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));

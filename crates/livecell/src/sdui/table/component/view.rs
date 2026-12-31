@@ -46,6 +46,10 @@ pub(crate) struct TableView {
     pub loading_label: Closure<String>,
     pub forbidden_heading: Closure<String>,
     pub default_name: Option<String>,
+    pub heading: Option<String>,
+    pub heading_badge: Option<String>,
+    /// 缺省为表格图标。
+    pub heading_icon: Option<crate::sdui::PreEscaped<String>>,
 }
 
 impl TableView {
@@ -105,6 +109,9 @@ impl TableView {
             loading_label: LOADING.clone(),
             forbidden_heading: FORBIDDEN.clone(),
             default_name: None,
+            heading: None,
+            heading_badge: None,
+            heading_icon: None,
         }
     }
 }
@@ -280,6 +287,25 @@ impl Table {
     /// 没有 `caption` 时表格与滚动区的可访问名称，资源列表页传页头标题。
     pub(crate) fn default_name(mut self, name: impl Into<String>) -> Self {
         self.view.default_name = Some(name.into());
+        self
+    }
+
+    /// 标题带起始侧的标题，同时是表格与滚动区的可访问名称；空串按没有处理。
+    #[cfg(feature = "fly")]
+    pub(crate) fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.view.heading = Some(heading.into()).filter(|text| !text.is_empty());
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn heading_badge(mut self, text: impl Into<String>) -> Self {
+        self.view.heading_badge = Some(text.into()).filter(|text| !text.is_empty());
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn heading_icon(mut self, icon: crate::sdui::PreEscaped<String>) -> Self {
+        self.view.heading_icon = Some(icon);
         self
     }
 }

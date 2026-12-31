@@ -28,22 +28,41 @@
     outline: none;
   }
 
+  /* 工具条、表格面板与分页条的纵向排列，没有外观。 */
+  .kxed-table-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kxed-space-3);
+    min-width: 0;
+  }
+
   /* 表格的纸面外框，默认不画。外层（仪表盘区块、资源页）给 --kxed-table-border、--kxed-table-radius、--kxed-table-inner-radius、--kxed-table-frame-bg 赋值就能画出来。不设 overflow: hidden，以免裁切行内菜单与确认浮层，所以贴边的行与单元格各补内圆角，防直角底色刺出。 */
-  .kxed-table-wrap > .kxed-table-scroll,
+  .kxed-table-panel,
   .kxed-table-widget-scroll {
+    --kxed-table-inner-radius-top: var(--kxed-table-inner-radius, 0);
+    min-width: 0;
     border: var(--kxed-table-border, 0);
     border-radius: var(--kxed-table-radius, 0);
     background-color: var(--kxed-table-frame-bg, transparent);
+
+    /* 面板里有页签时，表头上方还有一行，不再贴着面板的圆角。 */
+    &:has(> .kxed-table-tabs) {
+      --kxed-table-inner-radius-top: 0;
+    }
+
+    & > .kxed-table-tabs {
+      margin-block-end: var(--kxed-space-3);
+    }
   }
   .kxed-table-scroll > .kxed-table {
     border-radius: var(--kxed-table-radius, 0);
   }
   :is(.kxed-table > .kxed-table-head, .kxed-table-widget > thead) > tr:first-child {
     & > :first-child {
-      border-start-start-radius: var(--kxed-table-inner-radius, 0);
+      border-start-start-radius: var(--kxed-table-inner-radius-top, var(--kxed-table-inner-radius, 0));
     }
     & > :last-child {
-      border-start-end-radius: var(--kxed-table-inner-radius, 0);
+      border-start-end-radius: var(--kxed-table-inner-radius-top, var(--kxed-table-inner-radius, 0));
     }
   }
   :is(.kxed-table, .kxed-table-widget) > :is(tbody:last-child, tfoot) > tr:last-child {
@@ -64,7 +83,7 @@
     }
   }
 
-  /* 控件读工具条 data-kxed-size 给出的 --kxed-input-*，同取一档并按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
+  /* 第一行是搜索与末尾侧的操作，筛选行整行铺在第二行。控件读工具条 data-kxed-size 给出的 --kxed-input-*，同取一档并按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
   .kxed-table-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -82,7 +101,8 @@
   }
 
   .kxed-table-toolbar-search,
-  .kxed-table-toolbar-options {
+  .kxed-table-toolbar-options,
+  .kxed-table-toolbar-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
@@ -96,6 +116,50 @@
 
   .kxed-table-toolbar-options {
     margin-inline-start: auto;
+  }
+
+  .kxed-table-toolbar-filters {
+    flex: 1 1 100%;
+  }
+
+  /* 占标题位置的页签：宽屏与搜索、操作同一行，放不下时先压窄页签条；窄屏独占第一行。 */
+  .kxed-table-toolbar-tabs {
+    flex: 1 1 auto;
+    align-self: flex-end;
+    min-width: 0;
+  }
+  @media (width >= 36rem) {
+    .kxed-table-toolbar:has(> .kxed-table-toolbar-tabs) {
+      flex-wrap: nowrap;
+
+      & > .kxed-table-toolbar-options {
+        flex: none;
+        max-width: 75%;
+      }
+    }
+  }
+  @media (width < 36rem) {
+    .kxed-table-toolbar-tabs {
+      flex-basis: 100%;
+    }
+  }
+
+  /* 手机上筛选栏只剩「筛选」键，与搜索框同排，其余操作接在后面。换行按 flex-basis 判断：搜索框用较小的起点分剩余宽度，「筛选」带上条数变宽也不会掉到下一行。 */
+  @media (width < 36rem) {
+    .kxed-table-toolbar:has(.kxed-bar-filter) .kxed-table-toolbar-search {
+      flex-basis: 8rem;
+
+      & > .kxed-table-search-wrap {
+        flex-basis: 8rem;
+        max-width: none;
+      }
+    }
+    .kxed-table-toolbar-filters {
+      display: contents;
+    }
+    .kxed-table-toolbar-options {
+      order: 1;
+    }
   }
 
   .kxed-table-search {
@@ -192,7 +256,7 @@
     position: relative;
     border-bottom: 1px solid var(--kxed-divider);
     background: var(--kxed-table-head-bg);
-    color: var(--kxed-muted);
+    color: var(--kxed-table-head-color, var(--kxed-muted));
     font-size: var(--kxed-font-size-xs);
     font-weight: var(--kxed-font-weight-medium);
     /* 字号比正文小一档，行盒仍取正文行的高度，表头行与同密度的数据行等高。 */
@@ -524,7 +588,7 @@
     align-items: center;
     gap: var(--kxed-space-1);
     overflow-x: auto;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     border-block-end: 1px solid var(--kxed-divider);
   }
 

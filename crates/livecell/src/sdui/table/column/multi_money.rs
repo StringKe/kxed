@@ -5,7 +5,7 @@ use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::{ExportText, TableColumn};
-use crate::sdui::display::MultiMoneyDisplay;
+use crate::sdui::display::{MultiMoneyDisplay, render_empty};
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{Assets, Lazy, RenderSink};
 use std::sync::{Arc, RwLock};
@@ -98,16 +98,18 @@ impl MultiMoneyColumn {
         self
     }
 
-    /// 汇总行格式化：按币种分别格式化并用 `" / "` 连接，绝不跨币种相加。
+    /// 汇总行格式化：按币种分别格式化并用 `" / "` 连接，绝不跨币种相加；Fly 后台里一种币种一行。
     pub fn summarize(mut self) -> Self {
         let name = self.column.name.clone();
         let display = Arc::clone(&self.display);
-        self.column.summary = Some(Closure::new(move |ctx| {
+        let parts = Closure::new(move |ctx| {
             display
                 .read()
                 .expect("multi money display lock")
-                .format_summary(ctx, &name)
-        }));
+                .summary_parts(ctx, &name)
+        });
+        self.column.summary_parts = Some(parts.clone());
+        self.column.summary = Some(Closure::new(move |ctx| parts.get(ctx).join(" / ")));
         self
     }
 }
@@ -124,7 +126,7 @@ impl TableColumn for MultiMoneyColumn {
             if cell.render_empty_link("", sink) {
                 return;
             }
-            cell.decorated(cell.column().placeholder.get(cell.ctx()), sink);
+            render_empty(&cell.column().placeholder.get(cell.ctx()), sink);
             return;
         }
         cell.decorated(

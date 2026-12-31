@@ -6,7 +6,7 @@ use crate::sdui::icons;
 use crate::sdui::schema::{ClosureCtx, Color, SchemaComponent, Size};
 use crate::sdui::{AttrBag, PreEscaped, RenderSink};
 
-/// 条目按钮的图标与语义：删除红色，其余中性灰。
+/// 条目按钮的图标与语义：删除红色，折叠主色，其余中性灰。
 #[derive(Clone, Copy)]
 pub(super) enum CollectionIcon {
     Up,
@@ -23,13 +23,15 @@ impl CollectionIcon {
             Self::Down => icons::chevron_down(),
             Self::Clone => icons::copy(),
             Self::Remove => icons::trash(),
-            Self::Toggle => icons::chevrons_up_down(),
+            // 展开时朝上；收起时由 collection.css 转半圈。
+            Self::Toggle => icons::chevron_up(),
         }
     }
 
     fn color(self) -> Color {
         match self {
             Self::Remove => Color::Danger,
+            Self::Toggle => Color::Primary,
             _ => Color::Gray,
         }
     }
@@ -157,6 +159,7 @@ pub(super) fn render_collection_toggle_button(
     sink: &mut RenderSink<'_>,
 ) {
     let button = icon_button(label, CollectionIcon::Toggle, field_size)
+        .extra_attribute("data-kxed-item-toggle", "")
         .alpine("x-on:click", "toggleItem()")
         .alpine(":aria-expanded", "open");
     render_button(&button, sink);

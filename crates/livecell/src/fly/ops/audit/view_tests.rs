@@ -21,7 +21,8 @@ fn render_with<T: SchemaComponent>(component: &T, record: &Value) -> String {
 fn header(kind: &str) -> String {
     use crate::sdui::{RenderCtx, RenderSsr, ResourcePage};
 
-    let record = json!({ "id": 2592766757_u64, "kind": kind });
+    let record =
+        json!({ "kind": kind, "actor": "system", "created_at": "2026-12-11T23:03:55.417Z" });
     let page =
         AuditLogResource::record_heading(&record, &zh()).apply(ResourcePage::make("x"), None);
     let mut buf = crate::HtmlBuffer::new();
@@ -32,12 +33,10 @@ fn header(kind: &str) -> String {
 }
 
 #[test]
-fn detail_heading_shows_kind_badge_and_log_id_with_prefix() {
-    assert!(
-        header("authz_change").contains(">日志 ID 2592766757</p>"),
-        "{}",
-        header("authz_change")
-    );
+fn detail_heading_shows_kind_badge_and_actor_with_time() {
+    let html = header("authz_change");
+    assert!(html.contains("系统 操作于 "), "{html}");
+    assert!(html.contains(":55.417</p>"), "{html}");
     let badge = |kind: &str, label: &str, color: &str| {
         let html = header(kind);
         assert!(
@@ -213,7 +212,37 @@ fn detail_changes_section_lists_redacted_fields() {
         "changes_pretty": "{}"
     });
     let html = render_with(&AuditLogResource::detail(&record), &record);
-    assert!(html.contains("变更明细"), "{html}");
-    assert!(html.contains("已脱敏字段"), "{html}");
+    assert!(html.contains("改动内容"), "{html}");
+    assert!(html.contains("脱敏字段"), "{html}");
     assert!(html.contains("password, token"), "{html}");
+}
+
+#[test]
+fn detail_change_table_lists_before_and_after_with_count() {
+    let mut record = json!({
+        "id": 1, "kind": "entity", "entity": "user", "action": "update", "actor": "system",
+        "change_compared": true,
+        "change_rows": [
+            {"field": "primary_color", "before": "#1fc977", "after": "#20e68a"},
+            {"field": "big_wins", "before": false, "after": true},
+            {"field": "note", "before": "x", "after": null}
+        ],
+        "changes_pretty": "{}"
+    });
+    let html = render_with(&AuditLogResource::detail(&record), &record);
+    for text in [
+        "改动前",
+        "改动后",
+        "3 项",
+        "停用",
+        "启用",
+        "--kxed-infolist-swatch:#20e68a",
+        "原始记录",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+
+    record["change_compared"] = json!(false);
+    let html = render_with(&AuditLogResource::detail(&record), &record);
+    assert!(html.contains("内容") && !html.contains("改动前"), "{html}");
 }

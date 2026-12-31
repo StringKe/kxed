@@ -151,7 +151,8 @@ impl Builder {
             .data("livecell-key", format!("builder:{}:{key}", prepared.name))
             .data("builder-type", kind.as_str());
         if plan.collapsible {
-            shell_attrs = collection_item_scope(shell_attrs, plan.collapsed, sink);
+            let collapsed = plan.collapsed && !(plan.first_open && index == 0);
+            shell_attrs = collection_item_scope(shell_attrs, collapsed, sink);
         }
         let ((body_html, body_assets), rendered) =
             RenderedPaths::record(&block_ctx, &scope, plan.clone_payload, |block_ctx| {
@@ -169,9 +170,13 @@ impl Builder {
             <div ..shell_attrs>
                 <div class=header_class>
                     {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        self.render_block_header_inner(block, kind, block_ctx_ref, title_ref, plan, s2);
+                        self.render_block_header_inner(block, kind, block_ctx_ref, title_ref, s2);
                         if let Some(rendered) = rendered_cell.take() {
                             self.render_block_actions(prepared, ctx, identity, index, title_ref, plan, rendered, s2);
+                        }
+                        if plan.collapsible {
+                            let label = item_button_label(block_ctx_ref, "sdui-builder-toggle-block", title_ref);
+                            render_collection_toggle_button(&label, self.field.size.get(block_ctx_ref), s2);
                         }
                     })}
                 </div>
@@ -186,13 +191,8 @@ impl Builder {
         kind: &str,
         block_ctx: &ClosureCtx<'_>,
         title: &str,
-        plan: &BlockPlan,
         sink: &mut RenderSink<'_>,
     ) {
-        if plan.collapsible {
-            let label = item_button_label(block_ctx, "sdui-builder-toggle-block", title);
-            render_collection_toggle_button(&label, self.field.size.get(block_ctx), sink);
-        }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             let icon_class = ElementKind::BUILDER_ICON.default_classes();
             let icon_html = icon.get(block_ctx);

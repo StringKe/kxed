@@ -9,6 +9,8 @@ mod tests;
 
 pub use chrome::{ResourcePage, page_message};
 pub use dashboard::Dashboard;
+#[cfg(feature = "fly")]
+pub(crate) use form::render_fields;
 pub use form::{FieldChange, FormChangeCtx, FormState, SchemaEventOutcome, render_form};
 
 use crate::sdui::RenderCtx;

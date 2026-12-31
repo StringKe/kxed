@@ -76,7 +76,7 @@
     height: calc(var(--kxed-badge-height) / 3.4);
     border-radius: 50%;
     /* 色阶色的圆点取 6 档：filled 底色在暗色下压到 8 档，灰色与胶囊底几乎同色；语义色没有 tone 档，落回 role-bg。 */
-    background: var(--kxed-tone-6, var(--kxed-role-bg, var(--kxed-primary)));
+    background: var(--kxed-badge-dot-color, var(--kxed-tone-6, var(--kxed-role-bg, var(--kxed-primary))));
     flex: none;
 
     /* 减少动态效果时由 loop token 停掉。 */
@@ -289,6 +289,8 @@
   /* 没有值的单元格或独立占位只留一个淡色符号。 */
   .kxed-cell-empty {
     color: var(--kxed-muted);
+    /* 等宽列里的占位符会被拉成长横线。 */
+    font-family: var(--kxed-font);
   }
 
   /* 手机外框。屏幕最宽等于逻辑宽度，iframe 因此只缩小不放大。 */

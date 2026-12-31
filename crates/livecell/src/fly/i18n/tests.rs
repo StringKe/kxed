@@ -82,6 +82,26 @@ fn notifications_follow_the_mounted_locale() {
     let chinese = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
     assert_eq!(text(&chinese, "fly-saved", &args), "已保存 Order");
 }
+
+#[test]
+fn chinese_record_trail_puts_a_space_between_the_actor_and_the_verb() {
+    let zh = bare("zh-CN");
+    for (key, verb) in [
+        ("fly-record-trail-created", "创建于"),
+        ("fly-record-trail-updated", "更新于"),
+        ("fly-record-trail-deleted", "删除于"),
+    ] {
+        for (kind, actor) in [("system", "系统"), ("person", "小王")] {
+            let args = [
+                ("actor", MessageArg::from(kind)),
+                ("name", MessageArg::from("小王")),
+                ("at", MessageArg::from("12-23")),
+            ];
+            assert_eq!(text(&zh, key, &args), format!("{actor} {verb} 12-23"));
+        }
+    }
+}
+
 #[test]
 fn account_errors_have_a_translated_message_matching_their_english_display() {
     use crate::fly::account::AccountError;

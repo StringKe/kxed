@@ -100,6 +100,22 @@
     font-size: var(--kxed-font-size-md);
     font-weight: var(--kxed-font-weight-medium);
     line-height: var(--kxed-line-height-md);
+
+    &:has(> .kxed-widget-heading-icon) {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-2);
+    }
+  }
+  .kxed-widget-heading-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--kxed-muted);
+
+    > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
   }
   .kxed-widget-description {
     color: var(--kxed-muted);
@@ -177,7 +193,7 @@
   }
   .kxed-stat-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(var(--kxed-stat-grid-min, 12rem), 1fr));
     gap: var(--kxed-space-4);
   }
 
@@ -194,8 +210,8 @@
     gap: var(--kxed-space-1);
     min-width: 0;
     border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius-md);
-    padding: var(--kxed-space-4);
+    border-radius: var(--kxed-stat-radius, var(--kxed-radius-md));
+    padding: var(--kxed-stat-pad, var(--kxed-space-4));
     background: var(--kxed-surface);
     /* 长网址这类长串在卡内折行：break-word 不缩小最小内容宽度，栅格与弹性子项仍会撑出页面。 */
     overflow-wrap: anywhere;
@@ -213,7 +229,7 @@
     }
 
     &:has(> .kxed-stat-label > .kxed-stat-link):hover {
-      background: var(--kxed-default-hover);
+      background: var(--kxed-stat-hover-bg, var(--kxed-default-hover));
     }
   }
   .kxed-stat-label {
@@ -232,6 +248,9 @@
     font-variant-numeric: tabular-nums;
     word-break: keep-all;
   }
+  .kxed-stat-empty {
+    color: var(--kxed-muted);
+  }
   /* 多段金额：段内不折行，最长一段放不下时按卡内宽度缩字号。 */
   .kxed-stat-amounts {
     display: block;
@@ -247,7 +266,12 @@
       word-spacing: normal;
     }
   }
+  /* 说明行的分组盒只给后台外壳排版用，这里让标签与说明仍是卡片的直接排版项，说明排在迷你图与页脚之后。 */
+  .kxed-stat-meta {
+    display: contents;
+  }
   .kxed-stat-description {
+    order: 1;
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
@@ -300,6 +324,9 @@
     margin-block: var(--kxed-space-2) var(--kxed-space-1);
     overflow: visible;
   }
+  .kxed-stat-chart-empty {
+    border-block-end: 2px dashed var(--kxed-divider);
+  }
 }
 
 /* Fly 后台的卡片留白更大、标题更亮、说明小一档。写在 shell 层：仪表盘在这里决定卡片的疏密，盖过 widget-chrome.css 与 display.css 按需加载的卡片样式。 */
@@ -309,14 +336,9 @@
       gap: var(--kxed-space-5);
     }
 
-    .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]) {
-      border-color: var(--kxed-divider);
-      padding: var(--kxed-space-5);
-
-      > .kxed-widget-footer {
-        margin-inline: calc(-1 * var(--kxed-space-5));
-        padding: var(--kxed-space-3) var(--kxed-space-5) 0;
-      }
+    /* 列表页表格上方的部件间距与卡片之间一致。 */
+    .kxed-list-header-widgets .kxed-widgets {
+      gap: var(--kxed-space-4);
     }
 
     .kxed-widget-heading {

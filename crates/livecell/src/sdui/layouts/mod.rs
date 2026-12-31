@@ -20,9 +20,10 @@ pub use containers::{Fieldset, Grid};
 pub use fused::FusedGroup;
 pub use group::{FlexAlign, FlexJustify, Group, Stack};
 pub use localized_tabs::{LocalizedLocale, LocalizedTabs};
+pub(crate) use section::toggled;
 pub use section::{SECTION_FIELD_ROOT, Section};
 pub use span::GridColumns;
-pub(crate) use span::token;
+pub(crate) use span::{effective_condition, token};
 pub use tabs::{TAB_KEY, Tab, TabPlacement, Tabs, TabsType, tab_url_key};
 pub use wizard::{
     FlowStep, FlowSteps, Step, StepStatus, StepsVariant, Wizard, WizardPosition, observe_wizard,

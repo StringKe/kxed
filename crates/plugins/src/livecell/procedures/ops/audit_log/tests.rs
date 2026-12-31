@@ -17,7 +17,7 @@ fn sample_record(id: i64, entity: &str, subject_id: &str) -> AuditLogRecord {
     }
 }
 
-/// 变更明细只换登记过的键名（任意层级），值与原始 `changes` 不变。
+/// 对比表换上登记过的键名（任意层级），原始记录保留原键名。
 #[test]
 fn registered_change_keys_are_shown_with_their_labels() {
     let mut record = sample_record(1, "Employee", "7");
@@ -31,11 +31,18 @@ fn registered_change_keys_are_shown_with_their_labels() {
         Some(&presenter),
         &HashMap::new(),
     );
-    let shown: Value = serde_json::from_str(&view.changes_pretty).unwrap();
-    assert_eq!(
-        shown,
-        serde_json::json!({"变更类型": "grant", "edge": {"操作者类型": "user"}, "note": "x"})
-    );
+    let fields: Vec<&str> = view
+        .change_rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["field"].as_str())
+        .collect();
+    for field in ["变更类型", "edge.操作者类型", "note"] {
+        assert!(fields.contains(&field), "{fields:?}");
+    }
+    let raw: Value = serde_json::from_str(&view.changes_pretty).unwrap();
+    assert_eq!(raw, record.changes);
     assert_eq!(view.changes, record.changes);
 }
 

@@ -22,7 +22,7 @@ pub(crate) const ACTION_SYNC_EMBEDDED_QUERY: &str = "$resource.relation.sync_que
 
 /// 单个主题页签内的有序内容块。
 pub enum ViewBlock {
-    /// 渲染资源标准详情正文（`R::detail(record)` + `record_trail`）。
+    /// 渲染资源标准详情正文（`R::detail(record)`）。
     Detail,
     /// 渲染一段普通 `Schema` 内容（摘要卡片、指标或只读说明）。
     Schema(Schema),

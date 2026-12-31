@@ -289,7 +289,7 @@ impl RecordSource for Users {
 
 `Bar` 是单行筛选栏，不画卡片：
 
-- 它和搜索框、列设置排在工具条同一行。排不下时整块挪到第二行铺满工具条，按钮紧跟最后一个字段。
+- 它排在标题带的第二行，搜索框与列设置在第一行。按钮紧跟最后一个字段，已生效条件标签接在按钮后面，放不下时折行。
 - 字段标签只给读屏器，控件用字段标题当占位。下拉与三态未选时显示标题，不显示「全部」。日期区间两端都空时只显示标题。
 - 筛选器自带的 `.placeholder(..)` 显示在这一格的悬停提示里。
 - 没有基础筛选时只放高级入口，不显示「重置」。
@@ -328,11 +328,11 @@ impl RecordSource for Users {
     - 默认用下拉切换。调 `.radio()` 后，单选行在上，全宽控件在下，常与 `BatchTextFilter` 组合。
     - 切换维度时，服务端清掉其他维度的草稿。改动即生效的排布里，新维度填上值后，其他维度已生效的条件退出查询。
   - 所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行，默认 `FilterTier::Basic` 留在首行。`FilterBar` 用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制哪些筛选折叠。
-  - `Query` 下启用 `Table::searchable()` 时，搜索框并入查询卡片第 0 格，标签用 `Table::search_label(...)` 定制，按回车即提交。查询卡片与工具条之间显示可逐项清除的已生效条件标签。
+  - `Query` 下启用 `Table::searchable()` 时，搜索框并入查询卡片第 0 格，标签用 `Table::search_label(...)` 定制，按回车即提交。查询卡片上方的标题带里显示可逐项清除的已生效条件标签。
 - **业务高级搜索表单（`AdvancedSearch` 与 `AdvancedSearchPanel`）**
   - 多数列表用 `FilterBar::basic` / `FilterBar::advanced` 与 `Table::searchable()` 就够了。会员、转化、存款、订单等列表需要多维组合、按业务域分组、分页签或批量查询时，再声明 `AdvancedSearch`。控件按业务语义与排查习惯摆放，不要照搬数据表列。
   - 用 `AdvancedSearch::new().section(标题, |s| ...).tabs(名, |t| ...)` 组织固定业务控件，挂到 `FilterBar::advanced_search(..)` 或 `Table::advanced_search(..)`。
-    - 默认在操作区渲染「高级搜索」按钮并打开右侧抽屉（`.drawer()`），也可切为居中宽弹窗（`.modal()`）或表格上方内联卡片（`.inline()`）。
+    - 默认在操作区渲染「高级筛选」按钮并打开右侧抽屉（`.drawer()`），也可切为居中宽弹窗（`.modal()`）或表格上方内联卡片（`.inline()`）。
     - `FiltersLayout::Bar` 下同时声明了 `.advanced(..)` 筛选时，抽屉和弹窗与它共用一个入口和面板，`.advanced(..)` 的字段排在业务表单前面。
     - 表单内的 `SearchTabs` 在浏览器里切换页签，不请求服务端，也不丢未提交的草稿。
   - 要把高级搜索表单放在独立折叠区或侧栏时，用 `AdvancedSearchPanel` 直接渲染。`AdvancedSearchPanel::make(&state, search)` 接收 `FilterState`，`AdvancedSearchPanel::for_table(&state, search)` 接收 `TableState`。表单与使用同一状态的 `Table`/`List` 共享草稿、URL 和已生效条件标签。
@@ -362,14 +362,14 @@ impl RecordSource for Users {
 | --- | --- | --- |
 | `Panel` | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
 | `Query` | 表格上方的 3 列查询卡，标签在左，首格放 `Table::searchable()` 的搜索框。卡片宽度 62rem 以下 2 列、36rem 以下 1 列。视口 36rem 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
-| `Bar`（默认） | 工具条里的单行筛选栏，右侧按需放高级抽屉或 `AdvancedSearch`，下方显示已生效条件标签。36rem 以下只留搜索框和「筛选」键，全部筛选进底部抽屉 | 基础项即时或回车提交（36rem 以下点提交键），抽屉或弹窗内点提交键（缺省「查询」）生效 |
+| `Bar`（默认） | 标题带第二行的筛选栏，按需带高级抽屉或 `AdvancedSearch`，后面接已生效条件标签。36rem 以下只留搜索框和「筛选」键，全部筛选进底部抽屉 | 基础项即时或回车提交（36rem 以下点提交键），抽屉或弹窗内点提交键（缺省「查询」）生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
-`Query` 查询卡带 `role="search"`，右侧固定「查询」「重置」，底部居中的「展开 / 收起」写 `filters_open`。卡片还可挂业务 `AdvancedSearch`（弹窗/抽屉/内联），已生效条件标签排在卡片下方。
+`Query` 查询卡带 `role="search"`，右侧固定「查询」「重置」，底部居中的「展开 / 收起」写 `filters_open`。卡片还可挂业务 `AdvancedSearch`（弹窗/抽屉/内联），已生效条件标签排在卡片上方。
 
 `Light` 把 `.advanced()` 的筛选收进行末「展开」键，已生效的照常显示。`SelectFilter::without_empty()` 不选时，标签上用弱化色显示占位（`TableFilter::idle_summary`），说明默认范围。
 
-`Light` 布局有两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_search(search)` 或 `FilterBar::advanced_search(search)` 增加「高级搜索」入口，打开业务高级搜索表单。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级搜索测试](../src/sdui/table/tests/filter_bar.rs)检查表单与 `<表>_fref` 句柄。
+`Light` 布局有两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_search(search)` 或 `FilterBar::advanced_search(search)` 增加「高级筛选」入口，打开业务高级搜索表单。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级搜索测试](../src/sdui/table/tests/filter_bar.rs)检查表单与 `<表>_fref` 句柄。
 
 脱离表格单独筛选 `List` 等组件时，使用同名的 `FilterState` 搭配 `BarFilter`、`QueryFilter` 或 `LightFilter` 共享 URL 查询键（文案可通过 `filter_texts(FilterTexts)` 替换）。
 
@@ -442,8 +442,11 @@ Table::make(state)
 ### 工具栏和列
 
 - **区域顺序与吸顶**
-  - 自上而下依次为查询表单、工具条、生效筛选条、表格与分页条。批量操作条默认浮在视口底部，内联时排在表格之前。
-  - 工具条起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置。
+  - 表格是一块[灰底区块](SDUI-LAYOUT.md#灰底区块) `kxed-table-block`，自上而下依次为标题带、查询表单、白面板与分页条。批量操作条默认浮在视口底部，内联时排在白面板之前。
+  - 标题带第一行起始侧 `kxed-table-toolbar-search` 放搜索，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置；第二行 `kxed-table-toolbar-filters` 放筛选与已生效条件标签。有标题时标题在第一行最前面，搜索随之靠到末尾侧；Fly 列表页默认带标题，用 [`ListPage::table_heading`](FLY.md#列表页的标题带与部件) 改写或隐藏。
+  - Fly 列表页例外：搜索框在第二行开头，页签排在容器外，见[列表页的标题带与部件](FLY.md#列表页的标题带与部件)。下一条只说独立使用的表格。
+  - 表格没有标题也没有筛选时，顶部筛选标签占标题的位置，外观与详情页[关联子表](FLY.md#关联-crud-页面)的页签一致，搜索、动作与 `toolbar` 内容在同一行靠末尾侧。有标题或有筛选时，标签排在白面板最上面。手机上标签独占标题带第一行。
+  - 白面板 `kxed-table-panel` 里是表格，横向滚动条在白面板内。
   - 表格的横向滚动区可用键盘聚焦，可访问名取自 `caption`。用 Tab 进入时显示焦点环，鼠标点按或拖选文字时不显示。
   - Panel 内的表格在 48rem 以上默认把表头吸顶在顶栏下方，用了 `scroll_x`、`min_width` 或固定列也一样。Panel 外与窄屏用 `sticky_header()` 开启，细节见下文「固定列与滚动」。
 - **顶部筛选标签**
@@ -452,7 +455,7 @@ Table::make(state)
   - 调用 `FilterTabs::reset_filters_on_switch()` 后，切换标签时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值，默认查询里的固定范围仍在。排序、分组、每页条数与列设置保留。点当前标签不清空。
 - **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染，写法见[汇总行与列分组](#汇总行与列分组)。
 - **搜索防抖** 全局搜索和单列搜索停止输入 300 毫秒后才请求数据。用 `search_debounce(Duration)` 与 `column_search_debounce(Duration)` 调整。两者分别设置，改一个不影响另一个。
-- **生效筛选条** 表格上方默认列出正在生效的筛选并可逐个清除，`with_active_chips(false)` 关闭。
+- **生效筛选条** 筛选行里默认列出正在生效的筛选并可逐个清除，`with_active_chips(false)` 关闭。
 - **列显隐与密度**
   - 工具条上的列设置入口只显示图标，名称（`columns_label`）只进可访问名，不带悬停说明。
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
@@ -462,7 +465,7 @@ Table::make(state)
   - 列设置默认只在用得上时出现，满足一条即可：有 `hidden_by_default()` 列（且非 `always_visible()`），写了 `reorderable_columns()` 或 `pinnable_columns()`，或地址里已带 `<表>_cols`。其余表格（包括全部列均默认显示的宽表）不放，工具条因此不会为它单独占一行。总要放就写 `with_column_settings()`。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI-DESIGN.md#尺寸体系)）。
-- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列。`Table::stacked_on_narrow()` 在 36rem 以下把每行排成卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
+- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列。`Table::stacked_on_narrow()` 在 36rem 以下把每行排成一张白面板，标题列排在最上面，其余每列一行、列名在左取值在右，没有操作的行不留空行。汇总行也排成同样的卡片，没有值的格子不显示。卡片上方只留可排序列的排序按钮。此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px，声明了更大 `min_width` 的列与截断列受各自的最小宽度限制。`width()` 与 `grow()` 只是初始宽度，可以拖得更窄或更宽：表头与每行单元格都写 `width:var(--kxed-col-<列名>, <声明的宽度>)`，浏览器调宽时改表格上的这个变量。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../web/src/components/table/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。列设置里的「重置」删除保存的列宽，恢复声明的宽度，不影响其他表格。没有列设置面板的表格不保存列宽，调整只在当前页面有效，刷新后回到声明的宽度。分享地址不带列宽。
 - **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。指针点击不画焦点框与底色，开始用键盘操作后才显示。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../web/src/components/table/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮，点击发送 `TableState::reload_action()`。文案由 `Table::refresh_label` 定制。`FiltersLayout::Query` 且有查询控件时，按钮改排在表单操作行「查询」「重置」之后。
@@ -583,7 +586,7 @@ Table::make(state)
 - `DatePicker` 和 `DateTimePicker` 支持双向时区转换。`DateRangeFilter` 可按 `ViewerTimezone` 或 IANA 时区转换为 UTC 半开区间。
 - 使用 `viewer_time_zone()` 显示瞬时时刻时，页面已指定的时区优先，包括显式设置的 UTC。未设置面板时区上下文时，由浏览器按本地时区显示，服务端保留 UTC 回退文本。
 - 整数时间戳默认按数值大小判断是秒还是毫秒。要固定时调用 `unix_secs()` 或 `unix_ms()`。`utc()` 或 `without_viewer_time_zone()` 让时刻固定按 UTC 显示。
-- `TextColumn::monospace()` 让单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码；详情里的同类字段用 `TextEntry::monospace()`。只要 `description_above`/`description_below` 的说明文字用等宽字（如名称下方的 slug）时加 `description_monospace()`。
+- `TextColumn::monospace()` 让单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码；详情里的同类字段用 `TextEntry::monospace()`。它只作用于主值，说明文字仍用正文字体；只要 `description_above`/`description_below` 的说明文字用等宽字（如名称下方的 slug）时加 `description_monospace()`。
 - **长文本截断**
   - `limit(n)` 在服务端按字符数切，多宽的屏幕都只给 n 个字符。`truncate()` 让单元格单行显示，宽度取列实际分到的宽度，放不下用省略号，不撑宽表格。
 
@@ -595,6 +598,7 @@ Table::make(state)
   - 悬停说明总是记录原文（显式 `tooltip` 优先）。`copyable()` 的按钮排在文字后面，不参与截断，复制的是原文。
   - 不需要配 `grow()`：空间够时列按全文宽度分配，不够时与其他截断列一起收窄。一列声明了 `grow()` 时它占走剩余宽度，同表其他截断列只剩最小宽度。
   - 列不窄于 8rem（`--kxed-table-truncate-min-width`，`min_width()` 可覆盖），拖拽调宽同样受它限制。
+  - `TextColumn::truncate_start()` 把省略号放在开头、露出末尾，适合前缀相同的键。悬停或键盘聚焦看全文，读屏与复制拿到完整取值。
   - 与 `limit(n)` 叠加时先按字符数切，再按宽度截断。`nowrap()` 可以省略；`truncate()` 与 `wrap()` 后声明者生效。
   - `stacked_on_narrow()` 的表格在窄屏卡片里改为折行显示全文。
 - **安全与扩展** 编号列用 `nowrap()`/`wrap()`，行操作用 `ActionGroup::overflow(2)`。仅 `TextColumn::html` 直出 HTML，链接走 `is_safe_href`。
@@ -633,7 +637,7 @@ Table::make(state)
 
 ### 汇总行与列分组
 
-汇总行放在表尾，分页时也能看到整个结果集的合计。合计由数据源算好，列只负责显示：数据源用 `RecordPage::with_summaries` 或 `MemoryRecords::summarize` 给出数值，列再调用 `summarize()`。忘了在数据源给值时，汇总格是空的。`MoneyColumn::summarize()` 不会把不同币种加在一起。
+汇总行放在表尾，分页时也能看到整个结果集的合计。合计由数据源算好，列只负责显示：数据源用 `RecordPage::with_summaries` 或 `MemoryRecords::summarize` 给出数值，列再调用 `summarize()`。忘了在数据源给值时，汇总格是空的。汇总行与数据行同底同线，只有文字加粗。`MoneyColumn::summarize()` 不会把不同币种加在一起。
 
 需要自定义的行时用 `SummaryRow`。`from_values` 写固定内容，`computed` 根据当前页记录和数据源汇总现算。`computed` 拿到的记录只有当前页，用它算整个结果集的比率会偏。
 

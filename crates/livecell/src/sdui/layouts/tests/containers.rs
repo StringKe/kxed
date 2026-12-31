@@ -174,6 +174,7 @@ fn without_heading_drops_h2_and_an_empty_header_but_keeps_collapsible_summary() 
 fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store() {
     let closed = Section::make("Billing details")
         .description("Cards")
+        .description_inline()
         .collapsible()
         .render_to_string();
     assert!(closed.contains(
@@ -285,6 +286,21 @@ fn layout_containers_support_column_span_full() {
         grid.contains("--kxed-cols:2;--kxed-span-full:1 / -1"),
         "{grid}"
     );
+}
+
+#[test]
+fn required_fieldset_marks_the_legend_for_eyes_and_screen_readers() {
+    let html = crate::sdui::layouts::Fieldset::make("Copy")
+        .required()
+        .child(TextInput::make("a"))
+        .render_to_string();
+    let html = crate::sdui::strip_kx_anchors(&html);
+    let legend = &html[html.find("<legend>").unwrap()..html.find("</legend>").unwrap()];
+    assert!(
+        legend.contains("aria-hidden=\"true\">* </span>"),
+        "{legend}"
+    );
+    assert!(legend.contains("kxed-sr-only"), "{legend}");
 }
 
 #[test]

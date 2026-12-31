@@ -20,6 +20,8 @@ mod tests;
 #[cfg(test)]
 mod tests_async_options;
 #[cfg(test)]
+mod tests_block;
+#[cfg(test)]
 mod tests_filter_ref;
 #[cfg(test)]
 mod tests_remote_filter;
@@ -66,6 +68,10 @@ pub struct ListPage<R: ResourceContract> {
     default_title: bool,
     default_heading: bool,
     copy: super::PageCopy,
+    table_heading: Option<String>,
+    table_heading_badge: Option<String>,
+    table_heading_icon: Option<crate::sdui::PreEscaped<String>>,
+    filters_above_widgets: bool,
     record_target: RecordTarget,
     row_delete: bool,
     create_link: bool,
@@ -126,6 +132,10 @@ impl<R: ResourceContract> ListPage<R> {
             default_title: true,
             default_heading: true,
             copy: Default::default(),
+            table_heading: None,
+            table_heading_badge: None,
+            table_heading_icon: None,
+            filters_above_widgets: false,
             record_target: RecordTarget::default(),
             row_delete: true,
             create_link: true,
@@ -182,7 +192,10 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn subheading(&self) -> Option<String> {
-        self.page.current_subheading().map(str::to_string)
+        self.header_widgets
+            .subheading()
+            .or_else(|| self.page.current_subheading())
+            .map(str::to_string)
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {

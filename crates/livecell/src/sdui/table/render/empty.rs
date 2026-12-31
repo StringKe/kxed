@@ -165,7 +165,11 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
             Some(heading) => heading.get(&frame.ctx),
             None => empty.message.get(&frame.ctx),
         };
-        let description = empty.description.as_ref().map(|d| d.get(&frame.ctx));
+        let description = empty
+            .description
+            .as_ref()
+            .map(|d| d.get(&frame.ctx))
+            .filter(|text| !text.is_empty());
         let desc_ref = description.as_deref();
         let before_actions = crate::Lazy::new(|inner: &mut RenderSink<'_>| {
             hooks::render(frame, TableHook::EmptyStateActionsBefore, inner);

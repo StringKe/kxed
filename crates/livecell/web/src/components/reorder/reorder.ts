@@ -42,7 +42,15 @@ export const reorderPlugin: KxedPlugin = {
         if (!row || (!handle && row.getAttribute('draggable') !== 'true')) return
         clear()
         dragging = { container, action, row, handle, index: index(row), key: row.dataset.livecellReorderKey ?? '', target: null }
-        row.dataset.kxedDragging = 'true'
+        // 区块条目的拖影要带投影：浏览器在本事件结束时截图，原位变淡放到截图之后。
+        if (row.classList?.contains('kxed-section')) {
+          const picked = dragging
+          row.dataset.kxedLifted = 'true'
+          setTimeout(() => {
+            delete row.dataset.kxedLifted
+            if (dragging === picked) row.dataset.kxedDragging = 'true'
+          })
+        } else row.dataset.kxedDragging = 'true'
         const transfer = (event as DragEvent).dataTransfer
         if (transfer) {
           transfer.effectAllowed = 'move'

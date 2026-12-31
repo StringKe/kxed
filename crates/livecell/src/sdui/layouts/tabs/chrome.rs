@@ -244,7 +244,8 @@ fn render_tab_content(tab: &Tab, label: &str, ctx: &ClosureCtx<'_>, sink: &mut R
         .as_ref()
         .map(|badge| badge.get(ctx))
         .filter(|text| !text.is_empty());
-    if icon.is_none() && badge.is_none() {
+    let mark = tab.mark.as_ref().and_then(|mark| mark.get(ctx));
+    if icon.is_none() && badge.is_none() && mark.is_none() {
         label.render_to(sink);
         return;
     }
@@ -255,6 +256,15 @@ fn render_tab_content(tab: &Tab, label: &str, ctx: &ClosureCtx<'_>, sink: &mut R
         .render_to(sink);
     }
     label.render_to(sink);
+    if let Some((icon, text)) = mark {
+        crate::view! {
+            <span class="kxed-tab-mark">
+                <span aria-hidden="true">{icon}</span>
+                <span class="kxed-sr-only">{text}</span>
+            </span>
+        }
+        .render_to(sink);
+    }
     if let Some(text) = badge {
         let mut attrs = AttrBag::new().class(ElementKind::TAB_BADGE.default_classes());
         if let Some(color) = &tab.badge_color {

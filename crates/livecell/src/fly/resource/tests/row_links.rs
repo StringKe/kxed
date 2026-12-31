@@ -24,7 +24,7 @@ async fn row_links_count_toward_the_row_operation_limit() {
     let row = &row[..row.find("</tr>").expect("row end")];
     // 平铺前两个：链接与 rename；archive、duplicate 与删除依次收进「More」。
     assert_eq!(row.matches("href=\"/notes/1/history\"").count(), 1, "{row}");
-    // 链接与「编辑」同一种灰色 subtle 小按钮，不是蓝色文字链接。
+    // 链接是灰色 subtle 小按钮，不是蓝色文字链接。
     let href = row.find("href=\"/notes/1/history\"").expect("history link");
     let tag = &row[row[..href].rfind("<a").expect("link tag")..];
     let tag = &tag[..tag.find('>').expect("tag end")];
@@ -107,7 +107,9 @@ async fn edit_and_delete_both_stay_inline() {
     };
     // 第 1 行只有编辑与删除，两个都平铺；第 2 行不能编辑，删除平铺在行尾。
     assert!(row(1).contains("kxed-row-wide-only"), "{}", row(1));
-    assert!(row(1).contains(">Edit<"), "{}", row(1));
+    let edit = row(1).find(">Edit<").expect("edit link");
+    let tag = &row(1)[row(1)[..edit].rfind("<a").expect("edit tag")..edit];
+    assert!(tag.contains("kxed-color-primary"), "{tag}");
     assert!(!row(1).contains(">View<"), "{}", row(1));
     assert!(row(2).contains("kxed-row-wide-only"), "{}", row(2));
     assert!(!row(2).contains(">Edit<"), "{}", row(2));

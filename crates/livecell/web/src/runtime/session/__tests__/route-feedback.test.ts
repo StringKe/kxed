@@ -155,6 +155,21 @@ it('描述过的表单按页面声明画出分区、列数与跨列', async () =
   expect(count(await drawn('form/2p5s(i)'), 'kxed-sk-button'), '两个页头按钮与两个表单按钮').toBe(4)
   expect(paged, '页面页签在表单之上').toMatch(/^<div class="kxed-sk-page-head kxed-resource-page-header">[\s\S]*<div class="kxed-sk-tabs">[\s\S]*<div class="kxed-sk-form kxed-resource-form">/)
   expect(count(paged, 'kxed-sk-tab"')).toBe(5)
+  for (const [shape, split] of Object.entries({
+    's(i)': false,
+    's(i)s(i)': true,
+    'g1..2(s(i)f(i))': true,
+    's(i)c()': true,
+    's(i)t2(i)': true,
+    's(is(i))': false,
+    's(i)h(i)': false,
+    's(i)s-(i)': false,
+    's(i)t~2(i)': false,
+    'w2(s(i)s(i))': false,
+  })) {
+    const html = await drawn(`form/${shape}`)
+    expect([html.includes('data-kxed-blocks'), html.includes('kxed-resource-form-footer')], shape).toStrictEqual([split, split])
+  }
   const steps = await drawn('form/w3(i+e:2)')
   expect(steps).toMatch(/class="kxed-wizard"[\s\S]*kxed-sk-steps[\s\S]*kxed-sk-hint[\s\S]*kxed-sk-input[\s\S]*kxed-sk-editor[\s\S]*kxed-sk-form-actions/)
   expect(count(steps, 'kxed-sk-dot')).toBe(3)
@@ -166,14 +181,15 @@ it('描述过的表单按页面声明画出分区、列数与跨列', async () =
 it('描述过的列表按自身的筛选布局、列数与标记绘制，不回显未知文本', async () => {
   install('0.01s')
   const bar = await drawn('list/b2.4tfkc')
-  expect(bar).toMatch(/kxed-sk-tabs[\s\S]*kxed-sk-toolbar[\s\S]*kxed-sk-search[\s\S]*--kxed-sk-columns:3[\s\S]*kxed-sk-check/)
+  expect(bar, '筛选在标题带里，页签在表格白面板里').toMatch(/kxed-table-block[\s\S]*kxed-sk-search[\s\S]*kxed-sk-filter"[\s\S]*--kxed-sk-columns:3[\s\S]*kxed-sk-tabs[\s\S]*kxed-sk-check[\s\S]*kxed-sk-pager/)
   expect(count(bar, 'kxed-sk-filter"')).toBe(2)
   expect(count(bar, 'kxed-sk-filter-card')).toBe(0)
   const query = await drawn('list/q3.6fe')
   expect(query).toMatch(/kxed-sk-filter-card[\s\S]*kxed-sk-more/)
   expect(count(query, 'kxed-sk-input')).toBe(3)
-  const summed = await drawn('list/b2.4tfkc.3')
-  expect(summed, '统计卡片位于页头与列表之间').toMatch(/kxed-sk-page-head[\s\S]*kxed-sk-summary[\s\S]*kxed-sk-list[\s\S]*kxed-sk-tabs/)
+  const summed = await drawn('list/b2.4tfkcl.3')
+  expect(summed, '列表页的页签与卡片在容器外，搜索与筛选在容器第二行').toMatch(/kxed-sk-page-head[\s\S]*kxed-sk-tabs[\s\S]*kxed-sk-summary[\s\S]*kxed-table-block[\s\S]*kxed-table-toolbar-filters[\s\S]*kxed-sk-search[\s\S]*kxed-sk-filter"[\s\S]*kxed-sk-table-head/)
+  expect(count(summed, 'kxed-sk-tabs')).toBe(1)
   expect(count(summed, 'kxed-sk-value')).toBe(3)
   expect(count(bar, 'kxed-sk-summary')).toBe(0)
   for (const shape of ['form/<b>zz', 'list/<b>', 'other/<b>']) expect(await drawn(shape)).not.toMatch(/<b>|zz/)

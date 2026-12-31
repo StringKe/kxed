@@ -27,6 +27,7 @@ pub struct Builder {
     pub(super) block_label: Option<Closure<String>>,
     collapsible: Closure<bool>,
     collapsed: Closure<bool>,
+    first_open: bool,
     cloneable: Closure<bool>,
     previews: Closure<bool>,
     max_items: Option<usize>,
@@ -45,6 +46,7 @@ impl Builder {
             block_label: None,
             collapsible: Closure::value(false),
             collapsed: Closure::value(false),
+            first_open: false,
             cloneable: Closure::value(false),
             previews: Closure::value(false),
             max_items: None,
@@ -101,6 +103,12 @@ impl Builder {
     /// 初始收起。收起本身蕴含可折叠，否则块会永远打不开。
     pub fn collapsed(self) -> Self {
         self.collapsed_if(true)
+    }
+
+    /// 只展开第一块，其余收起，行为同 `Repeater::collapsed_except_first`。
+    pub fn collapsed_except_first(mut self) -> Self {
+        self.first_open = true;
+        self.collapsed()
     }
 
     pub fn collapsed_if(mut self, collapsed: impl IntoClosure<bool>) -> Self {
@@ -166,6 +174,7 @@ impl Builder {
             addable: interactive && self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
+            first_open: self.first_open,
             previews: !collecting(ctx) && self.previews.get(ctx),
             clone_payload: cloneable
                 && !collecting(ctx)
@@ -197,6 +206,7 @@ pub(super) struct BlockPlan {
     pub addable: bool,
     pub collapsible: bool,
     pub collapsed: bool,
+    pub first_open: bool,
     pub previews: bool,
     /// 复制交给 `$field.duplicate` 时，块体渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,

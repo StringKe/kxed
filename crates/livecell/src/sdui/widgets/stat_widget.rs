@@ -9,6 +9,7 @@ use crate::sdui::schema::{ClosureCtx, ElementKind};
 pub struct StatWidget {
     chrome: WidgetChrome,
     stats: Vec<Stat>,
+    divided: bool,
 }
 
 impl StatWidget {
@@ -17,6 +18,22 @@ impl StatWidget {
         Self {
             chrome: WidgetChrome::new().column_span_full(),
             stats: Vec::new(),
+            divided: false,
+        }
+    }
+
+    /// 几个数字并排放在同一块面板里：指标不画底色与边框，之间用竖线分隔，图标缩小排在指标名前，格子再窄也保留。面板由外层的分节给。后台外壳外没有区别。
+    pub fn divided(mut self) -> Self {
+        self.divided = true;
+        self
+    }
+
+    fn grid_class(&self) -> String {
+        let class = ElementKind::STAT_GRID.default_classes();
+        if self.divided {
+            format!("{class} kxed-stat-divided")
+        } else {
+            class.to_string()
         }
     }
 
@@ -46,14 +63,14 @@ impl Widget for StatWidget {
         if crate::sdui::schema::nested::collecting(ctx) {
             return;
         }
-        let class = ElementKind::STAT_GRID.default_classes();
+        let class = self.grid_class();
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             for stat in &self.stats {
                 stat.render(ctx, s);
             }
         });
         sink.render(crate::view! {
-            <div class={class}>{&body}</div>
+            <div class={&class}>{&body}</div>
         });
     }
 
@@ -61,14 +78,14 @@ impl Widget for StatWidget {
         if self.stats.is_empty() {
             return false;
         }
-        let class = ElementKind::STAT_GRID.default_classes();
+        let class = self.grid_class();
         let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
             for stat in &self.stats {
                 stat.render_loading(ctx, s);
             }
         });
         sink.render(crate::view! {
-            <div class={class} role="status">{&body}</div>
+            <div class={&class} role="status">{&body}</div>
         });
         true
     }

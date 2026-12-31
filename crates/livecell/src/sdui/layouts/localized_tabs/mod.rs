@@ -1,23 +1,22 @@
 //! 多语言字段页签组：按语言列表批量生成 `Tabs`，以 `<field>.<locale>` 嵌套路径自动回显与提交 JSON 对象。
 
 mod codec;
+mod per_locale;
 
 pub use codec::LocalizedLocale;
 
 use super::builders::{layout_condition_builders, layout_visibility_builders};
 use super::tabs::FilterRow;
-use super::{Tab, TabPlacement, Tabs, TabsType};
+use super::{TabPlacement, Tabs, TabsType};
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, ColumnSpan, Condition, IntoClosure, IntoSchema, Schema,
     SchemaComponent, Size, Surface, field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, RenderSink, push_assets};
+use per_locale::{TabCallbacks, for_locale};
 use std::sync::Arc;
 
 type LocaleSchemaBuilder = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> Schema + Send + Sync>;
-type LocaleVisibleCallback = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> bool + Send + Sync>;
-type LocaleBadgeCallback = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> Option<String> + Send + Sync>;
-type LocaleBadgeColorCallback = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> Color + Send + Sync>;
 
 /// 多语言字段组封装：传入语言列表与字段构造器，自动生成 `Tabs` 并支持 `<field>.<locale>` JSON 对象双向拆装。
 pub struct LocalizedTabs {
@@ -46,9 +45,7 @@ pub struct LocalizedTabs {
     mark_as_required: Option<Closure<bool>>,
     visible: Closure<bool>,
     visible_when: Option<Condition>,
-    tab_visible: Option<LocaleVisibleCallback>,
-    tab_badge: Option<LocaleBadgeCallback>,
-    tab_badge_color: Option<LocaleBadgeColorCallback>,
+    per_tab: TabCallbacks,
     badge_color: Option<Closure<Color>>,
     span: ColumnSpan,
     assets: Assets,
@@ -97,9 +94,7 @@ impl LocalizedTabs {
             mark_as_required: None,
             visible: Closure::value(true),
             visible_when: None,
-            tab_visible: None,
-            tab_badge: None,
-            tab_badge_color: None,
+            per_tab: TabCallbacks::default(),
             badge_color: None,
             span: ColumnSpan::default(),
             assets: Assets::default(),
@@ -145,11 +140,8 @@ impl LocalizedTabs {
             .locales
             .iter()
             .map(|locale| {
-                let visible = match &self.tab_visible {
-                    Some(cb) => {
-                        let (cb, code) = (Arc::clone(cb), locale.code.clone());
-                        Closure::new(move |ctx| cb(&code, ctx))
-                    }
+                let visible = match &self.per_tab.visible {
+                    Some(callback) => for_locale(callback, &locale.code),
                     None => Closure::value(true),
                 };
                 (visible, locale.group.clone().map(Closure::value))
@@ -247,33 +239,6 @@ impl LocalizedTabs {
         self
     }
 
-    /// 按 locale 动态控制单个页签的可见性。
-    pub fn tab_visible<F>(mut self, visible: F) -> Self
-    where
-        F: Fn(&str, &ClosureCtx<'_>) -> bool + Send + Sync + 'static,
-    {
-        self.tab_visible = Some(Arc::new(visible));
-        self
-    }
-
-    /// 按 locale 动态生成页签角标文字；返回 `None` 或空串时不渲染。
-    pub fn tab_badge<F>(mut self, badge: F) -> Self
-    where
-        F: Fn(&str, &ClosureCtx<'_>) -> Option<String> + Send + Sync + 'static,
-    {
-        self.tab_badge = Some(Arc::new(badge));
-        self
-    }
-
-    /// 按 locale 动态决定页签角标语义色，优先于 [`Self::badge_color`]。
-    pub fn tab_badge_color<F>(mut self, color: F) -> Self
-    where
-        F: Fn(&str, &ClosureCtx<'_>) -> Color + Send + Sync + 'static,
-    {
-        self.tab_badge_color = Some(Arc::new(color));
-        self
-    }
-
     closure_builders! {
         active(active: usize);
         active_group(active_group: Option<String>);
@@ -287,33 +252,7 @@ impl LocalizedTabs {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let tabs = self.locales.iter().map(|locale| {
-            let (builder, code) = (Arc::clone(&self.builder), locale.code.clone());
-            let mut tab = Tab::make(locale.label.clone())
-                .slug(locale.code.clone())
-                .schema(move |c: &ClosureCtx<'_>| builder(&code, c));
-            if let Some(group) = &locale.group {
-                tab = tab.group(group);
-            }
-            if let Ok(parsed) = kxed_i18n::Locale::parse(&locale.code) {
-                tab = tab.locale(parsed);
-            }
-            if let Some(cb) = &self.tab_visible {
-                let (cb, code) = (Arc::clone(cb), locale.code.clone());
-                tab = tab.visible(Closure::new(move |c| cb(&code, c)));
-            }
-            if let Some(cb) = &self.tab_badge {
-                let (cb, code) = (Arc::clone(cb), locale.code.clone());
-                tab = tab.badge(Closure::new(move |c| cb(&code, c).unwrap_or_default()));
-            }
-            if let Some(cb) = &self.tab_badge_color {
-                let (cb, code) = (Arc::clone(cb), locale.code.clone());
-                tab = tab.badge_color(Closure::new(move |c| cb(&code, c)));
-            } else if let Some(color) = &self.badge_color {
-                tab = tab.badge_color(color.clone());
-            }
-            tab
-        });
+        let tabs = self.locales.iter().map(|locale| self.locale_tab(locale));
         let mut inner = Tabs::make(self.name.get(ctx))
             .tabs(tabs)
             .active(self.active.clone())

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name: string) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'tables', 'widget', 'widget-chrome', 'display']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'layouts', 'surface', 'tables', 'widget', 'widget-chrome', 'display', 'block', 'table', 'stat']
 let browser: Browser
 
 beforeAll(async () => {
@@ -76,23 +76,20 @@ it('4 张统计卡在宽内容区均分整行，右侧不留空轨道', async ()
   })
 })
 
-it('bare 外壳不画边框与背景；两种外壳的标题下都没有分隔线，表格都自带圆角外框', async () => {
+it('后台外壳里 bare 部件不画灰底；两种部件的标题下都没有分隔线，表格都自带圆角外框', async () => {
   const widget = (bare: boolean) =>
-    `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table"><tbody><tr><td>x</td></tr></tbody></table></div></div></div></section>`
-  await within(`${widget(true)}${widget(false)}`, { width: 1200, height: 800 }, async (page) => {
+    `<section class="kxed-widget"${bare ? ' data-kxed-bare="true"' : ''}><div class="kxed-widget-header"><h2 class="kxed-widget-heading">矩阵</h2></div><div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-block"><div class="kxed-table-panel"><div class="kxed-table-scroll"><table class="kxed-table"><tbody><tr><td>x</td></tr></tbody></table></div></div></div></div></div></section>`
+  await within(`<div class="kxed-fly">${widget(true)}${widget(false)}</div>`, { width: 1200, height: 800 }, async (page) => {
     const [bare, framed] = await page.evaluate(() =>
       [...document.querySelectorAll('.kxed-widget')].map((el) => {
         const shell = getComputedStyle(el)
         const header = getComputedStyle(window.element('.kxed-widget-header', el))
-        const scroll = getComputedStyle(window.element('.kxed-table-scroll', el))
-        return { border: shell.borderTopWidth, padding: shell.paddingTop, background: shell.backgroundColor, divider: header.borderBottomWidth, table: scroll.borderTopWidth, radius: scroll.borderTopLeftRadius !== '0px' }
+        const panel = getComputedStyle(window.element('.kxed-table-panel', el))
+        return { padding: shell.paddingBottom, radius: shell.borderTopLeftRadius, background: shell.backgroundColor, divider: header.borderBottomWidth, bar: header.minHeight, table: [panel.borderTopWidth, panel.borderTopLeftRadius] }
       }),
     )
-    expect(bare).toStrictEqual({ border: '0px', padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: '1px', radius: true })
-    expect(framed.border).not.toBe('0px')
-    expect(framed.divider).toBe('0px')
-    expect(framed.table).toBe('1px')
-    expect(framed.radius).toBeTruthy()
+    expect(bare).toMatchObject({ padding: '0px', background: 'rgba(0, 0, 0, 0)', divider: '0px', table: ['1px', '8px'] })
+    expect(framed).toStrictEqual({ padding: '4px', radius: '12px', background: 'rgb(233, 236, 239)', divider: '0px', bar: '44px', table: ['1px', '8px'] })
   })
 })
 
@@ -104,12 +101,12 @@ it('折叠分区的箭头与标题起点到卡片边缘的留白对称', async (
         window.element('.kxed-section').style.width = width + 'px'
         const toggle = window.element('.kxed-section-toggle').getBoundingClientRect()
         const card = window.element('.kxed-section').getBoundingClientRect()
-        const bodyRight = window.element('.kxed-section-body').getBoundingClientRect().right
-        const chevron = getComputedStyle(window.element('.kxed-section-toggle'), '::after')
-        return { toggleOver: toggle.right - card.right, chevronGap: bodyRight - (toggle.right - parseFloat(chevron.right)) }
+        const title = window.element('#t').getBoundingClientRect().left - toggle.left
+        const chevron = parseFloat(getComputedStyle(window.element('.kxed-section-toggle'), '::after').right)
+        return { toggleOver: toggle.right - card.right, title, chevron }
       }, width)
       expect(m.toggleOver <= 0, `summary 超出分区 ${m.toggleOver}px`).toBeTruthy()
-      expect(Math.abs(m.chevronGap) <= 1, `箭头右缘与正文右缘相差 ${m.chevronGap}px`).toBeTruthy()
+      expect(Math.abs(m.title - m.chevron) <= 1, `标题左侧留白 ${m.title}px，箭头右侧留白 ${m.chevron}px`).toBeTruthy()
     }
   })
 })

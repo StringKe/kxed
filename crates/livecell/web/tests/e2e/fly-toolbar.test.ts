@@ -3,8 +3,7 @@ import type { Browser, Page } from 'playwright-core'
 import { defined } from '#tests/defined'
 import { expectAccessible, launch, signIn } from './support'
 
-// 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置」和右侧按钮同一行；
-// 放不下时只退成两行，第一行搜索框和右侧按钮，第二行筛选栏铺满工具条，按钮紧跟最后一个字段。
+// 订单列表用顶部筛选栏（FiltersLayout::Bar）：标题带第一行是搜索框和右侧按钮，第二行是筛选，按钮紧跟最后一个字段。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser: Browser
@@ -16,20 +15,17 @@ async function ordersAt(width: number) {
   return { page, close }
 }
 
-// 工具条各块的位置：搜索框、筛选栏、第一个与最后一个字段、按钮组、右侧按钮区。
+// 工具条各块的位置：搜索框、筛选栏、最后一个字段、按钮组、右侧按钮区。
 function toolbarBoxes(page: Page) {
   return page.locator('.kxed-table-toolbar').evaluate((toolbar) => {
     const box = (el: Element) => {
       const rect = el.getBoundingClientRect()
-      return { top: Math.round(rect.top), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) }
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom), middle: (rect.top + rect.bottom) / 2, left: Math.round(rect.left), right: Math.round(rect.right) }
     }
     const fields = toolbar.querySelectorAll('.kxed-bar-filter-fields > .kxed-field')
     return {
-      mode: toolbar.getAttribute('data-kxed-toolbar'),
-      toolbar: box(toolbar),
       search: box(window.element('.kxed-table-search', toolbar)),
       bar: box(window.element('.kxed-bar-filter', toolbar)),
-      firstField: box(window.defined(fields[0])),
       lastField: box(window.defined(fields[fields.length - 1])),
       actions: box(window.element('.kxed-bar-filter-actions', toolbar)),
       options: box(window.element('.kxed-table-toolbar-options', toolbar)),
@@ -47,52 +43,19 @@ describe('fly-tenant 带顶部筛选栏的列表工具条', () => {
     await browser?.close()
   })
 
-  it('放得下时工具条按源码顺序排在一行', async () => {
+  it('搜索框与右侧按钮在第一行，筛选在第二行，宽窄都不变', async () => {
     const { page, close } = await ordersAt(1440)
     try {
-      const boxes = await toolbarBoxes(page)
-      expect(boxes.mode, JSON.stringify(boxes)).toBe(null)
       await expectAccessible(page)
-      for (const name of ['firstField', 'actions', 'options'] as const) expect(boxes[name].top, `${name} 与搜索框同一行: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
-      expect(boxes.search.right <= boxes.firstField.left, JSON.stringify(boxes)).toBeTruthy()
-      expect(boxes.lastField.right <= boxes.actions.left, JSON.stringify(boxes)).toBeTruthy()
-      expect(boxes.actions.right <= boxes.options.left, JSON.stringify(boxes)).toBeTruthy()
-    } finally {
-      await close()
-    }
-  })
-
-  it('放不下时工具条折成两行，筛选栏铺满工具条', async () => {
-    const { page, close } = await ordersAt(640)
-    try {
-      const boxes = await toolbarBoxes(page)
-      expect(boxes.mode, JSON.stringify(boxes)).toBe('stack')
-      expect(boxes.options.top, `右侧区仍在搜索框旁: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
-      expect(boxes.bar.top > boxes.search.top, JSON.stringify(boxes)).toBeTruthy()
-      expect(boxes.bar.left, JSON.stringify(boxes)).toBe(boxes.toolbar.left)
-      expect(boxes.bar.width, JSON.stringify(boxes)).toBe(boxes.toolbar.width)
-      expect(boxes.actions.top, `按钮紧跟最后一个字段: ${JSON.stringify(boxes)}`).toBe(boxes.lastField.top)
-
-      // 拉宽到放得下时回到一行。
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await page.waitForFunction(() => !document.querySelector('.kxed-table-toolbar')?.hasAttribute('data-kxed-toolbar'))
-      const wide = await toolbarBoxes(page)
-      expect(wide.options.top, JSON.stringify(wide)).toBe(wide.firstField.top)
-    } finally {
-      await close()
-    }
-  })
-
-  // 判定贴着临界宽度时也不能错：没写 stack 的宽度上，字段、按钮组和右侧区必须真的和搜索框同一行。
-  it('任意宽度下工具条要么排在一行要么走堆叠布局，不会自行折行', async () => {
-    const { page, close } = await ordersAt(1440)
-    try {
-      for (let width = 1440; width >= 640; width -= 6) {
+      for (const width of [1440, 1024, 640]) {
         await page.setViewportSize({ width, height: 900 })
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         const boxes = await toolbarBoxes(page)
-        if (boxes.mode === 'stack') continue
-        for (const name of ['lastField', 'actions', 'options'] as const) expect(boxes[name].top, `${width}px: ${name} 没走堆叠布局就折行: ${JSON.stringify(boxes)}`).toBe(boxes.search.top)
+        const dump = `${width}px: ${JSON.stringify(boxes)}`
+        expect(Math.abs(boxes.options.middle - boxes.search.middle) <= 1, `右侧区与搜索框同一行，${dump}`).toBeTruthy()
+        expect(boxes.search.right <= boxes.options.left, dump).toBeTruthy()
+        expect(boxes.bar.top >= boxes.search.bottom, `筛选在搜索框下方，${dump}`).toBeTruthy()
+        expect(boxes.bar.left < boxes.search.left, `标题在第一行最前面，搜索框靠末尾，${dump}`).toBeTruthy()
+        expect(boxes.actions.top, `按钮紧跟最后一个字段，${dump}`).toBe(boxes.lastField.top)
       }
     } finally {
       await close()

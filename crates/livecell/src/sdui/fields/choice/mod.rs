@@ -4,9 +4,8 @@
 mod tests;
 
 use crate::sdui::fields::pin_input::carrier::without_attrs;
-use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure, prepared::PreparedField,
-};
+use crate::sdui::layouts::GridColumns;
+use crate::sdui::schema::{ChoiceControlKind, ClosureCtx, ElementKind, prepared::PreparedField};
 use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, RenderSsrExt, Style, view};
 
 /// 单选或多选组里一个原生输入的属性。必填属于整组，逐项写会让读屏把每一项都念成必填：多选去掉逐项必填（原生表单还会要求全部勾上）；`radio` 角色不认 `aria-required`，只留本来就按组生效的原生 `required`。
@@ -79,20 +78,16 @@ pub(super) fn choice_style() -> Style {
 /// 多列排布配置。列数缺省时不写任何样式，选项仍按各自控件的默认排版走，因此单列渲染的输出与未配置列数时一致。
 #[derive(Clone, Default)]
 pub(super) struct OptionGrid {
-    columns: Option<Closure<u16>>,
+    pub columns: GridColumns,
     direction: GridDirection,
 }
 
 impl OptionGrid {
-    pub fn set_columns(&mut self, columns: impl IntoClosure<u16>) {
-        self.columns = Some(columns.into_closure());
-    }
-
     pub fn set_direction(&mut self, direction: GridDirection) {
         self.direction = direction;
     }
 
-    /// 求值成 `--kxed-cols` 与 `--kxed-rows`。列填充需要显式行数，行数按选项条数在服务端算好，浏览器不必再数一遍。
+    /// 每一档求值成 `--kxed-cols*` 与 `--kxed-rows*`。列填充需要显式行数，行数按选项条数在服务端算好，浏览器不必再数一遍。
     /// `leading_rows` 是排在选项前面、独占整行的元素条数，例如搜索框。
     fn declarations(
         &self,
@@ -100,11 +95,56 @@ impl OptionGrid {
         options: usize,
         leading_rows: usize,
     ) -> Option<String> {
-        let columns = self.columns.as_ref()?.get(ctx).max(1);
-        let rows = options.div_ceil(usize::from(columns)).max(1) + leading_rows;
-        Some(format!("--kxed-cols:{columns};--kxed-rows:{rows}"))
+        let GridColumns {
+            base,
+            small,
+            medium,
+            large,
+        } = &self.columns;
+        if base.is_none() && small.is_none() && medium.is_none() && large.is_none() {
+            return None;
+        }
+        let declare = |tier: &str, columns: u8| {
+            let columns = columns.max(1);
+            let rows = options.div_ceil(usize::from(columns)).max(1) + leading_rows;
+            format!("--kxed-cols{tier}:{columns};--kxed-rows{tier}:{rows}")
+        };
+        // 基础档缺省也要写行数：按列填充时没有行数会排成一横行。
+        let mut declarations = vec![declare("", base.as_ref().map_or(1, |c| c.get(ctx)))];
+        for (tier, columns) in [("-sm", small), ("-md", medium), ("-lg", large)] {
+            if let Some(columns) = columns {
+                declarations.push(declare(tier, columns.get(ctx)));
+            }
+        }
+        Some(declarations.join(";"))
     }
 }
+
+macro_rules! option_columns_builders {
+    () => {
+        /// 选项分成几列排布，与 `Grid` 同一套档位：这是基础档，更宽的取值链 `columns_sm`、`columns_md` 与 `columns_lg`。容器窄于 36rem 时一律单列。四档都缺省时不带任何栅格属性。
+        pub fn columns(mut self, columns: impl $crate::sdui::IntoClosure<u8>) -> Self {
+            self.grid.columns.base = Some(columns.into_closure());
+            self
+        }
+
+        pub fn columns_sm(mut self, columns: impl $crate::sdui::IntoClosure<u8>) -> Self {
+            self.grid.columns.small = Some(columns.into_closure());
+            self
+        }
+
+        pub fn columns_md(mut self, columns: impl $crate::sdui::IntoClosure<u8>) -> Self {
+            self.grid.columns.medium = Some(columns.into_closure());
+            self
+        }
+
+        pub fn columns_lg(mut self, columns: impl $crate::sdui::IntoClosure<u8>) -> Self {
+            self.grid.columns.large = Some(columns.into_closure());
+            self
+        }
+    };
+}
+pub(super) use option_columns_builders;
 
 /// 把多列样式写到选项容器上。列数未配置时原样返回，容器不带任何多余属性。
 pub(super) fn apply_grid(

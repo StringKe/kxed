@@ -407,6 +407,12 @@ fn panel_theme_generates_derived_vars_and_declares_the_default_mode() {
         hex_css.contains("--kxed-primary-hover:color-mix(in srgb, #4f46e5, black 10%);"),
         "{hex_css}"
     );
+
+    let token_css = PanelTheme::new()
+        .token("--kxed-table-head-bg", "#fafafa")
+        .to_css()
+        .expect("token css");
+    assert_eq!(token_css, ":root,.kxed-fly{--kxed-table-head-bg:#fafafa;}");
 }
 
 /// 账户页与导入页可以由没有主题的 `Layout` 渲染，只带宿主的主题脚本：默认配色跟着脚本标签走；默认跟随系统时不写这个属性。

@@ -474,6 +474,8 @@ if !filters::validator().report(&self.form, ctx) {
 - **空值判定** 缺席、`null`、纯空白串、空数组和空对象算空值，`false` 与 `0` 不算。空值只由 `required` 家族、`accepted`、`declined` 与 `custom` 判定，其余规则直接放行。
 - **集合取值** 集合与选项（`bind_values`）优先取 `FieldView::merge` 合并值（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)）。`$field.duplicate` 只复制已渲染的子字段。
 - **条目动作** `Repeater::item_actions(actions)` 为每个条目渲染自定义行内动作，竖排、`table` 与 `simple` 三种模式都支持。闭包读到的是当前条目：对象数组用 `ctx.get("字段")`，一维数组用 `ctx.get(ctx.scope())`。
+- **标题行色点与状态** `Repeater::item_color(闭包)` 在标题前画圆点，取值只接受 `#hex` 或颜色名；`Repeater::item_status(闭包)` 返回 `(String, Color)`，显示在操作按钮之前，空串不显示。两者只用于竖排布局，和 `item_label` 一样读当前条目；要随输入更新，给来源字段加 `.live()`。
+- **区块条目** `Repeater::section_items()` 把竖排条目画成与 `Section` 相同的区块，不再折叠。`item_icon(闭包)` 在名称前放图标，`item_header(schema)` 在标题带右侧放条目字段（开关用 `hidden_label()`，条目组名提供上下文），`item_body_visible_when(Condition)` 不成立时只剩标题带。正文字段隐藏时不校验也不提交，要保留取值的写 `.saved(true)`。上移下移键在键盘聚焦到排序组时出现。条目数固定时让 `min_items` 与 `max_items` 相等，不会出现新增和删除按钮。
 - **固定条目** `Repeater` 只用 `items` 或 `items_with` 声明条目，既没有 `schema`、`table`、`simple` 条目模板，也没有 `add_action` 时，不渲染「添加条目」键。
 - **无障碍标签** 外壳输出 `<label id="{name}-label" for="{name}">`（自动推导时加 `kxed-sr-only`）。`Select` 面板与 `RichText` 的可编辑元素挂 `aria-labelledby`，`CodeEditor` 高亮层挂 `aria-hidden="true"`。
 

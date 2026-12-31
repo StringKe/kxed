@@ -272,6 +272,32 @@
   }
 }
 
+/* 放不下的页签条：还有内容的一侧渐隐，两侧由 runtime 的 scrollEdges 标出。底线那一条不渐隐，当前页签滚到边上时下划线仍看得清。 */
+@layer components {
+  [data-livecell-tabs] {
+    scroll-padding-inline: 2rem;
+
+    &:is([data-kxed-edge-start], [data-kxed-edge-end]) {
+      --kxed-tab-fade-start: 0px;
+      --kxed-tab-fade-end: 0px;
+      mask-image: linear-gradient(var(--kxed-black) 0 0), linear-gradient(calc(90deg * var(--kxed-dir)), transparent, var(--kxed-black) var(--kxed-tab-fade-start), var(--kxed-black) calc(100% - var(--kxed-tab-fade-end)), transparent);
+      mask-position:
+        0 var(--kxed-tab-line-side, 100%),
+        0 0;
+      mask-repeat: no-repeat;
+      mask-size:
+        100% var(--kxed-tab-line-size, 3px),
+        100% 100%;
+    }
+    &[data-kxed-edge-start] {
+      --kxed-tab-fade-start: 2rem;
+    }
+    &[data-kxed-edge-end] {
+      --kxed-tab-fade-end: 2rem;
+    }
+  }
+}
+
 /* 强制色模式抹掉阴影、把作者的底色换成页面底色：焦点、选中、分隔线与拖拽落点改用系统色。放在最高层，盖过组件里的 outline: none。 */
 @layer shell {
   @media (forced-colors: active) {

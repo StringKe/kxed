@@ -2,6 +2,7 @@
 //! 脏态与离开确认、保存后回读刷新保护、字段错与表单错回显及上传上下文绑定。
 
 pub(crate) mod confirm;
+pub(crate) mod confirm_view;
 mod lifecycle;
 mod render;
 pub(crate) mod shell;

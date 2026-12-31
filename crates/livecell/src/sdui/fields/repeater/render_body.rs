@@ -3,6 +3,7 @@ use super::{ItemPlan, Repeater, RepeaterItem};
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, SchemaComponent, nested::RenderedPaths, prepared::PreparedField,
 };
+use crate::sdui::value::css_color;
 use crate::sdui::{Lazy, RenderSink, RenderSsr, view};
 
 impl Repeater {
@@ -27,6 +28,7 @@ impl Repeater {
             let actions = self
                 .build_item_actions(prepared, ctx, index, key, rendered, plan)
                 .named(self.item_label_for(item, &item_ctx));
+            let (actions, item_ctx) = (&actions, &item_ctx);
             let kind = ElementKind::REPEATER_ITEM;
             let shell_attrs =
                 item_shell_attrs(kind, prepared, key, &actions.item, index, plan, sink);
@@ -35,19 +37,23 @@ impl Repeater {
                     {Lazy::new(|s| {
                         self.render_item_header(
                             item,
-                            &item_ctx,
+                            item_ctx,
                             &actions.item,
                             plan,
                             s,
+                            Lazy::new(|s| actions.render_order_group(plan, ctx, s)),
                             Lazy::new(|s| {
-                                actions.render(
-                                    plan,
-                                    ElementKind::REPEATER_ACTIONS,
-                                    ctx,
-                                    &item_ctx,
-                                    self.custom_item_actions(),
-                                    s,
-                                );
+                                s.render(view! {
+                                    <div class={ElementKind::REPEATER_ACTIONS.default_classes()}>
+                                        {Lazy::new(|s| actions.render_item_buttons(
+                                            plan,
+                                            ctx,
+                                            item_ctx,
+                                            self.custom_item_actions(),
+                                            s,
+                                        ))}
+                                    </div>
+                                });
                             }),
                         );
                     })}
@@ -66,6 +72,7 @@ impl Repeater {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_item_header(
         &self,
         item: &RepeaterItem,
@@ -73,20 +80,42 @@ impl Repeater {
         name: &str,
         plan: &ItemPlan,
         sink: &mut RenderSink<'_>,
+        leading: impl RenderSsr,
         trailing: impl RenderSsr,
     ) {
         let label = self.item_label_for(item, item_ctx);
+        let dot = self.item_dot(item_ctx);
+        let status = self.item_status_parts(item_ctx);
         sink.render(view! {
             <div class={ElementKind::REPEATER_HEADER.default_classes()}>
-                @if plan.collapsible {
-                    {Lazy::new(|s| render_toggle_button(name, self.field.size.get(item_ctx), item_ctx, s))}
+                {leading}
+                @if let Some(dot) = &dot {
+                    <span class="kxed-repeater-dot" style=format!("--kxed-repeater-dot-color:{dot}") aria-hidden="true"></span>
                 }
                 {label.as_deref().map(|label| view! {
                     <span class={ElementKind::REPEATER_LABEL.default_classes()}>{label}</span>
                 })}
+                @if let Some((text, color)) = &status {
+                    <span class="kxed-repeater-status" style=format!("--kxed-repeater-status-color:{color}")>{text.as_str()}</span>
+                }
                 {trailing}
+                @if plan.collapsible {
+                    {Lazy::new(|s| render_toggle_button(name, self.field.size.get(item_ctx), item_ctx, s))}
+                }
             </div>
         });
+    }
+
+    /// 圆点的颜色，只有过白名单的取值才产出。
+    pub(super) fn item_dot(&self, item_ctx: &ClosureCtx<'_>) -> Option<String> {
+        let raw = self.item_color.as_ref()?.get(item_ctx);
+        css_color(&raw).map(|color| color.to_string())
+    }
+
+    /// 状态文字与它的颜色；空串视为没有状态。
+    pub(super) fn item_status_parts(&self, item_ctx: &ClosureCtx<'_>) -> Option<(String, String)> {
+        let (text, color) = self.item_status.as_ref()?.get(item_ctx);
+        (!text.is_empty()).then(|| (text, color.text_var().to_string()))
     }
 
     /// 一维数组：item 控件的 store key 就是 `<name>.<index>`，因此构造器直接拿到全名。

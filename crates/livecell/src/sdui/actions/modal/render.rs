@@ -198,11 +198,11 @@ fn write_panel(
     crate::view! {
         <div ..panel_attrs>
             {header_view}
-            @if let Some(error) = error {
-                <p class="kxed-modal-error" role="alert">{error}</p>
-            }
             @if let Some(ref description) = description {
                 <p id={description_id_ref} class="kxed-modal-description">{description}</p>
+            }
+            @if let Some(error) = error {
+                <p class="kxed-modal-error" role="alert">{error}</p>
             }
             {body_view}
             {footer_view}

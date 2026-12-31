@@ -10,6 +10,7 @@ mod nodes;
 pub mod prepared;
 mod projection;
 mod reactivity;
+mod section_actions;
 mod slot;
 mod source;
 pub mod state_attrs;
@@ -29,6 +30,7 @@ pub use reactivity::{
     FieldUpdateInput, IntoFieldHookOutcome, IntoFieldMutationsOutcome, SyncFieldHook,
 };
 pub(crate) use reactivity::{FieldMutationOp, is_blank_value, resolve_sibling};
+pub(crate) use section_actions::SectionActions;
 pub(crate) use slot::render_wrapped_slot;
 pub use slot::{
     ClosureMarker, ComponentMarker, IntoSchemaSlot, OptionMarker, SchemaSlot, SliceMarker,

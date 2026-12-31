@@ -125,16 +125,22 @@ impl PreparedColumn<'_> {
     pub fn decorated(&self, body: impl RenderSsr, sink: &mut RenderSink<'_>) {
         // 按列宽截断时取值单独成元素，省略号才不会落到复制按钮上。
         let truncate = self.column().truncate;
+        // 外层改成 rtl 让省略号落在开头，`bdi` 把内容隔离成 ltr，冒号与数字不会换序。
+        let start = truncate && self.column().truncate_start;
         if truncate {
-            sink.buf
-                .push_static("<span class=\"kxed-table-truncate-text\">");
+            sink.buf.push_static(if start {
+                "<span class=\"kxed-table-truncate-text\" data-kxed-truncate-start><bdi dir=\"ltr\">"
+            } else {
+                "<span class=\"kxed-table-truncate-text\">"
+            });
         }
         self.linked(
             Lazy(|sink: &mut RenderSink<'_>| self.attach_icon(&body, sink)),
             sink,
         );
         if truncate {
-            sink.buf.push_static("</span>");
+            sink.buf
+                .push_static(if start { "</bdi></span>" } else { "</span>" });
         }
         self.write_copy_button(sink);
     }
@@ -157,10 +163,21 @@ impl PreparedColumn<'_> {
             }
             raw_html = format!("<span class=\"kxed-table-truncate\">{raw_html}</span>");
         }
+        // 露末尾的列要能用键盘看全文；单元格本身已有链接或按钮时焦点落在它们上。
+        let focusable = column.truncate_start
+            && column.url.is_none()
+            && column.cell_action.is_none()
+            && !self.has_filter_url()
+            && !self.has_active_record_link();
         match title {
-            Some(text) => Tooltip::raw_html(text, raw_html)
-                .key(format!("cell-{}", hashed_key(&self.field_path())))
-                .render_schema(self.ctx(), sink),
+            Some(text) => {
+                let mut tooltip = Tooltip::raw_html(text, raw_html)
+                    .key(format!("cell-{}", hashed_key(&self.field_path())));
+                if focusable {
+                    tooltip = tooltip.focusable();
+                }
+                tooltip.render_schema(self.ctx(), sink)
+            }
             None => sink.buf.push_raw(&raw_html),
         }
     }

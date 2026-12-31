@@ -1,0 +1,379 @@
+@layer foundation, components, patterns, shell;
+
+/* 后台外壳的部件外框与指标卡外观，叠在基础组件之上；与同目录的 block.css、table.css 共用作用域 :where(.kxed-fly)。基础组件留了变量入口的只换变量：嵌在卡片里的无框指标块仍由 widget-chrome.css 决定底色、内边距与圆角。 */
+@layer patterns {
+  :where(.kxed-fly) {
+    --kxed-stat-grid-min: var(--kxed-stat-grid-compact-min);
+    --kxed-stat-radius: 0.75rem;
+    --kxed-stat-icon-size: 2rem;
+    --kxed-stat-affix-font-size: var(--kxed-stat-affix-large-size);
+  }
+
+  /* 部件页脚不画通栏分割线。 */
+  :where(.kxed-fly) .kxed-widget > .kxed-widget-footer {
+    margin-inline: 0;
+    border-top: 0;
+    padding: 0;
+  }
+
+  /* 放进分节的部件不画自己的框，白面板归分节。 */
+  :where(.kxed-fly) .kxed-section:where(:not([data-kxed-surface="plain"])) .kxed-widget {
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+
+  /* 部件外壳是一块灰底区块容器：标题带与页脚在灰底上，正文是白面板。统计卡片组、`bare()`、分节与弹层里的外壳不画框。 */
+  :where(.kxed-fly) .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare], :is(.kxed-section:not([data-kxed-surface="plain"]), .kxed-modal-body, .kxed-drawer-body) *) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 0;
+    border-radius: var(--kxed-block-radius);
+    padding: var(--kxed-block-inset);
+    background: var(--kxed-block-bg);
+
+    &:has(> .kxed-widget-header) {
+      padding-block-start: 0;
+    }
+
+    > .kxed-widget-header {
+      --kxed-muted: var(--kxed-muted-strong);
+      align-content: center;
+      align-items: center;
+      min-height: var(--kxed-block-header-height);
+      padding: var(--kxed-space-2) var(--kxed-space-4);
+
+      > .kxed-widget-heading {
+        font-size: var(--kxed-font-size-sm);
+        line-height: var(--kxed-line-height-sm);
+      }
+    }
+
+    > .kxed-widget-body {
+      flex: 1 0 auto;
+      align-content: start;
+      border: 1px solid var(--kxed-divider);
+      border-radius: var(--kxed-radius-md);
+      padding: var(--kxed-space-4) var(--kxed-spacing-lg) var(--kxed-spacing-lg);
+      background: var(--kxed-surface);
+
+      /* 正文只有一张表时，白面板由表格自己画，表格贴满它。 */
+      &:has(> :is(.kxed-table-widget-scroll, .kxed-table-wrap):only-child) {
+        border: 0;
+        padding: 0;
+        background: none;
+      }
+      &:has(> .kxed-table-widget-scroll:only-child) {
+        align-content: stretch;
+      }
+    }
+
+    > .kxed-widget-footer {
+      --kxed-muted: var(--kxed-muted-strong);
+      padding: var(--kxed-space-2) var(--kxed-space-4) var(--kxed-space-1);
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat {
+    --kxed-stat-pad: var(--kxed-space-4);
+    --kxed-stat-hover-bg: var(--kxed-surface);
+    display: flex;
+    flex-direction: column;
+    /* 尺寸容器不从内容取宽度，放进弹性行时靠它占宽。 */
+    inline-size: 100%;
+    container-type: inline-size;
+    transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    /* 窄卡开关：卡内宽不到 --kxed-stat-compact-width 时为 0，否则极大。阈值是组件自身宽度，不在页面断点档位里，所以用长度运算而不是 @container 条件。 */
+    > * {
+      --kxed-stat-roomy: clamp(0px, (100cqi - var(--kxed-stat-compact-width)) * 999, 999px);
+    }
+
+    &:has(> .kxed-stat-icon) {
+      padding-inline-start: var(--kxed-stat-inset-inline, var(--kxed-stat-pad));
+    }
+
+    &:has(> .kxed-stat-label > .kxed-stat-link):hover {
+      border-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+    }
+  }
+
+  :where(.kxed-fly) :is(.kxed-stat-label, .kxed-stat-description, .kxed-stat-prefix, .kxed-stat-suffix) {
+    color: var(--kxed-stat-muted);
+  }
+
+  /* 指标名让出右上角图标块，并与它垂直居中；窄卡没有图标块，两处一起归零。 */
+  :where(.kxed-fly) .kxed-stat:has(> .kxed-stat-icon) > .kxed-stat-label {
+    padding-block: min((var(--kxed-stat-icon-size) - 1lh) / 2, var(--kxed-stat-roomy));
+    padding-inline-end: min(var(--kxed-stat-icon-size) + var(--kxed-space-2), var(--kxed-stat-roomy));
+  }
+
+  :where(.kxed-fly) .kxed-stat-value {
+    --kxed-stat-size: min(var(--kxed-stat-value-size), var(--kxed-stat-value-compact-size) + var(--kxed-stat-roomy, 999px));
+    color: var(--kxed-bright);
+    font-size: var(--kxed-stat-size);
+
+    &.kxed-stat-empty {
+      color: var(--kxed-muted);
+    }
+
+    /* 长读数按卡内宽度缩字号，数字中间不断行。 */
+    &[style]:not(.kxed-stat-amounts) {
+      --kxed-stat-value-fit: calc(100cqi / (var(--kxed-stat-chars) * var(--kxed-stat-char-width)));
+      font-size: min(var(--kxed-stat-size), var(--kxed-stat-value-fit));
+      white-space: nowrap;
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat-value-row {
+    gap: var(--kxed-space-1);
+  }
+
+  :where(.kxed-fly) :is(.kxed-stat-prefix, .kxed-stat-suffix) {
+    font-size: min(var(--kxed-stat-affix-font-size), var(--kxed-stat-affix-compact-size) + var(--kxed-stat-roomy, var(--kxed-stat-affix-font-size)));
+  }
+
+  /* 多段金额排成一行、竖线分隔，先缩字号，到最小字号仍放不下才整段折行。竖线画在每段左侧的间隙里，行首那条落在容器外被裁掉。 */
+  :where(.kxed-fly) .kxed-stat-amounts {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: var(--kxed-space-1) calc(var(--kxed-space-4) + 1px);
+    overflow-x: clip;
+    /* 与单值卡的数字行等高，同一排卡片的说明行才对得齐。 */
+    min-height: 1lh;
+
+    > [role="listitem"] {
+      position: relative;
+
+      &:not(:only-child) {
+        --kxed-stat-line-fit: calc(100cqi / (var(--kxed-stat-line-chars) * var(--kxed-stat-char-width)));
+        font-size: min(var(--kxed-stat-amount-fit), clamp(var(--kxed-stat-amount-min-size), var(--kxed-stat-line-fit), var(--kxed-stat-amount-size)));
+
+        &::before {
+          content: "";
+          position: absolute;
+          inset-block: 0.15em;
+          inset-inline-start: calc(var(--kxed-space-2) * -1 - 1px);
+          border-inline-start: 1px solid var(--kxed-border);
+        }
+      }
+
+      &:only-child {
+        font-size: min(var(--kxed-stat-size), var(--kxed-stat-amount-fit));
+      }
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat-icon {
+    top: var(--kxed-stat-inset-block, var(--kxed-stat-pad));
+    inset-inline: auto var(--kxed-stat-inset-inline, var(--kxed-stat-pad));
+    translate: none;
+    overflow: hidden;
+    width: min(var(--kxed-stat-icon-size), var(--kxed-stat-roomy));
+    height: min(var(--kxed-stat-icon-size), var(--kxed-stat-roomy));
+    background: color-mix(in srgb, var(--kxed-stat-accent, var(--kxed-primary)) 10%, var(--kxed-surface));
+    color: var(--kxed-stat-accent, var(--kxed-primary-text));
+
+    > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    min-height: var(--kxed-stat-chip-height);
+    margin-top: var(--kxed-space-1);
+
+    > .kxed-stat-description {
+      order: 0;
+    }
+  }
+
+  /* 涨跌与提醒标签：浅底深字。字色向正文色压一档，12px 文字在浅底上才够 4.5:1。 */
+  :where(.kxed-fly) :is(.kxed-stat-compare, .kxed-stat-badge, .kxed-stat-value-row > .kxed-stat-trend) {
+    border-radius: var(--kxed-radius-pill);
+    background: var(--kxed-role-light);
+    color: color-mix(in srgb, var(--kxed-role-light-color) 85%, var(--kxed-bright));
+
+    &.kxed-color-gray {
+      background: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+      color: var(--kxed-stat-muted);
+    }
+  }
+
+  :where(.kxed-fly) :is(.kxed-stat-compare, .kxed-stat-badge) {
+    min-height: var(--kxed-stat-chip-height);
+    padding-inline: var(--kxed-space-2);
+    font-size: var(--kxed-font-size-xs);
+  }
+
+  /* 箭头换成图标，基础外观的 CSS 三角收起。 */
+  :where(.kxed-fly) .kxed-stat-trend {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: auto;
+    border: 0;
+
+    > svg {
+      display: block;
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat-compare > .kxed-stat-trend {
+    background: none;
+  }
+
+  :where(.kxed-fly) .kxed-stat-value-row > .kxed-stat-trend {
+    width: var(--kxed-stat-chip-height);
+    height: var(--kxed-stat-chip-height);
+  }
+
+  :where(.kxed-fly) .kxed-stat-foot {
+    padding-top: var(--kxed-space-3);
+    color: var(--kxed-stat-accent, var(--kxed-primary));
+  }
+
+  :where(.kxed-fly) .kxed-stat-chart {
+    height: var(--kxed-stat-chart-height);
+    margin-block: 0;
+  }
+
+  /* 最后一根柱是当前值，用实色，其余取浅色；柱比基础外观宽一些。 */
+  :where(.kxed-fly) .kxed-stat-bar {
+    fill: color-mix(in srgb, currentcolor 40%, var(--kxed-surface));
+    fill-opacity: 1;
+    rx: 2px;
+    transform: scaleX(1.21);
+    transform-box: fill-box;
+    transform-origin: center;
+
+    &:last-child {
+      fill: currentcolor;
+    }
+  }
+
+  :where(.kxed-fly) .kxed-stat-chart > polyline + .kxed-stat-dot {
+    display: inline;
+  }
+
+  /* 指标卡直接放进 Grid 时，间距与指标组一致，不用表单的列距。 */
+  :where(.kxed-fly) .kxed-grid:has(> .kxed-stat) {
+    gap: var(--kxed-space-4);
+  }
+
+  /* 同一块面板里并排的几个数字：竖线画在每格前面的间隙里，每行首格那条落在栅格外被裁掉。 */
+  :where(.kxed-fly) .kxed-stat-grid.kxed-stat-divided {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kxed-space-4) calc(var(--kxed-space-3) * 2 + 1px);
+    overflow-x: clip;
+
+    > .kxed-stat {
+      /* 格宽要能被数字撑开，放不下就整格换行，所以不做尺寸容器，数值固定用窄卡字号。 */
+      flex: 1 1 4.5rem;
+      inline-size: auto;
+      min-width: auto;
+      max-width: 100%;
+      container-type: normal;
+      overflow-wrap: break-word;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      background: none;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: calc(var(--kxed-space-3) * -1 - 1px);
+        border-inline-start: 1px solid var(--kxed-divider);
+      }
+
+      > * {
+        --kxed-stat-roomy: 0px;
+      }
+
+      > .kxed-stat-label {
+        padding: 0;
+        font-size: var(--kxed-font-size-xs);
+        line-height: var(--kxed-line-height-xs);
+        white-space: normal;
+      }
+
+      /* 比整行还宽时才允许数字折行。 */
+      .kxed-stat-value:not(.kxed-stat-amounts) {
+        white-space: normal;
+      }
+
+      /* 栅格会裁掉首格外侧，焦点框收进格内。 */
+      > .kxed-stat-label > .kxed-stat-link:focus-visible::after {
+        outline-offset: calc(var(--kxed-focus-offset) * -1);
+      }
+
+      &:has(> .kxed-stat-icon) {
+        display: grid;
+        /* 跨两列的数字要计入格子的最小内容宽度，弹性轨道不算，所以用 auto。 */
+        grid-template-columns: min-content auto;
+        align-content: start;
+        column-gap: var(--kxed-space-1);
+
+        > * {
+          grid-column: 1 / -1;
+        }
+
+        > .kxed-stat-label {
+          grid-area: 1 / 2;
+        }
+
+        > .kxed-stat-icon {
+          position: static;
+          grid-area: 1 / 1;
+          align-self: start;
+          width: var(--kxed-icon-size-md);
+          height: var(--kxed-line-box-xs);
+          background: none;
+        }
+      }
+    }
+
+    /* 指标名折行时数字仍对齐：同一行的格子等高，多出的高度给指标名。有说明行或图表的组不这样排，数字下方高度不一时沉底反而错开。 */
+    &:not(:has(> .kxed-stat > :is(.kxed-stat-meta, .kxed-stat-foot))) > .kxed-stat {
+      > .kxed-stat-value {
+        margin-block-start: auto;
+      }
+
+      &:has(> .kxed-stat-icon) {
+        align-content: stretch;
+        grid-template-rows: 1fr auto;
+      }
+    }
+  }
+
+  /* 手机上两列：长金额与落单的卡占整行。指标卡直接放进 Grid 时也会折成两列，长金额同样占整行。 */
+  @media (width < 36rem) {
+    :where(.kxed-fly) .kxed-grid > .kxed-stat-wide {
+      grid-column: 1 / -1;
+    }
+    :where(.kxed-fly) .kxed-stat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--kxed-space-3);
+
+      > :is(.kxed-stat-wide, :only-child) {
+        grid-column: 1 / -1;
+      }
+    }
+    :where(.kxed-fly) .kxed-stat {
+      --kxed-stat-pad: var(--kxed-space-3);
+    }
+  }
+}

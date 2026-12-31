@@ -1,3 +1,4 @@
+mod language;
 mod local;
 mod lookup;
 mod position;
@@ -12,13 +13,9 @@ pub use value::{Closure, IntoClosure};
 use super::nested::{Collector, PathSink};
 use super::{Condition, Field};
 use crate::sdui::store::ItemPaths;
-use crate::sdui::{
-    Catalog, Locale, MessageArg, PageLanguage, PositionDefault, RenderCtx, RenderOperation, Text,
-    Viewer,
-};
+use crate::sdui::{Catalog, Locale, PositionDefault, RenderCtx, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 /// 闭包求值时看到的字段上下文。`value` 先求值，随后 chrome 能读到 `state`。
 #[derive(Clone, Copy)]
@@ -54,6 +51,9 @@ pub struct ClosureCtx<'a> {
     position: Option<PositionDefault>,
     /// 外层容器传递下来的业务可见条件，收集与求值时合取到子字段的 `visible_when`。
     inherited_condition: Option<&'a Condition>,
+    section_actions: Option<&'a super::SectionActions>,
+    /// 外层分节的标题带已经带图标，里面的部件不再加默认图标。
+    under_section_icon: bool,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -86,6 +86,8 @@ impl<'a> ClosureCtx<'a> {
             record_fallback: false,
             position: None,
             inherited_condition: None,
+            section_actions: None,
+            under_section_icon: false,
         }
     }
 
@@ -163,53 +165,12 @@ impl<'a> ClosureCtx<'a> {
         self.hide_child_labels
     }
 
-    /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
-    pub fn with_page_language(self, ctx: RenderCtx<'a>) -> Self {
-        self.with_language(ctx.locale(), ctx.catalog())
-    }
     pub const fn with_render_ctx(mut self, ctx: &'a RenderCtx<'a>) -> Self {
         self.render_ctx = Some(ctx);
         self
     }
     pub const fn render_ctx(&self) -> Option<&'a RenderCtx<'a>> {
         self.render_ctx
-    }
-    pub(crate) const fn with_language(
-        mut self,
-        locale: &'a Locale,
-        catalog: Option<&'a Catalog>,
-    ) -> Self {
-        self.locale = Some(locale);
-        self.catalog = catalog;
-        self
-    }
-
-    /// 本 page 的语言；脱离 runtime 的直接渲染为 `en`。
-    pub fn locale(&self) -> &'a Locale {
-        static EN: OnceLock<Locale> = OnceLock::new();
-        self.locale.unwrap_or_else(|| EN.get_or_init(Locale::en))
-    }
-
-    /// 应用目录里的文案，规则同 `RenderCtx::t`。
-    pub fn t(&self, key: &str) -> String {
-        self.t_with(key, &[])
-    }
-    pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        crate::sdui::i18n::app_text(self, key, args)
-    }
-
-    /// `Text::msg` 先认 SDUI 内置 key，其余交给应用目录。
-    pub fn text(&self, text: &Text) -> String {
-        match text {
-            Text::Plain(text) => text.to_string(),
-            Text::Message(key) => self.sdui(key),
-        }
-    }
-    pub(crate) fn sdui(&self, key: &str) -> String {
-        self.sdui_with(key, &[])
-    }
-    pub(crate) fn sdui_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        crate::sdui::i18n::builtin().text_with(self, key, args)
     }
     pub const fn name(&self) -> &'a str {
         self.name
@@ -334,15 +295,5 @@ impl<'a> ClosureCtx<'a> {
             .get(field)?
             .first()
             .map(String::as_str)
-    }
-}
-
-impl PageLanguage for ClosureCtx<'_> {
-    fn locale(&self) -> &Locale {
-        ClosureCtx::locale(self)
-    }
-
-    fn catalog(&self) -> Option<&Catalog> {
-        self.catalog
     }
 }

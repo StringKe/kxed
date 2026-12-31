@@ -8,7 +8,7 @@ use super::panel::{
 };
 use super::source::VersionHistorySource;
 use crate::fly::i18n;
-use crate::fly::parts::form::confirm::render_confirm_shell;
+use crate::fly::parts::form::confirm_view::render_confirm_shell;
 use crate::sdui::versioning::{DiffViewer, FieldDiff, LineDiff, VersionCompareBar, VersionOption};
 use crate::sdui::{
     Alert, Button, Card, Code, Color, Lazy, MessageArg, PreEscaped, RenderCtx, RenderSink,

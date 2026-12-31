@@ -99,33 +99,58 @@ async fn detail_shows_who_created_and_updated_the_record() {
         .test("/admin/orders/0", Viewer::authenticated("owner"))
         .await
         .expect("view");
-    page.assert_see("Created by")
-        .assert_see("System")
-        .assert_see("Updated by")
-        .assert_see("Ada")
-        .assert_see("2026-12-23")
-        .assert_dont_see("Deleted at");
+    assert_eq!(
+        trail_line(page.html()).as_deref(),
+        Some("Created by the system at 2026-12-23 01:02, Updated by Ada at 2026-12-23 01:02")
+    );
+    let html = page.html();
+    assert!(
+        html.contains("datetime=\"2026-12-23T01:02Z\"")
+            && html.find("Updated by Ada") < html.find("kxed-infolist"),
+        "{html}"
+    );
 
     page.navigate("/admin/orders/1").await.expect("deleted");
-    page.assert_see("Unknown account")
-        .assert_see("404")
-        .assert_see("Deleted by")
-        .assert_see("Ada");
+    assert_eq!(
+        trail_line(page.html()).as_deref(),
+        Some(
+            "Created by the system at 2026-12-23 01:02, \
+             Updated by Unknown account (404) at 2026-12-23 01:02, \
+             Deleted by Ada at 2026-12-23 01:02"
+        )
+    );
+}
+
+/// 标题下那一行的纯文字，没有这一行时为 None。
+fn trail_line(html: &str) -> Option<String> {
+    let html = crate::fly::strip_kx_anchors(html);
+    let (_, rest) = html.split_once("<p class=\"kxed-resource-page-subheading\">")?;
+    let (line, _) = rest.split_once("</p>")?;
+    let text = line
+        .split('<')
+        .map(|part| part.split_once('>').map_or(part, |(_, text)| text))
+        .collect();
+    Some(text)
 }
 
 #[tokio::test]
-async fn ledger_rows_and_fields_the_resource_already_shows_are_left_alone() {
+async fn missing_moments_and_times_the_resource_already_shows_are_left_out() {
     let runtime = runtime(with_trail());
     let mut page = runtime
         .test("/admin/orders/2", Viewer::authenticated("owner"))
         .await
         .expect("ledger");
-    page.assert_see("ledger").assert_dont_see("Created at");
+    assert_eq!(
+        trail_line(page.html()).as_deref(),
+        Some("Created at 2026-12-23 01:02")
+    );
 
     page.navigate("/admin/orders/3").await.expect("own time");
-    page.assert_see("Placed at")
-        .assert_dont_see("Created at")
-        .assert_see("Updated at");
+    page.assert_see("Placed at");
+    assert_eq!(
+        trail_line(page.html()).as_deref(),
+        Some("Updated at 2026-12-23 01:02")
+    );
 }
 
 #[tokio::test]
@@ -135,5 +160,6 @@ async fn panels_without_the_setting_render_no_trail() {
         .test("/admin/orders/0", Viewer::authenticated("owner"))
         .await
         .expect("view");
-    page.assert_see("edited").assert_dont_see("Updated by");
+    page.assert_see("edited");
+    assert_eq!(trail_line(page.html()), None);
 }

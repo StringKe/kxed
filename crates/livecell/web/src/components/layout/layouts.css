@@ -22,6 +22,19 @@
     line-height: var(--kxed-line-height-md);
   }
 
+  /* 嵌在区块或条目里的紧凑分组是「一组字段共用一个小标题」：标题加重，各字段的标签退成小号次要色。 */
+  :is(.kxed-section, .kxed-repeater-item, .kxed-builder-block) .kxed-fieldset-compact[data-kxed-surface="auto"] {
+    & > legend {
+      font-weight: var(--kxed-font-weight-medium);
+    }
+
+    & > .kxed-fieldset-body .kxed-field label.kxed-label {
+      color: var(--kxed-muted);
+      font-size: var(--kxed-font-size-xs);
+      font-weight: var(--kxed-font-weight-regular);
+    }
+  }
+
   .kxed-section-header {
     float: inline-start;
     display: grid;
@@ -34,14 +47,40 @@
   }
   /* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
   .kxed-section-header > h2,
-  .kxed-section-title > h2 {
+  .kxed-section-title > h2,
+  .kxed-section-heading > h2 {
     font: inherit;
+  }
+  /* 标题与徽标：放不下时徽标折到标题下一行，不挤右侧操作区。 */
+  .kxed-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--kxed-space-1) var(--kxed-space-2);
+    min-width: 0;
+  }
+  .kxed-section-note {
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-sm);
+    font-weight: var(--kxed-font-weight-regular);
+    overflow-wrap: anywhere;
   }
   /* 说明收进问号时，问号跟在标题文字后面。 */
   .kxed-section-title {
     display: flex;
     align-items: center;
     gap: var(--kxed-space-1);
+  }
+  .kxed-section-icon {
+    display: inline-flex;
+    flex: none;
+    margin-inline-end: var(--kxed-space-1);
+    color: var(--kxed-muted);
+
+    > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
   }
   /* 标题栏里的控件（例如启用开关）靠区块行尾，内边距保证长标题时仍隔开；不随标题收缩，字号字重回到正文，不跟标题走。 */
   .kxed-section-suffix {
@@ -54,6 +93,17 @@
     font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-regular);
     line-height: var(--kxed-line-height-sm);
+  }
+  /* 手机上与标题同排放不下的按钮折到下一行，开关这类窄控件仍在行尾。 */
+  @media (width < 36rem) {
+    .kxed-section-title:has(> .kxed-section-suffix .kxed-button) {
+      flex-wrap: wrap;
+
+      & > .kxed-section-suffix {
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+      }
+    }
   }
 
   .kxed-section-description {
@@ -130,12 +180,14 @@
   }
 
   .kxed-section-compact > .kxed-section-header,
-  .kxed-section-compact > .kxed-section-toggle {
+  .kxed-section-compact > .kxed-section-toggle,
+  .kxed-section-compact > .kxed-section-fold > .kxed-section-toggle {
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
   }
 
   .kxed-section-compact > .kxed-section-body,
+  .kxed-section-compact > .kxed-section-fold > .kxed-section-body,
   .kxed-fieldset-compact > .kxed-fieldset-body {
     gap: var(--kxed-space-3);
   }
@@ -150,7 +202,7 @@
     border-top: 1px solid var(--kxed-border);
   }
 
-  details.kxed-section-collapsible {
+  details:is(.kxed-section-collapsible, .kxed-section-fold) {
     /* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效；间距改由内部盒自己承担。 */
     display: block;
 
@@ -180,13 +232,15 @@
 
   .kxed-section-collapsible {
     /* 用内边距而不是外边距隔开标题：外边距会从高度过渡中的 ::details-content 顶部塌出去。 */
-    > .kxed-section-body {
+    > .kxed-section-body,
+    > .kxed-section-fold > .kxed-section-body {
       display: grid;
       gap: var(--kxed-space-4);
       padding-block-start: var(--kxed-space-4);
     }
 
-    &.kxed-section-compact > .kxed-section-body {
+    &.kxed-section-compact > .kxed-section-body,
+    &.kxed-section-compact > .kxed-section-fold > .kxed-section-body {
       gap: var(--kxed-space-3);
       padding-block-start: var(--kxed-space-3);
     }
@@ -225,14 +279,49 @@
     }
   }
 
-  .kxed-section-collapsible > .kxed-section-toggle {
+  .kxed-section-collapsible > .kxed-section-toggle,
+  .kxed-section-fold > .kxed-section-toggle {
     position: relative;
     /* width:100% 加右内边距在 content-box 下会超出分区，箭头因此贴着边框。 */
     padding-inline-end: var(--kxed-space-6);
   }
 
-  .kxed-section-collapsible[open] > .kxed-section-toggle::after {
+  .kxed-section-collapsible[open] > .kxed-section-toggle::after,
+  .kxed-section-fold[open] > .kxed-section-toggle::after {
     translate: 0 calc(-50% + var(--kxed-chevron-nudge));
     rotate: 225deg;
+  }
+
+  /* 问号层与 summary 叠在同一格：除问号与气泡外不接指针，点标题仍开合。 */
+  .kxed-section.kxed-section-collapsible.kxed-section-helped {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  .kxed-section-fold-help {
+    z-index: 1;
+    align-self: start;
+    padding-inline-end: var(--kxed-space-6);
+    pointer-events: none;
+
+    & .kxed-tooltip {
+      pointer-events: auto;
+    }
+  }
+
+  .kxed-section-fold-ghost {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-1);
+    min-width: 0;
+    visibility: hidden;
+
+    > h2 {
+      font: inherit;
+    }
   }
 }

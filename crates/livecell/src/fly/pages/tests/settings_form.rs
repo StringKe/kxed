@@ -64,6 +64,10 @@ impl PortalStore {
         if brand == "forbidden-brand" {
             return Err(ResourceError::validation("brand", "品牌名不可用"));
         }
+        if brand == "taken-brand" {
+            return Err(ResourceError::invalid("品牌没有保存")
+                .with_field_errors([("brand", "品牌名已占用"), ("locale", "该语言缺少文案")]));
+        }
         let version = data
             .get("lock_version")
             .and_then(Value::as_i64)
@@ -269,6 +273,16 @@ async fn settings_form_supports_rw_split_validation_dirty_optimistic_lock_and_as
         "field error should render inline: {}",
         admin.html()
     );
+
+    // 整页提示与多个字段错误同时出现。
+    admin
+        .set("field:brand", "taken-brand")
+        .submit("$resource.save")
+        .await
+        .unwrap();
+    for text in ["品牌没有保存", "品牌名已占用", "该语言缺少文案"] {
+        assert!(admin.html().contains(text), "{text}: {}", admin.html());
+    }
 
     // 改回合法值（带首尾空格，应自动 trim）并保存成功。
     admin

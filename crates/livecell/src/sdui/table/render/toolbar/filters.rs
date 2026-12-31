@@ -1,4 +1,4 @@
-//! 筛选区。折叠面板排布下是工具条里的面板加一条「已生效筛选」指示带；查询表单排在工具条上方，浮层筛选标签放进工具条。
+//! 筛选区。筛选栏、浮层筛选标签与折叠面板同「已生效筛选」标签排在一行；查询表单自己铺成一块白面板，入口按钮只在窄屏出现。
 //! 清除走 `data-livecell-navigate` 链接而不是按钮：筛选是可分享、可回退、可粘贴的 URL 状态，清掉一维应当同样能被浏览器回退带回来。
 
 use super::super::Frame;
@@ -46,15 +46,19 @@ fn layout(frame: &Frame<'_>) -> FiltersLayout {
     frame.table.toolbar.filters_layout
 }
 
-fn has_query_controls(frame: &Frame<'_>) -> bool {
-    !frame.table.toolbar.filters.is_empty()
-        || frame
-            .table
-            .toolbar
+/// 按声明判断，不看此刻有没有生效的筛选：页签放在哪里不能随筛选变化。
+pub(super) fn has_area(frame: &Frame<'_>) -> bool {
+    let toolbar = &frame.table.toolbar;
+    !toolbar.filters.is_empty()
+        || toolbar
             .advanced_search
             .as_ref()
             .is_some_and(|search| !search.is_empty())
-        || frame.table.toolbar.searchable
+        || (layout(frame) == FiltersLayout::Query && toolbar.searchable)
+}
+
+fn has_query_controls(frame: &Frame<'_>) -> bool {
+    has_area(frame) || frame.table.toolbar.searchable
 }
 
 /// 查询表单在窄屏的抽屉开合作用域属性，写在表格外壳上，工具条里的「筛选」按钮与表单同在其中。
@@ -72,7 +76,7 @@ pub(super) fn write_query_wrap_state(frame: &Frame<'_>, sink: &mut RenderSink<'_
     }
 }
 
-/// 工具条上方的查询表单，只在 `FiltersLayout::Query` 下出现；顶部筛选栏排在工具条里。
+/// 查询表单，只在 `FiltersLayout::Query` 下出现，排在标题带与表格之间。
 pub(super) fn query_form(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     match layout(frame) {
         FiltersLayout::Query => {
@@ -82,27 +86,31 @@ pub(super) fn query_form(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     }
 }
 
-/// 工具条里的筛选入口：折叠面板、一行浮层筛选标签，或查询表单在窄屏的「筛选」按钮。
-pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
+/// 筛选行里的控件：折叠面板、一行浮层筛选标签或顶部筛选栏。
+pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     match layout(frame) {
         FiltersLayout::Panel => details(frame, sink),
-        FiltersLayout::Light => render_light(&area(frame), sink),
-        FiltersLayout::Query => {
-            if !has_query_controls(frame) {
-                return false;
-            }
-            render_query_trigger(&area(frame), sink);
-            true
+        FiltersLayout::Light => {
+            render_light(&area(frame), sink);
         }
-        // 顶部筛选栏和搜索框、列设置排在同一行。
-        FiltersLayout::Bar => render_bar(&area(frame), sink),
+        FiltersLayout::Bar => {
+            render_bar(&area(frame), sink);
+        }
+        FiltersLayout::Query => {}
     }
 }
 
-fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
+/// 查询表单在窄屏收进抽屉，入口是标题带里的「筛选」按钮。
+pub(super) fn query_trigger(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
+    if has_query_controls(frame) {
+        render_query_trigger(&area(frame), sink);
+    }
+}
+
+fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let filters = &frame.table.toolbar.filters;
     if filters.is_empty() {
-        return false;
+        return;
     }
     let mut active = 0usize;
     let mut controls = Vec::with_capacity(filters.len());
@@ -151,7 +159,6 @@ fn details(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             </div>
         </details>
     });
-    true
 }
 
 /// 查询表单与浮层筛选自己显示当前值与清除入口，指示带只属于折叠面板排布。

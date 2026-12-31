@@ -27,7 +27,8 @@
     display: inline-flex;
     align-items: stretch;
     max-width: 100%;
-    overflow-x: auto;
+    /* 只写横向会让纵向也变成 auto，选项比底槽高一点就冒出竖滚动条。 */
+    overflow: auto hidden;
     height: var(--kxed-input-height);
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-1);

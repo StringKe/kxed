@@ -10,7 +10,9 @@ pub struct ResourcePage {
     pub(super) title: Option<String>,
     pub(super) heading: String,
     pub(super) subheading: Option<String>,
+    pub(super) help: Option<String>,
     pub(super) status: Option<SchemaNode>,
+    pub(super) trail: Option<SchemaNode>,
     pub(super) meta: Vec<String>,
     pub(super) actions: Vec<SchemaNode>,
     pub(super) header_override: Option<Option<SchemaSlot>>,
@@ -31,7 +33,9 @@ impl ResourcePage {
             title: None,
             heading: heading.into(),
             subheading: None,
+            help: None,
             status: None,
+            trail: None,
             meta: Vec::new(),
             actions: Vec::new(),
             header_override: None,
@@ -50,11 +54,19 @@ impl ResourcePage {
         title(title: impl Into<String>) => title = Some(title.into());
         heading(heading: impl Into<String>) => heading = heading.into();
         subheading(subheading: impl Into<String>) => subheading = Some(subheading.into());
+        /// 标题后的问号说明，悬停或聚焦时显示。嵌入式页面没有标题，也就不显示。
+        help(help: impl Into<String>) => help = Some(help.into());
     }
 
     /// 标题右侧的状态标记，放状态 Badge 一类的内容，副标题仍是标题下方的纯文字说明。
     pub fn status(mut self, status: impl SchemaComponent) -> Self {
         self.status = Some(SchemaNode::component(status));
+        self
+    }
+
+    /// 标题与副标题下面的一行小字，放创建与更新这类带 `<time>` 的句子；只放行内内容，窄屏自然折行。嵌入式页面没有标题，也就不显示。
+    pub fn trail(mut self, trail: impl SchemaComponent) -> Self {
+        self.trail = Some(SchemaNode::component(trail));
         self
     }
 

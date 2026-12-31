@@ -141,6 +141,11 @@
     min-width: min(var(--kxed-popconfirm-min-width), calc(100vw - 2 * var(--kxed-space-4)));
   }
 
+  /* 提交前的确认气泡紧跟在提交按钮后面输出，外层不成盒，按钮行的间距不变。 */
+  .kxed-form-confirm-bubble {
+    display: contents;
+  }
+
   .kxed-popconfirm-actions {
     display: flex;
     justify-content: flex-end;

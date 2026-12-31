@@ -73,7 +73,9 @@ it('柱状图的金额写进刻度、提示与标签，负数、零与缺值各�
     { series: [{ format: usd, at: 1 }], axes: [axisFormat(usd)] },
     async (page) => {
       const texts = await drawn(page)
-      expect(texts).toStrictEqual(expect.arrayContaining(['$1,500.00', '-$300.00', '$0.00', '$1,234.56', '-$345.00']))
+      // 刻度全是整数，不写小数位；数据标签照旧写全。
+      expect(texts).toStrictEqual(expect.arrayContaining(['$1,500', '-$300', '$0', '$0.00', '$1,234.56', '-$345.00']))
+      expect(texts).not.toContain('$1,500.00')
       expect(texts.filter((text) => /^-?\d/.test(text))).toStrictEqual([])
       expect(await tip(page, 0.2, 0.5)).toBe('A Deposits $1,234.56')
       await expect.poll(() => tip(page, 0.45, 0.5)).toBe('B Deposits -$345.00')
@@ -81,6 +83,13 @@ it('柱状图的金额写进刻度、提示与标签，负数、零与缺值各�
       await expect.poll(() => tip(page, 0.9, 0.5)).toBe('D Deposits -')
     },
   ))
+
+it('有一个刻度带小数时整条轴都写小数位', () =>
+  chart({ tooltip: { trigger: 'axis' }, xAxis: { type: 'category', data: ['A'] }, yAxis: { type: 'value' }, series: [{ type: 'bar', name: 'Deposits', data: [230] }] }, { series: [{ format: usd, at: 1 }], axes: [axisFormat(usd)] }, async (page) => {
+    const texts = await drawn(page)
+    expect(texts).toStrictEqual(expect.arrayContaining(['$0.00', '$0.50', '$1.00', '$2.50']))
+    expect(texts).not.toContain('$1')
+  }))
 
 it('双轴各用各的格式，人数的刻度不出现重复的整数', () =>
   chart(
@@ -103,7 +112,7 @@ it('双轴各用各的格式，人数的刻度不出现重复的整数', () =>
     async (page) => {
       const texts = await drawn(page)
       expect(texts.filter((text) => /^\d+$/.test(text))).toStrictEqual(['0', '1', '2'])
-      expect(texts).toContain('$1,000.00')
+      expect(texts).toContain('$1,000')
       expect(await tip(page, 0.5, 0.5)).toBe('A Deposits $1,234.56 Players 2')
     },
   ))
@@ -128,7 +137,7 @@ it('饼图扇区标签、散点与热力图的提示只格式化数值，刻度�
     series: [{ type: 'scatter', name: 'Ads', symbolSize: 40, data: [{ value: [1500, 250000, 1] }] }],
   }
   await chart(scatter, { series: [{ format: usd, at: 1 }], axes: [axisFormat(usd)] }, async (page) => {
-    expect(await drawn(page)).toContain('约 $5,000.00')
+    expect(await drawn(page)).toContain('约 $5,000')
     expect(await tip(page, 0.55, 0.48)).toBe('Ads $2,500.00')
   })
   const heatmap = {

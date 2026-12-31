@@ -197,7 +197,7 @@ impl AdvancedSearch {
         self.presentation
     }
 
-    /// 弹窗与触发按钮标题；未设置时使用 `FilterTexts.advanced`（「高级搜索」）。
+    /// 弹窗与触发按钮标题；未设置时使用 `FilterTexts.advanced`（「高级筛选」）。
     pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
         self.title = Some(title.into_closure());
         self

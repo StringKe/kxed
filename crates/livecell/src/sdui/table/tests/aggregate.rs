@@ -2,7 +2,9 @@ use super::support::Render;
 use crate::sdui::table::query::{TableGroup, TableQuery};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
-use crate::sdui::table::{FilterOption, SelectFilter, Table, TernaryFilter, TextColumn};
+use crate::sdui::table::{
+    FilterOption, MultiMoneyColumn, SelectFilter, Table, TernaryFilter, TextColumn,
+};
 use crate::sdui::{PreEscaped, SchemaComponentExt};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -49,6 +51,66 @@ async fn summaries_land_in_a_footer_row_and_after_every_group() {
     assert!(html.contains("<td class=\"kxed-table-summary-cell\"><span class=\"kxed-table-description\">Total</span>60</td>"));
     assert!(html.contains(">30</td>"), "组汇总跟在各组末尾");
     assert_eq!(html.matches("kxed-table-summary\"").count(), 3);
+}
+
+#[tokio::test]
+async fn stacked_tables_name_every_filled_summary_cell() {
+    let state = grouped().await;
+    let context = Render::empty();
+    let html = super::support::strip_kx_anchors(
+        &Table::make(&state)
+            .stacked_on_narrow()
+            .column(TextColumn::make("name").summarize_with("Total"))
+            .column(TextColumn::make("team"))
+            .column(TextColumn::make("cost").label("Cost").summarize())
+            .render_schema_to_string(&context.ctx()),
+    );
+
+    assert!(
+        html.contains(
+            "<td class=\"kxed-table-summary-cell\" data-stack-title=\"\">Total</td><td class=\"kxed-table-summary-cell\"></td><td class=\"kxed-table-summary-cell\" data-label=\"Cost\">60</td>"
+        ),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn multi_currency_summary_wraps_each_currency_on_its_own() {
+    let totals = |amounts: Value| {
+        Arc::new(
+            MemoryRecords::new(rows())
+                .summarize(move |_| BTreeMap::from([("paid".to_string(), amounts.clone())])),
+        )
+    };
+    let render = async |amounts: Value, custom: bool| {
+        let mut state = TableState::new("users", totals(amounts));
+        state.load().await;
+        let paid = MultiMoneyColumn::make("paid").summarize();
+        let paid = if custom {
+            paid.summarize_with("-")
+        } else {
+            paid
+        };
+        let context = Render::empty();
+        super::support::strip_kx_anchors(
+            &Table::make(&state)
+                .column(TextColumn::make("name"))
+                .column(paid)
+                .render_schema_to_string(&context.ctx()),
+        )
+    };
+
+    let two = render(json!({"INR": 36000, "USD": 1500}), false).await;
+    assert!(
+        two.contains(
+            "<span class=\"kxed-table-summary-part\">₹360.00</span><span class=\"kxed-table-summary-separator\"> / </span><span class=\"kxed-table-summary-part\">$15.00</span></td>"
+        ),
+        "{two}"
+    );
+    let one = render(json!({"INR": 36000}), false).await;
+    assert!(one.contains(">₹360.00</td>"), "{one}");
+    let custom = render(json!({"INR": 36000, "USD": 1500}), true).await;
+    assert!(!custom.contains("kxed-table-summary-part"), "{custom}");
 }
 
 #[tokio::test]

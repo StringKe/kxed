@@ -17,15 +17,21 @@ fn stat_renders_label_value_description_icon_and_semantic_color() {
     );
 
     assert!(rendered.contains("class=\"kxed-stat-grid\""));
-    assert!(rendered.contains("style=\"color:var(--kxed-success-text)\""));
-    assert!(rendered.contains("<span class=\"kxed-stat-label\">Signups</span>"));
+    assert!(rendered.contains(
+        "style=\"color:var(--kxed-success-text);--kxed-stat-accent:var(--kxed-success-text)\""
+    ));
+    assert!(rendered.contains("<span class=\"kxed-stat-label\" title=\"Signups\">Signups</span>"));
     assert!(rendered.contains("<span class=\"kxed-stat-value\">1,204</span>"));
     assert!(rendered.contains("<span class=\"kxed-stat-description\">+12% vs last week</span>"));
-    assert!(rendered.contains("class=\"kxed-stat-icon\" aria-hidden=\"true\""));
+    // 图标块紧跟指标名，读屏跳过。
+    let icon = rendered
+        .find("class=\"kxed-stat-icon\" aria-hidden=\"true\"")
+        .expect("icon");
+    assert!(icon < rendered.find("kxed-stat-value").expect("value"));
 }
 
 #[test]
-fn the_sparkline_sits_between_the_value_and_the_description() {
+fn the_sparkline_sits_below_the_value_and_the_description() {
     let rendered = markup(
         Stat::make("Signups", "3")
             .description("vs last week")
@@ -35,7 +41,7 @@ fn the_sparkline_sits_between_the_value_and_the_description() {
     let value = rendered.find("kxed-stat-value").expect("value");
     let chart = rendered.find("kxed-stat-chart").expect("chart");
     let note = rendered.find("kxed-stat-description").expect("note");
-    assert!(value < chart && chart < note);
+    assert!(value < note && note < chart);
 }
 
 #[test]
@@ -43,14 +49,18 @@ fn a_drill_down_url_links_the_label_and_unsafe_urls_stay_plain_text() {
     let linked = markup(Stat::make("Orders", "12").url("/orders?status=open"));
     let rejected = markup(Stat::make("Orders", "12").url("javascript:alert(1)"));
 
-    assert!(linked.contains("<span class=\"kxed-stat-label\"><a class=\"kxed-stat-link\""));
+    assert!(
+        linked.contains(
+            "<span class=\"kxed-stat-label\" title=\"Orders\"><a class=\"kxed-stat-link\""
+        )
+    );
     assert!(linked.contains("href=\"/orders?status=open\""));
     assert!(linked.contains("data-livecell-navigate"));
     // 下钻箭头是链接后面的装饰图标，不进链接的可访问名。
     assert!(
         linked.contains(">Orders</a><span class=\"kxed-stat-link-icon\" aria-hidden=\"true\"><svg")
     );
-    assert!(rejected.contains("<span class=\"kxed-stat-label\">Orders</span>"));
+    assert!(rejected.contains("<span class=\"kxed-stat-label\" title=\"Orders\">Orders</span>"));
     assert!(!rejected.contains("javascript:"));
 }
 
@@ -77,7 +87,7 @@ fn sparkline_maps_points_onto_the_spark_view_box() {
 fn a_single_point_sparkline_falls_back_to_a_marker() {
     let rendered = markup(Stat::make("Signups", "7").chart([7.0]));
 
-    assert!(rendered.contains("<circle cx=\"120\" cy=\"24\" r=\"2.5\""));
+    assert!(rendered.contains("d=\"M120 24h0\""), "{rendered}");
     assert!(!rendered.contains("<polyline"));
 }
 
@@ -104,7 +114,7 @@ fn non_finite_and_extreme_sparkline_points_never_reach_the_attributes() {
         assert!(!extreme.contains(token), "extreme sparkline leaked {token}");
     }
     assert!(!missing.contains("<svg"));
-    assert!(!missing.contains("kxed-stat-chart"));
+    assert!(missing.contains("kxed-stat-chart-empty"));
 }
 
 #[test]
@@ -161,8 +171,18 @@ fn stats_stack_inside_one_card_and_keep_their_own_colors() {
         .render_to_string();
 
     assert_eq!(rendered.matches("class=\"kxed-stat\"").count(), 2);
-    assert!(rendered.contains("color:var(--kxed-warning-text)"));
-    assert!(rendered.contains("color:var(--kxed-danger-text)"));
+    assert!(rendered.contains("--kxed-stat-accent:var(--kxed-warning-text)"));
+    assert!(rendered.contains("--kxed-stat-accent:var(--kxed-danger-text)"));
+}
+
+#[test]
+fn a_divided_group_marks_its_grid() {
+    let rendered = StatWidget::make()
+        .divided()
+        .stat(Stat::make("Open", "3"))
+        .render_to_string();
+
+    assert!(rendered.contains("class=\"kxed-stat-grid kxed-stat-divided\""));
 }
 
 #[test]
@@ -179,5 +199,5 @@ fn negative_points_share_the_view_box_and_empty_data_draws_nothing() {
         );
     }
     assert!(!blank.contains("<svg"));
-    assert!(!blank.contains("kxed-stat-chart"));
+    assert!(blank.contains("kxed-stat-chart-empty"));
 }

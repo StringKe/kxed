@@ -5,6 +5,7 @@ mod query;
 mod render;
 
 pub use query::{parse_relation_query, with_relation_query};
+pub(super) use render::relation_heading;
 
 use crate::fly::resource::{ListPage, ResourceContract, ResourceRoutes};
 use crate::sdui::{

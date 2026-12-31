@@ -1,7 +1,8 @@
 use crate::sdui::layouts::LocalizedTabs;
 use crate::sdui::schema::{ClosureCtx, Condition, Schema, Validator};
 use crate::sdui::{
-    Color, Dehydrator, MarkdownEditor, RenderOperation, Size, Surface, TextInput, Textarea, Viewer,
+    Color, Dehydrator, Icon, MarkdownEditor, RenderOperation, Size, Surface, TextInput, Textarea,
+    Viewer,
 };
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -237,6 +238,37 @@ fn localized_tabs_supports_per_locale_visibility_badges_and_condition_propagatio
             .run(&hidden_state)
             .len(),
         0
+    );
+}
+
+#[test]
+fn tab_mark_follows_the_form_state_of_each_locale_and_carries_text_for_screen_readers() {
+    let tabs = LocalizedTabs::make("copy", ["en", "hi"], |locale| {
+        Schema::new().component(TextInput::make(LocalizedTabs::field_path("title", locale)).live())
+    })
+    .tab_mark(|locale, ctx| {
+        let filled = ctx
+            .get("title")
+            .and_then(|titles| titles.get(locale))
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty());
+        filled.then_some((Icon::CheckCircle, "Complete"))
+    });
+    let marked = |state: Value| {
+        let html = crate::sdui::strip_kx_anchors(&render_with(&tabs, &state));
+        let mark = format!(
+            "<span class=\"kxed-tab-mark\"><span aria-hidden=\"true\">{}</span><span class=\"kxed-sr-only\">Complete</span></span>",
+            Icon::CheckCircle.to_html().0
+        );
+        ["en", "hi"].map(|locale| html.contains(&format!("{locale}{mark}</button>")))
+    };
+    assert_eq!(
+        marked(json!({"title": {"en": "Home", "hi": ""}})),
+        [true, false]
+    );
+    assert_eq!(
+        marked(json!({"title": {"en": "", "hi": "होम"}})),
+        [false, true]
     );
 }
 

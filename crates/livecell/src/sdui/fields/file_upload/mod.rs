@@ -77,6 +77,7 @@ impl Limits {
 pub(super) struct View {
     pub(super) layout: FilePanelLayout,
     pub(super) avatar: bool,
+    pub(super) tile: bool,
     pub(super) reorderable: Closure<bool>,
     pub(super) openable: Closure<bool>,
     pub(super) downloadable: Closure<bool>,
@@ -95,6 +96,7 @@ impl View {
         Self {
             layout: FilePanelLayout::List,
             avatar: false,
+            tile: false,
             reorderable: Closure::value(false),
             openable: Closure::value(false),
             downloadable: Closure::value(false),

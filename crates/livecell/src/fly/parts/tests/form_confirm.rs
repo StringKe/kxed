@@ -95,6 +95,13 @@ impl ResourceContract for ConfirmResource {
                     .confirm_label("确认创建"),
             ));
         }
+        if data.get("title").and_then(Value::as_str) == Some("public") {
+            return Ok(Some(
+                FormConfirm::new("现在发布？")
+                    .description("发布后访客马上能看到")
+                    .confirm_label("发布"),
+            ));
+        }
         Ok(None)
     }
 
@@ -197,6 +204,57 @@ async fn create_page_form_confirm_holds_and_commits_on_confirm() {
     page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
     assert_eq!(resource.creates.lock().unwrap().len(), 1);
     assert_eq!(resource.creates.lock().unwrap()[0]["title"], json!("risky"));
+}
+
+/// 只有标题和说明的确认是提交按钮旁的气泡，紧跟在提交按钮后面，确认键主色；带明细或危险的仍是弹窗。
+#[tokio::test]
+async fn a_plain_form_confirm_is_a_bubble_next_to_the_submit_button() {
+    let resource = ConfirmResource::new("init", 1);
+    let runtime = LivecellRuntime::default();
+    let r = resource.clone();
+    runtime
+        .page("/sites/create", move || {
+            CreatePage::with_routes(r.clone(), ResourceRoutes::new("sites"))
+        })
+        .unwrap();
+    let mut page = runtime
+        .test("/sites/create", Viewer::anonymous())
+        .await
+        .unwrap();
+
+    page.set("field:title", "public").sync().await.unwrap();
+    page.call(ACTION_SAVE, []).await.unwrap();
+    let html = crate::fly::strip_kx_anchors(page.html());
+    assert!(!html.contains("kxed-modal-panel"), "{html}");
+    let submit = html
+        .find("data-livecell-validate=\"true\"")
+        .expect("submit button");
+    let after_submit = &html[submit..];
+    let (_, next) = after_submit
+        .split_once("</button>")
+        .expect("submit button end");
+    assert!(
+        next.trim_start()
+            .starts_with("<div class=\"kxed-form-confirm-bubble\""),
+        "{html}"
+    );
+    assert!(next.contains("role=\"alertdialog\""), "{html}");
+    assert!(next.contains("现在发布？") && next.contains("发布后访客马上能看到"));
+    assert!(next.contains("x-ref=\"formConfirmCancel\""), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(page.html());
+    assert!(resource.creates.lock().unwrap().is_empty());
+
+    page.call(ACTION_SAVE_CANCEL_CONFIRM, []).await.unwrap();
+    assert!(!page.html().contains("data-kxed-form-confirm"));
+
+    page.call(ACTION_SAVE, []).await.unwrap();
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    assert_eq!(resource.creates.lock().unwrap().len(), 1);
+
+    let runtime = LivecellRuntime::default();
+    let page = pending_create(&runtime, &resource).await;
+    assert!(page.html().contains("kxed-modal-panel"));
+    assert!(!page.html().contains("kxed-form-confirm-bubble"));
 }
 
 fn expired_notice() -> String {

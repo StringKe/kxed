@@ -4,7 +4,7 @@ use crate::sdui::widgets::{
     Highlight, Kbd, Spoiler, Stat, StatTrend, StatWidget, css_length, format_remaining, highlight,
     iso_utc,
 };
-use crate::sdui::{Color, SchemaNode, render_to_string};
+use crate::sdui::{ClosureCtx, Color, SchemaNode, render_to_string};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn markup(stat: Stat) -> String {
@@ -19,7 +19,7 @@ fn numbers_use_precision_grouping_and_custom_separators() {
             .prefix("$")
             .suffix("USD"),
     );
-    assert!(html.contains("<span class=\"kxed-stat-value\">1,234,567.89</span>"));
+    assert!(html.contains(">1,234,567.89</span>"), "{html}");
     assert!(html.contains("<span class=\"kxed-stat-prefix\">$</span>"));
     assert!(html.contains("<span class=\"kxed-stat-suffix\">USD</span>"));
     assert!(html.contains("class=\"kxed-stat-value-row\""));
@@ -37,11 +37,11 @@ fn numbers_use_precision_grouping_and_custom_separators() {
     assert!(!plain.contains("kxed-stat-value-row"));
 
     let broken = markup(Stat::number("Ratio", f64::NAN));
-    assert!(broken.contains("<span class=\"kxed-stat-value\">—</span>"));
+    assert!(broken.contains("<span class=\"kxed-stat-value kxed-stat-empty\">-</span>"));
     assert!(!broken.contains("NaN"));
 }
 
-/// 多段金额每段一个列表项，读屏与复制靠项间空格分开；缩字号按最长一段的字符数。
+/// 多段金额每段一个列表项，读屏与复制靠项间空格分开；缩字号按最长一段与整行的字符数。
 #[test]
 fn amount_stats_render_one_list_item_per_part() {
     let html = markup(Stat::amounts(
@@ -52,7 +52,10 @@ fn amount_stats_render_one_list_item_per_part() {
         html.contains("class=\"kxed-stat-value kxed-stat-amounts\""),
         "{html}"
     );
-    assert!(html.contains("style=\"--kxed-stat-chars:14\""), "{html}");
+    assert!(
+        html.contains("style=\"--kxed-stat-chars:14;--kxed-stat-line-chars:26\""),
+        "{html}"
+    );
     assert!(
         html.contains("<span role=\"listitem\">INR 423.45</span> <span role=\"listitem\">USDT 12.500000</span>"),
         "{html}"
@@ -63,7 +66,7 @@ fn amount_stats_render_one_list_item_per_part() {
 #[test]
 fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
     let revenue = markup(Stat::number("Revenue", 1_234_567.0).currency("¥"));
-    assert!(revenue.contains("<span class=\"kxed-stat-value\">¥1,234,567.00</span>"));
+    assert!(revenue.contains(">¥1,234,567.00</span>"), "{revenue}");
     assert!(!revenue.contains("kxed-stat-prefix"));
 
     let refund = markup(Stat::number("Refund", -12.5).currency("USD "));
@@ -86,11 +89,15 @@ fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
 }
 
 #[test]
-fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
+fn trends_mark_the_value_or_add_a_tag_and_only_explicit_colors_become_the_accent() {
     let up = markup(Stat::make("Signups", "12").trend(StatTrend::Up));
-    assert!(up.contains("style=\"color:var(--kxed-success-text)\""));
-    assert!(up.contains("class=\"kxed-stat-trend kxed-stat-trend-up\""));
+    assert!(
+        up.contains("style=\"color:var(--kxed-success-text)\""),
+        "{up}"
+    );
+    assert!(up.contains("class=\"kxed-stat-value-row\"><span class=\"kxed-stat-trend kxed-stat-trend-up kxed-color-success\"><svg"), "{up}");
     assert!(up.contains("<span class=\"kxed-sr-only\">Up</span>"));
+    assert!(!up.contains("kxed-stat-compare"), "{up}");
 
     let latency = markup(
         Stat::make("Latency", "80ms")
@@ -106,7 +113,10 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
             .trend(StatTrend::Down)
             .color(Color::Info),
     );
-    assert!(pinned.contains("color:var(--kxed-info-text)"));
+    assert!(pinned.contains(
+        "style=\"color:var(--kxed-info-text);--kxed-stat-accent:var(--kxed-info-text)\""
+    ));
+    assert!(pinned.contains("kxed-stat-trend-down kxed-color-danger\""));
 
     let compared = markup(
         Stat::make("Orders", "56")
@@ -117,11 +127,71 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
         compared.contains("<div class=\"kxed-stat\"><"),
         "{compared}"
     );
-    assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><span class=\"kxed-stat-compare kxed-color-danger\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"></span>vs last week -8%</span>"), "{compared}");
+    assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><div class=\"kxed-stat-meta\"><span class=\"kxed-stat-compare kxed-color-danger\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"><svg"), "{compared}");
+    assert!(
+        compared.contains("<span class=\"kxed-sr-only\">Down</span>vs last week -8%</span>"),
+        "{compared}"
+    );
 
     let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
     assert!(flat.contains("style=\"color:var(--kxed-muted)\""));
+    assert!(flat.contains("kxed-stat-trend-flat kxed-color-gray\""));
     assert!(flat.contains("<span class=\"kxed-sr-only\">No change</span>"));
+}
+
+#[test]
+fn a_badge_sits_before_the_description_and_an_empty_label_hides_it() {
+    let flagged = markup(
+        Stat::make("Failed", "12")
+            .badge("需处理", Color::Danger)
+            .description("含结果不明"),
+    );
+    let badge = flagged
+        .find("<span class=\"kxed-stat-badge kxed-color-danger\">需处理</span>")
+        .expect("badge");
+    assert!(badge < flagged.find("kxed-stat-description").expect("note"));
+
+    let quiet = markup(Stat::make("Failed", "0").badge(|_: &ClosureCtx<'_>| "", Color::Danger));
+    assert!(!quiet.contains("kxed-stat-badge"), "{quiet}");
+    assert!(!quiet.contains("kxed-stat-meta"), "{quiet}");
+}
+
+#[test]
+fn missing_data_shows_a_dash_drops_the_chip_and_keeps_the_chart_slot() {
+    for stat in [
+        Stat::number("Sales", f64::NAN),
+        Stat::make("Sales", ""),
+        Stat::amounts("Sales", Vec::<String>::new()),
+    ] {
+        let html = markup(
+            stat.prefix("$")
+                .trend(StatTrend::Up)
+                .trend_label("5%")
+                .chart([1.0, 2.0]),
+        );
+        assert!(html.contains("kxed-stat-empty\">-</span>"), "{html}");
+        assert!(html.contains("kxed-stat-chart-empty"), "{html}");
+        for absent in ["kxed-stat-compare", "kxed-stat-prefix", "<polyline"] {
+            assert!(!html.contains(absent), "{absent}: {html}");
+        }
+    }
+}
+
+#[test]
+fn long_readings_fit_the_card_and_amounts_take_a_full_phone_row() {
+    let short = markup(Stat::make("Users", "12,480"));
+    assert!(short.contains("<div class=\"kxed-stat\">"), "{short}");
+    assert!(!short.contains("--kxed-stat-chars"), "{short}");
+
+    let long = markup(Stat::make("Sales", "₹128,496,012"));
+    assert!(
+        long.contains("class=\"kxed-stat kxed-stat-wide\""),
+        "{long}"
+    );
+    assert!(long.contains("style=\"--kxed-stat-chars:12\""), "{long}");
+
+    let url = markup(Stat::make("Link", "https://example.test/a/very/long/path"));
+    assert!(!url.contains("--kxed-stat-chars"), "{url}");
 }
 
 #[test]
@@ -231,7 +301,7 @@ fn spoiler_clips_long_content_behind_an_accessible_toggle() {
     assert!(html.contains("aria-controls=\"bio-spoiler\""));
     assert!(html.contains("aria-expanded=\"false\""));
     assert!(html.contains("x-cloak"));
-    assert!(html.contains(">Show more</button>"));
+    assert!(html.contains(">Show more</span><span aria-hidden=\"true\"><svg"));
 
     let open = super::strip_kx_anchors(
         &Spoiler::make("bio")
@@ -242,7 +312,7 @@ fn spoiler_clips_long_content_behind_an_accessible_toggle() {
     assert!(open.contains("--kxed-spoiler-max:100px"));
     assert!(!open.contains("position:fixed"));
     assert!(open.contains("aria-expanded=\"true\""));
-    assert!(open.contains(">Show less</button>"));
+    assert!(open.contains(">Show less</span>"));
     assert!(!open.contains("class=\"kxed-spoiler-body kxed-spoiler-clipped\""));
 }
 

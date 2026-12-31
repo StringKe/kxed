@@ -11,6 +11,16 @@ impl<'a> ClosureCtx<'a> {
         ctx
     }
 
+    /// 只会置上不会撤掉：里层没有图标的分节不改变外层的结论。
+    pub(crate) const fn under_section_icon_if(mut self, icon: bool) -> Self {
+        self.under_section_icon |= icon;
+        self
+    }
+
+    pub(crate) const fn under_section_icon(&self) -> bool {
+        self.under_section_icon
+    }
+
     pub(crate) const fn inherited_condition(&self) -> Option<&'a Condition> {
         self.inherited_condition
     }

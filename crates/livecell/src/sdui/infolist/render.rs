@@ -189,6 +189,11 @@ fn write_with_icon(
         return;
     };
     let icon_html = icon.get(ctx);
+    // 按取值决定有没有图标的条目返回空串，不留空壳。
+    if icon_html.0.is_empty() {
+        render_value(sink);
+        return;
+    }
     let icon_class = ElementKind::INFOLIST_ENTRY_ICON.default_classes();
     let write_icon = |s: &mut RenderSink<'_>| {
         s.render(crate::view! {

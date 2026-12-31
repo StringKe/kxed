@@ -10,7 +10,10 @@ const cardTitle = (sub = false) => `<div class="kxed-sk-head">${block('kxed-sk-l
 // 页头：左边标题加说明或状态徽标，右边是操作按钮（0 个时不出），与 Fly 的列表、详情、分析页同形。
 const pageHead = (left: string, buttonCount: number) => `<div class="kxed-sk-page-head">${left}${buttonCount ? buttons(buttonCount) : ''}</div>`
 
-// 列表页：页签条、筛选、工具条、表格卡（表头加数据行）与分页条。描述由 Table::route_skeleton 写成「排布 筛选框数 . 列数 标记」，标记含义：t 页签条、f 搜索框、e 查询卡的「展开」行、k 勾选框、m 图片列、c 新建按钮；末尾的 .<n> 是表格上方的统计卡片数。
+// 分节、部件与关联表：标题带在灰底上，正文是白面板，直接用真实分节的 class。
+const framed = (body: string, sub = false, name = '') => `<div class="kxed-section" data-kxed-surface="auto"><div class="kxed-section-header">${cardTitle(sub)}</div><div class="kxed-section-body ${name}">${body}</div></div>`
+
+// 列表页：灰底容器里是标题带、筛选行、表格卡（页签条、表头加数据行）与分页条。描述由 Table::route_skeleton 写成「排布 筛选框数 . 列数 标记」，标记含义：t 页签条、f 搜索框、e 查询卡的「展开」行、k 勾选框、m 图片列、c 新建按钮、l 列表页排法（页签在容器外，搜索框与筛选同在第二行）；末尾的 .<n> 是表格上方的统计卡片数。
 const MAX_BAR_FILTERS = 4
 const MAX_STATS = 12
 const summary = (count: number) => `<div class="kxed-sk-summary">${card(block('kxed-sk-label') + block('kxed-sk-value') + block('kxed-sk-sub')).repeat(Math.min(count, MAX_STATS))}</div>`
@@ -21,24 +24,25 @@ function listShape(body: string) {
   const [, area, filters, columns, flags, stats] = parts
   const has = (flag: string) => flags.includes(flag)
   const count = Number(filters)
-  const search = has('f') ? block('kxed-sk-search') : ''
-  let top: string
-  if (area === 'q') {
-    const more = has('e') ? block('kxed-sk-more') : ''
-    top = card(`<div class="kxed-sk-filters">${block('kxed-sk-input', count)}${buttons(2)}</div>${more}`, 'kxed-sk-filter-card') + `<div class="kxed-sk-toolbar">${block('kxed-sk-button')}</div>`
-  } else {
-    const bar = area === 'b' && count ? block('kxed-sk-filter', Math.min(count, MAX_BAR_FILTERS)) + buttons(1) : ''
-    top = `<div class="kxed-sk-toolbar">${bar}${search}${block('kxed-sk-button')}</div>`
-  }
+  const search = has('f') && area !== 'q' ? block('kxed-sk-search') : ''
+  const more = has('e') ? block('kxed-sk-more') : ''
+  const query = area === 'q' ? card(`<div class="kxed-sk-filters">${block('kxed-sk-input', count)}${buttons(2)}</div>${more}`, 'kxed-sk-filter-card') : ''
+  const page = has('l')
+  const controls = area === 'b' && count ? block('kxed-sk-filter', Math.min(count, MAX_BAR_FILTERS)) + buttons(1) : ''
+  const second = (page ? search : '') + controls
+  const bar = second ? `<div class="kxed-sk-toolbar kxed-table-toolbar-filters">${second}</div>` : ''
+  const tabs = has('t') ? tabStrip(4) : ''
+  const above = (page ? tabs : '') + (stats ? summary(Number(stats)) : '')
+  const toolbar = `<div class="kxed-sk-toolbar kxed-table-toolbar">${block('kxed-sk-label')}${page ? '' : search}${block('kxed-sk-button')}${bar}</div>`
   const lead = (has('k') ? block('kxed-sk-check') : '') + (has('m') ? block('kxed-sk-thumb') : '')
   const first = has('m') ? `<div class="kxed-sk-field">${block('kxed-sk-line')}${block('kxed-sk-sub')}</div>` : block('kxed-sk-cell')
   const rest = Math.max(Number(columns) - 1, 1)
   const tableHead = `<div class="kxed-sk-table-row kxed-sk-table-head">${lead}${block('kxed-sk-cell', rest + 1)}</div>`
   const tableRow = `<div class="kxed-sk-table-row">${lead}${first}${block('kxed-sk-cell', rest)}</div>`
   const modifier = `${has('k') ? ' kxed-sk-select' : ''}${has('m') ? ' kxed-sk-media' : ''}`
-  const table = `<div style="--kxed-sk-columns:${rest}">${card(tableHead + tableRow.repeat(6), `kxed-sk-table${modifier}`)}</div>`
-  const pager = `<div class="kxed-sk-pager">${block('kxed-sk-sub')}${block('kxed-sk-button', 3)}</div>`
-  return `${pageHead(heading(), has('c') ? 1 : 0)}${stats ? summary(Number(stats)) : ''}<div class="kxed-sk-list">${has('t') ? tabStrip(4) : ''}${top}${table}${pager}</div>`
+  const table = `<div style="--kxed-sk-columns:${rest}">${card((page ? '' : tabs) + tableHead + tableRow.repeat(6), `kxed-sk-table${modifier}`)}</div>`
+  const pager = `<div class="kxed-sk-pager kxed-table-pagination">${block('kxed-sk-sub')}${block('kxed-sk-button', 3)}</div>`
+  return `${pageHead(heading(), has('c') ? 1 : 0)}<div class="kxed-sk-list">${above}<div class="kxed-table-block">${toolbar}${query}${table}${pager}</div></div>`
 }
 
 // 正文形状：语法见 schema/closure/shape/mod.rs。分节、栅格与条目直接用真实组件的 class，间距、断点与卡片外观因此与页面同一份样式；tabs.css 不一定已加载，页签条自己画。
@@ -68,7 +72,7 @@ const CONTAINERS: Record<string, (steps: string, span: string, look: string) => 
   w: (count, span) => [`<div class="kxed-wizard"${styled(span)}><div class="kxed-wizard-list kxed-sk-steps">${`<div>${block('kxed-sk-dot')}${block('kxed-sk-tab')}</div>`.repeat(Math.min(Number(count), 6))}</div><div class="kxed-wizard-panel">`, '</div><div class="kxed-wizard-actions"></div></div>'],
 }
 const CONTROLS: Record<string, string> = { i: 'kxed-sk-input', a: 'kxed-sk-area', m: 'kxed-sk-upload', e: 'kxed-sk-editor', r: 'kxed-sk-rich' }
-const detailLines = card(`${cardTitle()}<div class="kxed-sk-row kxed-sk-table-head">${block('kxed-sk-cell', 4)}</div>${row.repeat(2)}`)
+const detailLines = framed(`<div class="kxed-sk-row kxed-sk-table-head">${block('kxed-sk-cell', 4)}</div>${row.repeat(2)}`)
 function leaf(code: string, noted: boolean, steps: string, look: string) {
   const span = declareSpan(steps)
   if (code === 'c') return `${section(look, span)}${sectionHead}</div>`
@@ -82,16 +86,32 @@ function leaf(code: string, noted: boolean, steps: string, look: string) {
   return `<div class="kxed-field${wide}"${styled(span)}>${block('kxed-sk-caption')}${noted ? block('kxed-sk-hint') : ''}${block(CONTROLS[code])}</div>`
 }
 
-// 栅格里没展示的分组：不占位，只让表单样式的 `:has()` 与实页一样匹配到。分组用 kxed-wizard，它没有按相邻关系写的间距规则。
+// 栅格里没展示的分组：不占位，只让表单样式的 `:has()` 与实页一样匹配到。分组用 kxed-wizard，它没有按相邻关系写的间距规则。外面多一层，因为实页上它藏在条目里，不是栅格的直接子元素。
 const HIDDEN: Record<string, string> = {
-  '!s': '<i class="kxed-wizard" style="display:none"></i>',
-  '!d': '<i class="kxed-collapse" data-kxed-surface="auto" style="display:none"></i>',
+  '!s': '<i style="display:none"><i class="kxed-wizard"></i></i>',
+  '!d': '<i style="display:none"><i class="kxed-collapse" data-kxed-surface="auto"></i></i>',
+}
+
+const TOKENS = /![sd]|([a-z])([-_~]*)(\+|[\d.]*)(?::(full|[\d.]+))?(\(\)?)?|\)/g
+
+// 顶层有两个及以上带标题的区块时，表单拆成几块，按钮进贴底的保存栏。判定与 schema/closure/shape/titled.rs 相同：栅格不算一层，分步表单不拆。
+function splits(body: string) {
+  const inside: boolean[] = []
+  let titled = 0
+  for (const [token, code, look, , , open] of body.matchAll(TOKENS)) {
+    if (token === ')') inside.pop()
+    if (!code) continue
+    if (code === 'w') return false
+    if (!inside.includes(true) && (code === 't' ? look === '' : 'sfc'.includes(code) && !/[-_]/.test(look))) titled += 1
+    if (open === '(') inside.push(code !== 'g')
+  }
+  return titled >= 2
 }
 
 function content(body: string) {
   const closers: string[] = []
   let html = ''
-  for (const [token, code, look, steps, span, open] of body.matchAll(/![sd]|([a-z])([-_~]*)(\+|[\d.]*)(?::(full|[\d.]+))?(\(\)?)?|\)/g)) {
+  for (const [token, code, look, steps, span, open] of body.matchAll(TOKENS)) {
     if (token === ')' || token in HIDDEN) {
       html += HIDDEN[token] ?? closers.pop() ?? ''
       continue
@@ -116,7 +136,8 @@ function formShape(described: string) {
   const controls = buttons ? `<div class="kxed-resource-page-actions">${block('kxed-sk-button', Math.min(Number(buttons), 3))}</div>` : ''
   const head = `<div class="kxed-sk-page-head kxed-resource-page-header">${heading()}${controls}</div>`
   const actions = `<div class="kxed-sk-form-actions kxed-resource-form-actions">${block('kxed-sk-button', 2)}</div>`
-  return `${head}${tabs ? tabStrip(Number(tabs)) : ''}<div class="kxed-resource-page-body"><div class="kxed-sk-form kxed-resource-form">${content(body)}${actions}</div></div>`
+  const [blocks, footer] = splits(body) ? [' data-kxed-blocks=""', `<div class="kxed-resource-form-footer">${actions}</div>`] : ['', actions]
+  return `${head}${tabs ? tabStrip(Number(tabs)) : ''}<div class="kxed-resource-page-body"><div class="kxed-sk-form kxed-resource-form"${blocks}>${content(body)}${footer}</div></div>`
 }
 
 const detailHead = pageHead(`<div class="kxed-sk-titled">${block('kxed-sk-title')}${block('kxed-sk-badge')}</div>`, 2)
@@ -128,18 +149,18 @@ const PAGES: Record<string, (body: string) => string | undefined> = {
 
 // 仪表盘与分析页：页头带范围切换，一排指标卡（标签、读数、对比、脚注），其后是并排的图表卡与列表卡。
 const stat = card(block('kxed-sk-label') + block('kxed-sk-value') + block('kxed-sk-sub') + block('kxed-sk-label kxed-sk-foot'), 'kxed-sk-stat')
-const chart = card(`${cardTitle(true)}${block('kxed-sk-fill')}`, 'kxed-sk-chart')
-const rows = card(`${cardTitle(true)}${row.repeat(3)}`)
+const chart = framed(block('kxed-sk-fill'), true, 'kxed-sk-chart')
+const rows = framed(row.repeat(3), true)
 
-const detailPair = grid(card(`${cardTitle()}${block('kxed-sk-fill kxed-sk-note')}`) + card(`${cardTitle()}${lines(3)}`))
+const detailPair = grid(framed(block('kxed-sk-note')) + framed(lines(3)))
 
 // 手写声明的预设：列表与表单用同一套描述，其余没有描述的页面直接画。
 const PRESETS: Record<string, string> = {
-  list: 'list/p1.6fc',
-  'list-select': 'list/p1.6fkc',
-  'list-media': 'list/p1.6fmc',
-  'list-media-select': 'list/p1.6fkmc',
-  'list-search': 'list/n0.6f',
+  list: 'list/p1.6fcl',
+  'list-select': 'list/p1.6fkcl',
+  'list-media': 'list/p1.6fmcl',
+  'list-media-select': 'list/p1.6fkmcl',
+  'list-search': 'list/n0.6fl',
   form: 'form/h(iiii)',
   'form-tabs': 'form/t4(iia)',
 }

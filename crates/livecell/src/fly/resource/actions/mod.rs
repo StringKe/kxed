@@ -2,6 +2,7 @@ mod backend;
 mod builders;
 mod bulk;
 mod column_bindings;
+mod detail_section;
 mod each;
 pub(crate) mod each_preview;
 mod execute;
@@ -88,6 +89,7 @@ pub struct ResourceAction {
     also_in_row_actions: bool,
     in_toolbar: bool,
     in_more_menu: bool,
+    detail_section: Option<String>,
     also_bulk: bool,
     visibility_rules: Vec<Closure<bool>>,
     chrome_configured: bool,
@@ -133,6 +135,7 @@ impl ResourceAction {
             also_in_row_actions: false,
             in_toolbar: false,
             in_more_menu: false,
+            detail_section: None,
             also_bulk: false,
             visibility_rules: Vec::new(),
             chrome_configured: false,

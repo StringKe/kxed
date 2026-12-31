@@ -57,9 +57,8 @@ impl<R: ResourceContract> CreatePage<R> {
         )
     }
 
-    pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
-        self.form_error = None;
-        self.pending_confirm = None;
+    /// 校验并取出提交内容；不通过时字段错误已写回表单，返回 `None`。
+    async fn submitted(&self, ctx: &mut EventCtx<'_>) -> Option<Value> {
         let validator = self
             .resource
             .validator_for(crate::fly::resource::FormScope::Create);
@@ -77,9 +76,18 @@ impl<R: ResourceContract> CreatePage<R> {
                 fields,
             )
             .await;
-            return;
+            return None;
         };
         PanelDefaults::current().normalize_json_text(&mut data);
+        Some(data)
+    }
+
+    pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
+        self.form_error = None;
+        self.pending_confirm = None;
+        let Some(data) = self.submitted(ctx).await else {
+            return;
+        };
         match self.resource.confirm_create(ctx.viewer(), &data).await {
             Ok(Some(confirm)) => {
                 self.pending_confirm = Some(PendingSaveConfirm::new(confirm, data));
@@ -104,7 +112,10 @@ impl<R: ResourceContract> CreatePage<R> {
             return;
         };
         self.form_error = None;
-        self.commit_create(pending.data, ctx).await;
+        // 确认开着时规则的结论可能已经变了，例如选项下架、时间过期。
+        if self.submitted(ctx).await.is_some() {
+            self.commit_create(pending.data, ctx).await;
+        }
     }
 
     async fn commit_create(&mut self, data: Value, ctx: &mut EventCtx<'_>) {

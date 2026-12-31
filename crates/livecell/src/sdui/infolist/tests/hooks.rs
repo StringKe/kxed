@@ -161,8 +161,8 @@ fn sdui_render_form_mounts_all_six_form_hooks_in_order_and_respects_scope() {
         "data-hook=\"actions-before\"",
         "class=\"kxed-resource-form-actions\"",
         "data-hook=\"actions-start\"",
-        "Save",
         "Cancel",
+        "Save",
         "data-hook=\"actions-end\"",
         "data-hook=\"actions-after\"",
     ];

@@ -138,6 +138,11 @@
     display: inline-flex;
     align-items: center;
     gap: var(--kxed-space-1);
+
+    /* 问号外层是行内块，自己的行框比 label 高 1px；改成弹性盒只占图标的高度，有没有问号标签行都一样高。 */
+    & > .kxed-overlay-anchor {
+      display: flex;
+    }
   }
   .kxed-field-tooltip {
     position: relative;

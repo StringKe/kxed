@@ -1,6 +1,5 @@
 import { filterFormPlugin } from '#patterns/filter-bar'
 import { formConfirm, formEffect } from '#patterns/resource-form'
-import { toolbarWrap } from '#patterns/resource-list'
 import type { KxedComponentRegistrar } from '#runtime/behavior/globals'
 import { appSwitcher } from '#shell/app-switcher'
 import { search, type SearchOptions } from '#shell/global-search'
@@ -47,7 +46,6 @@ function registerComponents(...[alpine, kxed, stack]: Parameters<KxedComponentRe
   alpine.data('kxedTabGroups', (options: TabGroupsOptions) => tabGroups(options))
   alpine.data('kxedTabsBar', () => tabsBar(kxed))
   alpine.data('kxedTopnav', () => topnav(kxed))
-  alpine.data('kxedToolbarWrap', () => toolbarWrap(kxed))
   alpine.data('kxedSearch', (options?: SearchOptions) => search(options))
   alpine.data('kxedUploadStatus', (options: UploadStatusOptions) => uploadStatus(options))
   alpine.data('kxedMarkdown', () => markdown())

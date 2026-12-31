@@ -7,6 +7,11 @@ use crate::sdui::{Assets, RenderSink, push_assets};
 pub struct Widgets {
     widgets: Vec<Box<dyn Widget>>,
     assets: Assets,
+    // 读这两项的只有 Fly 的列表页。
+    #[cfg_attr(not(feature = "fly"), allow(dead_code))]
+    page_help: Option<String>,
+    #[cfg_attr(not(feature = "fly"), allow(dead_code))]
+    page_subheading: Option<String>,
 }
 
 impl Widgets {
@@ -14,10 +19,34 @@ impl Widgets {
         Self {
             widgets: Vec::new(),
             assets: Assets::default(),
+            page_help: None,
+            page_subheading: None,
         }
     }
 
     component_asset_builders!(assets);
+
+    /// 页头标题旁问号里的说明，随这次取数结果更新。只有 `ListPage::header_widgets` 读它，空串按没有处理。
+    pub fn page_help(mut self, text: impl Into<String>) -> Self {
+        self.page_help = Some(text.into()).filter(|text| !text.is_empty());
+        self
+    }
+
+    /// 页头标题下的一行小字，盖过 `ListPage::subheading`。读取方与空串处理同 [`Self::page_help`]。
+    pub fn page_subheading(mut self, text: impl Into<String>) -> Self {
+        self.page_subheading = Some(text.into()).filter(|text| !text.is_empty());
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn current_page_help(&self) -> Option<&str> {
+        self.page_help.as_deref()
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn current_page_subheading(&self) -> Option<&str> {
+        self.page_subheading.as_deref()
+    }
 
     pub fn widget(mut self, widget: impl Widget) -> Self {
         self.widgets.push(Box::new(widget));

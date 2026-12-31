@@ -1,6 +1,5 @@
 //! GaugeChart：单值仪表盘，支持 180° 半圆与 270° 三分之四表盘、阈值分段着色、进度弧或指针指示，由 Apache ECharts 6.1.0 渲染。
 
-use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::chart::option::stable_chart_id;
 use crate::sdui::widgets::chart::render::{gauge_payload, render_echarts_island};
@@ -8,6 +7,7 @@ use crate::sdui::widgets::chart::{ChartRenderer, ChartTheme};
 use crate::sdui::widgets::color::color_variable;
 use crate::sdui::widgets::length::css_length;
 use crate::sdui::widgets::{Widget, WidgetChrome, svg_number};
+use crate::sdui::{Icon, RenderSink};
 use serde_json::{Value, json};
 
 const DEFAULT_GAUGE_HEIGHT: &str = "220px";
@@ -89,7 +89,7 @@ pub struct GaugeChart {
 impl GaugeChart {
     pub fn make(value: impl IntoClosure<f64>) -> Self {
         Self {
-            chrome: WidgetChrome::new(),
+            chrome: WidgetChrome::new().default_icon(Icon::Activity),
             id: None,
             value: value.into_closure(),
             min: 0.0,

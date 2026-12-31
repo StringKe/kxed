@@ -13,6 +13,11 @@
     --kxed-control-height-compact-md: 1.875rem;
     --kxed-control-height-compact-lg: 2.125rem;
     --kxed-control-height-compact-xl: 2.5rem;
+    /* 区块容器：灰底外框的圆角、白面板四周露出的灰边、标题带高（只有标题与带控件两档）。白面板的圆角加上灰边就是外框圆角。 */
+    --kxed-block-inset: var(--kxed-space-1);
+    --kxed-block-radius: calc(var(--kxed-radius-md) + var(--kxed-block-inset));
+    --kxed-block-header-height: 2.75rem;
+    --kxed-block-toolbar-height: 3.25rem;
     --kxed-table-pad-x-md: 0.625rem;
     --kxed-table-pad-y-md: 0.4375rem;
     --kxed-button-px-xs: 0.875rem;
@@ -174,9 +179,21 @@
     --kxed-stat-value-size: 1.875rem;
     /* shortcut: 加粗等宽数字与大写币种代码的单字符宽度估值（相对字号），换更宽的字体要跟着调。 */
     --kxed-stat-char-width: 0.65;
+    --kxed-stat-value-compact-size: 1.5rem;
+    --kxed-stat-amount-size: 1.125rem;
+    --kxed-stat-amount-min-size: 0.875rem;
     --kxed-stat-affix-font-size: 0.65em;
+    --kxed-stat-affix-compact-size: 1rem;
+    /* 后台外壳的指标卡另取的两个值：放大的单位字号与更窄的栅格最小列宽。 */
+    --kxed-stat-affix-large-size: 1.25rem;
+    --kxed-stat-grid-compact-min: 11rem;
     --kxed-stat-icon-size: 2.875rem;
     --kxed-stat-diff-gap: 0.1875rem;
+    /* 卡内宽窄于它（约等于卡宽 200px）时去掉图标块、缩小数字。 */
+    --kxed-stat-compact-width: 10.375rem;
+    --kxed-stat-chip-height: 1.5rem;
+    --kxed-stat-chart-height: 2.5rem;
+    --kxed-stat-muted: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
     --kxed-timeline-title-gap: 0.3125rem;
     --kxed-thumb-size-sm: 2.75rem;
     --kxed-thumb-size-md: 4.5rem;

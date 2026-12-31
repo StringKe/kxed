@@ -4,7 +4,7 @@ use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::value::cell_text;
+use crate::sdui::value::{cell_text, css_color};
 use crate::sdui::{RenderSink, push_style};
 use serde_json::Value;
 
@@ -12,14 +12,27 @@ use serde_json::Value;
 pub struct ListEntry {
     entry: Entry,
     limit: Option<usize>,
+    item_color: Option<ItemColor>,
 }
+
+type ItemColor = Box<dyn Fn(&Value, &ClosureCtx<'_>) -> String + Send + Sync>;
 
 impl ListEntry {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             entry: Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE),
             limit: None,
+            item_color: None,
         }
+    }
+
+    /// 按条目原值给胶囊文字前加色点；不是 `#hex` 或颜色名的返回值不画。
+    pub fn item_color(
+        mut self,
+        color: impl Fn(&Value, &ClosureCtx<'_>) -> String + Send + Sync + 'static,
+    ) -> Self {
+        self.item_color = Some(Box::new(color));
+        self
     }
 
     /// 最多渲染这么多项，其余折成一个 `+N` badge。
@@ -46,8 +59,20 @@ impl InfolistEntry for ListEntry {
         let folded = (shown < items.len()).then(|| format!("+{}", items.len() - shown));
         sink.render(crate::view! {
             <ul class={list_class}>
-                @for (idx, item) in items[..shown].iter().enumerate() key=idx {
-                    <li class="kxed-badge" data-variant="light">{item}</li>
+                @for (idx, (item, raw)) in items[..shown].iter().enumerate() key=idx {
+                    @let dot = self
+                        .item_color
+                        .as_ref()
+                        .map(|color| color(raw, prepared.ctx()))
+                        .and_then(|value| css_color(&value).map(|color| color.to_string()));
+                    @if let Some(dot) = &dot {
+                        <li class="kxed-badge" data-variant="dot">
+                            <span class="kxed-badge-dot" style=format!("--kxed-badge-dot-color:{dot}") aria-hidden="true"></span>
+                            {item.as_str()}
+                        </li>
+                    } else {
+                        <li class="kxed-badge" data-variant="light">{item.as_str()}</li>
+                    }
                 }
                 @if let Some(folded) = &folded {
                     <li class="kxed-badge" data-variant="light">{folded}</li>
@@ -59,22 +84,17 @@ impl InfolistEntry for ListEntry {
 }
 
 /// 空项在展开时丢弃：数组里的 null 会文本化成空串，留着只会渲染出一个空药丸。
-fn items(value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Vec<String> {
-    match value {
-        Some(Value::Array(values)) => values
-            .iter()
-            .map(|item| item_text(Some(item), ctx))
-            .filter(|item| !item.is_empty())
-            .collect(),
-        other => {
-            let text = item_text(other, ctx);
-            if text.is_empty() {
-                Vec::new()
-            } else {
-                vec![text]
-            }
-        }
-    }
+fn items<'a>(value: Option<&'a Value>, ctx: &ClosureCtx<'_>) -> Vec<(String, &'a Value)> {
+    let values = match value {
+        Some(Value::Array(values)) => values.as_slice(),
+        Some(other) => std::slice::from_ref(other),
+        None => &[],
+    };
+    values
+        .iter()
+        .map(|item| (item_text(Some(item), ctx), item))
+        .filter(|(text, _)| !text.is_empty())
+        .collect()
 }
 
 fn item_text(value: Option<&Value>, ctx: &ClosureCtx<'_>) -> String {
@@ -94,6 +114,25 @@ mod tests {
     use crate::sdui::infolist::Infolist;
     use crate::sdui::schema::ClosureCtx;
     use serde_json::json;
+
+    #[test]
+    fn item_color_draws_only_whitelisted_dots() {
+        let record = json!({"tags": ["Slots", "Cards"]});
+        let infolist =
+            Infolist::make(record).entry(ListEntry::make("tags").item_color(|item, _| {
+                match item.as_str() {
+                    Some("Slots") => "#ffda80".to_string(),
+                    _ => "red;position:fixed".to_string(),
+                }
+            }));
+        let html = infolist.render_schema_to_string(&ClosureCtx::empty());
+        assert!(
+            html.contains("style=\"--kxed-badge-dot-color:#ffda80\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("kxed-badge-dot\"").count(), 1, "{html}");
+        assert!(!html.contains("position:fixed"), "{html}");
+    }
 
     #[test]
     fn renders_boolean_list_items_in_locale() {

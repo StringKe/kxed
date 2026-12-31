@@ -18,8 +18,8 @@ pub use types::{ChartRenderer, ChartSeries, ChartTheme};
 use super::Widget;
 use super::chrome::WidgetChrome;
 use super::length::css_length;
-use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::{Icon, RenderSink};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -72,6 +72,17 @@ impl ChartKind {
         matches!(self, Self::Bar | Self::Area)
     }
 
+    const fn icon(self) -> Icon {
+        match self {
+            Self::Line | Self::Area => Icon::TrendingUp,
+            Self::Bar | Self::Boxplot => Icon::BarChart,
+            Self::Doughnut | Self::Pie => Icon::PieChart,
+            Self::Funnel => Icon::Filter,
+            Self::Heatmap => Icon::Grid,
+            Self::Sankey | Self::Scatter | Self::Custom => Icon::Activity,
+        }
+    }
+
     pub(crate) const fn slug(self) -> &'static str {
         match self {
             Self::Bar => "bar",
@@ -122,7 +133,7 @@ pub struct ChartWidget {
 impl ChartWidget {
     pub fn make(kind: ChartKind) -> Self {
         Self {
-            chrome: WidgetChrome::new(),
+            chrome: WidgetChrome::new().default_icon(kind.icon()),
             id: None,
             kind,
             series: Vec::new(),

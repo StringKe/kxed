@@ -157,9 +157,9 @@ impl super::Repeater {
                 }
             }
             super::RepeaterLayout::Stacked => {
-                self.item_schema().get(&item_ctx).render(&item_ctx, sink);
+                self.render_item_fields(self.item_schema(), &item_ctx, sink);
                 for item in &self.items {
-                    item.schema.get(&item_ctx).render(&item_ctx, sink);
+                    self.render_item_fields(&item.schema, &item_ctx, sink);
                 }
             }
         });
@@ -198,7 +198,7 @@ impl super::Repeater {
                 for (index, item) in items.iter().enumerate() {
                     let scope = format!("{}.{index}", prepared.name);
                     let item_ctx = self.field.lock_items(&ctx, ctx.for_scope(&scope));
-                    item.schema.get(&item_ctx).render(&item_ctx, sink);
+                    self.render_item_fields(&item.schema, &item_ctx, sink);
                 }
             }
         }

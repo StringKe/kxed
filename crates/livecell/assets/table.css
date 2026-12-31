@@ -1,0 +1,444 @@
+@layer foundation, components, patterns, shell;
+
+/* 后台外壳的表格样式，与同目录的 block.css、stat.css 共用作用域 :where(.kxed-fly)：外壳外的基础表格保持自己的默认外观，也不加特异度。能靠基础变量换的取值都在这里重新赋值，其余才写规则。 */
+@layer patterns {
+  /* 默认密度：数据行 48，两行文字 56，表头 40。表头与合计行同数据行一样是白底，合计行只靠加粗区分，组名靠分隔线分组。 */
+  :where(.kxed-fly) {
+    --kxed-table-pad-x-md: 1rem;
+    --kxed-table-pad-y-md: 0.5rem;
+    --kxed-table-row-height-md: 3rem;
+    --kxed-table-head-height-md: var(--kxed-row-height-default);
+    --kxed-table-head-bg: var(--kxed-surface);
+    --kxed-table-head-color: var(--kxed-muted-strong);
+    --kxed-table-group-head-bg: var(--kxed-surface);
+    --kxed-table-group-head-color: var(--kxed-text);
+    --kxed-table-summary-bg: var(--kxed-surface);
+  }
+
+  /* 行高是下限：单行内容按它排，两行文字由内边距撑高。large 比 middle 高一档，small 与 compact 只看内边距。 */
+  :where(.kxed-fly) .kxed-table {
+    --kxed-table-row-height: auto;
+    --kxed-table-head-height: auto;
+    /* 前导列宽等于默认密度的左右留白加一个勾选框，空表与有数据时才同宽。 */
+    --kxed-table-lead: calc(2 * var(--kxed-table-pad-x-md) + var(--kxed-check-size-sm));
+
+    &[data-density="middle"] {
+      --kxed-table-row-height: var(--kxed-table-row-height-md);
+      --kxed-table-head-height: var(--kxed-table-head-height-md);
+    }
+    &[data-density="large"] {
+      --kxed-table-row-height: calc(var(--kxed-table-row-height-md) + var(--kxed-space-2));
+      --kxed-table-head-height: calc(var(--kxed-table-head-height-md) + var(--kxed-space-2));
+    }
+
+    & :is(.kxed-table-cell, .kxed-table-summary-cell) {
+      height: var(--kxed-table-row-height);
+    }
+    & .kxed-table-header-cell {
+      height: var(--kxed-table-head-height);
+    }
+
+    /* 多币种金额一种一行，合计行也是，几列金额并排时表格才放得下。 */
+    & :is(.kxed-multi-money > .kxed-money-value, .kxed-table-summary-part) {
+      display: block;
+      white-space: nowrap;
+    }
+    & .kxed-table-summary-separator {
+      display: none;
+    }
+
+    /* 能排序的列一直显示双箭头，正在排序的列连列名一起变色。 */
+    & .kxed-table-sort::after {
+      opacity: 1;
+    }
+    /* 箭头画进表头格末尾侧的留白，不占列宽，右对齐列的文字仍与数值对齐。紧凑的两档留白放不下，箭头照常占位。 */
+    &:is([data-density="middle"], [data-density="large"]) .kxed-table-sort {
+      flex-direction: row;
+      gap: calc(var(--kxed-space-1) / 2);
+
+      &::after {
+        margin-inline-end: calc(-1 * (var(--kxed-dot-size-lg) + var(--kxed-space-1) / 2));
+      }
+    }
+    & .kxed-table-header-cell:is([aria-sort="ascending"], [aria-sort="descending"]) > .kxed-table-sort {
+      color: var(--kxed-primary-text);
+    }
+
+    /* 空表的列宽按容器均分，长列名折行。不换行的列把声明写在行内样式里，要压过它。 */
+    &:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) .kxed-table-header-cell {
+      overflow: visible;
+      white-space: normal !important;
+      overflow-wrap: anywhere !important;
+    }
+  }
+
+  /* 组名那一行比列名矮一档。 */
+  :where(.kxed-fly) .kxed-table-head :is(.kxed-table-column-group, .kxed-table-group-col, .kxed-table-header-group, .kxed-table-header-cell[colspan]) {
+    height: var(--kxed-row-height-dense);
+    padding-block: var(--kxed-space-1);
+  }
+
+  /* 部件里的明细表与主表格同一套行高与留白。 */
+  :where(.kxed-fly) {
+    & .kxed-table-widget-th {
+      height: var(--kxed-table-head-height-md);
+      padding-inline: var(--kxed-table-pad-x-md);
+    }
+    & .kxed-table-widget-td {
+      height: var(--kxed-table-row-height-md);
+      padding: var(--kxed-table-pad-y-md) var(--kxed-table-pad-x-md);
+    }
+  }
+
+  /* 标题带：第一行是标题、搜索与末尾侧的操作，筛选行在第二行。 */
+  :where(.kxed-fly) {
+    & .kxed-table-toolbar {
+      align-items: center;
+      gap: var(--kxed-space-2);
+    }
+    & :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-table-toolbar-filters) {
+      align-items: center;
+    }
+    & .kxed-table-toolbar-search {
+      flex: 0 1 auto;
+    }
+    & .kxed-table-search-wrap {
+      flex: 0 1 auto;
+      width: 20rem;
+      max-width: 100%;
+    }
+    /* 灰底上的主色文字取深一档，对比才够 4.5:1。 */
+    & .kxed-table-toolbar-filters {
+      --kxed-primary-text: var(--kxed-primary-light-color);
+    }
+
+    & .kxed-table-heading {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-2);
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--kxed-bright);
+      font-size: var(--kxed-font-size-sm);
+      font-weight: var(--kxed-font-weight-medium);
+      line-height: var(--kxed-line-height-sm);
+      overflow-wrap: anywhere;
+    }
+    & .kxed-table-heading-icon {
+      display: inline-flex;
+      flex: none;
+      color: var(--kxed-muted);
+
+      > svg {
+        width: var(--kxed-icon-size-md);
+        height: var(--kxed-icon-size-md);
+      }
+    }
+
+    /* 页签排在白面板最上面，紧贴表头。 */
+    & .kxed-table-panel > .kxed-table-tabs {
+      align-items: flex-end;
+      min-height: var(--kxed-block-header-height);
+      margin-block-end: 0;
+      padding-inline: var(--kxed-space-1);
+    }
+
+    & .kxed-table-pagination {
+      padding-block-start: 0;
+    }
+  }
+
+  /* 部件之上的筛选行（报表页）自成一块灰底；上下各补 4px，与页签和卡片相距 16px。 */
+  :where(.kxed-fly) .kxed-table-wrap > .kxed-table-toolbar {
+    --kxed-primary-text: var(--kxed-primary-light-color);
+    margin-block: var(--kxed-space-1);
+    border-radius: var(--kxed-block-radius);
+    padding: var(--kxed-space-2);
+    background: var(--kxed-block-bg);
+  }
+
+  /* 筛选框均分一行，窄于 8rem 才折行。 */
+  @media (width >= 36rem) {
+    :where(.kxed-fly) .kxed-table-wrap > .kxed-table-toolbar {
+      & .kxed-bar-filter {
+        flex: 1 1 100%;
+      }
+      & .kxed-bar-filter-fields > .kxed-field {
+        flex: 1 1 8rem;
+        min-width: 8rem;
+      }
+    }
+  }
+
+  /* 白面板在灰底上的排法：表格自己是最外层容器，或者独占一个分节、部件、关联区块的正文而直接落在它们的灰底上。宿主名单放进 :where，不抬高特异度。 */
+  :where(.kxed-fly)
+    .kxed-table-block:where(
+      :not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard), .kxed-widget:not([data-kxed-bare]), .kxed-table) *),
+      :is(.kxed-section-body, .kxed-widget-body) > .kxed-table-wrap:only-child > *
+    ):where(:not(:is(.kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard), .kxed-table, :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"]) .kxed-section) *)) {
+    --kxed-table-border: 1px solid var(--kxed-divider);
+    --kxed-table-radius: var(--kxed-radius-md);
+    --kxed-table-inner-radius: var(--kxed-radius-md-inner);
+    --kxed-table-frame-bg: var(--kxed-surface);
+    gap: var(--kxed-block-inset);
+
+    /* 下内边距让出容器的行距，标题带到白面板仍是上下对称的一整条。 */
+    & > .kxed-table-toolbar {
+      --kxed-muted: var(--kxed-muted-strong);
+      align-content: center;
+      min-height: calc(var(--kxed-block-header-height) - var(--kxed-block-inset));
+      padding: var(--kxed-space-2) var(--kxed-space-3) calc(var(--kxed-space-2) - var(--kxed-block-inset));
+
+      &:has(> .kxed-table-toolbar-filters) {
+        padding-block-end: calc(var(--kxed-space-3) - var(--kxed-block-inset));
+      }
+
+      /* 标题独占一行时（下面接筛选行，或在手机上）也有整条标题带那么高。 */
+      & > .kxed-table-heading {
+        min-height: calc(var(--kxed-block-header-height) - 2 * var(--kxed-space-2));
+        margin-inline-start: var(--kxed-space-1);
+      }
+
+      /* 页签占标题的位置时贴着白面板的上沿，文字与标题同列，外观同关联子表的页签带。负外边距抵掉工具条的内边距与容器的行距。 */
+      & > .kxed-table-toolbar-tabs {
+        margin-block-end: calc(-1 * var(--kxed-space-2));
+        margin-inline-start: calc(-1 * var(--kxed-space-3));
+
+        & > .kxed-tab-list {
+          box-shadow: none;
+        }
+      }
+
+      /* 手机上操作另起一行，页签下面不是白面板，画出整条底线。 */
+      @media (width < 36rem) {
+        & > .kxed-table-toolbar-tabs:not(:last-child) {
+          margin-block-end: 0;
+          margin-inline-end: calc(-1 * var(--kxed-space-3));
+
+          & > .kxed-tab-list {
+            box-shadow: var(--kxed-tab-rule);
+          }
+        }
+      }
+    }
+
+    & > .kxed-table-pagination {
+      --kxed-muted: var(--kxed-muted-strong);
+      min-height: var(--kxed-block-toolbar-height);
+      padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-2) var(--kxed-space-4);
+    }
+  }
+
+  /* 灰底只画一层：最外层的表格自己画，其余由外面的容器画。 */
+  :where(.kxed-fly)
+    .kxed-table-block:where(
+      :not(
+        :is(
+            [data-kxed-surface="card"],
+            [data-kxed-surface="filled"],
+            [data-kxed-surface="separated"],
+            [data-kxed-surface="auto"],
+            .kxed-builder-block,
+            .kxed-repeater-item,
+            .kxed-modal-body,
+            .kxed-drawer-body,
+            .kxed-resource-form:has(> .kxed-wizard),
+            .kxed-widget:not([data-kxed-bare]),
+            .kxed-table,
+            .kxed-view-relation-block
+          )
+          *
+      )
+    ) {
+    border-radius: var(--kxed-block-radius);
+    padding: var(--kxed-block-inset);
+    background: var(--kxed-block-bg);
+
+    &:has(> .kxed-table-toolbar) {
+      padding-block-start: 0;
+    }
+  }
+
+  /* 宽屏用不到的「筛选」键是标题带里唯一的内容时，这条带子不占高度。 */
+  @media (width >= 36rem) {
+    :where(.kxed-fly) .kxed-table-block > .kxed-table-toolbar:has(> .kxed-table-toolbar-search:only-child > .kxed-query-filter-trigger:only-child) {
+      min-height: 0;
+      padding-block: 0;
+    }
+  }
+
+  @media (width < 36rem) {
+    /* 手机上标题自己一行，搜索框与收成图标的「筛选」键占满下一行，其余操作再另起一行，占位文字才放得下。 */
+    :where(.kxed-fly) {
+      & .kxed-table-toolbar > .kxed-table-heading {
+        flex-basis: 100%;
+      }
+      & .kxed-table-toolbar-search:has(> .kxed-table-search-wrap) {
+        flex: 1 1 8rem;
+      }
+      & .kxed-table-toolbar-search > .kxed-table-search-wrap {
+        flex: 1 1 auto;
+        width: 8rem;
+      }
+      & .kxed-table-toolbar:has(> .kxed-table-toolbar-search > .kxed-table-search-wrap) {
+        & > .kxed-table-toolbar-options {
+          flex: 1 0 100%;
+        }
+        & .kxed-bar-filter-advanced-trigger {
+          --kxed-button-px: var(--kxed-space-2);
+          position: relative;
+          justify-content: center;
+          min-width: var(--kxed-button-height);
+
+          /* 文字只给读屏器，已生效的条数仍显示在图标旁。 */
+          & > .kxed-bar-filter-narrow:not(.kxed-query-filter-count) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+          }
+        }
+      }
+    }
+
+    /* 堆叠的表格不提供列设置，标题带里只有它时整条不占高度。 */
+    :where(.kxed-fly) .kxed-table-block:has(> .kxed-table-panel > .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar:has(> .kxed-table-toolbar-options:only-child > .kxed-table-column-toggle:only-child) {
+      min-height: 0;
+      padding-block: 0;
+    }
+
+    /* 每条记录自己是白面板，外层不再画框。 */
+    :where(.kxed-fly) .kxed-table-panel:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) {
+      border: 0;
+      background: none;
+
+      & > .kxed-table-tabs {
+        --kxed-muted: var(--kxed-muted-strong);
+        margin-block-end: var(--kxed-block-inset);
+      }
+    }
+
+    :where(.kxed-fly) .kxed-table[data-stack="narrow"] {
+      --kxed-table-row-height: auto;
+      --kxed-table-head-height: auto;
+      background: none;
+
+      & > .kxed-table-head > .kxed-table-row {
+        gap: var(--kxed-space-2);
+        border: 0;
+        padding: var(--kxed-space-1) var(--kxed-space-3) var(--kxed-space-3);
+      }
+
+      /* 表头在这里只剩排序入口，画成按钮并一直显示箭头，才看得出能点。 */
+      & > .kxed-table-head .kxed-table-sort {
+        flex-direction: row;
+        gap: var(--kxed-space-1);
+        border: 1px solid var(--kxed-border);
+        border-radius: var(--kxed-radius);
+        padding-inline: var(--kxed-space-3);
+        background: var(--kxed-surface);
+
+        &::after {
+          margin-inline-end: 0;
+        }
+      }
+
+      & > :is(tbody, tfoot) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--kxed-block-inset);
+      }
+      & > tfoot {
+        margin-block-start: var(--kxed-block-inset);
+      }
+      & > :is(tbody, tfoot) > :is(.kxed-table-row, .kxed-table-summary) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--kxed-space-2);
+        border: 1px solid var(--kxed-divider);
+        border-radius: var(--kxed-radius-md);
+        /* 标题排到最前后，焦点与朗读顺序跟着画面走。宽屏要按列对齐，标题在 HTML 里只能留在原列。 */
+        reading-flow: grid-order;
+      }
+      & .kxed-table-summary {
+        display: grid;
+        padding: var(--kxed-space-3) var(--kxed-space-4);
+      }
+      & [data-stack-title] {
+        order: -1;
+      }
+      /* 这一行没有可用的操作时，不留分隔线与空白行。 */
+      & .kxed-table-cell:has(> .kxed-table-row-actions):not(:has(> .kxed-table-row-actions > *)) {
+        display: none;
+      }
+      /* 分组标题直接落在灰底上，展开内容是跟在记录后面的又一张白面板。 */
+      & > tbody > .kxed-table-group-header > th {
+        display: block;
+        border: 0;
+        background: none;
+      }
+      & > tbody > .kxed-table-expanded-row {
+        border: 1px solid var(--kxed-divider);
+        border-radius: var(--kxed-radius-md);
+        background: var(--kxed-surface);
+
+        & > .kxed-table-expanded-cell {
+          display: block;
+          border: 0;
+          background: none;
+        }
+      }
+
+      /* 每列一行，列名在左取值在右。列名用浮动排在左侧：取值里可能混排文字、徽标与说明行，弹性布局会把它们拆成并排的几段。通栏的可编辑控件自然落到列名下一行。 */
+      & :is(.kxed-table-cell, .kxed-table-summary-cell)[data-label]:not([data-stack-title]) {
+        --kxed-table-stack-align: end;
+
+        &::before {
+          float: inline-start;
+          margin-inline-end: var(--kxed-space-4);
+          line-height: calc(var(--kxed-font-size-sm) * var(--kxed-line-height-md));
+        }
+      }
+
+      /* 合计行与记录同一种卡片。列的宽度、对齐与不换行写在行内样式里，这里要压过它们。 */
+      & .kxed-table-summary-cell {
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto;
+        border: 0;
+        padding: 0;
+        text-align: var(--kxed-table-stack-align, start) !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+
+        &:empty {
+          display: none;
+        }
+        &[data-label]::before {
+          content: attr(data-label);
+          color: var(--kxed-table-head-color);
+          font-size: var(--kxed-font-size-xs);
+          font-weight: var(--kxed-font-weight-regular);
+        }
+        &[data-stack-title] {
+          font-size: var(--kxed-font-size-md);
+          line-height: var(--kxed-line-height-md);
+        }
+      }
+    }
+
+    /* 部件里的明细表排成卡片时，行高与留白交给整张卡片。 */
+    :where(.kxed-fly) .kxed-table-widget[data-stack="narrow"] {
+      & tr {
+        padding: var(--kxed-space-3) var(--kxed-space-4);
+      }
+      & tbody > tr:last-child {
+        border-bottom: 0;
+      }
+      & .kxed-table-widget-td {
+        height: auto;
+        padding: 0;
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 //! 单条记录「修改记录」子表的条目格式化与变更摘要：复用 `AuditLogPresenter` 解析操作者、动作文案与字段变更。
 
-use crate::fly::ops::{AuditLogPresenter, AuditLogRecord};
+use crate::fly::ops::{AuditLogPresenter, AuditLogRecord, audit_change_view};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -57,13 +57,19 @@ pub(super) fn format_record(
             }
         }
     }
-    let relabeled = presenter.map_or_else(
-        || entry.changes.clone(),
-        |p| p.relabel_changes(&entry.changes),
-    );
-    let changes_pretty =
-        serde_json::to_string_pretty(&relabeled).unwrap_or_else(|_| relabeled.to_string());
-    let changes_summary = summarize_changes(&relabeled);
+    let change = audit_change_view(presenter, &entry.entity, &entry.changes, &HashMap::new());
+    let changes_summary = summarize_changes(&change.labelled);
+    let redacted_summary = entry
+        .changes
+        .get("redacted")
+        .and_then(Value::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
     json!({
         "id": entry.id.to_string(),
         "created_at": entry.created_at,
@@ -79,7 +85,10 @@ pub(super) fn format_record(
         "actor_label": actor_label,
         "extras": extras,
         "changes": entry.changes,
-        "changes_pretty": changes_pretty,
+        "changes_pretty": change.changes_pretty,
+        "change_rows": change.rows,
+        "change_compared": change.compared,
+        "redacted_summary": redacted_summary,
         "changes_summary": changes_summary,
     })
 }

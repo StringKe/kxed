@@ -20,8 +20,8 @@ async fn an_empty_list_without_filters_keeps_the_table_and_header_create() {
     for class in ["class=\"kxed-table-scroll\"", "class=\"kxed-table\""] {
         let tag = html.split('<').find(|tag| tag.contains(class));
         assert!(
-            tag.is_some_and(|tag| tag.contains("aria-label=\"Notes\"")),
-            "没有 caption 时表格取页头标题作名称：{html}"
+            tag.is_some_and(|tag| tag.contains("aria-label=\"All Notes\"")),
+            "没有 caption 时表格取标题带的标题作名称：{html}"
         );
     }
     assert!(html.contains("data-state=\"empty\""), "{html}");

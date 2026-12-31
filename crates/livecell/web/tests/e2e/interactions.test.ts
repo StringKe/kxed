@@ -108,7 +108,7 @@ it('服务错误停留在提交区上方，不另发通知重复', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('First note')
     await page.locator('button[data-livecell-click="$resource.save"]').click()
-    const alert = page.locator('.kxed-resource-form > .kxed-alert[role="alert"]')
+    const alert = page.locator('.kxed-resource-form .kxed-alert[role="alert"]')
     await alert.waitFor()
     expect(await alert.textContent()).toMatch(/already exists/)
     expect(await page.locator('.kxed-notification').count()).toBe(0)

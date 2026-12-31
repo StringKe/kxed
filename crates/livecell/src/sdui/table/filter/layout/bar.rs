@@ -150,9 +150,6 @@ fn write_bar(
     // 没有基础筛选时栏里只剩高级入口，「重置」在面板底部。
     let has_fields = !filters.basic.is_empty();
     let actions_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        if has_fields {
-            write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
-        }
         if has_drawer {
             write_drawer_trigger(area, adv_active, filters.advanced.is_empty(), s);
         }
@@ -162,6 +159,9 @@ fn write_bar(
             && let Some(search) = area.advanced_search
         {
             modal::render(area, search, s);
+        }
+        if has_fields {
+            write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
         }
     });
     sink.render(crate::view! {

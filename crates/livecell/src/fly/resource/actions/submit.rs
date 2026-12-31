@@ -260,13 +260,18 @@ pub(crate) fn apply_action_call_error(
 ) {
     let message = error.localized_message(&ctx);
     match error.field() {
-        Some(field) => add_field_errors(
-            ctx,
-            error,
-            |name: &str| modal_field(key, name),
-            field,
-            message,
-        ),
+        Some(field) => {
+            add_field_errors(
+                ctx,
+                error,
+                |name: &str| modal_field(key, name),
+                field,
+                message.clone(),
+            );
+            if error.has_page_notice() {
+                ctx.add_error(modal_scope(key), message);
+            }
+        }
         None => ctx.add_error(modal_scope(key), message),
     }
     if force_notify || !action.modal_shows(error) {

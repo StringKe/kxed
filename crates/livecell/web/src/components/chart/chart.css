@@ -12,6 +12,14 @@
     width: 100%;
     height: 100%;
     min-height: inherit;
+
+    /* 图例换行或类目名折行时由驱动写入多占的高度，容器跟着长高。 */
+    &[data-kxed-chart-grown] {
+      height: calc(var(--kxed-island-height, var(--kxed-skeleton-chart-height)) + var(--kxed-chart-extra));
+    }
+  }
+  .kxed-island:has(> .kxed-island-mount > .kxed-chart-canvas[data-kxed-chart-grown]) {
+    height: auto;
   }
 
   .kxed-chart-empty {
@@ -35,8 +43,31 @@
     line-height: var(--kxed-line-height-sm);
 
     > summary {
+      display: flex;
+      align-items: center;
+      gap: var(--kxed-space-1);
+      width: fit-content;
       cursor: pointer;
       color: var(--kxed-muted);
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+      > svg {
+        flex: none;
+        transition: rotate var(--kxed-duration-mid) ease;
+
+        &:dir(rtl) {
+          scale: -1 1;
+        }
+      }
+    }
+    &[open] > summary > svg {
+      rotate: 90deg;
+
+      &:dir(rtl) {
+        rotate: -90deg;
+      }
     }
 
     :is(summary, button, .kxed-chart-data-scroll):focus-visible {

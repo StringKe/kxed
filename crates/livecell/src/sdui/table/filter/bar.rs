@@ -87,7 +87,7 @@ impl FilterBar {
         with_visible_count(count: usize) => visible_count = count;
         with_columns(columns: u8) => columns = Some(columns);
         with_active_chips(active: bool) => active_chips = active;
-        /// 挂接业务高级搜索表单（操作区渲染「高级搜索」入口，点击弹出居中宽表单弹窗）。
+        /// 挂接业务高级搜索表单（操作区渲染「高级筛选」入口，点击弹出居中宽表单弹窗）。
         advanced_search(search: AdvancedSearch) => advanced_search = Some(search);
         texts(texts: FilterTexts) => texts = Some(texts);
     }

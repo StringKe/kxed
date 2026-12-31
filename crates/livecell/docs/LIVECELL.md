@@ -168,7 +168,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | 组件 | 用途 |
 | --- | --- |
 | `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层、弹窗与抽屉的开合、焦点归还及 Tab 陷阱。模态层打开时停用背景（`inert`），根上写 `data-kxed-open`，样式据此锁定背景滚动。`kxedPicker` 的额外行为见表后 |
-| `kxedFormConfirm` | 保存前确认框：出现即打开，取消、Escape 与点遮罩都等于点取消按钮 |
+| `kxedFormConfirm` | 保存前的确认弹窗或气泡：出现即打开，取消、Escape、点遮罩与点气泡外面都等于点取消按钮。气泡按前一个元素（提交按钮）定位，不停用背景 |
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择。`kxedSearch` 提供 `first()`、`last()`、`activeId()`，供 `aria-activedescendant` 绑定 |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` / `kxedTabGroups` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头、页签按组筛选 |
 | `kxedTabs` / `kxedCollectionItem` / `kxedFold` / `kxedAlert` | 不分组的页签切换、Repeater 与 Builder 条目折叠、折叠分节与面板把开合写进字段、页内提示关闭 |

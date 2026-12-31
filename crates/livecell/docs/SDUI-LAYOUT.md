@@ -46,21 +46,38 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | `Surface` | 中文 | 外观 |
 |---|---|---|
-| `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色与内边距，无阴影 |
+| `Card` | 卡片 | 分隔线色描边、md 圆角、`--kxed-surface` 底色与内边距，无阴影。Fly 后台里最外层的 `Section` 与 `Tabs` 画成[灰底区块](#灰底区块) |
 | `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
 | `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
 | `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled`、`separated`、`auto` 容器，或可编辑列表的条目、弹窗与抽屉正文、分步表单里按 `Plain` 渲染 |
 | `Separated` | 分块 | 只用于 `Collapse`，每个面板单独成块；其他容器上没有描边与底色 |
 
+#### 灰底区块
+
+在 Fly 后台里，最外层的 `Section` 与 `Tabs`（`Auto` 或 `Card`）、独立的 `Table`、仪表盘部件和详情页的关联子表画成灰底区块：外框是 `--kxed-block-bg` 灰底、圆角 12，标题、页签条、工具条、页脚与分页条直接落在灰底上，正文是白面板。后台之外单独使用这些组件时，外观是上表的基础样式。颜色与尺寸在哪里改见[后台外观层](SDUI-DESIGN.md#后台外观层)。
+
+- 灰底只有一层。区块里再放 `Table` 或 `Section` 时，里层不再画灰底；放进卡片、弹窗、抽屉、分步表单和可编辑列表的条目时也不画。
+- `Section` 的正文全是子 `Section` 或部件（如 `ChartWidget`）时，每个各是一张白面板，之间隔 4px，详情页一组信息要分几块、[一个标题下并排几张图](SDUI-CHARTS.md#一个标题下并排几张图)时这样写。它们要直接放在正文里，或用 `Section::columns(n)` 排列；中间隔了 `Grid`、`Split` 时仍是同一张白面板。
+- `Section` 或部件的正文只有一张表时，表格贴满白面板，不再加内边距。
+- `Tabs` 的页签条占标题带的位置，每个面板是一张白面板。`compact()` 的页签和写了 `label` 的页签算一个字段，不画灰底。
+- 整页表单（新建、编辑与设置页）按顶层带标题的区块数排：
+  - 没有或只有一个时，整张表单是一块灰底，取消、保存所在的底栏是最下面的一条，没有底栏的只读表单底部只留 4px 灰边。只有字段时，全部字段合成一张白面板。分节外的字段直接落在灰底上，与分节里的字段同列；想让它们也在白面板里，就放进一个 `Section`。
+  - 两个及以上时，每个区块各是一块灰底，间距 16，表单本身不铺灰底，底栏改为[贴底的保存栏](FLY-DESIGN.md#新建与编辑页)。表单下面还有内容或旁边有侧栏时，底栏并进最后一个区块的灰底。
+  - 计数的是有标题的 `Section`、`Fieldset` 与非紧凑的 `Tabs`（页签条占标题带），直接放在表单里或隔一层 `Grid` 都算。`Repeater::section_items()` 不论有几个条目，都按两个及以上排。`without_heading()`、`Surface::Plain`、`Surface::Filled` 和嵌在别的区块里的不算。
+  - `Wizard` 分步表单、弹窗与抽屉里的表单不画灰底，也没有贴底的保存栏。
+- 单独的区块不要灰底时写 `.surface(Surface::Plain)`，仪表盘部件写 `.bare()`；一整块灰底的表单不随它去掉。
+
 `Collapse` 的缺省是 `Plain`，另有 `Card`、`Filled` 与 `Separated`，外观见[折叠面板](SDUI-DISPLAY.md#折叠页签与步骤)。
 
 `Section`、`Group`、`Stack`、`FusedGroup` 可由 `visible(condition)`、`hidden()` 或 `hidden_if(condition)` 控制整组内容。可见条件在服务端求值，依赖字段变化时要让字段回传。普通渲染和校验会跳过隐藏组。挂载时的[异步选项](SDUI-FIELDS.md#选择器字段)仍会预取，授权检查放在加载器内。
 
-`Section::description(..)` 默认收进标题后的问号，悬停或聚焦时显示，图标与气泡和字段的 `tooltip` 相同。需要一直看得见的说明加 `.description_inline()`，写在标题下。没有标题或可折叠的分节，说明始终写在标题下。
+`Section::description(..)` 默认收进标题后的问号，悬停或聚焦时显示，图标与气泡和字段的 `tooltip` 相同。需要一直看得见的说明加 `.description_inline()`，写在标题下。没有标题的分节，说明始终写在标题下。可折叠分节的问号与折叠标题分开聚焦，点问号不开合；此时外层元素是 `<section>`，`<details>`（类名 `kxed-section-fold`）在它里面。
 
 `Section::without_heading()` 不渲染 `<h2>`，页签内容区里与页签同名的分节用它去掉重复标题；`description` 也为空时整个 header 一并省掉。折叠的 `<summary>` 是点击目标，`collapsible()` 与 `collapsed()` 时忽略该设置。折叠状态键仍按标题生成。
 
-`Section::header_actions(slot)` 把控件或动作放进标题栏并靠行尾对齐，标题和问号留在行首，例如每种登录方式的启用开关。控件与正文字段一样进绑定、校验与提交面，放多个时传元组。开关不显示文字时写 `.label(..).hidden_label()`，读屏仍能读到名称。折叠分节的 `<summary>` 里不能放可交互控件，控件改排在正文最前面并独占一行。表单里分节正文默认两列，规则见[表单列数](SDUI-FORMS.md#表单列数)。
+`Section::icon(Icon::Activity)` 在标题前加一个装饰图标。`Section::header_actions(slot)` 把控件或动作放进标题带并靠行尾对齐，标题和问号留在行首，例如每种登录方式的启用开关。控件与正文字段一样进绑定、校验与提交面，放多个时传元组。开关不显示文字时写 `.label(..).hidden_label()`，读屏仍能读到名称。折叠分节的 `<summary>` 里不能放可交互控件，控件改排在正文最前面并独占一行。详情页的记录动作不用放进这个槽，写 [`ResourceAction::in_detail_section`](FLY.md#列表动作列自动桥接与折叠布局)。表单里分节正文默认两列，规则见[表单列数](SDUI-FORMS.md#表单列数)。
+
+`Section::heading_badge(Badge)` 在标题文字后放徽标，例如「共 3 条」或状态。`Badge::make` 与 `color` 都能接按记录计算的闭包，文字为空时不画。放不下时徽标随标题换行，读屏能读到；折叠分节与仪表盘部件的加载、失败状态同样显示，`without_heading()` 时不显示。`Section::heading_note(闭包)` 在徽标后放同一行的次要色短注，例如「12-31 13:05 检查」，显隐与换行规则相同。
 
 `Section::body_visible_when(Condition)` 让正文按同页字段值在浏览器里当帧显隐，条件为假时分节只剩标题，条件写法见[本地联动](SDUI-FORMS.md#本地联动-visible_when)。条件同时传给正文与页脚里的字段：收起时不校验也不提交，要保留取值的字段加 `.saved(true)`。
 
@@ -94,6 +111,7 @@ fn filled_group() -> Fieldset {
 ```
 
 - **自动去重** `Auto` 由 CSS 选择器在外层有框容器内自动降级为 `Plain`，避免卡片套卡片（显式嵌套两个 `Surface::Card` 会在开发期报错）。
+- **一组字段的小标题** 区块或条目里写 `Fieldset::make("文案").compact().required()`：legend 带红星号，读屏随组名读出「必填」，组内字段标签显示为小号次要色。`required()` 只是标记，校验仍由字段各自声明。
 - **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框，`Tabs::card()` 只改页签头，两者互不影响。`Tabs` 另支持 `compact()`/`compact_if(...)` 收紧页签条与面板间距，以及 `contained()`/`contained_if(...)` 在嵌套场景下保留带浅底头部栏的独立卡片边界。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
 
 ### 字段外壳与槽位排布

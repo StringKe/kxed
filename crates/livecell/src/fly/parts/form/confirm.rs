@@ -1,12 +1,11 @@
-//! 表单保存前条件确认：`EditPage`、`CreatePage` 与 `FlyForm` 共用的确认描述、挂起状态与受控弹窗渲染。
+//! 表单保存前条件确认：`EditPage`、`CreatePage` 与 `FlyForm` 共用的确认描述与挂起状态，外观在 `confirm_view`。
 
 use super::{FlyForm, FlyFormOutcome};
 use crate::fly::ResourceError;
 use crate::fly::i18n;
-use crate::sdui::schema::{Color, ElementKind};
+use crate::sdui::schema::Color;
 use crate::sdui::{
-    AttrBag, AttrBagExt, Button, ComponentEvent, ComponentOperation, Dehydrator, EventCtx,
-    FieldChange, RenderCtx, RenderSink, RenderSsr, Schema, SchemaRender, Validator,
+    ComponentEvent, ComponentOperation, Dehydrator, EventCtx, FieldChange, Schema, Validator,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -17,6 +16,7 @@ pub const ACTION_SAVE_CONFIRM: &str = "$resource.save.confirm";
 pub const ACTION_SAVE_CANCEL_CONFIRM: &str = "$resource.save.cancel_confirm";
 
 /// 表单校验与脱水通过后、真正写库前弹出的条件确认描述。
+/// 只有标题和说明时是提交按钮旁的气泡，写了 `detail(s)` 或 `danger()` 时是居中弹窗。确认键默认主色。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormConfirm {
     pub title: String,
@@ -33,7 +33,7 @@ impl FormConfirm {
             title: title.into(),
             description: None,
             details: Vec::new(),
-            color: Color::Warning,
+            color: Color::Primary,
             confirm_label: None,
             cancel_label: None,
         }
@@ -88,7 +88,7 @@ impl FormConfirm {
     }
 }
 
-/// 挂起的表单保存确认态：保留待落库载荷与确认弹窗内容，字段变化或取消时清空。
+/// 挂起的表单保存确认态：保留待落库载荷与确认内容，字段变化或取消时清空。
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingSaveConfirm {
     pub confirm: FormConfirm,
@@ -216,135 +216,13 @@ impl FlyForm {
             self.form_error = Some(expired_confirm_message(ctx));
             return FlyFormOutcome::Failed;
         };
-        if self.refresh_pending {
-            self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
-            return FlyFormOutcome::Failed;
-        }
-        if self.version.requires_reload() {
-            self.apply_save_error(ctx, &ResourceError::version_conflict());
-            return FlyFormOutcome::Failed;
-        }
+        let validator = Validator::from_schema(schema.clone());
         let dehydrator = Dehydrator::from_schema(schema.clone());
+        // 确认开着时规则的结论可能已经变了，例如选项下架、时间过期。
+        if self.prepare_submit(&validator, &dehydrator, ctx).is_err() {
+            return FlyFormOutcome::Failed;
+        }
         self.commit_save_and_reload(&dehydrator, pending.data, ctx, save, reload)
             .await
     }
-}
-
-/// 传给 `FormShell` 渲染受控确认弹窗的视图参数。
-pub(crate) struct FormConfirmView<'a> {
-    pub confirm: &'a FormConfirm,
-    pub confirm_action: String,
-    pub cancel_action: String,
-}
-
-/// 渲染由服务端状态控制的确认弹窗，复用 `kxed-modal` 样式与 Livecell 动作派发。
-pub(crate) fn render_confirm_modal(
-    ctx: &RenderCtx<'_>,
-    view: &FormConfirmView<'_>,
-    sink: &mut RenderSink<'_>,
-) {
-    let eval_ctx = crate::sdui::resource::closure_ctx(ctx).with_render_ctx(ctx);
-    let cancel_label = view
-        .confirm
-        .cancel_label
-        .clone()
-        .unwrap_or_else(|| eval_ctx.sdui("sdui-cancel"));
-    let confirm_label = view
-        .confirm
-        .confirm_label
-        .clone()
-        .unwrap_or_else(|| eval_ctx.sdui("sdui-confirm"));
-
-    let cancel_btn = Button::make(cancel_label)
-        .variant_default()
-        .action(view.cancel_action.clone())
-        .alpine("x-ref", "formConfirmCancel");
-    let confirm_btn = Button::make(confirm_label)
-        .color(view.confirm.color)
-        .action(view.confirm_action.clone());
-
-    let details = &view.confirm.details;
-    let body = crate::view! {
-        @if !details.is_empty() {
-            <div class="kxed-modal-body">
-                <ul class="kxed-form-confirm-details">
-                    @for item in details {
-                        <li>{item.as_str()}</li>
-                    }
-                </ul>
-            </div>
-        }
-    };
-    let footer_actions = crate::sdui::Lazy::new(|s: &mut RenderSink<'_>| {
-        s.render(ctx.render_ref(&cancel_btn));
-        s.render(ctx.render_ref(&confirm_btn));
-    });
-    render_confirm_shell(
-        ctx,
-        view.confirm.title.as_str(),
-        view.confirm.description.as_deref(),
-        body,
-        footer_actions,
-        sink,
-    );
-}
-
-/// 受控确认弹窗的外壳。`footer` 里的取消按钮要带 `x-ref="formConfirmCancel"`，Escape、关闭键与点遮罩都点它。
-pub(crate) fn render_confirm_shell(
-    ctx: &RenderCtx<'_>,
-    title: &str,
-    description: Option<&str>,
-    body: impl RenderSsr,
-    footer: impl RenderSsr,
-    sink: &mut RenderSink<'_>,
-) {
-    crate::sdui::bundles::push_sdui_components(sink);
-    crate::sdui::bundles::push_ui_extras(sink);
-    let close_label = crate::sdui::resource::closure_ctx(ctx)
-        .with_render_ctx(ctx)
-        .sdui("sdui-close");
-    let heading_id = "kxed-form-confirm-heading";
-    let description_id = "kxed-form-confirm-description";
-    let mut panel_attrs = AttrBag::new()
-        .class("kxed-modal-panel")
-        .role("dialog")
-        .aria("modal", "true")
-        .aria("labelledby", heading_id)
-        .tabindex(-1);
-    if description.is_some() {
-        panel_attrs = panel_attrs.aria("describedby", description_id);
-    }
-    crate::view! {
-        <div
-            class="kxed-modal"
-            data-kxed-open="true"
-            data-kxed-form-confirm="true"
-            x-data="kxedFormConfirm()"
-            x-on:keydown.escape.window="escape($event)"
-            x-on:keydown.tab.window="trap($event)"
-        >
-            <div class="kxed-modal-backdrop" x-on:click="cancel()"></div>
-            <div ..panel_attrs>
-                <div class={ElementKind::MODAL_HEADER.default_classes()}>
-                    <h2 id={heading_id} class="kxed-modal-heading">{title}</h2>
-                    {crate::sdui::close_button(
-                        close_label.as_str(),
-                        crate::sdui::Size::Md,
-                        crate::sdui::CloseVariant::Subtle,
-                        AttrBag::new()
-                            .class(ElementKind::MODAL_CLOSE.default_classes())
-                            .attr("x-on:click", "cancel()"),
-                    )}
-                </div>
-                @if let Some(description) = description {
-                    <p id={description_id} class="kxed-modal-description">{description}</p>
-                }
-                {body}
-                <div class={ElementKind::MODAL_FOOTER.default_classes()}>
-                    {footer}
-                </div>
-            </div>
-        </div>
-    }
-    .render_to(sink);
 }

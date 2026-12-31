@@ -1,6 +1,7 @@
 import { stepIndex } from '#runtime/dom/roving'
 import { isRtl } from '#runtime/dom/direction'
 import type { KxedPlugin } from '#runtime/behavior/contract'
+import { scrollEdges, type ScrollEdges } from '#runtime/behavior/scroll-edges'
 
 const STEPS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 const LIST = '[data-livecell-tabs]'
@@ -94,6 +95,48 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   tabs[stepIndex(index, tabs.length, move)].focus()
 }
 
+// 每条页签条上次滚到的当前页签：页面更新没有换掉它时不再滚，用户自己滚到的位置不会被拉回。
+const followed = new WeakMap<Element, Element>()
+
+// 溢出一侧渐隐的宽度，与 livecell.css 里的 2rem 相同；滚进来的页签要停在渐隐区之外。
+const FADE = 32
+const edges = new WeakMap<HTMLElement, ScrollEdges>()
+
+// 更新会按服务端的 HTML 抹掉溢出标记，每次同步都重算；滚动与宽度变化由 scrollEdges 自己跟。
+function markEdges(list: HTMLElement) {
+  if (vertical(list)) return
+  let state = edges.get(list)
+  if (!state) {
+    edges.set(list, (state = scrollEdges(list, list)))
+    list.addEventListener('wheel', wheel, { passive: false })
+  }
+  state.sync()
+}
+
+// 普通滚轮只有纵向量，指针在页签条上时换成横向滚动；滚不动了就不拦，页面接着滚。带横向量的触控板、Shift 加滚轮和 Ctrl 缩放留给浏览器。
+function wheel(event: WheelEvent) {
+  if (event.deltaX || !event.deltaY || event.shiftKey || event.ctrlKey) return
+  const list = event.currentTarget as HTMLElement
+  const unit = [1, 16, list.clientWidth][event.deltaMode]
+  const from = list.scrollLeft
+  list.scrollLeft += event.deltaY * unit * (isRtl(list) ? -1 : 1)
+  if (list.scrollLeft !== from) event.preventDefault()
+}
+
+// 把当前页签滚进可见范围。只动页签条自己的横向位置，scrollIntoView 会连整页一起滚。藏着的页签条量不出位置，等它显示时再滚。
+function follow(list: Element) {
+  const tab = list.querySelector(`${TAB}[aria-selected="true"]`)
+  if (!tab || followed.get(list) === tab || list.clientWidth === 0) return
+  followed.set(list, tab)
+  const box = list.getBoundingClientRect()
+  const { left, right } = (tab.closest('.kxed-tab-item') ?? tab).getBoundingClientRect()
+  const [before, after] = [left - box.left - FADE, right - box.right + FADE]
+  if (before < 0) list.scrollLeft += before
+  else if (after > 0) list.scrollLeft += Math.min(after, before)
+}
+
+const followAll = () => document.querySelectorAll(LIST).forEach(follow)
+
 // 页签列表 `data-livecell-tabs` 的键盘行为按 WAI-ARIA tabs 的手动激活：方向键与 Home/End 只移动焦点，Enter 与 Space 经原生 click 切换；声明了 aria-keyshortcuts="Delete" 的页签按 Delete 或 Backspace 点击紧随其后的关闭按钮；关闭按钮被点击时焦点交给它的页签。
 export const tabsPlugin: KxedPlugin = {
   name: 'kxed:tabs',
@@ -107,15 +150,21 @@ export const tabsPlugin: KxedPlugin = {
       const owner = scope instanceof Element ? scope.closest<HTMLElement>(LIST) : null
       if (owner) lists.push(owner)
       for (const total of lists.filter((list) => list.matches(FILTER)).flatMap(tabsOf)) markTotal(total)
+      for (const list of lists) {
+        follow(list)
+        markEdges(list)
+      }
     }
-    // 客户端校验不经 morph 直接改 aria-invalid，只有观察属性才跟得上。
-    const invalid =
+    // 客户端校验与局部页签不经 morph，直接改 aria-invalid 与 aria-selected，只有观察属性才跟得上。
+    const changes =
       typeof MutationObserver === 'function'
         ? new MutationObserver((records) => {
-            for (const record of records) markAround(record.target)
+            for (const record of records) if (record.attributeName === 'aria-invalid') markAround(record.target)
+            // 面板由 Alpine 随后才显示，下一帧里嵌的页签条才量得出位置。
+            if (records.some(({ attributeName, target }) => attributeName === 'aria-selected' && (target as Element).matches(TAB))) requestAnimationFrame(followAll)
           })
         : null
-    invalid?.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-invalid'] })
+    changes?.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['aria-invalid', 'aria-selected'] })
     const whole = () => sync(document)
     const disposeDirective = kxed.directive('tabs', ['keydown', 'click'], (list, event) => (event.type === 'click' ? closing(list, event) : keydown(list, event as KeyboardEvent)))
     const disposeMorph = kxed.hook('morph.updated', (detail) => {
@@ -129,7 +178,7 @@ export const tabsPlugin: KxedPlugin = {
       disposeDirective()
       disposeMorph()
       lifetime.abort()
-      invalid?.disconnect()
+      changes?.disconnect()
     }
   },
 }

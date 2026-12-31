@@ -2,7 +2,7 @@
 
 use super::number_format::{SeriesFormat, series_list};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{RenderSink, i18n, push_style};
+use crate::sdui::{RenderSink, i18n, icons, push_style};
 use serde_json::{Map, Value, json};
 
 /// shortcut: 超出的行不进表格，图形仍画全部数据；常见数据量超过它时改为分页。
@@ -54,7 +54,7 @@ impl DataTable {
             drill.map(|drill| json!({ "island": drill.island, "kind": drill.kind }).to_string());
         sink.render(crate::view! {
             <details class="kxed-chart-data">
-                <summary>{ctx.sdui("sdui-chart-data")}</summary>
+                <summary>{icons::chevron_right()} {ctx.sdui("sdui-chart-data")}</summary>
                 <div class="kxed-chart-data-scroll" role="region" aria-label={caption} tabindex="0">
                     <table class="kxed-chart-data-table">
                         <caption class="kxed-sr-only">{caption}</caption>

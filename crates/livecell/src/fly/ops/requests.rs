@@ -3,9 +3,9 @@
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
-    PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table, TableQuery,
-    TableSort, TableState, TextColumn, TextEntry, cell_text,
+    BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Icon, Infolist, NumberColumn,
+    NumberEntry, PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table,
+    TableQuery, TableSort, TableState, TextColumn, TextEntry, cell_text,
 };
 use serde_json::Value;
 
@@ -135,32 +135,39 @@ impl ResourceContract for RequestsResource {
     }
 
     fn detail(record: &Value) -> Schema {
-        let overview = Section::make(msg("fly-requests-label")).schema(
-            Schema::new().component(
-                summary_infolist(record)
-                    .columns(1u8)
-                    .columns_sm(2u8)
-                    .columns_md(3u8)
-                    .surface(Surface::Plain),
-            ),
-        );
-        let statements = Section::make(msg("fly-requests-statements")).schema(
-            Schema::new().component(
-                Infolist::make(record.clone())
-                    .surface(Surface::Plain)
-                    .entry(statements_entry().hidden_label().table()),
-            ),
-        );
-        let logs = Section::make(msg("fly-requests-logs")).schema(
-            Schema::new().component(
-                Infolist::make(record.clone())
-                    .surface(Surface::Plain)
-                    .entry(logs_entry().hidden_label().table())
-                    .entry(
-                        NumberEntry::make("logs_omitted").label(msg("fly-requests-logs-omitted")),
-                    ),
-            ),
-        );
+        let overview = Section::make(msg("fly-requests-label"))
+            .icon(Icon::Info)
+            .schema(
+                Schema::new().component(
+                    summary_infolist(record)
+                        .columns(1u8)
+                        .columns_sm(2u8)
+                        .columns_md(3u8)
+                        .surface(Surface::Plain),
+                ),
+            );
+        let statements = Section::make(msg("fly-requests-statements"))
+            .icon(Icon::Database)
+            .schema(
+                Schema::new().component(
+                    Infolist::make(record.clone())
+                        .surface(Surface::Plain)
+                        .entry(statements_entry().hidden_label().table()),
+                ),
+            );
+        let logs = Section::make(msg("fly-requests-logs"))
+            .icon(Icon::AlertTriangle)
+            .schema(
+                Schema::new().component(
+                    Infolist::make(record.clone())
+                        .surface(Surface::Plain)
+                        .entry(logs_entry().hidden_label().table())
+                        .entry(
+                            NumberEntry::make("logs_omitted")
+                                .label(msg("fly-requests-logs-omitted")),
+                        ),
+                ),
+            );
         Schema::new()
             .component(overview)
             .component(statements)

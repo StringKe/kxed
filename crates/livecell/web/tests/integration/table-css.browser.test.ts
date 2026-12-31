@@ -57,16 +57,16 @@ it('基础表格的表头、正文与汇总共用密度，加载 Table 后保留
 })
 
 it('外层容器赋的留白盖过密度档，赋的外框画到表格上', async () => {
-  const table = `<div class="kxed-table-wrap"><div class="kxed-table-scroll"><table class="kxed-table" data-density="middle">
+  const table = `<div class="kxed-table-wrap"><div class="kxed-table-block"><div class="kxed-table-panel"><div class="kxed-table-scroll"><table class="kxed-table" data-density="middle">
       <thead class="kxed-table-head"><tr><th class="kxed-table-header-cell">客户</th></tr></thead>
-      <tbody><tr><td class="kxed-table-cell">张三</td></tr></tbody></table></div></div>`
+      <tbody><tr><td class="kxed-table-cell">张三</td></tr></tbody></table></div></div></div></div>`
   const body = `
     <div style="--kxed-table-pad-x: 15px; --kxed-table-pad-y: 6px">${table}<ul class="kxed-list kxed-list-bordered" data-density="small"><li class="kxed-list-item">客户</li></ul></div>
     <div style="--kxed-table-border: 2px solid red; --kxed-table-radius: 9px; --kxed-table-inner-radius: 7px; --kxed-table-frame-bg: rgb(1, 2, 3)">${table}</div>`
   await within(body, ['table-view', 'list'], async (page) => {
     const padded = await page.locator('div:nth-of-type(1) > :is(.kxed-table-wrap, ul) :is(th, td, li)').evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).padding))
     expect(padded).toStrictEqual(Array(3).fill('6px 15px'))
-    const frames = await page.locator('.kxed-table-scroll').evaluateAll((nodes) =>
+    const frames = await page.locator('.kxed-table-panel').evaluateAll((nodes) =>
       nodes.map((node) => {
         const style = getComputedStyle(node)
         return [style.borderTopWidth, style.borderTopLeftRadius, style.backgroundColor, getComputedStyle(window.element('th', node)).borderTopLeftRadius, getComputedStyle(window.element('td', node)).borderBottomRightRadius]
@@ -369,8 +369,8 @@ it('宽表格没有记录时空态落在可见区域正中，不出现横向滚�
   })
 })
 
-it('排序链接与全选框不撑高表头行，和同密度数据行等高', async () => {
-  const body = `<div><table class="kxed-table">
+it.each(['', 'kxed-fly'])('排序链接与全选框不撑高表头：基础表格表头与数据行等高，后台外壳里按密度取固定行高（%s）', async (shell) => {
+  const body = `<div class="${shell}"><table class="kxed-table">
     <thead class="kxed-table-head"><tr class="kxed-table-row"></tr></thead>
     <tbody class="kxed-table-body"><tr class="kxed-table-row"><td class="kxed-table-cell">张三</td></tr></tbody>
   </table></div>`
@@ -383,7 +383,7 @@ it('排序链接与全选框不撑高表头行，和同密度数据行等高', a
     end: th(sort, 'aria-sort="descending" data-align="end"'),
     all: th('<button type="button" role="checkbox" class="kxed-table-select-all"></button>') + th(sort),
   }
-  await within(body, ['table-view'], async (page) => {
+  await within(body, ['table-view', 'block', 'table'], async (page) => {
     for (const density of ['middle', 'large', 'small']) {
       const got = await page.locator('table').evaluate(
         (table: HTMLTableElement, [value, cases]) => {
@@ -395,17 +395,24 @@ it('排序链接与全选框不撑高表头行，和同密度数据行等高', a
         },
         [density, heads] as const,
       )
-      for (const [label, head, row] of got) expect(Math.abs(head - row) <= 0.5, `${density} ${label}: ${head} / ${row}`).toBeTruthy()
+      // 只看内边距时，表头与数据行等高。
+      const equal = [got[0][2], got[0][2]]
+      const fixed: Record<string, number[]> = shell ? { middle: [40, 48], large: [48, 56] } : {}
+      const expected = fixed[density] ?? equal
+      for (const [label, head, row] of got) {
+        const dump = `${density} ${label}: ${head} / ${row}`
+        expect(Math.abs(head - expected[0]) <= 0.5 && Math.abs(row - expected[1]) <= 0.5, dump).toBeTruthy()
+      }
     }
   })
 })
 
 it('窄屏副本的菜单触发键宽屏隐藏、卡片里显示，列设置入口只在宽屏出现', async () => {
-  const body = `<div class="kxed-table-wrap">
+  const body = `<div class="kxed-table-wrap"><div class="kxed-table-block">
     <div class="kxed-table-toolbar"><div class="kxed-table-toolbar-options"><details class="kxed-table-column-toggle"><summary>列</summary></details></div></div>
-    <div class="kxed-table-scroll"><table class="kxed-table" data-stack="narrow"><tbody><tr class="kxed-table-row"><td class="kxed-table-cell">
+    <div class="kxed-table-panel"><div class="kxed-table-scroll"><table class="kxed-table" data-stack="narrow"><tbody><tr class="kxed-table-row"><td class="kxed-table-cell">
       <div class="kxed-menu"><button type="button" class="kxed-menu-trigger kxed-action-icon kxed-row-narrow-only" aria-label="更多">…</button></div>
-    </td></tr></tbody></table></div></div>`
+    </td></tr></tbody></table></div></div></div></div>`
   await within(body, ['table-stack', 'menu'], async (page) => {
     const shown = () => page.locator('.kxed-menu-trigger, details').evaluateAll((nodes) => nodes.map((node) => node.checkVisibility()))
     expect(await shown()).toStrictEqual([true, false])

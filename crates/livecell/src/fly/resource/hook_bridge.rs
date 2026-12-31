@@ -117,16 +117,17 @@ pub(crate) fn wrap_error_body<B: RenderSsr>(
     ctx.render_hook_to(PageHook::ErrorPageAfter, HookPayload::Page, sink);
 }
 
-/// 列表页正常态正文：`ListBefore` -> `header_widgets` -> `ListHeaderWidgetsAfter` -> `body` -> `ListAfter`。
+/// 列表页正常态正文：`ListBefore` -> `body` -> `ListAfter`。声明了 `header_widgets` 时部件排在正文里的筛选与表格之间，`ListHeaderWidgetsAfter` 紧跟部件；没声明时它排在 `body` 之前。
 pub(crate) fn render_list_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
-    header_widgets: impl RenderSsr,
+    has_header_widgets: bool,
     body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
     render_slot(ctx, ResourceHook::ListBefore, None, sink);
-    sink.render(header_widgets);
-    render_slot(ctx, ResourceHook::ListHeaderWidgetsAfter, None, sink);
+    if !has_header_widgets {
+        render_slot(ctx, ResourceHook::ListHeaderWidgetsAfter, None, sink);
+    }
     sink.render(body());
     render_slot(ctx, ResourceHook::ListAfter, None, sink);
 }

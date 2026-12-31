@@ -193,7 +193,7 @@ impl PanelDefaults {
         self
     }
 
-    /// 有 `updated_at` 的记录在详情页末尾显示「创建与更新」：时间、操作人，删除过的再加删除信息。取记录原值，不要求资源声明这些字段；资源详情已经写出的不重复。
+    /// 详情页标题下一行小字写出谁在什么时候创建、更新，删除过的再加删除信息，缺哪项就不写哪项。取记录原值，不要求资源声明这些字段；资源详情已经写出的不重复。
     pub fn record_trail(mut self, trail: RecordTrail) -> Self {
         self.record_trail = Some(trail);
         self

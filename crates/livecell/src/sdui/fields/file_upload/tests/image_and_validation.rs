@@ -126,6 +126,21 @@ fn upload_url_and_presign_url_render_safely_and_block_xss_schemes() {
 }
 
 #[test]
+fn image_tile_is_single_and_offers_only_delete_on_a_deletable_tile() {
+    let state =
+        json!({"cover": descriptor("uploads/cover.webp", "cover.webp", "image/webp", 4096)});
+    let tile = || ImageUpload::new("cover").unverified_tokens().tile();
+
+    let html = render_image(state.clone(), tile());
+    assert!(html.contains("data-upload-tile"), "{html}");
+    assert!(html.contains("data-single"), "{html}");
+    assert!(!html.contains("x-on:click=\"pick()\""), "{html}");
+
+    let html = render_image(state, tile().without_delete_button());
+    assert!(html.contains("x-on:click=\"pick()\""), "{html}");
+}
+
+#[test]
 fn image_upload_defaults_mime_whitelist_local_preview_hints_and_url_echo() {
     let state = json!({
         "cover": {

@@ -14,6 +14,7 @@ pub(super) struct Wall<'a> {
     /// 还能再选文件：字段可交互，且追加模式没到数量上限。
     pub(super) pickable: bool,
     pub(super) local_preview: bool,
+    pub(super) tile: bool,
     pub(super) policy: &'a FilePolicy,
     pub(super) hints: Option<&'a ImageHints>,
 }
@@ -108,7 +109,8 @@ impl FileList {
         let key = self.item_key(file);
         // 单图字段换图在原方块上进行：成功前原图不动，进度盖在原图上。
         let in_place = !wall.multiple && wall.pickable;
-        let replace = in_place.then(|| {
+        // 平铺格右上角只留删除键；删不了时仍给替换键，否则换不了图。
+        let replace = (in_place && !(wall.tile && self.deletable)).then(|| {
             let label = ctx.sdui("sdui-upload-replace");
             let button = ActionIcon::make(label, icons::arrow_left_right())
                 .subtle()

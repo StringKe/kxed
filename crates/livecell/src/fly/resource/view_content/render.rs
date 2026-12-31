@@ -1,9 +1,14 @@
 //! 详情页 `view_content` 渲染：按声明顺序输出主题页签与激活主题下的 `Detail` / `Schema` / 多张 `EmbeddedRelation` 区块。
 
-use super::{ViewBlock, ViewContentState, with_view_tab_query};
+use super::{ViewBlock, ViewContent, ViewContentState, with_view_tab_query};
 use crate::fly::i18n;
+use crate::fly::resource::embedded_relations::relation_heading;
 use crate::fly::resource::hook_bridge;
-use crate::sdui::{RenderCtx, RenderSink, Schema, SchemaRender, push_style};
+use crate::sdui::resource::closure_ctx;
+use crate::sdui::schema::SectionActions;
+use crate::sdui::{
+    ClosureCtx, RenderCtx, RenderSink, Schema, SchemaComponent, SchemaRender, push_style,
+};
 use kxed_view::{Lazy, view};
 
 impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
@@ -11,6 +16,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
         &self,
         ctx: RenderCtx<'_>,
         owner_id: Option<&str>,
+        sections: &SectionActions,
         detail: impl Fn() -> Schema,
         sink: &mut RenderSink<'_>,
     ) -> bool {
@@ -25,6 +31,9 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
         let active_tab = &content.tabs()[self.active];
         let active_slug = active_tab.slug();
         let child_ctx = hook_bridge::with_parent_id(ctx, owner_id);
+        let block_ctx = closure_ctx(&ctx)
+            .with_render_ctx(&ctx)
+            .with_section_actions(Some(sections));
 
         let tab_items: Vec<(String, String, &str, &str)> = content
             .tabs()
@@ -46,7 +55,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
             for block in active_tab.blocks() {
                 match block {
                     ViewBlock::Detail => {
-                        let rendered = ctx.render(detail());
+                        let rendered = (&block_ctx).render(detail());
                         s.render(view! {
                             <div class="kxed-view-block" data-kxed-view-block="detail">
                                 {&rendered}
@@ -54,7 +63,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
                         });
                     }
                     ViewBlock::Schema(schema) => {
-                        let rendered = ctx.render(schema.clone());
+                        let rendered = (&block_ctx).render_ref(schema);
                         s.render(view! {
                             <div class="kxed-view-block" data-kxed-view-block="schema">
                                 {&rendered}
@@ -78,18 +87,7 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
                                 data-kxed-view-block=&block_attr
                                 data-kxed-relation=slug
                             >
-                                <h2 class="kxed-view-relation-heading">
-                                    <span>{&title}</span>
-                                    @if let Some(count) = badge {
-                                        <span
-                                            class="kxed-badge"
-                                            data-kxed-relation-badge=slug
-                                            data-variant="light"
-                                        >
-                                            {count}
-                                        </span>
-                                    }
-                                </h2>
+                                {relation_heading(&title, slug, badge)}
                                 {Lazy::new(|inner: &mut RenderSink<'_>| {
                                     child.render(child_ctx, inner);
                                 })}
@@ -126,5 +124,23 @@ impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
             </div>
         });
         true
+    }
+
+    /// 全部页签的 `Detail` 与 `Schema` 区块，不管哪个页签打开。
+    pub(crate) fn render_all_blocks(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        detail: impl Fn() -> Schema,
+        sink: &mut RenderSink<'_>,
+    ) {
+        for tab in self.content.iter().flat_map(ViewContent::tabs) {
+            for block in tab.blocks() {
+                match block {
+                    ViewBlock::Detail => detail().render_schema(ctx, sink),
+                    ViewBlock::Schema(schema) => schema.render_schema(ctx, sink),
+                    ViewBlock::Relation(_) => {}
+                }
+            }
+        }
     }
 }

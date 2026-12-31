@@ -50,14 +50,22 @@ function formatLabel(label: Fields, type: unknown, write: (value: unknown) => st
   return VALUE_LABELS.has(String(type)) ? { ...label, formatter: (p: { value?: unknown }) => write(p.value) } : label
 }
 
-/** 把声明的格式接到数值轴刻度、悬停提示、数据标签与色阶上；选项里已经写了的刻度模板保留，只替换其中的数值。 */
-export function applyNumberFormats(option: Fields, formats: NonNullable<KxedChartPayload['meta']['numberFormats']>) {
+/** 一条轴这一次画出的全部刻度值；读不到时为空。 */
+export type AxisTicks = (axis: string, index: number) => number[]
+
+/** 把声明的格式接到数值轴刻度、悬停提示、数据标签与色阶上；选项里已经写了的刻度模板保留，只替换其中的数值。刻度全是整数时不写小数位，有一个带小数就都写，同一条轴的写法才一致。 */
+export function applyNumberFormats(option: Fields, formats: NonNullable<KxedChartPayload['meta']['numberFormats']>, ticks: AxisTicks) {
   for (const { axis: key, index, format } of formats.axes) {
     const axis = entry(option, key, index)
     if (!axis) continue
     const label = fields(axis.axisLabel)
     const template = typeof label.formatter === 'string' ? label.formatter : '{value}'
-    axis.axisLabel = { ...label, formatter: (value: unknown) => template.replaceAll('{value}', () => formatChartNumber(format, value)) }
+    const write = (value: unknown) => {
+      const drawn = ticks(key, index)
+      const whole = drawn.length > 0 && drawn.every((tick) => Number.isInteger(tick / 10 ** format.shift))
+      return formatChartNumber(whole ? { ...format, precision: 0 } : format, value)
+    }
+    axis.axisLabel = { ...label, formatter: (value: unknown) => template.replaceAll('{value}', () => write(value)) }
     // 刻度比小数位还密时，相邻刻度会写成同一个数。
     if (format.precision !== null) axis.minInterval ??= 10 ** (format.shift - format.precision)
   }

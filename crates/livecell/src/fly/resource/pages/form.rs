@@ -2,9 +2,10 @@
 //! 外壳声明离开前确认，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，只有提交超限的说明换成提到明细行的后台版本。
 
 use crate::fly::parts::form::confirm::{
-    ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, FormConfirmView,
-    PendingSaveConfirm, discard_stale_confirm,
+    ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, PendingSaveConfirm,
+    discard_stale_confirm,
 };
+use crate::fly::parts::form::confirm_view::FormConfirmView;
 use crate::fly::parts::form::shell::{FormShell, render_form_shell};
 use crate::fly::resource::{FormScope, ResourceContract, ResourceError};
 use crate::sdui::{
@@ -118,7 +119,10 @@ mod tests {
         RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
     };
     use crate::sdui::fields::TextInput;
-    use crate::sdui::{Button, Link, RenderCtx, RenderSink, RenderSsrExt, Schema};
+    use crate::sdui::{
+        Button, Link, RenderCtx, RenderSink, RenderSsrExt, Repeater, RepeaterItem, Schema, Section,
+        Step, Wizard,
+    };
 
     fn write_marker(tag: &'static str, sink: &mut RenderSink<'_>) {
         sink.render(kxed_view::view! {
@@ -138,6 +142,68 @@ mod tests {
             local_choices: false,
             submit_any_step: true,
         }
+    }
+
+    fn drawn(schema: Schema) -> String {
+        let view = FormView {
+            schema,
+            ..build_view()
+        };
+        crate::sdui::strip_kx_anchors(
+            &render(RenderCtx::new("fly-form", 0), view).render_to_string(),
+        )
+    }
+
+    #[test]
+    fn two_titled_sections_put_the_error_and_the_actions_in_one_footer() {
+        let section = |name: &'static str| Section::make(name).schema(build_view().schema);
+        let fields = build_view()
+            .schema
+            .component(TextInput::make("market").hidden());
+        for single in [
+            section("A"),
+            Section::make("Hidden field").schema(fields),
+            section("Columns").columns(1u8).columns_md(3u8),
+        ] {
+            let one = drawn(Schema::new().component(single));
+            assert!(!one.contains("data-kxed-blocks"), "{one}");
+            assert!(!one.contains("kxed-resource-form-footer"), "{one}");
+            assert!(!one.contains("kxed-resource-form-unsaved"), "{one}");
+        }
+
+        let two = drawn(
+            Schema::new()
+                .component(section("A"))
+                .component(section("B")),
+        );
+        assert!(two.contains("data-kxed-blocks"), "{two}");
+        let (_, footer) = two
+            .split_once("class=\"kxed-resource-form-footer\"")
+            .expect("footer");
+        let at = |needle: &str| {
+            footer
+                .find(needle)
+                .unwrap_or_else(|| panic!("missing `{needle}`:\n{footer}"))
+        };
+        assert!(at("save failed") < at("kxed-resource-form-actions"));
+        assert!(at("class=\"kxed-resource-form-unsaved\">") < at("Cancel"));
+        assert!(at("Cancel") < at("Save"));
+
+        let item = RepeaterItem::make("a").schema(build_view().schema);
+        let lines = Repeater::make("lines").section_items().items([item]);
+        let blocks = drawn(Schema::new().component(lines));
+        assert!(blocks.contains("data-kxed-blocks"), "{blocks}");
+        assert!(blocks.contains("kxed-field-sections"), "{blocks}");
+        assert!(blocks.contains("kxed-resource-form-footer"), "{blocks}");
+
+        let steps = ["One", "Two"].map(|name| Step::make(name).schema(build_view().schema));
+        let wizard = drawn(
+            Schema::new()
+                .component(Wizard::make("steps").steps(steps))
+                .component(section("A"))
+                .component(section("B")),
+        );
+        assert!(!wizard.contains("data-kxed-blocks"), "{wizard}");
     }
 
     #[test]
@@ -191,8 +257,8 @@ mod tests {
             "data-hook=\"actions-before\"",
             "class=\"kxed-resource-form-actions\"",
             "data-hook=\"actions-start\"",
-            "Save",
             "Cancel",
+            "Save",
             "data-hook=\"actions-end\"",
             "data-hook=\"actions-after\"",
         ];

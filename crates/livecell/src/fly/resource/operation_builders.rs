@@ -119,6 +119,12 @@ where
     }
 
     #[must_use]
+    pub fn in_detail_section(mut self, key: impl Into<String>) -> Self {
+        self.action = self.action.in_detail_section(key);
+        self
+    }
+
+    #[must_use]
     pub fn also_in_row_actions(mut self) -> Self {
         self.action = self.action.also_in_row_actions();
         self

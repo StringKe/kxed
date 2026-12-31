@@ -163,6 +163,6 @@ fn unit_and_label_are_escaped_and_gauge_works_inside_widgets_grid() {
             .render_schema_to_string(&ClosureCtx::empty()),
     );
     assert_eq!(grid.matches("<section class=\"kxed-widget\"").count(), 1);
-    assert!(grid.contains("<h2 class=\"kxed-widget-heading\">CPU</h2>"));
+    assert!(grid.contains("</span>CPU</h2>"));
     assert!(!grid.contains("Hidden"));
 }

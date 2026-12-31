@@ -17,7 +17,9 @@ use std::collections::HashMap;
 
 impl Repeater {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
+        let sections = self.section_items && self.layout() == RepeaterLayout::Stacked;
+        let leaf = if sections { Leaf::Sections } else { Leaf::Area };
+        let prepared = self.field.prepare(ctx).shaped(leaf);
         let hydrated_state = self.hydrated_json_state(&prepared.ctx(), &prepared.name);
         let (items, rendered) = {
             let prepared_ctx = prepared.ctx();
@@ -91,6 +93,9 @@ impl Repeater {
                     RepeaterLayout::Simple => {
                         self.render_simple_body(&prepared, &ctx, &keys, &plan, s);
                     }
+                    RepeaterLayout::Stacked if self.section_items => {
+                        self.render_section_body(&prepared, &ctx, &items, &keys, &plan, s);
+                    }
                     RepeaterLayout::Stacked => {
                         self.render_stacked_body(&prepared, &ctx, &items, &keys, &plan, s);
                     }
@@ -103,7 +108,7 @@ impl Repeater {
                 s.merge_assets(&control_assets);
             }),
             FieldChrome::Group,
-            None,
+            sections.then_some("kxed-field-sections"),
             sink,
         );
     }
@@ -204,6 +209,7 @@ impl Repeater {
                 }
             }
             RepeaterLayout::Simple => attrs.class(ElementKind::REPEATER_SIMPLE.default_classes()),
+            RepeaterLayout::Stacked if self.section_items => attrs.class("kxed-repeater-sections"),
             RepeaterLayout::Stacked => attrs,
         };
         if plan.draggable() {

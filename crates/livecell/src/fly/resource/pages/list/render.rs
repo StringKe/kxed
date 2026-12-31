@@ -35,7 +35,7 @@ impl<R: ResourceContract> ListPage<R> {
                 let render_default = |content_sink: &mut crate::RenderSink<'_>| {
                     hook_bridge::render_list_body(
                         &ctx,
-                        self.render_header_widgets(ctx),
+                        self.has_header_widgets(),
                         default_body,
                         content_sink,
                     );

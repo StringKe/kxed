@@ -4,8 +4,8 @@ use crate::fly::parts::{FlyTable, merge_schema_states};
 use crate::fly::{BulkItemFailure, BulkReport, OperationAction, ResourceError};
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::table::{
-    MemoryRecords, RecordError, RecordPage, RecordSource, SortDirection, Table, TableDensity,
-    TableQuery, TextColumn,
+    FilterOption, FilterTabs, MemoryRecords, RecordError, RecordPage, RecordSource, SelectFilter,
+    SortDirection, Table, TableDensity, TableQuery, TableTab, TextColumn,
 };
 use crate::sdui::{
     Button, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
@@ -177,6 +177,79 @@ async fn fly_table_renders_custom_empty_state_and_merges_schema_states() {
             .render_to_string()
             .is_empty()
     );
+}
+
+#[test]
+fn fly_table_heading_titles_the_table_and_is_absent_by_default() {
+    let render = |table: FlyTable| table.render(RenderCtx::new("test", 0)).render_to_string();
+    let table = || {
+        FlyTable::new("rates", Arc::new(MemoryRecords::new([])), |state| {
+            Table::make(state).column(TextColumn::make("name").label("Name"))
+        })
+    };
+
+    let titled = render(table().heading("费率"));
+    let heading = titled
+        .find("class=\"kxed-table-heading\"")
+        .expect("heading renders");
+    assert!(
+        titled[heading..].contains("kxed-table-heading-icon"),
+        "{titled}"
+    );
+    assert!(titled[heading..].contains("费率"), "{titled}");
+    assert!(!render(table()).contains("kxed-table-heading"));
+    assert!(!render(table().heading("")).contains("kxed-table-heading"));
+}
+
+/// 没有标题时页签占标题带的标题位置；有标题，或标题带与白面板之间隔着筛选时，页签在白面板里。
+#[test]
+fn fly_table_tabs_take_the_heading_place_unless_a_heading_or_filters_sit_there() {
+    let render = |build: fn(Table) -> Table, heading: &'static str| {
+        let table = FlyTable::new("ranks", Arc::new(MemoryRecords::new([])), move |state| {
+            build(Table::make(state).column(TextColumn::make("name").label("Name")))
+        })
+        .filter_tabs(FilterTabs::make([
+            TableTab::make("rate", "Rates").badge_count(30),
+            TableTab::make("jackpot", "Jackpots"),
+        ]))
+        .heading(heading);
+        crate::fly::strip_kx_anchors(&table.render(RenderCtx::new("test", 0)).render_to_string())
+    };
+    let order = |html: &str, needles: &[&str]| {
+        let found: Vec<usize> = needles
+            .iter()
+            .map(|needle| {
+                html.find(needle)
+                    .unwrap_or_else(|| panic!("{needle}: {html}"))
+            })
+            .collect();
+        assert!(found.is_sorted(), "{needles:?}: {html}");
+    };
+
+    let band = render(|table| table.refreshable(), "");
+    order(
+        &band,
+        &[
+            "class=\"kxed-table-toolbar\"",
+            "class=\"kxed-table-toolbar-tabs\"",
+            "class=\"kxed-tab-list\"",
+            "<span class=\"kxed-badge\" data-variant=\"light\">30</span>",
+            "class=\"kxed-table-toolbar-options\"",
+            "class=\"kxed-table-panel\"",
+        ],
+    );
+    assert!(!band.contains("kxed-table-tabs"), "{band}");
+
+    let filtered = |table: Table| {
+        table.filter(SelectFilter::make("region").options([FilterOption::plain("us")]))
+    };
+    for html in [render(|table| table, "Reports"), render(filtered, "")] {
+        order(
+            &html,
+            &["class=\"kxed-table-panel\"", "class=\"kxed-table-tabs\""],
+        );
+        assert!(!html.contains("kxed-table-toolbar-tabs"), "{html}");
+    }
 }
 
 struct SharedRows(Arc<Mutex<Vec<Value>>>);

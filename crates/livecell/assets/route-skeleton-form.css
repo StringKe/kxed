@@ -27,6 +27,7 @@
 
   .kxed-sk-form-actions {
     display: flex;
+    justify-content: flex-end;
     gap: var(--kxed-space-2);
     padding-block: var(--kxed-space-3);
   }

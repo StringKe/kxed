@@ -197,7 +197,10 @@ fn an_empty_badge_value_falls_back_to_the_placeholder_without_a_pill() {
         json!({"status": null}),
     );
 
-    assert!(html.contains(">--</td>"), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-cell-empty\">--</span>"),
+        "{html}"
+    );
     assert!(!html.contains("kxed-badge"), "{html}");
 }
 

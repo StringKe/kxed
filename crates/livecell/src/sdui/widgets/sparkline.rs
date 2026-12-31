@@ -60,65 +60,61 @@ fn curve(chart: &[f64], filled: bool, sink: &mut RenderSink<'_>) {
         svg::svg_number(SPARK_HEIGHT)
     );
     let class = ElementKind::STAT_CHART.default_classes();
-    match points.as_slice() {
-        [] => {}
-        [(x, y)] => {
-            let cx = svg::svg_number(*x);
-            let cy = svg::svg_number(*y);
-            let r = svg::svg_number(2.5);
-            sink.render(crate::view! {
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox={&view_box}
-                    preserveAspectRatio="none"
-                    class={class}
-                    aria-hidden="true"
-                >
-                    <circle cx={&cx} cy={&cy} r={&r} fill="currentcolor"></circle>
-                </svg>
-            });
-        }
-        [(first, _), .., (last, _)] => {
-            let area_commands = filled.then(|| {
-                let floor = plot.bottom();
-                let outline: String = points
-                    .iter()
-                    .map(|(x, y)| format!("L{} {}", svg::svg_number(*x), svg::svg_number(*y)))
-                    .collect();
-                format!(
-                    "M{} {}{outline}L{} {}Z",
-                    svg::svg_number(*first),
-                    svg::svg_number(floor),
-                    svg::svg_number(*last),
-                    svg::svg_number(floor),
-                )
-            });
-            let pts = svg::points_attr(&points);
-            let area_ref = area_commands.as_deref();
-            sink.render(crate::view! {
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox={&view_box}
-                    preserveAspectRatio="none"
-                    class={class}
-                    aria-hidden="true"
-                >
-                    @if let Some(d) = area_ref {
-                        <path class="kxed-stat-area" d={d}></path>
-                    }
-                    <polyline
-                        points={&pts}
-                        fill="none"
-                        stroke="currentcolor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        vector-effect="non-scaling-stroke"
-                    ></polyline>
-                </svg>
-            });
-        }
-    }
+    let (Some(&(first, _)), Some(&(last, last_y))) = (points.first(), points.last()) else {
+        return;
+    };
+    // 只有一个点时没有折线，只画末点。
+    let line = (points.len() > 1).then(|| svg::points_attr(&points));
+    let line_ref = line.as_deref();
+    let area_commands = (filled && line.is_some()).then(|| {
+        let floor = plot.bottom();
+        let outline: String = points
+            .iter()
+            .map(|(x, y)| format!("L{} {}", svg::svg_number(*x), svg::svg_number(*y)))
+            .collect();
+        format!(
+            "M{} {}{outline}L{} {}Z",
+            svg::svg_number(first),
+            svg::svg_number(floor),
+            svg::svg_number(last),
+            svg::svg_number(floor),
+        )
+    });
+    let area_ref = area_commands.as_deref();
+    // 末点用零长线段加圆线帽画：`preserveAspectRatio="none"` 会把 <circle> 拉成椭圆。
+    let dot = format!("M{} {}h0", svg::svg_number(last), svg::svg_number(last_y));
+    sink.render(crate::view! {
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={&view_box}
+            preserveAspectRatio="none"
+            class={class}
+            aria-hidden="true"
+        >
+            @if let Some(d) = area_ref {
+                <path class="kxed-stat-area" d={d}></path>
+            }
+            @if let Some(pts) = line_ref {
+                <polyline
+                    points={pts}
+                    fill="none"
+                    stroke="currentcolor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    vector-effect="non-scaling-stroke"
+                ></polyline>
+            }
+            <path
+                class="kxed-stat-dot"
+                d={&dot}
+                stroke="currentcolor"
+                stroke-width="7"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+            ></path>
+        </svg>
+    });
 }
 
 fn bars(values: &[f64], sink: &mut RenderSink<'_>) {

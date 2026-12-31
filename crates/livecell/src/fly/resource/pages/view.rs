@@ -1,8 +1,8 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
-use super::runner_of;
 use super::view_extras::{CopyableHeading, merge_styles, render_view_ready};
 use super::view_refresh::SchemaStateFn;
+use super::{record_trail, runner_of};
 use crate::fly::i18n;
 use crate::fly::refresh::RefreshDriver;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
@@ -31,7 +31,7 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) list: String,
     pub(super) id: Option<R::Id>,
     pub(super) record: Value,
-    pub(super) trail: Option<Value>,
+    pub(super) trail: Vec<record_trail::Stamp>,
     pub(super) page: ResourcePage,
     pub(super) edit_label: Text,
     pub(super) auto_heading: bool,
@@ -75,7 +75,7 @@ impl<R: ResourceContract> ViewPage<R> {
             routes,
             id: None,
             record: Value::Null,
-            trail: None,
+            trail: Vec::new(),
             page: ResourcePage::make(heading.clone()).title(heading),
             edit_label: Text::msg("fly-edit"),
             auto_heading: true,
@@ -119,14 +119,14 @@ impl<R: ResourceContract> ViewPage<R> {
                 page = page.heading(heading);
             }
         }
-        let Some(id) = &self.id else {
+        let Some(id) = self.id.as_ref().filter(|_| self.error.is_none()) else {
             return page;
         };
-        if self.error.is_some() {
-            return page;
-        }
         let copy = self.copyable.render(page.current_heading(), language);
         page = R::record_heading(&self.record, language).apply(page, copy);
+        if let Some(line) = record_trail::line::<R>(&self.trail, &self.record, language) {
+            page = page.trail(line);
+        }
         let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
             header.primary = Some(

@@ -3,6 +3,7 @@
 
 mod actions;
 mod filter_options;
+mod labels;
 
 use crate::fly::ResourceError;
 use crate::fly::i18n::msg;
@@ -30,6 +31,7 @@ pub struct FlyTable {
     table: TableState,
     pagination_mode: PaginationMode,
     tabs: FilterTabs,
+    heading: Option<Text>,
     empty_heading: Option<Text>,
     empty_description: Option<Text>,
     sync_url: bool,
@@ -63,6 +65,7 @@ impl FlyTable {
             table,
             pagination_mode: PaginationMode::default(),
             tabs: FilterTabs::new(),
+            heading: None,
             empty_heading: None,
             empty_description: None,
             sync_url: true,
@@ -124,18 +127,6 @@ impl FlyTable {
     pub fn without_pagination(mut self) -> Self {
         self.paginated = false;
         self.sync_panel_defaults();
-        self
-    }
-
-    #[must_use]
-    pub fn empty_heading(mut self, heading: impl Into<Text>) -> Self {
-        self.empty_heading = Some(heading.into());
-        self
-    }
-
-    #[must_use]
-    pub fn empty_description(mut self, description: impl Into<Text>) -> Self {
-        self.empty_description = Some(description.into());
         self
     }
 
@@ -268,6 +259,9 @@ impl FlyTable {
             .stacked_on_narrow()
             .pagination_mode(self.pagination_mode)
             .filters_layout_or(PanelDefaults::current().current_filters_layout());
+        if let Some(heading) = &self.heading {
+            table = table.heading(crate::fly::i18n::label(&self.language, heading));
+        }
         table = if self.paginated {
             table.per_page_options_or([10, 25, 50, 100])
         } else {

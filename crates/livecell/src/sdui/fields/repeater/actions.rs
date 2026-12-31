@@ -32,6 +32,8 @@ pub(super) struct ItemPlan {
     pub addable: bool,
     pub collapsible: bool,
     pub collapsed: bool,
+    /// 收起时第一条例外。
+    pub first_open: bool,
     /// 复制交给 `$field.duplicate` 时，条目渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,
     /// 每个条目随集合按钮发出的身份，按渲染下标排列。
@@ -68,7 +70,11 @@ pub(super) fn item_shell_attrs(
     if !plan.collapsible {
         return shell;
     }
-    collection_item_scope(shell, plan.collapsed, sink)
+    collection_item_scope(
+        shell,
+        plan.collapsed && !(plan.first_open && index == 0),
+        sink,
+    )
 }
 
 pub(super) fn item_count(value: Option<&Value>) -> usize {
@@ -129,24 +135,66 @@ impl ItemActions<'_> {
         custom: Option<&SchemaSource>,
         sink: &mut RenderSink<'_>,
     ) {
-        let (first, last) = (self.index == 0, self.index + 1 == plan.count);
         sink.render(view! {
             <div class={kind.default_classes()}>
-                @if plan.draggable() {
-                    {Lazy::new(|s| self.render_drag_handle(s))}
-                    {Lazy::new(|s| self.render_step(-1, first, &self.button_label(ctx, "sdui-move-up-item"), s))}
-                    {Lazy::new(|s| self.render_step(1, last, &self.button_label(ctx, "sdui-move-down-item"), s))}
-                }
-                @if plan.cloneable {
-                    {Lazy::new(|s| self.render_clone_button(&self.button_label(ctx, "sdui-clone-item"), s))}
-                }
-                @if plan.deletable {
-                    {Lazy::new(|s| self.render_remove(&self.button_label(ctx, "sdui-remove-item"), s))}
-                }
-                @if let Some(custom) = custom {
-                    {Lazy::new(|s| custom.get(item_ctx).render(item_ctx, s))}
-                }
+                {Lazy::new(|s| self.render_order_buttons(plan, ctx, s))}
+                {Lazy::new(|s| self.render_item_buttons(plan, ctx, item_ctx, custom, s))}
             </div>
+        });
+    }
+
+    /// 条目标题行最左的排序组；不能排序时不留空组。
+    pub(super) fn render_order_group(
+        &self,
+        plan: &ItemPlan,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        sink.render(view! {
+            @if plan.draggable() {
+                <div class="kxed-repeater-actions kxed-repeater-order">
+                    {Lazy::new(|s| self.render_order_buttons(plan, ctx, s))}
+                </div>
+            }
+        });
+    }
+
+    /// 拖动手柄与上移下移；不能排序时什么都不输出。
+    fn render_order_buttons(
+        &self,
+        plan: &ItemPlan,
+        ctx: &ClosureCtx<'_>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        let (first, last) = (self.index == 0, self.index + 1 == plan.count);
+        sink.render(view! {
+            @if plan.draggable() {
+                {Lazy::new(|s| self.render_drag_handle(s))}
+                {Lazy::new(|s| self.render_step(-1, first, &self.button_label(ctx, "sdui-move-up-item"), s))}
+                {Lazy::new(|s| self.render_step(1, last, &self.button_label(ctx, "sdui-move-down-item"), s))}
+            }
+        });
+    }
+
+    /// 复制、删除与应用自定义动作。
+    pub(super) fn render_item_buttons(
+        &self,
+        plan: &ItemPlan,
+        ctx: &ClosureCtx<'_>,
+        item_ctx: &ClosureCtx<'_>,
+        custom: Option<&SchemaSource>,
+        sink: &mut RenderSink<'_>,
+    ) {
+        sink.render(view! {
+            @if plan.cloneable {
+                {Lazy::new(|s| self.render_clone_button(&self.button_label(ctx, "sdui-clone-item"), s))}
+            }
+            @if plan.deletable {
+                {Lazy::new(|s| self.render_remove(&self.button_label(ctx, "sdui-remove-item"), s))}
+            }
+            @if let Some(custom) = custom {
+                {Lazy::new(|s| custom.get(item_ctx).render(item_ctx, s))}
+            }
         });
     }
 

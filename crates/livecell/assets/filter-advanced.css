@@ -8,12 +8,12 @@
     display: contents;
   }
 
-  /* 筛选栏与搜索框、列设置同在工具条一行，不再单独画卡片；字段标签只给读屏器，控件靠占位文字表达。 */
+  /* 筛选栏排在标题带的第二行，按内容定宽，已生效标签接在它后面；字段标签只给读屏器，控件靠占位文字表达。 */
   .kxed-bar-filter {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     gap: var(--kxed-space-2);
     min-width: 0;
   }
@@ -40,35 +40,6 @@
     /* 日期区间两端都空时只显示起点那段占位（即字段标题），选了日期再出现「至」和终点。 */
     & .kxed-date-range:has(> [data-kxed-range-text="end"].kxed-date-input-placeholder):has(> [data-kxed-range-text="start"].kxed-date-input-placeholder) > :not([data-kxed-range-text="start"]) {
       display: none;
-    }
-  }
-
-  /* 工具条排不下一行时（kxedToolbarWrap 写 stack）：第一行留搜索框和右侧按钮，筛选栏挪到右侧按钮之后另起一行铺满工具条。 */
-  @media (width >= 36rem) {
-    .kxed-table-toolbar[data-kxed-toolbar="stack"] {
-      & > .kxed-table-toolbar-search {
-        display: contents;
-      }
-      & .kxed-bar-filter {
-        order: 1;
-        flex: 1 1 100%;
-      }
-    }
-  }
-
-  /* kxedToolbarWrap 量宽度时的临时状态：各层不换行、不收缩，工具条横向溢出就是一行放不下。 */
-  .kxed-table-toolbar[data-kxed-toolbar="measure"] {
-    flex-wrap: nowrap;
-
-    & :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) {
-      flex-wrap: nowrap;
-    }
-    & :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) {
-      flex: none;
-    }
-    /* 搜索框的内容宽度比它在 tables.css 里的 flex-basis 14rem 窄，量的时候按 basis 计，否则差十来像素会误判为放得下。 */
-    & .kxed-table-search {
-      min-width: 14rem;
     }
   }
 
@@ -488,10 +459,10 @@
         width: 100%;
       }
     }
-    /* 换行按 flex-basis 判断：搜索框用较小的起点分剩余宽度，「筛选」带上条数变宽也不会掉到下一行。 */
-    .kxed-table-toolbar-search:has(.kxed-bar-filter) > .kxed-table-search-wrap {
-      flex-basis: 8rem;
-      max-width: none;
+    /* 筛选行在手机上拆开：「筛选」键跟搜索框同排，已生效标签自己一行。 */
+    .kxed-filter-chips {
+      order: 2;
+      flex: 1 1 100%;
     }
     .kxed-bar-filter-fields {
       & > .kxed-field:not(.kxed-bar-filter-pinned) {

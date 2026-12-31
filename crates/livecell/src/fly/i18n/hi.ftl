@@ -20,13 +20,22 @@ fly-create-breadcrumb = नया
 fly-edit-title = { $resource } संपादित करें
 fly-edit-heading = { $record } संपादित करें
 fly-view-heading = { $resource } का विवरण
-fly-record-trail = निर्माण और अपडेट
-fly-record-trail-created-at = निर्माण समय
-fly-record-trail-created-by = निर्माता
-fly-record-trail-updated-at = अपडेट समय
-fly-record-trail-updated-by = अपडेट करने वाला
-fly-record-trail-deleted-at = हटाने का समय
-fly-record-trail-deleted-by = हटाने वाला
+fly-record-trail-created = { $actor ->
+    [person] { $name } ने { $at } को बनाया
+    [system] सिस्टम ने { $at } को बनाया
+   *[none] { $at } को बनाया गया
+}
+fly-record-trail-updated = { $actor ->
+    [person] { $name } ने { $at } को अपडेट किया
+    [system] सिस्टम ने { $at } को अपडेट किया
+   *[none] { $at } को अपडेट किया गया
+}
+fly-record-trail-deleted = { $actor ->
+    [person] { $name } ने { $at } को हटाया
+    [system] सिस्टम ने { $at } को हटाया
+   *[none] { $at } को हटाया गया
+}
+fly-record-trail-separator = {", "}
 fly-record-trail-unknown = अज्ञात खाता ({ $id })
 fly-delete-confirm = यह { $resource_inline } हटाएं?
 fly-delete-irreversible = इसे पूर्ववत नहीं किया जा सकता।
@@ -36,6 +45,7 @@ fly-trash-heading = हटाए गए { $resource }
 fly-restore = बहाल करें
 fly-restore-selected = चुने गए बहाल करें
 fly-form-limit = यह सबमिशन सर्वर द्वारा एक अनुरोध में स्वीकार की जाने वाली सीमा से बड़ा है। आपका इनपुट अभी भी पेज पर है। एक बार में कम बदलाव सबमिट करें, उदाहरण के लिए विवरण पंक्तियाँ कई चरणों में जोड़ें।
+fly-form-unsaved = बिना सहेजे बदलाव हैं
 
 ## सूचनाएं
 
@@ -73,6 +83,7 @@ fly-operation-not-implemented = यह कार्रवाई अभी उप
 
 ## पेज की स्थितियाँ: खाली, अनुमति नहीं, अमान्य और विफल अलग रखी जाती हैं
 
+fly-list-table-heading = सभी { $resource }
 fly-list-empty-title = अभी यहाँ कुछ नहीं है
 fly-list-empty-description = नए रिकॉर्ड जोड़े जाने पर यहाँ दिखेंगे।
 fly-list-empty-readonly-description = रिकॉर्ड होने पर यहाँ दिखेंगे।
@@ -526,7 +537,19 @@ fly-audit-log-entity-placeholder = सूची में दिखा एंट
 fly-audit-log-subject-id = विषय ID
 fly-audit-log-subject-column = विषय / ID
 fly-audit-log-search = तालिका या पूरा विषय ID खोजें
-fly-audit-log-heading-id = एंट्री ID { $id }
+fly-audit-log-heading-actor = { $actor } ने { $time } पर किया
+fly-audit-log-info = संचालन जानकारी
+fly-audit-log-raw = मूल रिकॉर्ड
+fly-audit-log-change-count = { $count ->
+    [one] { $count } फ़ील्ड
+   *[other] { $count } फ़ील्ड
+}
+fly-audit-log-change-field = फ़ील्ड
+fly-audit-log-change-before = पहले
+fly-audit-log-change-after = बाद में
+fly-audit-log-change-content = सामग्री
+fly-audit-log-value-enabled = सक्षम
+fly-audit-log-value-disabled = अक्षम
 fly-audit-log-action = क्रिया
 fly-audit-log-actor = कर्ता
 fly-audit-log-actor-id = कर्ता ID
@@ -537,7 +560,6 @@ fly-audit-log-subject-id-placeholder = पूरा विषय ID
 fly-audit-log-tenant = टेनेंट
 fly-audit-log-changes = परिवर्तन
 fly-audit-log-redacted = छिपाए गए फ़ील्ड
-fly-audit-log-redacted-none = कोई नहीं
 fly-cron-label = क्रॉन शेड्यूल
 fly-cron-plural-label = क्रॉन शेड्यूल
 fly-cron-empty = कोई क्रॉन शेड्यूल नहीं

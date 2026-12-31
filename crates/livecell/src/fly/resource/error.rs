@@ -4,12 +4,9 @@
 
 use super::actions::BulkReport;
 use crate::sdui::i18n::BuiltinMessage;
+use crate::sdui::table::FilterValueError;
 use crate::sdui::table::records::LocalizedError;
-use crate::sdui::table::{FilterValueError, RecordError};
-use crate::sdui::{
-    FieldErrors, Language, LiveError, LiveErrorKind, PageLanguage, RenderOperation, Validator,
-    Viewer,
-};
+use crate::sdui::{FieldErrors, Language, PageLanguage, RenderOperation, Validator, Viewer};
 use serde_json::Value;
 use std::fmt;
 
@@ -36,11 +33,12 @@ pub enum ResourceErrorKind {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
-    kind: ResourceErrorKind,
-    message: String,
-    localized: Option<Box<LocalizedError>>,
-    field: Option<String>,
-    field_errors: FieldErrors,
+    pub(super) kind: ResourceErrorKind,
+    pub(super) message: String,
+    pub(super) localized: Option<Box<LocalizedError>>,
+    pub(super) field: Option<String>,
+    pub(super) field_errors: FieldErrors,
+    page_notice: bool,
     bulk: Option<Box<BulkReport>>,
 }
 
@@ -52,6 +50,7 @@ impl ResourceError {
             localized: None,
             field: None,
             field_errors: FieldErrors::new(),
+            page_notice: false,
             bulk: None,
         }
     }
@@ -159,6 +158,29 @@ impl ResourceError {
         self
     }
 
+    /// 一次标出多个字段（路径写法同 [`Self::on_field`]），同时本错误的文案照常作整页提示。
+    /// 传空列表不改变错误。
+    pub fn with_field_errors<F: Into<String>, M: Into<String>>(
+        mut self,
+        errors: impl IntoIterator<Item = (F, M)>,
+    ) -> Self {
+        for (field, message) in errors {
+            self.field_errors
+                .entry(field.into())
+                .or_default()
+                .push(message.into());
+            self.page_notice = true;
+        }
+        if self.page_notice {
+            self.field = self.field_errors.keys().next().cloned();
+        }
+        self
+    }
+
+    pub(crate) const fn has_page_notice(&self) -> bool {
+        self.page_notice
+    }
+
     /// 附带批量动作的真实逐条回执；无真实逐条结果时不要设置。
     pub fn with_bulk_report(mut self, report: BulkReport) -> Self {
         self.bulk = Some(Box::new(report));
@@ -213,7 +235,7 @@ impl ResourceError {
         self.field.as_deref()
     }
 
-    /// `from_validation` 带来的全部字段错误，键是字段名；其余构造器为空。
+    /// `from_validation` 与 `with_field_errors` 带来的全部字段错误，键是字段名；其余构造器为空。
     pub fn field_errors(&self) -> &FieldErrors {
         &self.field_errors
     }
@@ -270,72 +292,3 @@ impl fmt::Display for ResourceError {
 }
 
 impl std::error::Error for ResourceError {}
-
-/// 组件把 Resource 失败直接交给 runtime 时用：`Failed` 的原文只进日志，wire 上是固定文案。
-impl From<ResourceError> for LiveError {
-    fn from(error: ResourceError) -> Self {
-        let live = match error.kind {
-            ResourceErrorKind::NotFound => Self::not_found(error.message),
-            // Fly 的 Denied 即 runtime 的 Forbidden（HTTP 403），反向转换在下方 `From<LiveError>`。
-            ResourceErrorKind::Denied => Self::forbidden(error.message),
-            ResourceErrorKind::Invalid => Self::invalid(error.message),
-            ResourceErrorKind::Conflict => Self::conflict(error.message),
-            ResourceErrorKind::Unconfirmed => Self::unconfirmed(error.message),
-            ResourceErrorKind::Failed => return Self::unavailable(error),
-        };
-        match (error.field, error.field_errors.is_empty()) {
-            (_, false) => live.with_fields(error.field_errors),
-            (Some(field), true) => live.on_field(field),
-            (None, true) => live,
-        }
-    }
-}
-
-/// Resource service 里对返回 `LiveResult` 的组件 API 直接用 `?`；调用 kxed 能力的 `LivecellAppCtx::call` 另有自己的转换。
-/// 依赖故障与内部错误的原文不进通知，按 Fly 内置的「操作失败」显示。
-impl From<LiveError> for ResourceError {
-    fn from(error: LiveError) -> Self {
-        let kind = match error.kind() {
-            LiveErrorKind::Invalid => ResourceErrorKind::Invalid,
-            LiveErrorKind::Forbidden => ResourceErrorKind::Denied,
-            LiveErrorKind::NotFound => ResourceErrorKind::NotFound,
-            LiveErrorKind::Conflict => ResourceErrorKind::Conflict,
-            LiveErrorKind::Unconfirmed => ResourceErrorKind::Unconfirmed,
-            _ => return Self::operation(ResourceErrorKind::Failed),
-        };
-        let mut resource = Self::new(kind, error.message());
-        resource.field = error.fields().keys().next().cloned();
-        resource.field_errors = error.fields().clone();
-        resource
-    }
-}
-
-/// 列表页的数据源与 Resource 操作共用同一批实现，两个错误类型因此互相可转。
-/// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余转成 permanent。
-impl From<ResourceError> for RecordError {
-    fn from(error: ResourceError) -> Self {
-        let record = match error.kind {
-            ResourceErrorKind::Failed => Self::new(error.message),
-            ResourceErrorKind::Denied => Self::forbidden(error.message),
-            _ => Self::permanent(error.message),
-        };
-        record.with_localized(error.localized)
-    }
-}
-
-/// 无权仍是 `Denied`；permanent（非法筛选、失效游标）要用户改了输入才会好，归 `Invalid`。
-/// `Conflict` 经 RecordError 往返后因此读作 `Invalid`。
-impl From<RecordError> for ResourceError {
-    fn from(error: RecordError) -> Self {
-        let kind = if error.is_forbidden() {
-            ResourceErrorKind::Denied
-        } else if error.is_retryable() {
-            ResourceErrorKind::Failed
-        } else {
-            ResourceErrorKind::Invalid
-        };
-        let mut resource = Self::new(kind, error.message());
-        resource.localized = error.into_localized();
-        resource
-    }
-}

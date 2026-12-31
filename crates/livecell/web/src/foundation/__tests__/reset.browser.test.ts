@@ -69,8 +69,8 @@ it('不带 kxed- 类的列表与按钮保持浏览器默认外观', async () => 
   }
 })
 
-it('基础层归零后，图标菜单键仍无边框底色，表格空态说明与详情里的 HTML 标题仍留间距，选项搜索框的占位文字不随字段出错变色', async () => {
-  const body = `<button class="kxed-action-icon kxed-button-default kxed-menu-trigger">a</button>
+it('基础层归零后，自定义内容的菜单键仍无边框底色，表格空态说明与详情里的 HTML 标题仍留间距，选项搜索框的占位文字不随字段出错变色', async () => {
+  const body = `<button class="kxed-menu-trigger kxed-color-primary">a</button>
     <table><tbody><tr><td class="kxed-table-empty"><p class="kxed-table-description">a</p></td></tr><tr><td class="kxed-table-forbidden"><p class="kxed-label">a</p></td></tr></tbody></table>
     <dl><dd class="kxed-infolist-entry-value"><h1>a</h1></dd></dl>
     <div class="kxed-field"><input class="kxed-options-search" placeholder="a"><p class="kxed-error">a</p></div>`
@@ -86,6 +86,24 @@ it('基础层归零后，图标菜单键仍无边框底色，表格空态说明�
       }
     })
     expect(got).toStrictEqual({ trigger: '0px rgba(0, 0, 0, 0)', gaps: [true, true, true], search: 'rgb(1, 2, 3)' })
+  } finally {
+    await opened.close()
+  }
+})
+
+it('图标菜单键按自己的变体取色，与同变体的普通图标键一致', async () => {
+  const variants = ['subtle', 'default', 'filled']
+  const body = variants.map((variant) => ['', ' kxed-menu-trigger'].map((extra) => `<button class="kxed-action-icon kxed-color-primary kxed-button-${variant}${extra}">a</button>`).join('')).join('')
+  const opened = await open(body, 'buttons.css', 'button-variants.css', 'menu.css')
+  try {
+    const got = await opened.page.evaluate(() =>
+      Array.from(document.querySelectorAll('button'), (node) => {
+        const { color, backgroundColor, borderTopWidth, borderTopColor } = getComputedStyle(node)
+        return [color, backgroundColor, borderTopWidth, borderTopColor].join(' | ')
+      }),
+    )
+    expect(got.filter((_, index) => index % 2 === 1)).toStrictEqual(got.filter((_, index) => index % 2 === 0))
+    expect(new Set(got).size).toBe(variants.length)
   } finally {
     await opened.close()
   }

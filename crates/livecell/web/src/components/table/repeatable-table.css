@@ -20,11 +20,6 @@
         width: 100%;
         background: transparent;
       }
-
-      /* 上面的 background 简写会把外框底色清掉。 */
-      .kxed-table-wrap > & {
-        background-color: var(--kxed-table-frame-bg, transparent);
-      }
     }
   }
 }

@@ -2,6 +2,10 @@
 //! 每一块是「字母 + 外观记号 + 列数或页签数 + `:` 跨列」，外观记号 `-` 是 plain、`_` 是 filled、`~` 是 compact，缺省不写；容器后面跟 `(...)`；列数与跨列按 base、sm、md、lg 用 `.` 分隔，缺省的档留空，`s1..2(ia:..2)` 是 md 起两栏的分节，里面一个输入框和一个跨两栏的多行文本；字段字母后的 `+` 表示标签下带一行说明。
 //! `!s` 与 `!d` 不画东西，只说明所在栅格里还有没展示的分组（`s`）或带外观的折叠面板、条目组（`d`）：表单样式用 `:has()` 按后代判断要不要画纸面、退回缩进，收起的内容和 Repeater 条目里的分组同样算数。
 
+mod titled;
+
+pub(crate) use titled::observe_titled_blocks;
+
 use super::{Closure, ClosureCtx};
 use crate::sdui::layouts::GridColumns;
 use crate::sdui::schema::{ColumnSpan, Surface};
@@ -93,12 +97,14 @@ pub(crate) enum Leaf {
     Editor,
     Rich,
     Term,
+    /// 每个条目是一个区块的 Repeater，记成带标题的分节。
+    Sections,
 }
 
 impl Leaf {
     const fn code(self) -> char {
         match self {
-            Self::Input => 'i',
+            Self::Input | Self::Sections => 'i',
             Self::Toggle => 'b',
             Self::Area => 'a',
             Self::Media => 'm',
@@ -136,6 +142,7 @@ pub(crate) struct Open<'a> {
     start: usize,
     body: usize,
     keep: bool,
+    _level: titled::Level,
 }
 
 impl Drop for Open<'_> {
@@ -169,6 +176,7 @@ pub(crate) fn open_as<'a>(
     columns: &GridColumns,
     span: &ColumnSpan,
 ) -> Open<'a> {
+    let level = titled::enter(ctx, block, look);
     let Some(sink) = ctx.shape_sink() else {
         if let (Some(sink), Some(mark)) = (ctx.shape, block.mark(look.0)) {
             lock(sink.shape).mark(mark);
@@ -178,6 +186,7 @@ pub(crate) fn open_as<'a>(
             start: 0,
             body: 0,
             keep: false,
+            _level: level,
         };
     };
     let columns = match block {
@@ -210,6 +219,7 @@ pub(crate) fn open_as<'a>(
         start,
         body: shape.text.len(),
         keep: !matches!(block, Block::Grid),
+        _level: level,
     }
 }
 
@@ -223,6 +233,15 @@ pub(crate) fn noted_leaf(ctx: &ClosureCtx<'_>, leaf: Leaf, span: &ColumnSpan) {
 }
 
 fn record(ctx: &ClosureCtx<'_>, leaf: Leaf, note: &str, span: &ColumnSpan) {
+    if matches!(leaf, Leaf::Sections) {
+        // 条目数随数据变，固定按两块记：增删条目时表单的排法不跟着换。
+        for _ in 0..2 {
+            let look = (Surface::Auto, false);
+            let _block = open_as(ctx, Block::Section, look, &GridColumns::default(), span);
+            record(ctx, Leaf::Input, "", &ColumnSpan::default());
+        }
+        return;
+    }
     let Some(sink) = ctx.shape_sink() else {
         return;
     };

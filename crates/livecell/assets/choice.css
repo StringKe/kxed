@@ -3,23 +3,51 @@
 @layer components {
   /* 选项类字段：多列栅格、每项描述、Select 分组与 ToggleButtons。选择器都带前置 class 或元素名，特异度高于 input.css 与 components.css 的基础规则，因此不依赖样式表加载顺序。 */
 
-  /* 多列排布复用 --kxed-cols，服务端只写变量。列填充需要显式行数，行数由服务端按选项条数算好写进 --kxed-rows。 */
+  /* 多列排布复用 layout.css 的 --kxed-cols* 链与断点，服务端只写变量。列填充需要显式行数，行数由服务端按选项条数算好写进 --kxed-rows*。 */
   .kxed-radio-group.kxed-options-grid,
   .kxed-checkbox-list.kxed-options-grid,
   .kxed-checkbox-group-options.kxed-options-grid,
   .kxed-toggle-buttons.kxed-options-grid {
     display: grid;
-    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--kxed-cols-now, 1), minmax(0, 1fr));
   }
 
   .kxed-options-grid {
+    --kxed-rows-now: var(--kxed-rows, 1);
+
     &[data-kxed-flow="column"] {
       grid-auto-flow: column;
-      grid-template-rows: repeat(var(--kxed-rows, 1), auto);
+      grid-template-rows: repeat(var(--kxed-rows-now), auto);
     }
 
     & > .kxed-options-search {
       grid-column: 1 / -1;
+    }
+  }
+
+  @container kxed (width >= 48rem) {
+    .kxed-options-grid {
+      --kxed-rows-now: var(--kxed-rows-sm, var(--kxed-rows, 1));
+    }
+  }
+
+  @container kxed (width >= 62rem) {
+    .kxed-options-grid {
+      --kxed-rows-now: var(--kxed-rows-md, var(--kxed-rows-sm, var(--kxed-rows, 1)));
+    }
+  }
+
+  @container kxed (width >= 75rem) {
+    .kxed-options-grid {
+      --kxed-rows-now: var(--kxed-rows-lg, var(--kxed-rows-md, var(--kxed-rows-sm, var(--kxed-rows, 1))));
+    }
+  }
+
+  /* 单列时按列填充与按行铺开顺序一样，改回按行，省去按条数算行。 */
+  @container kxed (width < 36rem) {
+    .kxed-options-grid[data-kxed-flow="column"] {
+      grid-auto-flow: row;
+      grid-template-rows: none;
     }
   }
 

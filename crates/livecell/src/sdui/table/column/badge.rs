@@ -5,7 +5,7 @@ use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use crate::sdui::display::{StateDisplay, display_style, state_builders};
+use crate::sdui::display::{StateDisplay, display_style, render_empty, state_builders};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use std::collections::HashMap;
@@ -79,9 +79,13 @@ impl TableColumn for BadgeColumn {
             return;
         }
         let text = cell.decorated_text(&raw);
-        // 空值不套药丸：一个空药丸看起来像一处渲染故障，占位文本按普通文本出。
+        // 空值不套药丸：一个空药丸看起来像一处渲染故障。给空值写了文案的按普通文本出，没写的出淡色占位。
         if state.is_empty() {
-            cell.decorated(text, sink);
+            if raw.trim().is_empty() {
+                render_empty(text.as_str(), sink);
+            } else {
+                cell.decorated(text, sink);
+            }
             return;
         }
         let text_ref = text.as_str();

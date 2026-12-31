@@ -273,3 +273,21 @@ it('没有悬停的触屏上操作键一直可见', async () => {
     await context.close()
   }
 })
+
+it('平铺格撑满所在列，字段名在方块下方，提示只留给读屏，手机上两列', async () => {
+  const cell = (id: string) =>
+    `<div class="kxed-field"><label class="kxed-label" id="${id}-label">语言</label><div id="${id}" class="kxed-file-upload" data-upload-entry="wall" data-single data-upload-tile><div class="kxed-image-wall" style="--kxed-tile-ratio:2.6"><ul class="kxed-image-wall-list"><li class="kxed-image-tile" id="${id}-tile"><div class="kxed-image-tile-actions" id="${id}-actions"><button type="button">删</button></div></li></ul>${hint}</div></div></div>`
+  const styles = [...sheets, 'field-shell', 'layouts', 'layout'].map(css).join('\n')
+  const opened = await openPage(browser, `<div class="kxed-grid" id="grid" style="--kxed-cols:1;--kxed-cols-lg:5">${['a', 'b'].map(cell).join('')}</div>`, { head: `<style>${styles}</style>`, viewport: { width: 390, height: 800 } })
+  try {
+    const { page } = opened
+    const [tile, label, column, actions] = [await box(page, '#a-tile'), await box(page, '#a-label'), await box(page, '#a'), await box(page, '#a-actions')]
+    expect((await box(page, '#b-tile')).y).toBe(tile.y)
+    expect(tile.width).toBe(column.width)
+    expect(label.y).toBeGreaterThanOrEqual(tile.y + tile.height)
+    expect(actions.y - tile.y).toBeLessThan(tile.height / 2)
+    expect((await box(page, '#a .kxed-upload-hint')).width).toBe(1)
+  } finally {
+    await opened.close()
+  }
+})

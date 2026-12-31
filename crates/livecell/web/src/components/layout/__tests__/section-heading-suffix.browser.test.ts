@@ -41,7 +41,80 @@ const page = `
     ${provider('long', 'A sign-in method whose heading is long enough to wrap on a phone screen')}
   </div>`
 
-const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'choice.css', 'layouts.css', 'surface.css', 'admin.css']
+const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'choice.css', 'layouts.css', 'surface.css', 'block.css', 'admin.css']
+
+it('标题、徽标与短注在窄容器里换行，不溢出也不压右侧动作', async () => {
+  const noted = `
+    <div class="kxed-fly" data-livecell-page id="host" style="width: 40rem">
+      <section class="kxed-section" data-kxed-surface="auto">
+        <div class="kxed-section-header"><div class="kxed-section-title">
+          <span class="kxed-section-heading"><h2>Adjust attribution callbacks</h2><span class="kxed-badge kxed-color-primary" data-variant="light" data-kxed-size="md">3 records</span><span class="kxed-section-note">Last callback 12-31 12:40</span></span>
+          <div class="kxed-section-suffix"><button type="button" class="kxed-button">Retry</button></div>
+        </div></div>
+        <div class="kxed-section-body"></div>
+      </section>
+    </div>`
+  const opened = await openPage(browser, noted, {
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: { '/ux.css': { type: 'text/css', body: css(...STYLES, 'buttons.css', 'display.css') } },
+  })
+  try {
+    const read = () =>
+      opened.page.evaluate(() => {
+        const box = (selector: string) => window.element(selector).getBoundingClientRect()
+        const action = box('.kxed-section-suffix')
+        const items = ['h2', '.kxed-badge', '.kxed-section-note'].map((selector) => box(selector))
+        const root = window.element('.kxed-section')
+        return {
+          oneLine: Math.max(...items.map((item) => item.top)) < Math.min(...items.map((item) => item.bottom)),
+          clear: items.every((item) => item.right <= action.left + 0.5),
+          overflow: root.scrollWidth - root.clientWidth,
+        }
+      })
+    const wide = await read()
+    expect(wide, JSON.stringify(wide)).toStrictEqual({ oneLine: true, clear: true, overflow: 0 })
+    await opened.page.evaluate(() => (window.element('#host').style.width = '320px'))
+    const narrow = await read()
+    expect(narrow, JSON.stringify(narrow)).toStrictEqual({ oneLine: false, clear: true, overflow: 0 })
+  } finally {
+    await opened.close()
+  }
+})
+
+it('标题右侧的几个按钮在手机上折到标题下面，不溢出', async () => {
+  const buttons = ['Repair downstream entry', 'Probe downstream site', 'Run checks again'].map((label) => `<button type="button" class="kxed-button">${label}</button>`).join('')
+  const acted = `
+    <div class="kxed-fly" data-livecell-page id="host">
+      <section class="kxed-section" data-kxed-surface="auto">
+        <div class="kxed-section-header"><div class="kxed-section-title"><h2>Downstream</h2><div class="kxed-section-suffix">${buttons}</div></div></div>
+        <div class="kxed-section-body"></div>
+      </section>
+    </div>`
+  const opened = await openPage(browser, acted, {
+    head: '<link rel="stylesheet" href="/ux.css">',
+    files: { '/ux.css': { type: 'text/css', body: css(...STYLES, 'buttons.css') } },
+  })
+  try {
+    const read = () =>
+      opened.page.evaluate(() => {
+        const heading = window.element('h2').getBoundingClientRect()
+        const root = window.element('.kxed-section')
+        const box = root.getBoundingClientRect()
+        const placed = Array.from(document.querySelectorAll('.kxed-button'), (button) => button.getBoundingClientRect())
+        return {
+          below: placed.every((button) => button.top >= heading.bottom),
+          inside: placed.every((button) => button.left >= box.left && button.right <= box.right),
+          overflow: root.scrollWidth - root.clientWidth,
+        }
+      })
+    await opened.page.setViewportSize({ width: 1280, height: 800 })
+    expect(await read()).toStrictEqual({ below: false, inside: true, overflow: 0 })
+    await opened.page.setViewportSize({ width: 390, height: 800 })
+    expect(await read()).toStrictEqual({ below: true, inside: true, overflow: 0 })
+  } finally {
+    await opened.close()
+  }
+})
 
 it('分节标题栏里的开关与标题同行，正文随开关显隐', async () => {
   const opened = await openPage(browser, page, {
@@ -86,9 +159,9 @@ it('分节标题栏里的开关与标题同行，正文随开关显隐', async (
     }
 
     const closed = await expectTitleBar('closed')
-    // 开关不撑高标题栏；收起时根只剩标题栏和上下两条边框，没有正文的内边距和分隔线。
-    expect(Math.abs(closed.got.sms.headerHeight - closed.got.plain.headerHeight) <= 0.5, closed.dump).toBeTruthy()
-    expect(Math.abs(closed.got.sms.rootHeight - closed.got.sms.headerHeight - 2) <= 0.5, closed.dump).toBeTruthy()
+    // 开关不撑高标题带；收起时容器只剩标题带，没有正文面板和它的灰边。
+    expect(Math.abs(closed.got.sms.headerHeight - 44) <= 0.5 && Math.abs(closed.got.plain.headerHeight - 44) <= 0.5, closed.dump).toBeTruthy()
+    expect(Math.abs(closed.got.sms.rootHeight - closed.got.sms.headerHeight) <= 0.5, closed.dump).toBeTruthy()
     expect(closed.got.sms.bodyShown, closed.dump).toBe(false)
     expect(closed.got.sms.toggleName, closed.dump).toBe('Enable SMS code')
 

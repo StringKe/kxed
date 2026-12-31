@@ -35,7 +35,7 @@
     --kxed-tenant-trigger-font-weight: var(--kxed-font-weight-medium);
     --kxed-tenant-trigger-chevron: "";
 
-    /* 后台页只用四档字阶：页面标题 18、区块标题 16、正文 14、辅助 12。 */
+    /* 后台页只用四档字阶：页面标题 18、表单与弹窗标题 16、区块标题与正文 14（标题加粗）、辅助 12。 */
     --kxed-page-heading-font-size: var(--kxed-font-size-lg);
     --kxed-page-heading-line-height: var(--kxed-line-height-lg);
 
@@ -80,55 +80,13 @@
     }
   }
 
-  /* 最外层带边框、带标题的 Section 把标题画成通栏标题栏：根的内边距与间距归零，标题栏和正文各留自己的内边距。分隔线画在正文上沿，折叠分节收起时正文不占位，线跟着消失。嵌套在其他容器里的、plain 的、不出标题的 Section 都不匹配，auto 的宿主名单与 surface.css 相同。 */
-  .kxed-fly {
-    & .kxed-section {
-      --kxed-section-bar-y: var(--kxed-space-3);
-      --kxed-section-bar-x: var(--kxed-space-5);
-      --kxed-section-bar-end: var(--kxed-section-bar-x);
-      --kxed-section-body-y: var(--kxed-spacing-lg);
-    }
-    & .kxed-section-compact {
-      --kxed-section-bar-y: var(--kxed-space-2);
-      --kxed-section-bar-x: var(--kxed-space-4);
-      --kxed-section-body-y: var(--kxed-space-3);
-    }
-    /* 折叠分节的标题栏行尾多留一个折角的位置。 */
-    & .kxed-section-collapsible {
-      --kxed-section-bar-end: calc(var(--kxed-section-bar-x) + var(--kxed-space-6));
-    }
-  }
-  .kxed-fly
-    .kxed-section:is(
-      [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:where(:has(> .kxed-wizard))) *),
-      [data-kxed-surface="card"]:not(:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card, [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"]) *)
-    ):has(> .kxed-section-header h2) {
-    gap: 0;
-    padding: 0;
-
-    & > .kxed-section-header {
-      padding-block: var(--kxed-section-bar-y);
-      padding-inline: var(--kxed-section-bar-x) var(--kxed-section-bar-end);
-    }
-    & > .kxed-section-body {
-      border-block-start: 1px solid var(--kxed-divider);
-      padding: var(--kxed-section-body-y) var(--kxed-section-bar-x);
-    }
-    & > .kxed-section-footer {
-      padding: var(--kxed-section-bar-y) var(--kxed-section-bar-x);
-    }
-    & > .kxed-section-toggle::after {
-      inset-inline-end: var(--kxed-section-bar-x);
-    }
-  }
-
-  /* 结果页标题与区块标题也按这四档：紧凑分节的标题同样是 16；导入导出页不加载 account-form.css，表单标题在这里定字号。 */
+  /* 结果页标题与账户表单标题也按这四档；导入导出页不加载 account-form.css，表单标题在这里定字号。 */
   .kxed-fly {
     & .kxed-result-title {
       font-size: var(--kxed-font-size-lg);
       line-height: var(--kxed-line-height-lg);
     }
-    & :is(.kxed-section-header, .kxed-account-form > h2) {
+    & .kxed-account-form > h2 {
       font-size: var(--kxed-font-size-md);
       line-height: var(--kxed-line-height-md);
       font-weight: var(--kxed-font-weight-medium);
@@ -147,7 +105,7 @@
     border-radius: var(--kxed-radius-md);
   }
 
-  /* 页面里的表格（独立列表，以及区块、section、详情里的明细表）都收进带圆角的纸面外框，外框画在 tables.css。 */
+  /* 与其他内容同处一块白面板、详情或弹窗里的表格没有自己的灰底，收进带圆角的描边外框，外框画在 tables.css。 */
   .kxed-fly :is(.kxed-resource-page-body, .kxed-resource-page-main) {
     --kxed-table-border: 1px solid var(--kxed-divider);
     --kxed-table-radius: var(--kxed-radius-md);
@@ -160,23 +118,6 @@
     }
     & .kxed-table-pagination .kxed-pagination-total {
       margin-inline-end: auto;
-    }
-  }
-
-  /* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段；经由透明布局容器（Grid/Group/Stack/Split）包裹分组容器时同样由内层分组承载单层卡片外框。 */
-  .kxed-fly
-    :is(.kxed-resource-page-body, .kxed-resource-page-main)
-    > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))):not(
-      :has(> :is(.kxed-grid, .kxed-grid-sidebar, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse))
-    ) {
-    border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius-md);
-    padding: var(--kxed-fly-form-pad);
-    background: var(--kxed-surface);
-
-    /* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
-    & > .kxed-resource-form-actions {
-      border-block-start: 1px solid var(--kxed-divider);
     }
   }
 
@@ -330,50 +271,11 @@
     .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea):where(:not(.kxed-pin-cell)) {
       font-size: var(--kxed-font-size-md);
     }
-    .kxed-fly :is(.kxed-resource-page-body, .kxed-resource-page-main) > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) {
-      /* 写默认档位而不是 --kxed-surface-pad：后者会继承给里面的分节与分组，把它们的内边距一起改掉。 */
-      --kxed-surface-pad-size: var(--kxed-space-4);
-    }
   }
 
   @media (width < 36rem) {
     .kxed-fly :is(.kxed-fly-impersonating, .kxed-account-intro, .kxed-simple-page-body) > .kxed-alert-banner {
       align-items: flex-start;
-    }
-    .kxed-fly .kxed-table[data-stack="narrow"] {
-      & > tbody > .kxed-table-row:first-child {
-        border-start-start-radius: var(--kxed-radius-md-inner);
-        border-start-end-radius: var(--kxed-radius-md-inner);
-      }
-      &:not(:has(> tfoot)) > tbody > .kxed-table-row:last-child {
-        border-bottom: 0;
-        border-end-start-radius: var(--kxed-radius-md-inner);
-        border-end-end-radius: var(--kxed-radius-md-inner);
-      }
-      &:has(> tfoot) > tbody > .kxed-table-row:last-child {
-        border-bottom: 0;
-      }
-      & > tfoot {
-        display: block;
-
-        & > .kxed-table-summary {
-          display: flex;
-          flex-wrap: wrap;
-          gap: var(--kxed-space-2) var(--kxed-space-4);
-          padding: var(--kxed-space-3) var(--kxed-space-4);
-          border-top: 1px solid var(--kxed-divider);
-          border-end-start-radius: var(--kxed-radius-md-inner);
-          border-end-end-radius: var(--kxed-radius-md-inner);
-        }
-      }
-      & .kxed-table-summary-cell {
-        border: 0;
-        padding: 0;
-
-        &:empty {
-          display: none;
-        }
-      }
     }
   }
 }

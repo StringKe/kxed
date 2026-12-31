@@ -97,6 +97,8 @@ pub struct Column {
     pub wrap: bool,
     pub nowrap: bool,
     pub truncate: bool,
+    /// 按列宽截断时省略号放在开头，露出末尾。
+    pub truncate_start: bool,
     pub resizable: bool,
     pub fixed: Option<ColumnFixed>,
     pub cell_kind: ElementKind,
@@ -106,6 +108,8 @@ pub struct Column {
     pub description_above: Option<Closure<String>>,
     pub description_below: Option<Closure<String>>,
     pub summary: Option<Closure<String>>,
+    /// `summary` 由几段拼成时的各段，汇总行逐段输出，样式才能一段排一行。
+    pub summary_parts: Option<Closure<Vec<String>>>,
     pub summary_label: Option<Closure<String>>,
     pub tooltip: Option<Closure<String>>,
     pub url: Option<Closure<String>>,
@@ -162,6 +166,7 @@ impl Column {
             wrap: false,
             nowrap: false,
             truncate: false,
+            truncate_start: false,
             resizable: true,
             fixed: None,
             cell_kind: kind,
@@ -171,6 +176,7 @@ impl Column {
             description_above: None,
             description_below: None,
             summary: None,
+            summary_parts: None,
             summary_label: None,
             tooltip: None,
             url: None,

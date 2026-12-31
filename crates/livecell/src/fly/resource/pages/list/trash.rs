@@ -53,7 +53,7 @@ impl<R: ResourceContract> ListPage<R> {
         })
     }
 
-    fn plural(&self) -> MessageArg {
+    pub(super) fn plural(&self) -> MessageArg {
         MessageArg::from(R::localized_plural_label(&self.language))
     }
 

@@ -5,7 +5,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'layouts', 'surface', 'buttons', 'tables', 'table-view', 'widget', 'app-switcher'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'layouts', 'surface', 'buttons', 'tables', 'table-view', 'widget', 'app-switcher', 'block', 'table', 'stat'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
 let browser: Browser
 
 beforeAll(async () => {
@@ -120,31 +120,31 @@ it('操作列随按钮增减而变宽，表格多出的宽度留给数据列', a
   })
 })
 
-it('有无外层边框时表格都保留自己的圆角外框', async () => {
+it('部件外壳画不画灰底，表格都保留自己的圆角外框，灰底只有一层', async () => {
   const widgets: string[] = []
   for (const bare of [true, false]) {
     for (const rows of [1, 2, 5]) {
       const row = '<tr class="kxed-table-row"><td class="kxed-table-cell">A</td><td class="kxed-table-cell">B</td></tr>'
       widgets.push(`<section class="kxed-widget" ${bare ? 'data-kxed-bare="true"' : ''}>
-        <div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-scroll">
+        <div class="kxed-widget-body"><div class="kxed-table-wrap"><div class="kxed-table-block"><div class="kxed-table-panel"><div class="kxed-table-scroll">
         <table class="kxed-table"><thead class="kxed-table-head"><tr><th class="kxed-table-header-cell">A</th><th class="kxed-table-header-cell">B</th></tr></thead><tbody class="kxed-table-body">${row.repeat(rows)}</tbody></table>
-        </div></div></div></section>`)
+        </div></div></div></div></div></section>`)
     }
   }
-  await measure(widgets.join(''), async (page) => {
+  await measure(`<div class="kxed-fly">${widgets.join('')}</div>`, async (page) => {
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
         document.documentElement.dataset.kxedTheme = value
       }, theme)
       const metrics = await page.$$eval('.kxed-widget', (widgets) =>
         widgets.map((widget) => {
-          const wrap = window.element('.kxed-table-scroll', widget)
-          const style = getComputedStyle(wrap)
-          return { bare: widget.hasAttribute('data-kxed-bare'), outer: parseFloat(getComputedStyle(widget).borderTopWidth), inner: parseFloat(style.borderTopWidth), radius: parseFloat(style.borderTopLeftRadius), background: style.backgroundColor }
+          const style = getComputedStyle(window.element('.kxed-table-panel', widget))
+          const grays = [widget, window.element('.kxed-table-block', widget)].filter((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)').map((el) => el.classList[0])
+          return { bare: widget.hasAttribute('data-kxed-bare'), grays, inner: parseFloat(style.borderTopWidth), radius: parseFloat(style.borderTopLeftRadius), background: style.backgroundColor }
         }),
       )
       for (const box of metrics) {
-        expect(box.outer === 0).toBe(box.bare)
+        expect(box.grays, JSON.stringify({ theme, box })).toStrictEqual([box.bare ? 'kxed-table-block' : 'kxed-widget'])
         expect(box.inner > 0 && box.radius > 0 && box.background !== 'rgba(0, 0, 0, 0)', JSON.stringify({ theme, box })).toBeTruthy()
       }
     }

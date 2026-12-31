@@ -7,6 +7,7 @@ mod contract;
 mod denied;
 mod embedded_relations;
 mod error;
+mod error_convert;
 pub(crate) mod feedback;
 mod form_data;
 pub(crate) mod hook_bridge;

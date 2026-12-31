@@ -43,7 +43,8 @@ const page = `
 // 服务端对每种表单形状的真实输出：进入该页的链接上的占位声明与整块内容区，由 src/fly/resource/tests/form_shapes.rs 生成并守住。
 const PAGES: { path: string; main: string; skeleton: string }[] = JSON.parse(readFileSync(WEB + 'tests/fixtures/form-pages.json', 'utf8'))
 // 首个字段不在表单的缩进列上，底栏不跟它对齐：浅底分节与带框折叠面板自带内边距而表单不缩进，退回原宽的栅格排在缩进列外面。
-const BOXED_FIRST_FIELD = new Set(['section-filled', 'collapse', 'grid-repeater-panels-then-section'].map((name) => `/admin/${name}/create`))
+// 拆成几块的表单，底栏对齐的是区块的边，不是块内的字段。
+const BOXED_FIRST_FIELD = new Set(['section-filled', 'collapse', 'grid-repeater-panels-then-section', 'sections'].map((name) => `/admin/${name}/create`))
 // 前面一段与服务端 `core_styles` 同名同序：同特异度时后加载的胜出，缺一份就测不出占位样式被顶掉。
 const BASE = [
   'tokens',
@@ -72,6 +73,9 @@ const BASE = [
   'slots',
   'table-tools',
   'fly-table-ux',
+  'block',
+  'table',
+  'stat',
   'admin',
   'resource',
 ].map((name) => `${name}.css`)
@@ -84,12 +88,14 @@ const openMain = (...sheets: string[]) =>
     files: { '/ux.css': { type: 'text/css', body: css(...sheets) } },
   })
 
-// 首个有标签的字段（折叠面板的占位把标题行也画成字段，标题行不带标签）与底栏第一个按钮的左缘。分步表单的底栏第一个按钮是向导自己的「下一步」。
+// 首个有标签的字段（折叠面板的占位把标题行也画成字段，标题行不带标签）的左缘，与底栏离表单边的距离。底栏靠右，把最后一个按钮的右缘按表单中线镜像到左边来比；分步表单的底栏靠左，取第一个按钮，也就是向导自己的「下一步」。
 const firstField = (page: Page, markup: string) =>
   page.evaluate((html) => {
     window.element('main').outerHTML = html
     const { x, y, width } = window.element('main .kxed-field:has(> :is(.kxed-label, .kxed-sk-caption))').getBoundingClientRect()
-    const foot = window.element('main :is(.kxed-wizard-actions, .kxed-resource-form-actions) > :is(.kxed-button, .kxed-sk-button)').getBoundingClientRect().x
+    const buttons = Array.from(document.querySelectorAll('main :is(.kxed-wizard-actions, .kxed-resource-form-actions) > :is(.kxed-button, .kxed-sk-button)'), (el) => el.getBoundingClientRect())
+    const form = window.element('main .kxed-resource-form').getBoundingClientRect()
+    const foot = document.querySelector('main .kxed-wizard-list') ? buttons[0].x : form.left + form.right - (buttons.at(-1)?.right ?? 0)
     return { x, y, width, foot }
   }, markup)
 
@@ -146,13 +152,13 @@ it('混合表单里 Section 外的字段与 Section 内的字段对齐', async (
       return Array.from({ length: 12 }, (_, n) => {
         form.style.width = `${320 + 41 * n}px`
         form.dir = n % 2 ? 'ltr' : 'rtl'
-        const edge = form.dir === 'ltr' ? 'left' : 'right'
+        const [edge, end] = form.dir === 'ltr' ? (['left', 'right'] as const) : (['right', 'left'] as const)
         const section = window.element('.kxed-section').getBoundingClientRect()
         const collapse = window.element('.kxed-collapse').getBoundingClientRect()
         // 无框折叠面板自己向外扩，只比里面的字段。
         const plain = Array.from(document.querySelectorAll('[data-kxed-surface="plain"]:not(.kxed-collapse)'), (el) => Math.abs(el.getBoundingClientRect()[edge] - rect('bare')[edge]))
         const panels = ['panel', 'stacked', 'unframed', 'blocks'].flatMap((id) => [rect(id).left - rect('bare').left, rect(id).right - rect('bare').right])
-        return { panels, bare: rect('bare'), inside: rect('inside'), inset: Math.abs(rect('save')[edge] - rect('bare')[edge]), collapse: Math.abs(collapse.left - section.left) + Math.abs(collapse.right - section.right), plain }
+        return { panels, bare: rect('bare'), inside: rect('inside'), inset: Math.abs(Math.abs(rect('save')[end] - form.getBoundingClientRect()[end]) - Math.abs(rect('bare')[edge] - form.getBoundingClientRect()[edge])), collapse: Math.abs(collapse.left - section.left) + Math.abs(collapse.right - section.right), plain }
       })
     })
     for (const box of boxes) {
@@ -184,7 +190,7 @@ it('顶层 Tabs 在各种宽度与书写方向下只保留一层边框，混排�
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'block.css', 'resource.css', 'admin.css'),
       },
     },
   })
@@ -207,7 +213,7 @@ it('顶层 Tabs 在各种宽度与书写方向下只保留一层边框，混排�
               dir,
               surface,
               frame: border(form),
-              edge: border(tabs),
+              edge: border(tabs) + border(window.element('.kxed-tab-panel')),
               left: bare.left - inside.left,
               right: bare.right - inside.right,
               span: inside.width,
@@ -217,7 +223,9 @@ it('顶层 Tabs 在各种宽度与书写方向下只保留一层边框，混排�
       })
       for (const row of cases) {
         const aligned = Math.abs(row.left) <= 1 && Math.abs(row.right) <= 1
-        if (!aligned || !row.span || row.frame !== 0 || row.edge !== (row.surface === 'plain' ? 0 : 1)) failures.push({ width, ...row })
+        // 无框页签不画白面板，由表单把裸字段与页签合成一张，灰边是表单的 4px 描边。
+        const [frame, edge] = row.surface === 'plain' ? [4, 0] : [0, 1]
+        if (!aligned || !row.span || row.frame !== frame || row.edge !== edge) failures.push({ width, ...row })
       }
     }
     expect(failures).toStrictEqual([])

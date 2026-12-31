@@ -4,7 +4,8 @@
 
 use super::{ResourceAccess, ResourceAction, ResourcePage};
 use crate::sdui::{
-    IntoSchemaSlot, RenderCtx, RenderSink, Schema, SchemaSlot, Viewer, render_with_assets,
+    ClosureCtx, IntoSchemaSlot, RenderCtx, RenderSink, Schema, SchemaSlot, Viewer,
+    render_with_assets,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -252,18 +253,28 @@ impl PageSlots {
         default_content: impl FnOnce(&mut RenderSink<'_>),
         sink: &mut RenderSink<'_>,
     ) {
-        let closure_ctx = crate::sdui::resource::closure_ctx(ctx).with_render_ctx(ctx);
+        let ctx = crate::sdui::resource::closure_ctx(ctx).with_render_ctx(ctx);
+        self.render_content_in(&ctx, default_content, sink);
+    }
+
+    /// 同 `render_content`，槽位内容按 `ctx` 求值。
+    pub(crate) fn render_content_in(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        default_content: impl FnOnce(&mut RenderSink<'_>),
+        sink: &mut RenderSink<'_>,
+    ) {
         match &self.content {
             SlotOverride::Keep => default_content(sink),
             SlotOverride::Hide => {}
-            SlotOverride::Replace(slot) => slot.render(&closure_ctx, sink),
+            SlotOverride::Replace(slot) => slot.render(ctx, sink),
             SlotOverride::Before(slot) => {
-                slot.render(&closure_ctx, sink);
+                slot.render(ctx, sink);
                 default_content(sink);
             }
             SlotOverride::After(slot) => {
                 default_content(sink);
-                slot.render(&closure_ctx, sink);
+                slot.render(ctx, sink);
             }
             SlotOverride::Wrap(wrap) => {
                 let (html, assets) = render_with_assets(default_content);
@@ -273,7 +284,7 @@ impl PageSlots {
                     }
                     s.assets.extend_assets(&assets);
                 }));
-                wrap(inner).render(&closure_ctx, sink);
+                wrap(inner).render(ctx, sink);
             }
         }
     }

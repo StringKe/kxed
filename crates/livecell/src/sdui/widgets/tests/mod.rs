@@ -109,7 +109,12 @@ fn the_extra_slot_sits_in_the_header_after_the_title_block() {
             .render_to_string(),
     );
 
-    assert!(markup.contains("<h2 class=\"kxed-widget-heading\">Revenue</h2><div class=\"kxed-widget-extra\">View details</div></div>"));
+    assert!(markup.contains("<h2 class=\"kxed-widget-heading\"><span class=\"kxed-widget-heading-icon\" aria-hidden=\"true\"><svg"));
+    assert!(
+        markup.contains(
+            "</span>Revenue</h2><div class=\"kxed-widget-extra\">View details</div></div>"
+        )
+    );
     assert!(bare.contains(
         "<div class=\"kxed-widget-header\"><div class=\"kxed-widget-extra\">Drill down</div></div>"
     ));

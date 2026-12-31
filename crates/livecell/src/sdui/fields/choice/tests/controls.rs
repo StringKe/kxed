@@ -71,7 +71,7 @@ fn radio_columns_emit_grid_variables_and_the_requested_flow() {
                 RadioOption::new("b", "B").description("Second"),
                 RadioOption::new("c", "C"),
             ])
-            .columns(2u16)
+            .columns(2)
             .grid_direction(GridDirection::Column),
     );
 
@@ -94,6 +94,21 @@ fn a_single_column_option_list_stays_free_of_grid_attributes() {
 }
 
 #[test]
+fn responsive_option_columns_declare_rows_for_every_tier() {
+    let html = render(
+        json!({}),
+        CheckboxList::make("roles")
+            .options((0..6).map(|i| CheckboxOption::new(i.to_string(), "Role")))
+            .columns_md(3),
+    );
+
+    assert!(
+        html.contains("--kxed-cols:1;--kxed-rows:6;--kxed-cols-md:3;--kxed-rows-md:2"),
+        "{html}"
+    );
+}
+
+#[test]
 fn checkbox_list_reserves_a_grid_row_for_the_search_box() {
     let html = render(
         json!({}),
@@ -102,7 +117,7 @@ fn checkbox_list_reserves_a_grid_row_for_the_search_box() {
                 CheckboxOption::new("a", "Ops").description("On call"),
                 CheckboxOption::new("b", "Dev"),
             ])
-            .columns(2u16)
+            .columns(2)
             .searchable(),
     );
 
@@ -125,7 +140,7 @@ fn toggle_buttons_take_color_icon_and_tooltip_per_option_value() {
             .tooltips([("open", "Currently open")])
             .hidden_button_labels()
             .grouped()
-            .columns(2u16),
+            .columns(2),
     );
 
     assert!(html.contains("kxed-color-success"), "{html}");

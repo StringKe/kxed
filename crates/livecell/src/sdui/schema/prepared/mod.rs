@@ -204,7 +204,13 @@ impl<'a> PreparedField<'a> {
         // 表单默认两列里要占整行的字段：写了跨列就按取值定，没写时比一行输入框高的长内容控件占整行。
         let long = matches!(
             self.leaf,
-            Some(shape::Leaf::Area | shape::Leaf::Media | shape::Leaf::Editor | shape::Leaf::Rich)
+            Some(
+                shape::Leaf::Area
+                    | shape::Leaf::Media
+                    | shape::Leaf::Editor
+                    | shape::Leaf::Rich
+                    | shape::Leaf::Sections
+            )
         );
         if self.field.column_span.wide(&ctx).unwrap_or(long) {
             attrs = attrs.class("kxed-field-wide");

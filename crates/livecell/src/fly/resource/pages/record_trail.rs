@@ -1,10 +1,13 @@
-//! 详情页末尾的「创建与更新」：从记录的审计列取时间与操作人，资源不用各写一份。
+//! 详情页标题下的「某某 创建于、更新于」：从记录的审计列取时间与操作人，资源不用各写一份。
 
-use crate::fly::i18n::{msg, text};
+use crate::fly::i18n::text;
 use crate::fly::ops::AuditActorBatchResolver;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::resource::ResourceContract;
+use crate::sdui::temporal::normalize_temporal_value;
 use crate::sdui::{
-    DateEntry, Infolist, PageLanguage, Schema, Section, Surface, TextEntry, cell_text,
+    Language, Lazy, PageLanguage, RenderSink, RenderSsr, SchemaNode, TimeDisplay, TimestampUnit,
+    cell_text,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -12,40 +15,38 @@ use std::future::Future;
 use std::sync::Arc;
 
 const SYSTEM: &str = "system";
+/// 句子里时间的占位：译文决定时间放在哪，渲染时在这里断开换成 `<time>`。
+const TIME_MARK: char = '\u{0}';
 
 struct Moment {
     at: &'static str,
     by_id: &'static str,
     by_type: &'static str,
     by: &'static str,
-    at_label: &'static str,
-    by_label: &'static str,
+    sentence: &'static str,
 }
 
-const MOMENTS: [Moment; 3] = [
+static MOMENTS: [Moment; 3] = [
     Moment {
         at: "created_at",
         by_id: "created_by_id",
         by_type: "created_by_type",
         by: "created_by",
-        at_label: "fly-record-trail-created-at",
-        by_label: "fly-record-trail-created-by",
+        sentence: "fly-record-trail-created",
     },
     Moment {
         at: "updated_at",
         by_id: "updated_by_id",
         by_type: "updated_by_type",
         by: "updated_by",
-        at_label: "fly-record-trail-updated-at",
-        by_label: "fly-record-trail-updated-by",
+        sentence: "fly-record-trail-updated",
     },
     Moment {
         at: "deleted_at",
         by_id: "deleted_by_id",
         by_type: "deleted_by_type",
         by: "deleted_by",
-        at_label: "fly-record-trail-deleted-at",
-        by_label: "fly-record-trail-deleted-by",
+        sentence: "fly-record-trail-deleted",
     },
 ];
 
@@ -82,95 +83,131 @@ impl PartialEq for RecordTrail {
 
 impl Eq for RecordTrail {}
 
-/// 面板没打开、或记录没有 `updated_at` 时不出这一段：只有 `created_at` 的流水表，时间由资源自己按业务含义命名。
-pub(super) async fn load(raw: Value, language: &impl PageLanguage) -> Option<Value> {
-    let trail = PanelDefaults::current().current_record_trail()?.clone();
-    let Value::Object(raw) = raw else {
-        return None;
+/// 已经发生的一件事，句子按页面语言拼好，在时间处断成前后两段。
+#[derive(Clone)]
+pub(super) struct Stamp {
+    moment: &'static Moment,
+    has_actor: bool,
+    at: String,
+    before: String,
+    after: String,
+}
+
+/// 面板没打开时为空。没有时间的一项不出，记录里没有操作人列的只写时间。
+pub(super) async fn load(raw: Value, language: &impl PageLanguage) -> Vec<Stamp> {
+    let Some(trail) = PanelDefaults::current().current_record_trail().cloned() else {
+        return Vec::new();
     };
-    raw.get("updated_at")?;
+    let Value::Object(raw) = raw else {
+        return Vec::new();
+    };
     let pairs: BTreeSet<_> = MOMENTS
         .iter()
         .filter_map(|moment| actor(&raw, moment))
-        .filter(|(kind, id)| kind != SYSTEM && !id.is_empty())
+        .filter(|pair| !is_system(pair))
         .collect();
     let names = if pairs.is_empty() {
         HashMap::new()
     } else {
         (trail.resolver)(pairs.into_iter().collect()).await
     };
-    let mut values = Map::new();
-    for moment in &MOMENTS {
-        let Some(at) = raw.get(moment.at) else {
-            continue;
-        };
-        values.insert(moment.at.into(), at.clone());
-        if raw.contains_key(moment.by_id) {
-            let name = actor(&raw, moment).map(|pair| actor_name(&names, pair, language));
-            values.insert(moment.by.into(), name.map_or(Value::Null, Value::String));
-        }
-    }
-    Some(Value::Object(values))
+    MOMENTS
+        .iter()
+        .filter_map(|moment| {
+            let state = cell_text(raw.get(moment.at));
+            let at = normalize_temporal_value(raw.get(moment.at), &state, TimestampUnit::Auto);
+            if at.is_empty() {
+                return None;
+            }
+            let pair = actor(&raw, moment);
+            let (kind, name) = match &pair {
+                None => ("none", String::new()),
+                Some(pair) if is_system(pair) => (SYSTEM, String::new()),
+                Some(pair) => ("person", person_name(&names, pair, language)),
+            };
+            let args = [
+                ("actor", kind.into()),
+                ("name", name.into()),
+                ("at", TIME_MARK.to_string().into()),
+            ];
+            let sentence = text(language, moment.sentence, &args);
+            let (before, after) = sentence
+                .split_once(TIME_MARK)
+                .unwrap_or((sentence.as_str(), ""));
+            Some(Stamp {
+                moment,
+                has_actor: pair.is_some(),
+                at,
+                before: before.to_owned(),
+                after: after.to_owned(),
+            })
+        })
+        .collect()
 }
 
-/// 类型与编号都空是没有记录；有类型没编号的是程序写入。
+/// 记录没有操作人列才是无从得知；有列而没有编号的是程序写入，迁移与种子数据常把两列都留空。
 fn actor(raw: &Map<String, Value>, moment: &Moment) -> Option<(String, String)> {
-    let kind = cell_text(raw.get(moment.by_type));
-    let id = cell_text(raw.get(moment.by_id));
+    let (kind, id) = (raw.get(moment.by_type), raw.get(moment.by_id));
+    if kind.is_none() && id.is_none() {
+        return None;
+    }
+    let id = cell_text(id);
     let id = if id == "0" { String::new() } else { id };
-    (!kind.is_empty() || !id.is_empty()).then_some((kind, id))
+    Some((cell_text(kind), id))
 }
 
-fn actor_name(
+fn is_system((kind, id): &(String, String)) -> bool {
+    kind == SYSTEM || id.is_empty()
+}
+
+fn person_name(
     names: &HashMap<(String, String), String>,
-    pair: (String, String),
+    pair: &(String, String),
     language: &impl PageLanguage,
 ) -> String {
-    if pair.0 == SYSTEM || pair.1.is_empty() {
-        return text(language, "fly-audit-log-actor-system", &[]);
-    }
-    match names.get(&pair).filter(|name| !name.trim().is_empty()) {
+    match names.get(pair).filter(|name| !name.trim().is_empty()) {
         Some(name) => name.clone(),
         None => text(
             language,
             "fly-record-trail-unknown",
-            &[("id", pair.1.into())],
+            &[("id", pair.1.as_str().into())],
         ),
     }
 }
 
-/// `declared` 是资源详情自己已经写出的字段，这里不再重复。
-pub(super) fn append(schema: Schema, trail: Option<&Value>, declared: &[&str]) -> Schema {
-    let Some(trail) = trail else {
-        return schema;
-    };
-    let mut list = Infolist::make(trail.clone())
-        .horizontal()
-        .columns(1u8)
-        .columns_sm(2u8)
-        .columns_lg(4u8)
-        .surface(Surface::Plain);
-    let mut empty = true;
-    for moment in &MOMENTS {
-        let present = |name: &str| trail.get(name).is_some() && !declared.contains(&name);
-        if moment.at == "deleted_at" && trail.get(moment.at).is_none_or(Value::is_null) {
-            continue;
-        }
-        if present(moment.at) {
-            empty = false;
-            list = list.entry(
-                DateEntry::make(moment.at)
-                    .label(msg(moment.at_label))
-                    .viewer_time_zone(),
-            );
-        }
-        if present(moment.by) {
-            empty = false;
-            list = list.entry(TextEntry::make(moment.by).label(msg(moment.by_label)));
-        }
+/// 资源详情自己已经写出时间、又没有另外的操作人可说的一项不再重复。
+pub(super) fn line<R: ResourceContract>(
+    stamps: &[Stamp],
+    record: &Value,
+    language: &Language,
+) -> Option<SchemaNode> {
+    if stamps.is_empty() {
+        return None;
     }
-    if empty {
-        return schema;
+    let detail = R::infolist(record);
+    let declared = detail.entry_names();
+    let shown: Vec<Stamp> = stamps
+        .iter()
+        .filter(|stamp| {
+            let names_actor = stamp.has_actor && !declared.contains(&stamp.moment.by);
+            names_actor || !declared.contains(&stamp.moment.at)
+        })
+        .cloned()
+        .collect();
+    if shown.is_empty() {
+        return None;
     }
-    schema.component(Section::make(msg("fly-record-trail")).schema(Schema::new().component(list)))
+    let separator = text(language, "fly-record-trail-separator", &[]);
+    Some(SchemaNode::view(Lazy(move |sink: &mut RenderSink<'_>| {
+        for (index, stamp) in shown.iter().enumerate() {
+            if index > 0 {
+                sink.buf.push_escaped(&separator);
+            }
+            sink.buf.push_escaped(&stamp.before);
+            TimeDisplay::iso(stamp.at.as_str())
+                .minute_precision()
+                .render_to(sink);
+            sink.buf.push_escaped(&stamp.after);
+        }
+    })))
 }

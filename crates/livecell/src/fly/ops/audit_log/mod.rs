@@ -1,8 +1,12 @@
 //! 操作审计日志只读数据契约、筛选/排序结构与展示登记（[`AuditLogPresenter`]）。
 
+mod change_labels;
+mod change_mask;
+mod change_view;
 mod column;
 mod presenter;
 
+pub use change_view::{AuditChangeView, audit_change_view};
 pub use column::{AuditExtraColumnExtractor, AuditExtraColumnKind, AuditLogExtraColumn};
 pub use presenter::{
     AuditActionLabelResolver, AuditActorBatchResolver, AuditLogPresenter, AuditSubjectBatchResolver,

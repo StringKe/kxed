@@ -3,7 +3,7 @@
 use super::render_ctx;
 use crate::sdui::layouts::Section;
 use crate::sdui::schema::{Dehydrator, SchemaComponentExt, Validator};
-use crate::sdui::{Condition, Schema, TextInput, Toggle, Viewer};
+use crate::sdui::{Badge, ClosureCtx, Condition, Schema, TextInput, Toggle, Viewer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -61,6 +61,54 @@ fn the_heading_suffix_follows_the_heading_and_help_mark_inside_the_title_row() {
 }
 
 #[test]
+fn the_heading_badge_sits_beside_the_heading_and_is_skipped_when_blank() {
+    let section = || {
+        Section::make("SMS code").heading_badge(Badge::make(|ctx: &ClosureCtx<'_>| {
+            ctx.get("status")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        }))
+    };
+    for section in [section(), section().collapsible()] {
+        let section = section.header_actions(Toggle::make("sms_enabled"));
+        let html = render(&section, &json!({"status": "Passed"}));
+        let heading = html.find("<h2>SMS code</h2>").expect(&html);
+        let badge = html.find("Passed").expect(&html);
+        let toggle = html.find("name=\"sms_enabled\"").expect(&html);
+        assert!(html.contains("class=\"kxed-section-heading\""), "{html}");
+        assert!(heading < badge && badge < toggle, "{html}");
+
+        let blank = render(&section, &json!({"status": ""}));
+        assert!(
+            !blank.contains("kxed-badge") && !blank.contains("kxed-section-heading"),
+            "{blank}"
+        );
+    }
+}
+
+#[test]
+fn the_heading_note_follows_the_badge_and_is_skipped_when_blank() {
+    let section = Section::make("SMS code")
+        .description("Sign in with a one-time code")
+        .heading_badge(Badge::make("Passed"))
+        .heading_note(|ctx: &ClosureCtx<'_>| {
+            ctx.get("checked")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        });
+    let html = render(&section, &json!({"checked": "13:05"}));
+    let badge = html.find("Passed").expect(&html);
+    let note = html.find("class=\"kxed-section-note\"").expect(&html);
+    let mark = html.find("class=\"kxed-field-tooltip\"").expect(&html);
+    assert!(badge < note && note < mark, "{html}");
+
+    let blank = render(&section, &json!({}));
+    assert!(!blank.contains("kxed-section-note"), "{blank}");
+}
+
+#[test]
 fn the_body_follows_the_condition_and_starts_hidden_when_it_fails() {
     let open = render(&provider(), &json!({"sms_enabled": true}));
     let body = &open[open.find("class=\"kxed-section-body\"").expect(&open)..];
@@ -99,6 +147,24 @@ fn a_section_without_either_option_renders_as_before() {
         !html.contains("x-show") && !html.contains("kxed-section-suffix"),
         "{html}"
     );
+}
+
+#[test]
+fn a_collapsible_section_keeps_its_help_mark_outside_details() {
+    let section = Section::make("Events")
+        .description("Leave blank for the platform defaults")
+        .collapsed();
+    let html = render(&section, &json!({}));
+    assert!(html.starts_with("<section "), "{html}");
+    let summary_end = html.find("</summary>").expect(&html);
+    let details_end = html.find("</details>").expect(&html);
+    let mark = html.find("class=\"kxed-field-tooltip\"").expect(&html);
+    assert!(summary_end < details_end && details_end < mark, "{html}");
+    assert!(!html.contains("kxed-section-description"), "{html}");
+
+    let inline = render(&section.description_inline(), &json!({}));
+    assert!(inline.starts_with("<details "), "{inline}");
+    assert!(!inline.contains("kxed-field-tooltip"), "{inline}");
 }
 
 #[test]

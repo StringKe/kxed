@@ -75,6 +75,11 @@ impl Badge {
         self
     }
 
+    /// 这条记录上算出的文字是否为空；空徽标由调用方决定不画。
+    pub(crate) fn is_blank(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.content.get(ctx).trim().is_empty()
+    }
+
     pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let color = self.color.get(ctx);
         let pulse = self.pulse.get(ctx);

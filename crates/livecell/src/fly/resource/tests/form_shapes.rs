@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 type Form = fn() -> Schema;
 
-const SHAPES: [(&str, Form); 17] = [
+const SHAPES: [(&str, Form); 18] = [
     ("/bare", || pair("")),
     ("/grid", || Schema::new().component(grid())),
     ("/grid-groups", || {
@@ -67,6 +67,11 @@ const SHAPES: [(&str, Form); 17] = [
     ("/collapse-plain", || {
         let panel = collapse(pair("a")).surface(Surface::Plain);
         Schema::new().component(panel.open(vec!["a".to_owned()]))
+    }),
+    ("/sections", || {
+        ["Details", "More"].iter().fold(Schema::new(), |all, name| {
+            all.component(Section::make(*name).schema(pair(name)))
+        })
     }),
 ];
 
@@ -206,6 +211,7 @@ async fn the_browser_fixture_is_what_every_form_shape_renders() {
         .resource(Shaped::<14>)
         .resource(Shaped::<15>)
         .resource(Shaped::<16>)
+        .resource(Shaped::<17>)
         .register(&runtime)
         .expect("register panel");
 

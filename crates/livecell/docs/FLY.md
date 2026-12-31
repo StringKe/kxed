@@ -58,7 +58,7 @@
 - **导出一致** 列表 CSV/XLSX 导出继承当前面板生效的默认排序，导出行序与页面列表一致。
 - **保存后进详情** `PanelDefaults::open_view_after_save()` 让新建与编辑保存成功后都进这条记录的详情页，带着原来的列表 `return_to`，结果提示与一次性密钥在详情页显示。缺省新建回列表、编辑留在原页。单页用 `CreatePage::after_create(AfterCreate)` 或 `EditPage::after_update(AfterUpdate)` 指定时优先。保存后重新核对查看权限，不能查看的账号仍按缺省去处。
 - **空值文字** `PanelDefaults::empty_text("-")` 改掉表格、详情与数值格式化里空值默认显示的「—」。列与条目自己的 `.placeholder(..)` 优先。
-- **创建与更新** `PanelDefaults::record_trail(RecordTrail::new(resolver))` 让有 `updated_at` 的记录在详情页末尾显示创建、更新的时间和操作人，删除过的再加删除信息。时间与操作人取自记录原值的审计列，资源不用声明。`resolver` 批量把 `(actor_type, actor_id)` 换成姓名，与 `AuditLogPresenter::with_actor_resolver` 同一形状。资源的 `infolist()` 已写出的字段不重复，只有 `created_at` 的流水记录不出这一段。
+- **创建与更新** `PanelDefaults::record_trail(RecordTrail::new(resolver))` 在所有详情页的标题下一行写「某某 创建于 <时间>，某某 更新于 <时间>」，删除过的再加删除信息，缺哪项就不写哪项。时间到分钟，按查看者时区显示。时间与操作人取自记录原值的审计列，资源不用声明。操作人类型是 `system`，或有操作人列但编号为空或 0，都写「系统 创建于 <时间>」。记录里没有操作人列时只写时间。`resolver` 批量把 `(actor_type, actor_id)` 换成姓名，与 `AuditLogPresenter::with_actor_resolver` 同一形状。资源的 `infolist()` 已写出的字段不重复。自定义页头要同一行小字时用 `ResourcePage::trail(content)`。
 
 其余默认值如下。
 
@@ -380,6 +380,7 @@ runtime.publish("shop.orders", "changed", json!({})).await?;
 `FlyTable` 的其他用法：
 
 - 配置用 `defaults`、`default_sort`、`pagination_mode`、`without_pagination`、`filter_tabs` 与 `set_source`。
+- 表格标题写 `.heading("玩家排行")`，效果同列表页的[标题带](#列表页的标题带与部件)：前面带表格图标，并用作表格的可访问名称。不写时没有标题，`filter_tabs` 的页签改占标题的位置，条件见[工具栏和列](SDUI-TABLES.md#工具栏和列)。
 - 页面回调里用 `mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state`。
 - 几行的小表用 `.without_pagination()` 去掉分页条与每页条数选择器。一次最多取回 `MAX_PER_PAGE`（100）条，超出时仍显示上一页、下一页。
 
@@ -1046,7 +1047,11 @@ panel.register(&runtime)?;
 
 高级筛选默认折叠在筛选区的「展开」里，也可直接用 URL 参数 `f_<名>`。
 
-详情页用「对象名 · 动作」作标题，右侧显示类型，副标题显示日志 ID。「审计日志」卡片分三列显示日志 ID、记录时间（保留毫秒）、类型、对象、记录标识、动作、操作者、租户与请求编号。「变更明细」默认展开，可折叠。对比 `changes.before` 和 `changes.after` 时，脱敏字段只在 `changes.redacted` 中列出名称。
+详情页用「对象名 · 动作」作标题，右侧显示类型，副标题是「操作者 操作于 时间」（保留毫秒）。「操作信息」显示记录标识、日志 ID、请求编号，有租户时加租户。
+
+「改动内容」是一张表。`changes.before` 是对象时列「字段、改动前、改动后」，只列变了的字段，标题带项数；否则列「字段、内容」，内容取 `changes.after`，没有 `after` 就取整个载荷（不含 `request_id` 与 `redacted`）。嵌套对象按 `banner.link_url` 这样的路径展开，数组整体比较。布尔值显示启用或停用，`#rrggbb` 带色块。授权记录里 `{entity_type, id}` 指向本条记录对象时，`id` 行显示 `with_subject_resolver` 解析出的名称，原始记录保留编号。
+
+「原始记录」默认收起，保留原键名，套用登记的值格式，可复制。`changes.redacted` 列出的字段在对比表和原始记录里一律换成 `[REDACTED]`，字段名单独列在原始记录上方。
 
 列表与详情使用相同的徽章。权限变更为蓝色、认证事件为青色、越权拒绝为红色。创建与授予用绿色、更新用青色、撤销与删除用红色。其他类型或动作用灰色。类型、对象与动作列只显示展示名，悬停不显示原始机器值。
 
@@ -1060,8 +1065,8 @@ panel.register(&runtime)?;
 | --- | --- |
 | 批量解析操作者姓名 | `with_actor_resolver`，适合无本地账户库的 `stateless_spoke` |
 | 自定义动作名 | `action_label_for` 或 `with_action_label_resolver` 按 `(entity, action)` 取名 |
-| 翻译详情中的键 | `change_key_labels` 在各层级生效。同一对象里多个键翻译后重名时，涉及的键保留原名，其他翻译照常显示 |
-| 格式化详情中的值 | `change_value_format(key, f)` 按原始键名注册，重复注册以最后一次为准，返回 `None` 保留原值 |
+| 翻译详情中的键 | `change_key_labels` 在各层级生效，`change_key_label_for(entity, field, 名称)` 只管一个实体且优先；`field` 可写 `banner.link_url`。对比表里，按完整路径登记的名称取代这一段和前面各段（`child.id` 登记为「被授权人」就只显示「被授权人」），后面没登记的段用点号接在其后；只按单个键名登记的仍逐段拼接，如「横幅.链接」。没登记的字段显示原键名。两行翻译后重名时都显示原路径 |
+| 格式化详情中的值 | `change_value_format(key, f)` 按原始键名注册，重复注册以最后一次为准；`change_value_format_with(|entity, field, value|)` 优先于它。返回 `None` 保留原值 |
 | 显示时刻 | `change_instant_keys` 接受 RFC 3339 字符串与 Unix 秒、毫秒整数，按查看者时区展示 `YYYY-MM-DD HH:mm:ss`，解析失败保留原值 |
 | 追加列表列 | `with_extra_column` 从 `changes` 取值，需自行格式化。详情的值和时刻格式化只作用于详情中任意层级的同名键 |
 
@@ -1243,8 +1248,6 @@ panel.resource(OrderResource { store })
   - 列表用 `header_summary` 放了统计卡片时，让静态方法 `header_stat_count()` 返回卡片数，占位才会在表格上方画出同样多的卡片。
   - 列表页在列表授权通过后、每次写入后重新取数时调用它：首屏返回 `Err` 时整页显示错误，写入后返回 `Err` 时沿用旧标签并弹通知。
   - 地址里的 `tab` 已不在新标签组里时，取数与高亮都回落到默认标签。
-  - `header_summary` / `header_widgets` 的部件默认在页签与筛选上面。报表页要先选条件再看指标时，在 `ListPage` 上加 `header_widgets_below_filters()`，顺序变成页签、筛选、部件、表格，部件照常随筛选重算。
-  - `header_widgets` 可以放图表，筛选变化后图表在原位按新数据重画。给 `ChartWidget` 写固定的 `id`，默认高 280px，要让表格留在首屏时用 `height` 调低。
   - 导出和 `header_summary` / `header_widgets` 收到的查询同样并入当前标签的附加筛选（`TableState::source_query`），范围与表格一致。
   - 每个标签是独立数据范围时加 `reset_filters_on_switch()`，切换标签会清空筛选与搜索，`table_defaults()` 的固定范围保留（见 [SDUI 表格](SDUI.md#表格)）。
   - 标签只是视图，不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
@@ -1257,6 +1260,16 @@ panel.resource(OrderResource { store })
 - 403、404、冲突和加载失败分别显示错误页。加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。
 - 没有记录或筛选结果为空时，页签、工具条、表头（含操作列）与页头新建照常显示。表体分别显示「还没有记录」与「无匹配」加清除筛选。
 - 所有读写都要把可信 `Viewer` 的租户和行级限制写入 SQL。
+
+### 列表页的标题带与部件
+
+列表页的表格是一块[灰底区块](SDUI-LAYOUT.md#灰底区块)。标题带最前面是表格图标与标题，标题默认为「全部」加资源的复数名，随界面语言变化，同时用作表格的可访问名称。换成自己的标题写 `ListPage::table_heading("订单明细")`，换图标写 `ListPage::table_heading_icon(icons::send())`，资源自带缺省图标时实现 `ResourceContract::table_heading_icon()`（操作日志用剪贴板），页面上写的优先，不要标题传空串。回收站和详情页内嵌的子表没有默认标题。
+
+列表页的页签固定排在页面标题下、容器外。标题带第一行是标题、列设置与导出，第二行依次是搜索框、筛选、「高级筛选」与「重置」。用 `header_summary` 或 `header_widgets` 放的统计卡与图表排在页签和容器之间。报表页的部件跟着筛选重算时写 `ListPage::filters_above_widgets()`，顺序变为页签、筛选、部件、表格，搜索框回到标题带第一行，筛选行自成一块灰底，筛选框均分一行；部件某次没有内容，筛选仍留在上方。没有部件时这个声明不起作用。详情页内嵌的子表按[独立表格](SDUI-TABLES.md#工具栏和列)排。跳转占位按缺省排法画。
+
+页头跟着筛选变的说明也从这次取数给出：`Widgets::page_help(text)` 在页面标题后放问号说明，`Widgets::page_subheading(text)` 写标题下的一行小字并盖过 `ListPage::subheading`。空串按没有处理；只给说明、不放部件也可以。仪表盘不读这两项。数据范围这类固定的短词用 `ListPage::table_heading_badge("最近 30 天")`，在表格标题后显示灰色标签。
+
+`header_widgets` 里的图表在筛选变化后原位按新数据重画。给 `ChartWidget` 写固定的 `id`，默认高 280px，要让表格留在首屏时用 `height` 调低。几张图共用一个标题时放进一个 `Section`，写法见[一个标题下并排几张图](SDUI-CHARTS.md#一个标题下并排几张图)，仪表盘的 `DashboardWidget::build` 与 `widget_fn` 也可以返回它。
 
 ### 关掉新建和删除
 
@@ -1273,7 +1286,7 @@ fn supports_create(&self) -> bool {
 
 ### 提交前再确认一次
 
-某些输入值得让操作员多看一眼，例如金额很大或目标是线上环境。覆写 `confirm_create` 或 `confirm_update`，返回 `Some(FormConfirm)` 时弹出确认框，确认后才写入。
+某些输入值得让操作员多看一眼，例如金额很大或目标是线上环境。覆写 `confirm_create` 或 `confirm_update`，返回 `Some(FormConfirm)` 时先请操作员确认，确认后才写入。
 
 <!-- 不编译：截取的片段，写法取自 src/fly/parts/tests/form_confirm.rs -->
 ```rust,ignore
@@ -1291,7 +1304,13 @@ async fn confirm_create(&self, _: &Viewer, data: &Value) -> Result<Option<FormCo
 }
 ```
 
-钩子在校验和脱水通过后调用，拿到的是即将写入的数据。`confirm_update` 另外收到记录 id 和当前记录，可以只在关键字段变化时弹框。确认框默认是警告色。
+钩子在校验和脱水通过后调用，拿到的是即将写入的数据。没过校验时标红并定位到第一个出错字段，不调用钩子。`confirm_update` 另外收到记录 id 和当前记录，可以只在关键字段变化时确认。
+
+点确认后，写入前会按表单规则再校验一次。钩子只做判断，不写库。
+
+只写在 `create` 或 `update` 里的检查要到确认之后才执行，操作员会先看到确认再看到报错。必填、长度这类要求声明在表单字段上，例如 `.required()`。字段规则写不出来的检查，在钩子里也调用一次，返回 `ResourceError::validation(field, message)`，对应字段标红，不出确认。
+
+确认的外观按内容决定：只有标题和说明时是提交按钮旁的气泡，写了 `detail` / `details` 或 `danger()` 时是居中弹窗。确认键默认主色，立即影响线上的操作用 `warning()`。气泡开着时表单仍可操作，点气泡外面或按 Escape 等于取消。
 
 ### 在标准页插入自己的内容
 
@@ -1446,6 +1465,7 @@ impl ResourceContract for ChannelsResource {
   - 经 procedure 调用 `update_checked` 遇到 409 `database_version_conflict` 时，`into_resource_error` 也转为这个冲突。
   - 单字段错误用 `ResourceError::invalid(msg).on_field(name)` 或 `ResourceError::conflict(msg).on_field(name)`，页面在对应字段下方显示消息。
   - 多字段校验用 `ResourceError::validate` 或 `validate_localized`。自定义校验可组合 `RequestViewer`、`Validator::run_as` 和 `ResourceError::from_validation`。
+  - 整页提示和多个字段标红要同时出现时，用 `ResourceError::invalid(整页文案).with_field_errors([(路径, 文案), ..])`。路径可以是 `tags.0.locales.ta-IN.text` 这类嵌套字段；收起的 `Repeater` 条目会自动展开，焦点落到第一个出错字段。
   - 用 `field_errors()` 或 `field()` 读取错误。经 `RecordError` 往返的永久错误转为 `Invalid`。
 
 ## 数据方法交给 procedure
@@ -1559,13 +1579,31 @@ Select::make("role").options_with(|ctx| {
 | 列表工具栏 | `ExportAction::make().in_toolbar()` 等 `Page` 动作移到工具栏。对其他作用域调用 `in_toolbar()` 会触发 panic |
 | 行内开关或选择器 | 用 `ActionToggleColumn` 或 `ActionSelectColumn` 绑定 `Record` 动作。`ActionState::table` 读取 `table.claimed_action_names()`，调用 `table.with_row_action_bindings(self.row_action_bindings())`，向列传递授权、显隐、禁用态及 `Direct`、`Popconfirm` 或 `Modal` 触发方式 |
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
-| 放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作，「更多」里只会有它一项时直接平铺 |
+| 放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作。「更多」里只有它一项时，页头仍收着，行尾直接平铺 |
+| 详情页的区块标题 | 给 `Record` 动作标 `.in_detail_section("links")`，它排在详情页里 `Section::key("links")` 的标题右侧，见下文。对其他作用域调用会触发 panic |
 
-**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行可点靠标题列里的链接，标题列只能是只读列，列全是可编辑列或动作列的表要返回 `true`，否则没有入口进详情，调试构建渲染时 panic。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。某一行详情页和编辑页都进不了时，整行地址取资源 `table()` 里声明的 `record_url`；整行与链接的写法见[行点击的写法](SDUI-TABLES.md#行点击的写法)。
+**放进详情区块** 动作仍在 `actions()` 里声明，不用再写进 `Section::header_actions`：
+
+<!-- 不编译：截取的片段，写法取自 src/fly/resource/tests/detail_section.rs -->
+```rust,ignore
+ResourceAction::new("switch_pixel", ActionScope::Record)
+    .in_detail_section("settings")
+    .configure(|action| action.label("换像素").modal(modal))
+
+// detail() 里
+Section::make("回传设置").key("settings").schema(fields)
+```
+
+- 授权、可见、禁用、弹窗、确认和执行反馈与页头动作相同，自动拿到当前记录。没写变体的按钮画成描边，主操作自己写 `Variant::Filled`。
+- 动作不再出现在详情和编辑页头，也不进页头的「更多」，列表行照旧。同一个区块的几个动作按声明顺序排，都平铺。
+- 区块可以写在 `detail()`、`view_content` 或 `view_slots` 的正文槽位里，嵌套在别的区块里的小面板也行。只认 `Section::key` 写明的键，不按标题匹配。
+- 区块随记录隐藏时用 `Section::visible`，动作跟着隐藏。页面里没有这个区块时记一条 error 日志，动作排到正文末尾。
+
+**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放主色文字的「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行可点靠标题列里的链接，标题列只能是只读列，列全是可编辑列或动作列的表要返回 `true`，否则没有入口进详情，调试构建渲染时 panic。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。某一行详情页和编辑页都进不了时，整行地址取资源 `table()` 里声明的 `record_url`；整行与链接的写法见[行点击的写法](SDUI-TABLES.md#行点击的写法)。
 
 每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 
-**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心，其余保持描边。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除放在菜单末尾分隔线后。名额够且「更多」里只会有一项时，这一项直接平铺，例如只有「编辑」和删除的详情页，窄屏也一样。删除无论在哪都是红色，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
+**页头排布** 先放主按钮（列表的实心「新建」或详情的描边「编辑」），再放已授权动作和「更多」。详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心，其余保持描边。默认最多平铺 3 个，`ResourcePage::action` 追加的控件不计入。内置删除和标了 `.in_more_menu()` 的动作始终收在「更多」里，只有一项也不平铺，例如只有「编辑」和删除的详情页显示「编辑」与「更多」。删除在菜单末尾，前面有其他项时用分隔线隔开，显示红色，点击还需弹窗确认。`Color::Warning` 项保持声明顺序并显示橙色，`Color::Danger` 项显示红色且排在分隔线后。
 
 可对照[工具栏用例](../src/fly/resource/tests/toolbar_actions.rs)和[强制折叠用例](../src/fly/resource/tests/row_more_menu.rs)，再按[表格参考](SDUI-TABLES.md)配置窄屏展示。
 
@@ -1701,10 +1739,10 @@ let csv = tz.scope(async { build_csv().await }).await;
   - 四张子页面继承 Panel 侧栏、顶栏、准入与租户校验。侧栏保持高亮父资源，面包屑显示「父列表 / 父详情 / 当前子页」。
   - 独立调用 `RelationPages::register(&runtime)` 时不套 Panel 外壳。
 - **详情页内嵌关联子表（`EmbeddedRelation`）**
-  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方按 Tab 懒加载关联子表。支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标。
-  - 子表不显示标题。新建、回收站切换和全部 Page 动作放在表格工具条右侧，超过 3 个时收进「More」。用 `configured` 写了 `ListPage::subheading` 时才渲染页头。
+  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方显示关联子表。只有一张时标题带写表格图标与声明的名称；多张时标题带里是页签，切到才加载。支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标。
+  - 子表自己的表格不再出标题。新建、回收站切换和全部 Page 动作放在表格工具条右侧，超过 3 个时收进「More」。用 `configured` 写了 `ListPage::subheading` 时才渲染页头。
   - 用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的子表，默认动作留在页头，覆写照常作用于它们。
-  - 子表没有搜索、筛选、动作和[列设置](SDUI-TABLES.md#工具栏和列)时，表格上方不留空行。
+  - 子表没有搜索、筛选、动作和[列设置](SDUI-TABLES.md#工具栏和列)时，表格上方不留空行。单张子表的工具条只有动作或列设置时，与标题同一行；多张子表只有列设置时，与页签同一行。
   - `EmbeddedRelation` 对子列表调用 `ListPage::with_embedded_namespace(slug)`，避免多个 Tab 或父子页互相收到对方的事件。子表动作的方法名是 `fly_action:<slug>:<action>`，表单 key 是 `fly-action:<slug>:<action>[:<id>]`，行内删除是 `fly_delete:<slug>`。
   - 表格同步、清除筛选及跳转链接都保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）。
 - **归属校验**

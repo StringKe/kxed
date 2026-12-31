@@ -96,7 +96,7 @@ crates/livecell/src/sdui/panel/theme_switch.rs	.attr("x-bind:aria-checked", form
 crates/livecell/src/sdui/panel/theme_switch.rs	.attr("x-on:click", format!("setMode('{value}')"));
 crates/livecell/src/sdui/render.rs	self.attr("style", style)
 crates/livecell/src/sdui/resource/dashboard.rs	<div class={&class} style={style.as_deref()} data-kxed-columns={fixed}>
-crates/livecell/src/sdui/resource/form/render.rs	<div class={form_class} style=columns.as_deref() data-livecell-validate-scope="true">
+crates/livecell/src/sdui/resource/form/render.rs	style=columns.as_deref()
 crates/livecell/src/sdui/schema/prepared/mod.rs	.attr("x-data", self.field.wrapper_data.get(&ctx));
 crates/livecell/src/sdui/schema/prepared/mod.rs	attributes = attributes.attr("style", declarations.join(";"));
 crates/livecell/src/sdui/table/column/action_toggle/render.rs	.attr("x-on:click.prevent", format!("toggle('{CANCEL_REF}')"))

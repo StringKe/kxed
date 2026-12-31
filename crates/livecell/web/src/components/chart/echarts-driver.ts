@@ -2,8 +2,9 @@
 import type * as Echarts from 'echarts'
 import type { KxedChartPayload, KxedIslandContext, KxedPlugin } from '#runtime/behavior/contract'
 import { FORBIDDEN_KEYS } from '#runtime/protocol/json'
+import { NO_FIT, axisTicks, fitPatch, measureFit, type ChartFit } from './chart-fit'
 import { createColorResolver, detectDarkTheme } from './echarts-colors'
-import { applyNumberFormats } from './number-format'
+import { applyNumberFormats, type AxisTicks } from './number-format'
 
 declare global {
   interface Window {
@@ -38,9 +39,9 @@ function resolveOptionColors(resolver: ColorResolver, value: unknown): unknown {
 }
 
 // JSON 里带不了函数，格式化函数按 meta 在这里补上。
-function applyFormatters(option: Record<string, unknown>, meta?: KxedChartPayload['meta']) {
+function applyFormatters(option: Record<string, unknown>, meta: KxedChartPayload['meta'] | undefined, ticks: AxisTicks) {
   if (!meta || typeof meta !== 'object') return option
-  if (meta.numberFormats) applyNumberFormats(option, meta.numberFormats)
+  if (meta.numberFormats) applyNumberFormats(option, meta.numberFormats, ticks)
   const series = Array.isArray(option.series) ? (option.series as Series[]) : null
   const { sankeyLabels, gaugeUnit, scatterBubbleMax } = meta
   if (sankeyLabels && series?.[0]) {
@@ -66,15 +67,28 @@ function applyFormatters(option: Record<string, unknown>, meta?: KxedChartPayloa
   return option
 }
 
-function prepareOption(resolver: ColorResolver, payload: KxedChartPayload) {
+// ECharts 内置暗色主题的网格线和卡片底色几乎同亮度；选项里自己写了颜色的照旧。
+function brightenGrid(option: Record<string, unknown>, color: string) {
+  for (const key of ['xAxis', 'yAxis']) {
+    for (const axis of [option[key]].flat()) {
+      if (!axis || typeof axis !== 'object') continue
+      const target = axis as Series
+      const splitLine = (target.splitLine ?? {}) as Series
+      target.splitLine = { ...splitLine, lineStyle: { color, ...(splitLine.lineStyle as Series | undefined) } }
+    }
+  }
+}
+
+function prepareOption(resolver: ColorResolver, payload: KxedChartPayload, ticks: AxisTicks) {
   resolver.syncTheme(payload.theme)
   const option = resolveOptionColors(resolver, payload.option ?? {}) as Record<string, unknown>
+  if (detectDarkTheme(payload.theme)) brightenGrid(option, resolver.resolve('var(--kxed-dark-4)'))
   option.backgroundColor ||= 'transparent'
   option.color ||= DEFAULT_COLORS.map(([token, fallback]) => {
     const resolved = resolver.resolve(token)
     return resolved && !resolved.includes('var(') ? resolved : fallback
   })
-  return applyFormatters(option, payload.meta)
+  return applyFormatters(option, payload.meta, ticks)
 }
 
 function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: KxedIslandContext) {
@@ -94,6 +108,9 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
   let resizeTimer: ReturnType<typeof setTimeout> | undefined
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let retries = 0
+  let option: Record<string, unknown> = {}
+  let fit = NO_FIT
+  let fitted = false
 
   const bindEvents = (target: Echarts.ECharts) => {
     const events = payload.events ?? {}
@@ -148,8 +165,34 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
       renderer = wantRenderer
       chart = library.init(host, wantDark ? 'dark' : undefined, { renderer: wantRenderer })
     }
-    chart.setOption(prepareOption(colorResolver, payload), { notMerge: true, lazyUpdate: true })
+    option = prepareOption(colorResolver, payload, (axis, index) => (chart ? axisTicks(chart, axis, index) : []))
+    chart.setOption(option, { notMerge: true, lazyUpdate: true })
+    // 沿用上一次量出的高度，数据刷新时图表不先缩回去再撑开。
+    if (fit !== NO_FIT) chart.setOption(fitPatch(option, fit), { lazyUpdate: true })
+    fitted = false
+    chart.off('rendered')
+    // 事件在 ECharts 自己的更新过程里发出，这时合并选项会被它丢弃，等过程结束再量；微任务仍在浏览器绘制之前。
+    chart.on('rendered', () => {
+      if (!fitted) queueMicrotask(refit)
+    })
     bindEvents(chart)
+  }
+
+  // 图例折成几行、类目名放不放得下，画出来才知道：每次重画或改宽度后量一次，结果变了才合并选项。
+  const refit = () => {
+    if (disposed || !chart || fitted || host.clientWidth === 0) return
+    fitted = true
+    const next = measureFit(chart, option, fit)
+    if (Object.entries(next).every(([key, size]) => fit[key as keyof ChartFit] === size)) return
+    // 扇区标签换成图例之后，图例有几行要再画一次才量得到。
+    if (next.slices !== fit.slices) fitted = false
+    fit = next
+    const extra = fit.legend + fit.labels
+    // 多出来的高度加在图表外面，绘图区不被图例和标签挤小。
+    host.toggleAttribute('data-kxed-chart-grown', extra > 0)
+    host.style.setProperty('--kxed-chart-extra', `${extra}px`)
+    chart.setOption(fitPatch(option, fit))
+    chart.resize()
   }
 
   render(true)
@@ -157,7 +200,9 @@ function mountChart(el: HTMLElement, initialPayload: KxedChartPayload, context: 
   const resizeObserver = new ResizeObserver(() => {
     clearTimeout(resizeTimer)
     resizeTimer = setTimeout(() => {
-      if (!disposed) chart?.resize()
+      if (disposed) return
+      fitted = false
+      chart?.resize()
     }, 40)
   })
   resizeObserver.observe(host)

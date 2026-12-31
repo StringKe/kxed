@@ -20,13 +20,22 @@ fly-create-breadcrumb = New
 fly-edit-title = Edit { $resource }
 fly-edit-heading = Edit { $record }
 fly-view-heading = { $resource } details
-fly-record-trail = Created and updated
-fly-record-trail-created-at = Created at
-fly-record-trail-created-by = Created by
-fly-record-trail-updated-at = Updated at
-fly-record-trail-updated-by = Updated by
-fly-record-trail-deleted-at = Deleted at
-fly-record-trail-deleted-by = Deleted by
+fly-record-trail-created = { $actor ->
+    [person] Created by { $name } at { $at }
+    [system] Created by the system at { $at }
+   *[none] Created at { $at }
+}
+fly-record-trail-updated = { $actor ->
+    [person] Updated by { $name } at { $at }
+    [system] Updated by the system at { $at }
+   *[none] Updated at { $at }
+}
+fly-record-trail-deleted = { $actor ->
+    [person] Deleted by { $name } at { $at }
+    [system] Deleted by the system at { $at }
+   *[none] Deleted at { $at }
+}
+fly-record-trail-separator = {", "}
 fly-record-trail-unknown = Unknown account ({ $id })
 fly-delete-confirm = Delete this { $resource_inline }?
 fly-delete-irreversible = This cannot be undone.
@@ -36,6 +45,7 @@ fly-trash-heading = Deleted { $resource }
 fly-restore = Restore
 fly-restore-selected = Restore selected
 fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
+fly-form-unsaved = Unsaved changes
 
 ## Notifications
 
@@ -73,6 +83,7 @@ fly-operation-not-implemented = This operation is not available yet
 
 ## Page states: empty, denied, invalid and failed are kept apart
 
+fly-list-table-heading = All { $resource }
 fly-list-empty-title = Nothing here yet
 fly-list-empty-description = New records appear here once they are added.
 fly-list-empty-readonly-description = Records appear here when there are any.
@@ -526,7 +537,19 @@ fly-audit-log-entity-placeholder = Entity as listed, or table name
 fly-audit-log-subject-id = Subject ID
 fly-audit-log-subject-column = Subject / ID
 fly-audit-log-search = Search table or exact subject ID
-fly-audit-log-heading-id = Entry ID { $id }
+fly-audit-log-heading-actor = { $actor } at { $time }
+fly-audit-log-info = Operation
+fly-audit-log-raw = Raw record
+fly-audit-log-change-count = { $count ->
+    [one] { $count } field
+   *[other] { $count } fields
+}
+fly-audit-log-change-field = Field
+fly-audit-log-change-before = Before
+fly-audit-log-change-after = After
+fly-audit-log-change-content = Value
+fly-audit-log-value-enabled = Enabled
+fly-audit-log-value-disabled = Disabled
 fly-audit-log-action = Action
 fly-audit-log-actor = Actor
 fly-audit-log-actor-id = Actor ID
@@ -537,7 +560,6 @@ fly-audit-log-subject-id-placeholder = Exact subject ID
 fly-audit-log-tenant = Tenant
 fly-audit-log-changes = Changes
 fly-audit-log-redacted = Redacted fields
-fly-audit-log-redacted-none = None
 fly-cron-label = Cron schedule
 fly-cron-plural-label = Cron schedules
 fly-cron-empty = No cron schedules

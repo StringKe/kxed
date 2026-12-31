@@ -37,7 +37,7 @@ it('复选框组要全部回到渲染状态才算改回', () => {
       const initial = i % 2 === 0
       return control(page, model, { type: 'checkbox', checked: initial, defaultChecked: initial })
     })
-    Object.assign(document, { querySelectorAll: () => boxes })
+    Object.assign(document, { querySelectorAll: (selector: string) => (selector === '.kxed-resource-form-unsaved' ? [] : boxes) })
     let previous = 0
     for (let step = 1; step <= 2 ** size; step++) {
       const n = step % 2 ** size

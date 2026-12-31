@@ -167,16 +167,7 @@ impl Popconfirm {
         sink: &mut RenderSink<'_>,
     ) {
         let ctx = &ctx.without_position();
-        let title_id = format!("kxed-popconfirm-{token}-title");
-        let description_id = format!("kxed-popconfirm-{token}-description");
-        let description = self.description.as_ref().map(|d| d.get(ctx));
         let mut panel_attrs = AttrBag::new()
-            .id(format!("kxed-popconfirm-{token}"))
-            .class("kxed-overlay-panel kxed-popconfirm-panel")
-            .data("placement", self.placement.token())
-            .role("alertdialog")
-            .aria("labelledby", &title_id)
-            .tabindex(-1)
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "")
@@ -186,9 +177,6 @@ impl Popconfirm {
         }
         if let Some(width) = &self.width {
             panel_attrs = panel_attrs.attr("style", format!("width:{width};min-width:0"));
-        }
-        if description.is_some() {
-            panel_attrs = panel_attrs.aria("describedby", &description_id);
         }
         let cancel = Button::make(self.cancel_label.get(ctx))
             .variant_default()
@@ -201,21 +189,20 @@ impl Popconfirm {
             .metadata(self.metadata.get(ctx));
 
         let title = self.title.get(ctx);
+        let description = self.description.as_ref().map(|d| d.get(ctx));
         let actions = Lazy::new(|sink: &mut RenderSink<'_>| {
             cancel.render_with_context(ctx, sink);
             confirm.render_with_context(ctx, sink);
         });
-        let description_id_ref = description_id.as_str();
-        crate::view! {
-            <div ..panel_attrs>
-                <p id={title_id.as_str()} class="kxed-popconfirm-title">{title}</p>
-                @if let Some(ref description) = description {
-                    <p id={description_id_ref} class="kxed-popconfirm-description">{description}</p>
-                }
-                <div class="kxed-popconfirm-actions">{actions}</div>
-            </div>
-        }
-        .render_to(sink);
+        popconfirm_panel(
+            token,
+            self.placement,
+            &panel_attrs,
+            &title,
+            description.as_deref(),
+            actions,
+            sink,
+        );
     }
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -272,6 +259,42 @@ impl Popconfirm {
             sink,
         );
     }
+}
+
+/// 确认气泡的面板：标题、一句说明与右下角的按钮。`attrs` 给出开合与焦点的属性，`token` 在页面上唯一。
+pub(crate) fn popconfirm_panel(
+    token: &str,
+    placement: OverlayPlacement,
+    attrs: &AttrBag,
+    title: &str,
+    description: Option<&str>,
+    actions: impl RenderSsr,
+    sink: &mut RenderSink<'_>,
+) {
+    let title_id = format!("kxed-popconfirm-{token}-title");
+    let description_id = format!("kxed-popconfirm-{token}-description");
+    let mut panel_attrs = AttrBag::new()
+        .id(format!("kxed-popconfirm-{token}"))
+        .class("kxed-overlay-panel kxed-popconfirm-panel")
+        .data("placement", placement.token())
+        .role("alertdialog")
+        .aria("labelledby", &title_id)
+        .tabindex(-1)
+        .merge(attrs);
+    if description.is_some() {
+        panel_attrs = panel_attrs.aria("describedby", &description_id);
+    }
+    let description_id_ref = description_id.as_str();
+    crate::view! {
+        <div ..panel_attrs>
+            <p id={title_id.as_str()} class="kxed-popconfirm-title">{title}</p>
+            @if let Some(description) = description {
+                <p id={description_id_ref} class="kxed-popconfirm-description">{description}</p>
+            }
+            <div class="kxed-popconfirm-actions">{actions}</div>
+        </div>
+    }
+    .render_to(sink);
 }
 
 crate::sdui::schema::impl_schema_render!(Popconfirm);

@@ -1,5 +1,6 @@
 //! 图片列与颜色列：展示型列的视觉取值渲染。
 
+use crate::sdui::display::render_empty;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::table::column::TableColumn;
 use crate::sdui::table::column::builders::{column_common_builders, column_link_builders};
@@ -64,7 +65,7 @@ impl TableColumn for ImageColumn {
             if cell.render_empty_link("", sink) {
                 return;
             }
-            cell.decorated(cell.column().placeholder.get(cell.ctx()), sink);
+            render_empty(&cell.column().placeholder.get(cell.ctx()), sink);
             return;
         }
         let alt = match &self.alt {

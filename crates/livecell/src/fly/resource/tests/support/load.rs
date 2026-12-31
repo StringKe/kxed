@@ -42,6 +42,10 @@ impl Notes {
         self.data().create_failure = Some(error);
     }
 
+    pub fn fail_next_delete(&self, error: ResourceError) {
+        self.data().delete_failure = Some(error);
+    }
+
     pub fn access_peak(&self) -> usize {
         self.data().access_load.peak
     }

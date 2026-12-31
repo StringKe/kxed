@@ -330,6 +330,20 @@ it('吸顶的工具栏在面板里停在顶栏下方，在对话框里贴边', a
   }
 })
 
+it('图片条目在宽字段里排成一行，窄字段里说明输入框另起一行', async () => {
+  const editor = field('body', { value: '<p><img src="/media/a.png" alt="x"></p>' })
+  for (const [width, wraps] of [
+    [700, false],
+    [360, true],
+  ] as const) {
+    await within(browser, formPage(`<div style="width: ${width}px">${editor}</div>`), async (page) => {
+      await page.locator('.kxed-richtext-image').waitFor()
+      const below = await page.evaluate(() => window.element('.kxed-richtext-image-alt').getBoundingClientRect().top >= window.element('.kxed-richtext-image-actions').getBoundingClientRect().bottom)
+      expect(below, `${width}px`).toBe(wraps)
+    })
+  }
+})
+
 it('图片名很长时，图片列表及其按钮仍在窄字段之内', async () => {
   const editor = field('body', { value: `<p><img src="/media/${'a'.repeat(120)}"></p>` })
   await within(browser, formPage(`<div style="width: 300px">${editor}</div>`), async (page) => {

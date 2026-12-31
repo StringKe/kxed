@@ -4,7 +4,9 @@
   /* 页签的唯一样式定义：底线画成 inset 阴影而不是边框，页签自己的 2px 下边线直接压在它上面。 */
   .kxed-tabs {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-4);
+    min-width: 0;
   }
 
   .kxed-tab-panel {
@@ -13,7 +15,7 @@
     animation: kxed-fade var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
-  /* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 取 12 号字，md 取 16 号字。 */
+  /* 页签条只有一行，放不下时横向滚动，当前页签由 tabs.ts 滚进可见范围。档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 取 12 号字，md 取 16 号字。 */
   .kxed-tab-list {
     --kxed-tab-height: var(--kxed-control-height-sm);
     --kxed-tab-px: var(--kxed-space-4);
@@ -22,8 +24,10 @@
     --kxed-tab-badge-height: var(--kxed-badge-height-sm);
     --kxed-tab-badge-font-size: var(--kxed-font-size-2xs);
     display: flex;
-    flex-wrap: wrap;
     gap: 0;
+    overflow-x: auto;
+    /* 滚动条占在页签与底线之间，会把选中页签的下划线顶离底线；溢出由 livecell.css 的渐隐提示。 */
+    scrollbar-width: none;
     border-block-end: 0;
     box-shadow: var(--kxed-tab-rule);
 
@@ -118,6 +122,20 @@
     }
   }
 
+  /* 语言页签的完成标记，读屏文字以它为定位参照，页签条横向滚动时不会撑宽页面。 */
+  .kxed-tab-mark {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    color: var(--kxed-success-text);
+
+    svg {
+      display: block;
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+    }
+  }
+
   .kxed-tab-badge {
     display: inline-flex;
     flex: none;
@@ -176,6 +194,7 @@
   .kxed-tabs-card {
     .kxed-tab-list,
     .kxed-tab-bar {
+      --kxed-tab-line-size: 1px;
       box-shadow: var(--kxed-tab-rule-thin);
     }
 
@@ -196,7 +215,7 @@
     }
   }
 
-  /* 紧凑形态：页签条是一条浅底胶囊，选中页签是浮起的白块，用在单个字段内部的切换。横向放不下时滚动，不换行。 */
+  /* 紧凑形态：页签条是一条浅底胶囊，选中页签是浮起的白块，用在单个字段内部的切换。 */
   .kxed-tabs-compact {
     gap: var(--kxed-field-label-gap);
 
@@ -215,11 +234,10 @@
       --kxed-tab-icon-size: var(--kxed-icon-size-xs);
       --kxed-tab-badge-height: var(--kxed-badge-height-xs);
       --kxed-tab-badge-font-size: var(--kxed-font-size-3xs);
-      flex-wrap: nowrap;
+      --kxed-tab-line-size: 0px;
       gap: var(--kxed-space-half);
       width: fit-content;
       max-width: 100%;
-      overflow-x: auto;
       border-radius: var(--kxed-radius-sm);
       padding: var(--kxed-space-half);
       background: var(--kxed-segmented-bg);
@@ -302,6 +320,7 @@
   /* 可编辑卡片把关闭按钮放在页签旁边，外框因此挂到包住两者的 .kxed-tab-item 上。 */
   .kxed-tab-item {
     display: inline-flex;
+    flex: none;
     align-items: center;
   }
 
@@ -370,6 +389,7 @@
     flex-direction: column-reverse;
 
     .kxed-tab-list {
+      --kxed-tab-line-side: 0%;
       box-shadow: inset 0 2px 0 var(--kxed-divider);
     }
 
@@ -392,6 +412,7 @@
     .kxed-tab-list {
       flex-direction: column;
       align-items: stretch;
+      overflow: visible;
     }
 
     .kxed-tab {
@@ -443,5 +464,10 @@
     > .kxed-tab-panel {
       grid-column: 1;
     }
+  }
+
+  /* 换边时给线定的透明色会压过基础的选中色，这里补回；卡片与紧凑形态的选中态不靠这条线。 */
+  :is(.kxed-tabs-bottom, .kxed-tabs-start, .kxed-tabs-end):not(.kxed-tabs-card, .kxed-tabs-compact) .kxed-tab[aria-selected="true"] {
+    border-color: var(--kxed-primary);
   }
 }

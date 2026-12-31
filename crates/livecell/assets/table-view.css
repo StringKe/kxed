@@ -145,7 +145,7 @@
     z-index: var(--kxed-z-overlay);
   }
   .kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
-    background: var(--kxed-subtle);
+    background: var(--kxed-table-summary-bg, var(--kxed-subtle));
   }
   :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge="start"], [data-pin-edge="end"])::after {
     --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 14%, transparent), color-mix(in srgb, var(--kxed-black) 42%, transparent));
@@ -208,9 +208,7 @@
     opacity: 0;
     pointer-events: none;
   }
-  .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
-  .kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::after,
-  [data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::after {
+  :is(.kxed-table-wrap[aria-busy="true"], .kxed-table-wrap:has([data-kxed-busy-delayed="true"]), [data-kxed-busy-delayed="true"] .kxed-table-wrap) > .kxed-table-block > .kxed-table-panel > .kxed-table-scroll::after {
     opacity: 1;
     pointer-events: auto;
     cursor: progress;
@@ -233,9 +231,7 @@
     opacity: 0;
     pointer-events: none;
   }
-  .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::before,
-  .kxed-table-wrap:has([data-kxed-busy-delayed="true"]) > .kxed-table-scroll::before,
-  [data-kxed-busy-delayed="true"] .kxed-table-wrap > .kxed-table-scroll::before {
+  :is(.kxed-table-wrap[aria-busy="true"], .kxed-table-wrap:has([data-kxed-busy-delayed="true"]), [data-kxed-busy-delayed="true"] .kxed-table-wrap) > .kxed-table-block > .kxed-table-panel > .kxed-table-scroll::before {
     display: block;
     opacity: 1;
     transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);

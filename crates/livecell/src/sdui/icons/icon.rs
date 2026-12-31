@@ -81,6 +81,7 @@ icons! {
     Lock, lock, "lock" => render(actions::LOCK_BODY);
     Unlock, unlock, "unlock" => render(actions::UNLOCK_BODY);
     Key, key, "key" => render(actions::KEY_BODY);
+    KeyRound, key_round, "key-round" => render(actions::KEY_ROUND_BODY);
     Pin, pin, "pin" => render(actions::PIN_BODY);
     PinOff, pin_off, "pin-off" => render(actions::PIN_OFF_BODY);
 
@@ -100,6 +101,9 @@ icons! {
     Mail, mail, "mail" => render(business::MAIL_BODY);
     MessageSquare, message_square, "message-square" => render(business::MESSAGE_SQUARE_BODY);
     Phone, phone, "phone" => render(business::PHONE_BODY);
+    Smartphone, smartphone, "smartphone" => render(business::SMARTPHONE_BODY);
+    Plug, plug, "plug" => render(business::PLUG_BODY);
+    Gamepad, gamepad, "gamepad" | "gamepad-2" => render(business::GAMEPAD_BODY);
     Globe, globe, "globe" => render(business::GLOBE_BODY);
     Clock, clock, "clock" => render(business::CLOCK_BODY);
     Calendar, calendar, "calendar" => render(business::CALENDAR_BODY);
@@ -138,6 +142,7 @@ icons! {
     Layers, layers, "layers" => render(navigation::LAYERS_BODY);
     Folder, folder, "folder" => render(navigation::FOLDER_BODY);
     FileText, file_text, "file-text" => render(navigation::FILE_TEXT_BODY);
+    FileCheck, file_check, "file-check" => render(navigation::FILE_CHECK_BODY);
     ClipboardList, clipboard_list, "clipboard-list" | "audit-log" => render(navigation::CLIPBOARD_LIST_BODY);
     Database, database, "database" => render(navigation::DATABASE_BODY);
     Server, server, "server" => render(navigation::SERVER_BODY);

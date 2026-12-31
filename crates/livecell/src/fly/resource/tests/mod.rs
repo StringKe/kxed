@@ -11,6 +11,7 @@ mod default_sort;
 mod denied;
 mod derived;
 mod detail_diagnose;
+mod detail_section;
 mod edit_container_projection;
 mod edit_projection;
 mod edit_save;

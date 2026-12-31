@@ -8,6 +8,14 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
+| 测试或走查按删除失败的通知查找，或按 `.kxed-table-tabs` 查找没有标题的表格的筛选页签 | 内置删除被业务拒绝时弹窗不关，原因写在弹窗里；没有标题和筛选区的表格，页签移到标题带，类名改为 `kxed-tab-list` 与 `kxed-tab` | [详情页](crates/livecell/docs/FLY-DESIGN.md#详情页)和 [SDUI 表格](crates/livecell/docs/SDUI-TABLES.md) |
+| 样式、测试或走查按整页表单的按钮顺序、`.kxed-resource-form` 的直接子元素或页签换行查找 | 按钮靠右，取消在保存之前；有两个及以上带标题的区块时，每块各自成块，错误提示与按钮移到贴底的 `.kxed-resource-form-footer` 里；页签只有一行，放不下时横向滚动 | [新建与编辑页](crates/livecell/docs/FLY-DESIGN.md#新建与编辑页) |
+| 可折叠的 `Section` 写了 `description` 且没有 `description_inline()` | 说明由标题下改为标题后的问号；这时外层是 `<section>`，`<details class="kxed-section-fold">` 在里面，按 `details.kxed-section` 写的样式与用例要改 | [布局](crates/livecell/docs/SDUI-LAYOUT.md) |
+| 打开操作日志详情，或测试按「日志 ID」副标题、「变更明细」卡片查找 | 改动内容改为对比表，原始 JSON 收进默认折叠的「原始记录」并保留原键名；副标题改为操作者与时间。新增 `change_key_label_for`、`change_value_format_with`、`audit_change_view`、`TextColumn::truncate_start()`、`Section::heading_badge` 与 `Section::heading_note` | [操作日志](crates/livecell/docs/FLY.md) |
+| 样式、测试或走查按 `Repeater`、`Builder` 条目折叠键在标题前查找 | 折叠键移到标题行最右侧、删除键之后；卡片布局 `Repeater` 的拖动手柄移到最左，上移下移键在键盘聚焦排序组或触屏时才显示。键盘与读屏顺序同步改变 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
+| `CheckboxList`、`Radio`、`ToggleButtons` 写了 `columns(n)` | 参数类型由 `u16` 改为 `u8`；容器窄于 36rem 时一律单列，更宽处要分档写 `columns_sm`、`columns_md`、`columns_lg` | [选项字段](crates/livecell/docs/SDUI-FIELDS.md) |
+| 页面用了 `Stat` 的 `color`、`trend` 或 `amounts`，或样式与测试按统计卡旧结构查找 | Fly 后台里 `color` 不再给数值上色，需要提醒改用 `badge`；`trend` 变成说明行里的标签，不再给整张卡上色；多币种每项一行 | [统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表) |
+| 列表页调用了 `header_widgets_below_filters()`，或样式、测试按表格工具条、`Section`、仪表盘部件的旧外框与旧顺序查找 | 方法已删除，去掉调用即可。部件固定排在页签之后、表格容器之前；部件跟着筛选重算的报表页要把筛选留在部件之上，加 `ListPage::filters_above_widgets()`。Fly 后台里表格、分节与部件改画灰底区块，默认行高变为 48；筛选固定在工具条第二行，列表页的搜索框也在第二行开头，表格外框移到 `.kxed-table-panel` | [灰底区块](crates/livecell/docs/SDUI-LAYOUT.md#灰底区块)和[列表页的标题带与部件](crates/livecell/docs/FLY.md#列表页的标题带与部件) |
 | 用了 `Select::remote` 或 `remote_options` 的 Fly 表单 | 打开页面时就会取第一页，取数函数要能处理空搜索词并返回仍有效的已选项 | [远程选项](crates/livecell/docs/SDUI-FIELDS.md#远程选项) |
 | 样式或测试按 `:disabled` 匹配只读的勾选框、单选、开关、下拉、滑块或颜色，或按 `alertdialog`、`.kxed-version-rollback-dialog` 匹配回滚确认 | 只读控件不再带 `disabled`，改带 `aria-readonly` 或 `data-kxed-readonly`，原生提交会带上它的值；只读的 `Repeater`/`Builder` 子字段同样渲染为只读。回滚确认改用表单确认弹窗 | [选择类只读](crates/livecell/docs/SDUI-DESIGN.md) |
 | 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING-PAGES.md#livecell--sdui--fly-统一组合与契约升级) |
@@ -60,6 +68,15 @@
 
 ### 新增
 
+- **列表页头随筛选更新的说明与表格标题标签（`kxed-livecell`：`fly`、`sdui`）**。`Widgets::page_help`、`Widgets::page_subheading` 让 `header_widgets` 的取数结果写页头问号说明与标题下小字，`ResourcePage::help` 给任意页面加问号说明，`ListPage::table_heading_badge` 在表格标题后放灰色标签，`ListPage::table_heading_icon` 换标题前的图标，资源可经 `ResourceContract::table_heading_icon` 给缺省值（操作日志为剪贴板）。部件之上的筛选行自成灰底区块，筛选栏的日期框带日历图标，直接放进 `Grid` 的指标卡间距为 16px，等宽列的空值占位改用正文字体。空态说明为空串时不再输出空段落。见[列表页的标题带与部件](crates/livecell/docs/FLY.md#列表页的标题带与部件)。
+- **并排数字的指标组（`kxed-livecell`：`sdui`）**。`StatWidget::divided` 去掉指标底色、用竖线分隔，并在窄格里保留小图标。见[统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表)。
+- **折叠键、区块拖动柄与正文图片清单的外观（`kxed-livecell`：`sdui`）**。`Repeater`、`Builder` 条目折叠键改为主色单箭头；`section_items` 的拖动柄与普通区块标题图标左对齐；`RichText` 的图片清单每张排一行，就绪状态只留给读屏，已有图片只显示地址末段。
+- **条目只展开第一条、分组必填标记（`kxed-livecell`：`sdui`）**。`Repeater`、`Builder` 新增 `collapsed_except_first()`，页面上新增的条目直接展开。`Fieldset::required()` / `required_if` 在 legend 上打必填标记；嵌在区块或条目里的紧凑 `Fieldset`，组内标签改为小号次要色。
+- **图片平铺格（`kxed-livecell`：`sdui`）**。`ImageUpload::tile()` 让单张图片撑满所在列，字段名在方块下方、删除键在右上角，格式与大小提示只留给读屏。放进 `Grid` 成组使用。见[文件与图片字段](crates/livecell/docs/SDUI-FIELDS.md#文件与图片字段)。
+- **选项列数分档（`kxed-livecell`：`sdui`）**。`CheckboxList`、`Radio`、`ToggleButtons` 新增 `columns_sm`、`columns_md`、`columns_lg`，与 `Grid` 同一套断点。
+- **条目色点、条目状态与胶囊色点（`kxed-livecell`：`sdui`）**。`Repeater::item_color`、`Repeater::item_status` 在竖排条目标题行显示圆点和状态文字；`ListEntry::item_color` 给胶囊加色点。见[重复条目](crates/livecell/docs/SDUI-FORMS.md)与[详情条目](crates/livecell/docs/SDUI-CHARTS.md)。
+- **区块外观的重复条目（`kxed-livecell`：`sdui`）**。`Repeater::section_items` 配合 `item_icon`、`item_header`、`item_body_visible_when`，每条是一个分节区块，可拖动排序。见[重复条目](crates/livecell/docs/SDUI-FORMS.md)。
+- **整页提示与多字段错误同时出现（`kxed-livecell`：`fly`）**。`ResourceError::with_field_errors` 标出多个字段，错误文案仍作整页提示。见[冲突与字段错误反馈](crates/livecell/docs/FLY.md)。
 - **金额可以指定小数位（`kxed-utils`：`money`；`kxed-livecell`：`sdui`）**。启动时用 `Currency::register_decimals` 声明账本对某个币种的位数，解析、表单、图表和金额组件按它换算；`MoneyColumn::scale`、`MoneyEntry::scale` 只改本组件的显示，`money::format_summary_scaled_i128` 按给定位数格式化。不声明时输出不变。见[账本的小数位](crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位)。
 - **自建下载路由取查看者时区（`kxed-livecell`：`fly`）**。`ViewerTimezone::from_query` 读查询串里的 `tz`，`ViewerTimezone::scope` 让格式化在该时区下执行，约定与内置导出相同。见[下载走自己的地址](crates/livecell/docs/FLY.md#下载走自己的地址)。
 - **手机框预览的空状态文案与延后载入（`kxed-livecell`：`sdui`）**。`PhonePreview::empty_message` 换掉空状态的缺省文案；iframe 带 `loading="lazy"`，视口外的预览滚到附近才载入。见 [PhonePreview](crates/livecell/docs/SDUI-DISPLAY.md#phonepreview)。
@@ -130,7 +147,7 @@
 - **Fly 后台审计、确认与交互简化基础设施（`kxed-livecell`、`kxed-plugins`：`fly`、`settings-fly`）**。
   - 写操作自动审计：`ResourceContract` 新增 opt-in 的 `audit_entity()` 与 `audit_payload()`，搭配 `ProcedureRunner::resource_mutated` 在新建、编辑、删除、恢复、行内编辑、排序、导入与自定义动作成功后自动写入 `kxed_audit_log`。
   - 单条记录「修改记录」通用子表：新增 `RecordAuditHistoryResource` 与便捷构造器 `audit_history_relation`，在详情页一行挂出按 `(entities, subject_id)` 过滤且排除 `authz_decision` 的修改历史子表。
-  - 表单保存前条件确认：新增 `FormConfirm` 与 `ResourceContract::confirm_create` / `confirm_update`，在校验和脱水通过后按业务条件挂起受控确认弹窗，支持 `EditPage`、`CreatePage` 与 `FlyForm`。
+  - 表单保存前条件确认：新增 `FormConfirm` 与 `ResourceContract::confirm_create` / `confirm_update`，在校验和脱水通过后按业务条件先请操作员确认，点确认后写入前再校验一次，支持 `EditPage`、`CreatePage` 与 `FlyForm`。只有标题和说明时是提交按钮旁的气泡，带明细或 `danger()` 时是弹窗，确认键默认主色。
   - 动作原生两步预览确认：`ResourceAction::with_preview()` 与 `ResourceContract::preview_action` / `PageContract::preview_action` 支持先预览影响摘要再确认执行，无需用报错框模拟预览。
   - 开关确认透传与无开关自动隐藏：`ToggleResolution` 透传气泡位置与按钮文案，`ResourceAction` 新增 `.confirm_turn_on*` / `.confirm_turn_off*`；`Features` 新增 `is_empty()` / `declared_len()`，`FeaturesPage` 默认开启 `hide_when_empty(true)`，无已声明开关时自动隐藏侧栏导航。
 
@@ -168,7 +185,7 @@
 - **自定义表单页的跳转占位按声明画（`kxed-livecell`：`sdui::panel`）**。`PageContract::skeleton()` 返回 `RouteSkeleton::form(&schema)`，占位的分节、栏数、跨列与字段高度就和真实表单一致。表单上方有独立页签时用 `RouteSkeleton::form_with_tabs(页签数, &schema)`。两者需要 `fly` 特性。
 
 - **详情页可以统一显示创建与更新的人和时间（`kxed-livecell`：`fly::panel`）**。
-  - 新增 `PanelDefaults::record_trail(RecordTrail)`。有 `updated_at` 的记录在详情页末尾显示创建、更新的时间与操作人，姓名由应用给的解析器批量查。不设置时行为不变。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
+  - 新增 `PanelDefaults::record_trail(RecordTrail)`。详情页标题下一行写「某某 创建于 <时间>，某某 更新于 <时间>」，缺哪项就不写哪项，时间到分钟、按查看者时区显示，姓名由应用给的解析器批量查。有操作人列但值为空的记录写「系统」。不设置时行为不变。`ResourcePage::trail(content)` 给自定义页头同一行小字。用法见 [Fly 手册](crates/livecell/docs/FLY.md#全局默认值与默认排序)。
 - **应用测试可以按已注册的插件关闭领域事件后台投递**。[`TestConfigExt`](docs/reference/TESTING.md) 支持保留 Mesh 通信或一并关闭 Mesh。
 - **本地文件可以分块写入后再替换**。用 [`kxed::fs::AtomicFile`](crates/utils/README.md#原子替换单个文件) 提交或中止写入。提交前取消或失败会尝试清理临时文件。
 - **出站 HTTP 可以按请求限制响应体大小**。[`max_response_bytes`](crates/plugins/docs/HTTP-CLIENT.md) 区分完整超限与传输中断。只需要非 2xx 状态和响应头时可用 `skip_error_body()`。
@@ -180,6 +197,14 @@
   - `header_actions` 里的控件靠标题栏行尾对齐，与标题垂直居中，例如启用开关。折叠分节里控件改排在正文最前面并独占一行。
   - 没用这些方法的 `Section` 输出不变。
 - **自定义页面的小表可以关分页（`kxed-livecell`：`fly`）**。`FlyTable::without_pagination()` 一次取回全部行，不渲染分页条与每页条数选择器。一次最多 100 条，超出时仍显示上一页、下一页。
+- **自定义页面的表格可以带标题（`kxed-livecell`：`fly`）**。`FlyTable::heading(heading)` 在标题带上显示表格图标与标题，并用作表格的可访问名称，与 `ListPage::table_heading` 相同。不写时没有标题。
+- **没有标题的表格把筛选页签放在标题带（`kxed-livecell`：`sdui::table`）**。表格有 `filter_tabs`、没有标题、也没有筛选区和表格上方的部件时，页签占标题的位置，搜索与操作在同一行靠右，外观同详情页关联子表的页签，类名是 `kxed-tab-list` 与 `kxed-tab`。其余情况页签仍在白面板最上面。用法见 [SDUI 表格](crates/livecell/docs/SDUI-TABLES.md)。
+- **列表行尾内置的「编辑」改成主色（`kxed-livecell`：`fly::resource`）**。原来是灰色，和资源自己声明的行内动作颜色不一致。「查看」与 `row_links()` 仍是灰色。
+- **只有图标的菜单键按变体和颜色显示（`kxed-livecell`：`web`）**。带 `hidden_label()` 的 `Menu` 与 `ActionGroup` 触发键原来一律无边框、无底色、跟随正文颜色，写了颜色和变体也不生效。列表行尾的「更多」图标因此从黑色变成主色。没写变体又不在行内、页头等位置的触发键现在画成实心，要保持无底色就写 `.subtle()`。
+- **`Spoiler` 的展开按钮居中（`kxed-livecell`：`sdui::widgets`）**。按钮改为 14px 并带箭头，展开后箭头朝上。内容在折叠高度处直接截断，不再淡出：深色内容淡出后透出浅色背景，看着像盖了一层白。
+- **页签条不显示滚动条，溢出用渐隐提示（`kxed-livecell`：`web`）**。还有内容的一侧淡出，当前页签的下划线不淡。指针在页签条上时，普通滚轮横向滚动，到头后页面接着滚；触控板与触屏照常横滑。滚动条原来占在页签与底线之间，选中页签的下划线因此离开底线。`placement` 设为下方或两侧时，选中页签的线恢复主色，此前是透明的。
+- **记录动作可以放进详情页的区块标题（`kxed-livecell`：`fly::resource`）**。`ResourceAction::in_detail_section(key)` 把动作排在 `Section::key(key)` 的标题右侧，不再进页头和页头的「更多」，授权、可见、弹窗与执行沿用页头动作那一套。页面里没有这个区块时记 error 日志，动作排到正文末尾。用法见[放进详情区块](crates/livecell/docs/FLY.md#列表动作列自动桥接与折叠布局)。
+- **语言页签可以带完成标记（`kxed-livecell`：`sdui::layouts`）**。`LocalizedTabs::tab_mark(|locale, ctx| ...)` 按语言返回图标与读屏文字，图标画在标签后面，14px、成功色。标记随表单的服务端渲染更新，要在输入时跟着变，字段加 `.live()`。
 - **表格标题带内边距（`kxed-livecell`：`sdui::table`）**。`caption` 的内边距与单元格一致，随密度变化。
 - **小游戏社交竞技与裂变协议扩展及分享返回修复（2026-12-22，`@kxed/solid@0.0.19-alpha.2`、`@kxed/game-core@0.0.19-alpha.6`）**：
   - `@kxed/solid`：`SubAppLifecycleEvent` 新增 `SubAppRewardGrantedEvent`（`type: 'reward_granted'`），`SubAppPlayerInfo.avatarNo` 收紧为正整数 `number`。
@@ -223,7 +248,7 @@
   - **拨号发现与多副本并发扇出**：`MeshPeerConfig` 新增 `dial_mode`（`MeshDialMode::Failover` / `All`，后者对静态 IP 与 DNS 全记录 A/AAAA 各自建链并按 `mesh.dns_refresh_interval` 周期对账，单 peer 总上限 `MAX_PEER_TOTAL_CONNECTIONS = 64`）；`MeshClient` 新增 `instances() -> Vec<MeshInstanceInfo>`；`MeshPeerClient` 新增无 Ack 并发扇出 `broadcast` 与 `.concurrency(1..=256)`（默认 `DEFAULT_BROADCAST_CONCURRENCY = 16`），`broadcast` / `broadcast_all` 共享截止预算、自动跳过排水实例并在 `MeshBroadcastReport` 中报告 `skipped_draining`、`has_failures()` 与 `is_partial()`；新增指标 `kxed_mesh_rejects_total`、`kxed_mesh_sessions_evict_total` 与 `kxed_mesh_broadcast_failure_total`。
   - **上层同步多副本扇出**：`AuthSyncHub::broadcast_invalidation` 升级为并发扇出全部在线健康副本并返回 `AuthzInvalidationReport`（含 `AuthzInvalidationFailure`）；`FlySwitcherHub::publish_entries` 升级为并发扇出并返回 `SwitcherPublishReport`（含 `SwitcherPublishFailure`）；无状态 SSO `HubRevocationBroadcaster` 升级为 `broadcast` 全副本推送。详见[应用间通信](crates/plugins/docs/MESH.md)。
 
-- **图表可以声明数值格式（`kxed-livecell`：`sdui`、`web`）**。`ChartWidget::number_format(ChartNumberFormat)` 把千分位数字、固定小数位、百分比或金额写进数值轴刻度、悬停提示、数据标签与图下数据表，金额的喂数单位与写法同 `MoneyColumn`。原始选项有多条数值轴时用 `axis_number_format` 分别指定。没有声明时输出不变。用法见[图表的数值格式](crates/livecell/docs/SDUI-CHARTS.md#图表的数值格式)。
+- **图表可以声明数值格式（`kxed-livecell`：`sdui`、`web`）**。`ChartWidget::number_format(ChartNumberFormat)` 把千分位数字、固定小数位、百分比或金额写进数值轴刻度、悬停提示、数据标签与图下数据表，金额的喂数单位与写法同 `MoneyColumn`。原始选项有多条数值轴时用 `axis_number_format` 分别指定。一条轴的刻度全是整数时，刻度不写小数位。没有声明时输出不变。用法见[图表的数值格式](crates/livecell/docs/SDUI-CHARTS.md#图表的数值格式)。
 - **一次性密钥可以用弹窗大字显示（`kxed-livecell`、`kxed`：`fly`）**。`OneTimeSecret::modal()` 把页面顶部的卡片换成居中弹窗，密钥用大号等宽字居中，过长时换小字号并折行，适合要念给别人或抄写的访问码。弹窗只能点确认按钮关闭，按 Esc 与点遮罩会被拦下。缺省仍是卡片，输出不变。`is_modal()` 供自己转存 `OneTimeSecret` 的应用一起保存。用法见[一次性展示密钥](crates/livecell/docs/FLY.md#一次性展示密钥)。
 - **Fly 资源页面级操作结果提示（`kxed-livecell`、`kxed`：`fly`）**。新增 `ResourceFeedbackStore`、`ACTION_DISMISS_FEEDBACK`、`DEFAULT_FEEDBACK_TTL`、`MAX_PENDING_FEEDBACKS` 与 `ResourceContract::feedback()`，将 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form` 与 `on_form_change` 写入的 `Alert` 绑定到当前操作者会话及本次操作/挂载的一次性结果编号，在新建、编辑、详情、列表及内嵌关联子表页面顶部持久显示（可跨新建保存后的站内跳转与 `_kxed_result` 整页重载传递，不跨用户、会话或标签页泄漏），直到用户关闭或执行下一次写操作；写入页面级提示后自动跳过通用默认成功通知，并自动滚入视口。用法见[页面级操作结果提示](crates/livecell/docs/FLY.md#页面级操作结果提示)。
 - **框架内部表的中文注释（MySQL / TiDB）**。领域事件三表、状态机两表、账户会话两表、OAuth 身份绑定表、审计日志表与迁移记录表的建表语句带上简体中文表、列与索引注释；已有库经新增的幂等迁移与启动探测合并补齐表与列注释（保留已有索引不删建，仅在声明索引缺失时补建带注释索引），其它方言不写注释。设置与功能开关、动态翻译、SQL 缓存、通知、会话存储、可靠推送、汇总账本、检索同步、Webhook outbox 与入站去重、交付制品、Passkey、授权引擎与 OAuth 服务端各表同样补齐，新增的注释迁移以 `m20261220_` 开头，需要并入应用 `Migrator::migrations()` 的模块迁移数随之加一。
@@ -602,7 +627,6 @@
 - **列表可以查看已软删除的行（`kxed-livecell`：`fly-seaorm`）**。`SeaOrmStore::with_deleted_filter(key)` 按查询取值在未删除、已删除与全部之间切换，缺省不开启。见[审计与软删除](crates/livecell/docs/FLY.md#审计与软删除)。
 - **异步账户 hook 可以画账户卡片（`kxed-livecell`、`kxed-plugins`）**。新增 `AccountPageCtx::form_card`、`AccountForm::into_card`、`AccountInput::min_length` 与 `max_length`。hook 画出的卡片带 `data-section`。见[认证表单](crates/livecell/docs/SDUI-FORMS.md#认证表单)。
 - **手机框预览与固定宽侧栏（`kxed-livecell`：`sdui`）**。新增 `PhonePreview` 与 `Grid::sidebar`。见 [PhonePreview](crates/livecell/docs/SDUI-DISPLAY.md#phonepreview) 和[固定宽侧栏](crates/livecell/docs/SDUI-LAYOUT.md#固定宽侧栏)。
-- **列表页的统计卡与图表可以排到筛选下面（`kxed-livecell`：`fly`）**。`ListPage::header_widgets_below_filters()` 把 `header_summary` / `header_widgets` 的部件放到页签与筛选之后、表格之前，适合先选条件再看指标的报表页。缺省位置不变。
 - **富文本字段支持 HTML 模式、正文图片和站内链接目标（`kxed-livecell`：`sdui`）**。用法见[富文本正文](crates/livecell/docs/SDUI-FIELDS.md#富文本正文)。
   - 模式：最上面一行切换「富文本 | HTML」，一次只显示一种，两边改的是同一份 HTML。不编辑时正文逐字节不变。
   - 选项：`RichText::options` 收 Jodit 的全部原生选项，`preset(RichTextPreset)` 选默认行为。`LivecellRuntime::set_rich_text_defaults(RichTextDefaults)` 登记应用级默认，页面脚本可以定义 `window.kxedRichTextSetup` 处理函数型选项。
@@ -665,6 +689,7 @@
   - `FlyAdmin` / `AccountAdminRef` 同名转发，`SeaOrmAccountService` 与游标列表共用同一组筛选与排序，另数一次总数。
   - 自定义 `AccountAdmin` 实现须补这三个方法。面板强制游标分页时，这三张表仍走原有游标方法。
 
+- **新增图标 `smartphone`、`key-round`、`file-check`、`plug` 与 `gamepad`（`kxed-livecell`：`sdui::icons`）**。用 `icons::key_round()` 这样的函数、`Icon::KeyRound` 或名称取用。`gamepad` 画的是 Lucide `gamepad-2`，两个名称都能取到。
 - **新增 Lucide 图标 `network` 与 `send`（`kxed-livecell`：`sdui::icons`）**。`icons::network()`（组织树）与 `icons::send()`（纸飞机），也可按名称 `"network"`、`"send"` 取用。
 
 - **`TextEntry` 可用等宽字体（`kxed-livecell`：`sdui::infolist`）**。新增 `TextEntry::monospace()`，值走 `--kxed-font-mono` token，与 `TextColumn::monospace()` 一致，适合 ID、标识与哈希。
@@ -893,6 +918,23 @@
 
 ### 变更
 
+- **内置删除被拒绝时原因留在弹窗里（`kxed-livecell`：`fly::resource`、`sdui::actions`）**。列表、详情与编辑页的删除遇到冲突、无权、输入不合格或结果未确认时，弹窗不关，原因写在弹窗里，不再弹通知。系统故障与记录已不存在的处理不变。所有弹窗的错误提示从标题下移到说明之后、正文之前。
+- **统计卡换新样式（`kxed-livecell`：`sdui::widgets`、`web`），破坏性变更**。
+  - 所有页面：新增 `Stat::badge(label, color)` 提醒标签。缺数据显示 `-`（非有限数字原来显示 `—`），声明的趋势图画虚线。
+  - Fly 后台：`Stat::color` 只作用于图标块与迷你图，数值一律正文色，`trend` 不再给整张卡上色。卡片圆角 12，图标块移到右上角，涨跌变成说明行里的浅底标签，迷你图高 40、末根柱与末点用实色。`Stat::amounts` 每项一行、18px。卡宽约 200px 以下去掉图标并缩小数字，36rem 以下统计卡组排两列，长金额与多币种占整行（直接放进 `Grid` 的卡也一样），卡片最小列宽由 12rem 改为 11rem。后台之外的卡片外观不变。见[统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表)。
+- **Fly 后台的表格、分节与仪表盘部件改画灰底区块（`kxed-livecell`：`sdui::table`、`sdui::layouts`、`sdui::widgets`、`fly::resource`、`web`），破坏性变更**。见[灰底区块](crates/livecell/docs/SDUI-LAYOUT.md#灰底区块)。
+  - 新样式只在 `.kxed-fly` 内生效，写在 `block.css`、`table.css`、`stat.css` 三个每页加载的文件里。后台之外单独使用的 `Table`、`Section`、`Stat` 与部件保持原来的外观、行高与留白。自定义方法见[后台外观层](crates/livecell/docs/SDUI-DESIGN.md#后台外观层)。
+  - 独立表格、最外层 `Section` 与 `Tabs`、仪表盘部件和详情页关联子表的外框改为灰底、圆角 12，标题带、页签条、页脚与分页条在灰底上，正文是白面板。灰底只有一层，弹窗、抽屉、卡片和分步表单里不画。正文全是子 `Section` 或部件时，每个各是一张白面板。
+  - 整页表单最多一个带标题的区块时是一块灰底容器，底栏是最下面的一条，高度同分页条；只有字段的表单也是灰底加一张白面板。有两个及以上时每个区块各是一块灰底容器，间距 16，按钮在贴底的保存栏里。分步表单、弹窗与抽屉里的表单不变。
+  - 详情页只有一张关联子表时不再出页签，标题带写表格图标与关联名称，按 `role="tab"` 或 `data-kxed-relation` 查找它的测试要改；多张子表的页签排在标题带里。框架自带的详情分节（审计日志、请求记录、用户）都带图标。
+  - `Section` 可以当部件用，直接放进 `Widgets`、`header_widgets` 与仪表盘；新增 `Section::icon(icon)`，部件外壳与 `TableWidget` 同样有 `icon(icon)`，图标在标题文字前。`ChartWidget` 与 `GaugeChart` 有标题时默认按图表类型带图标，`.icon(..)` 可换；放在带图标的分节里时不加默认图标。图下「查看数据」入口改用折角箭头。分节部件加载中与失败时标题带与有数据时相同。两张图并排放在一个标题下的写法见[一个标题下并排几张图](crates/livecell/docs/SDUI-CHARTS.md#一个标题下并排几张图)。
+  - 图表暗色主题的网格线调亮到能看清（`--kxed-dark-4`）。饼图与环图外侧放不下扇区标签时，名称和数值改写在图例里。见[统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表)。
+  - 表格工具条固定两行：第一行标题与末尾侧操作，第二行筛选与已生效条件标签。列表页的搜索框在第二行开头，页签排在页面标题下、容器外；独立使用的表格搜索框在第一行，页签在白面板里或标题带上。`TableHook::TabsBefore`、`TabsAfter` 随页签移动，筛选标签的两个钩子移到筛选行里。筛选栏按钮顺序改为高级入口在前、「重置」在后，高级入口的默认文案改为「高级筛选」。
+  - 后台里默认密度的表格数据行高 48、表头 40，左右留白 16；表头白底，汇总行白底、只加粗。36rem 以下堆叠的表格每条记录是一张白面板，列名在左、取值在右，汇总行同样排成带列名的卡片，表头的排序入口画成按钮。卡片标题（`record_title` 列）排在最上面，没有操作的行不留空行，搜索框与只剩图标的「筛选」键占一行，其余按钮另起一行。
+  - 后台里多币种金额一种币种一行，合计行也是；正在排序的列名变色，能排的列一直显示双箭头，箭头画在表头格的留白里，不占列宽（紧凑密度除外）；空表的长列名折行。`MultiMoneyColumn::summarize` 有两种以上币种时，合计格的 HTML 改为每个币种一个 `.kxed-table-summary-part`，按整串文字查找「A / B」的测试要改；后台之外看起来不变。`Column` 新增公开字段 `summary_parts`。
+  - 列表页的表格默认带标题「全部」加资源名，并用作表格的可访问名称；新增 `ListPage::table_heading(heading)` 改写它，传空串不显示。删除 `ListPage::header_widgets_below_filters()`：`header_summary` 与 `header_widgets` 的部件固定排在页签之后、表格容器之前，`ListPage::filters_above_widgets()` 让筛选排到部件之上。
+  - 新增变量 `--kxed-block-bg`、`--kxed-block-inset`、`--kxed-block-radius`、`--kxed-block-header-height`、`--kxed-block-toolbar-height` 与 `--kxed-muted-strong`。`--kxed-table-head-bg` 等表格与指标卡变量在 `.kxed-fly` 上有后台自己的取值，后台里用 `PanelTheme::token` 改，或在应用样式里写到 `.kxed-fly` 上，只写在 `:root` 上不生效。
+- **图表的图例与条形图类目名显示完整（`kxed-livecell`：`sdui::widgets`、`web`）**。图例放不下时换行，不再翻页；条形图的类目名放不下时折行或斜排截断，不再略过中间的。多占的高度加在图表下方，图表会比声明的 `height` 高；后台里一个标题下并排的图表，「查看数据」仍在面板底部对齐。要保留翻页图例，用 `option_patch` 把 `legend.type` 设为 `scroll`。见[统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表)。
 - **第三方登录与 Passkey 要注册验证器才能使用（`kxed-plugins`：`identity`），安全修复，破坏性变更**。统一身份的标准路由此前不在服务端核对第三方登录和 Passkey 的结果，挂载了标准路由且没有关掉 `credentials.oauth` 或 `credentials.passkey`（缺省都开）的应用受影响。Fly 后台自带的 Passkey 与单点登录、`without_routes()` 且没有自己调用相关服务方法的应用不受影响。新增 `OAuthVerifier` 与 `PasskeyVerifier` 接口，外部身份、公钥和计数只取自它们的结果，用 `IdentityPlugin::with_oauth_verifier` 与 `with_passkey_verifier` 注册。没有验证器时不挂载这几个端点，也不匿名放行。默认实现是 `OAuthClientVerifier`（特性 `auth-oauth`）和 `WebauthnPasskeyVerifier`（特性 `auth-passkey`）。OAuth 回调只收 `code` 与 `state`，发起 Passkey 登录不再返回账号的凭据 id，`TelegramVerifyInput::VerifiedProfile` 已删除。迁移与自查见[升级指南](docs/how-to/UPGRADING.md#第三方登录与-passkey-要注册验证器)。
 - **验证码与第三方登录也要过两步验证（`kxed-plugins`：`identity`），安全修复，破坏性变更**。开了两步验证的账号用验证码、OAuth 或 Telegram 登录时，此前直接得到会话，现在与密码登录一样先返回挑战。`login_or_register_with_otp`、`complete_oauth_login`、`login_with_telegram` 的返回类型改为 `LoginOutcome`，`require_mfa_all` 也对它们生效。验证码登录不再接受未验证的手机和邮箱。迁移见[升级指南](docs/how-to/UPGRADING.md#第三方登录与-passkey-要注册验证器)。
 - **删除没有读取方的身份配置项与没有调用处的钩子（`kxed-plugins`：`identity`），破坏性变更**。删除 `identity.anti_enumeration`、`identity.policy.realms.<realm>` 下的 `default_locale`、`default_timezone`、`allowed_redirect_origins`，以及 `IdentityHooks::on_user_created_in_tx`、`on_user_erased_in_tx`。`credentials.totp.required_for_roles` 非空时启动失败，按角色强制两步验证目前没有实现。迁移见[升级指南](docs/how-to/UPGRADING.md#统一身份的配置与钩子)。
@@ -1059,7 +1101,7 @@
   - 日期与时间：日期类输入框与日期区间筛选不再带日历或时钟图标，删除 `kxed-date-input-section`。时间面板去掉 HH/MM 列头与确认按钮，点面板外或按 Esc 关闭。月历用相邻月份的日期补满整周且可点选，周末为红色，今天不画边框，年面板只列本十年。星期标题英文改为两字母。浮层离输入框 8px。区间快捷预设不再用底色和加粗标出当前项。
   - 下拉选项：已选中的选项不再铺浅主色底、不加粗，单选、自动补全、树形选择与级联末级在行尾画勾，多选仍在行首画复选框。键盘当前项为主色实心白字，级联已展开的上级为浅灰底。`DatePicker` 选完日期缺省关闭浮层，`DateTimePicker` 不关，要保持打开写 `close_on_date_selection_if(false)`。
   - 数据展示：`Infolist` 的 `size` 控制字号与行高。`Stat` 主数值 30px、图标在内容左侧。`Avatar` 缺省灰底，不再按名字取色。`CardSection` 缺省不带内边距，`inherit_padding()` 只补左右内边距，class `kxed-card-section-inset` 改名为 `kxed-card-section-padded`。`RingProgress` 环心缺省留空，`SemiCircleProgress` 缺省线宽 6、标签固定 16px。`Spoiler` 缺省折叠高度 100px、收起态不渐隐。表格表头行与同密度的数据行等高，只有整行可点的行有悬停底色，`caption` 在表格下方。`Tree` 选中行为中性底色、无悬停底色。空状态图标 48px、标题 18px。`Image` 没给尺寸时铺满容器宽度。`Highlight` 与树搜索命中在暗色下用黑字。`Timeline` 缺省圆点为分隔线色。
-  - 导航与布局：`Tabs` 删除滑动指示条 `.kxed-tab-ink`，超宽时换行（带分组的页签条仍横向滚动），选中页签不加粗。`Anchor` 缺省变体改为 `AnchorVariant::Filled`，链接为 16px 正文色。侧边导航项保留圆角、选中项加粗，去掉内描边，子项缩进 20px。后台侧栏、顶栏与页头为实色背景。`Fieldset` 标题 14px 常规字重并骑在外框线上。`FlowSteps`、`Wizard` 的序号圈与连线、面包屑分隔符外观调整。标题不再收紧字距，删除 `--kxed-tracking-tight`。
+  - 导航与布局：`Tabs` 删除滑动指示条 `.kxed-tab-ink`，选中页签不加粗。`Anchor` 缺省变体改为 `AnchorVariant::Filled`，链接为 16px 正文色。侧边导航项保留圆角、选中项加粗，去掉内描边，子项缩进 20px。后台侧栏、顶栏与页头为实色背景。`Fieldset` 标题 14px 常规字重并骑在外框线上。`FlowSteps`、`Wizard` 的序号圈与连线、面包屑分隔符外观调整。标题不再收紧字距，删除 `--kxed-tracking-tight`。
 
 - **折叠面板对齐 Mantine Accordion（`kxed-livecell`：`sdui::layouts`、`assets`），破坏性变更**。迁移步骤见[升级指南](docs/how-to/UPGRADING.md#框架一致性与行为语义变更)。
   - 缺省同一时刻只展开一个面板。`Collapse::accordion()` 已删除，要同时展开多个时写 `.multiple()`。
@@ -1141,10 +1183,9 @@
 - **领域事件中继认领时跳过已投递的旧索引键（`kxed-plugins`：`domain-events-sql`）**。认领与死信清扫加上到期时间下界，每个实例每 2 分钟仍全量扫一次。写入时间早于下界的事件与租约最多晚 2 分钟加一次轮询间隔被取到，投递顺序不变。直接构造 `SqlLeaseTable` 的代码要补 `next_attempt_from` 字段，不用下界时填 `None`。自建外发表可用 `kxed::plugins::outbox::DueScanWindow`（`outbox-sql`）取得同样的下界。
 
 - **小游戏文案改用 Fluent（`@kxed/game-core@0.0.19-alpha.7`、`@kxed/game-web@0.0.19-alpha.2`）**。`createGameI18n` 的 `messages` 换成 `resources`，`loader` 返回 FTL，`{score}` 写成 `{ $score }`。`GameShell` 的 `kxed.shell.*` 键改为 `kxed-shell-*`。迁移步骤见[前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换)。
-- **Fly 后台浅色页面底色改为 gray-0，去掉页头和表单底栏的横线，`Section` 标题改为标题栏（`kxed-livecell`：`fly`、`sdui`）**。
+- **Fly 后台浅色页面底色改为 gray-0，去掉页头和表单底栏的横线（`kxed-livecell`：`fly`、`sdui`）**。
   - `--kxed-canvas` 浅色取值由白色改为 `--kxed-gray-0`，`--kxed-surface` 仍是白色，深色不变。`Panel`、`PageLayout`、账户页与登录页的底色随之变化，白色卡片在浅灰页面上更容易分辨。
-  - 页头下方不再画通栏分割线，也不再留对应的下内边距。表单底栏上方不再画分隔线；分步表单和只有裸字段的表单，底栏在纸面里面，分隔线保留。
-  - Fly 里最外层带边框、带标题的 `Section`，标题画成通栏标题栏（上下 12px、左右 24px），与正文之间一条分隔线，正文内边距 20px 24px；`compact()` 依次为 8px 16px 和 12px 16px。嵌套在其他容器里的、`Surface::Plain` 的和 `without_heading()` 的 `Section` 不变。折叠分节收起时不留分隔线。
+  - 页头下方不再画通栏分割线，也不再留对应的下内边距。表单底栏上方不再画分隔线，只有分步表单与贴底的保存栏有。
 - **通知默认在右上角、顶栏下方，位置可以配置（`kxed-livecell`：`sdui::notification`）**。
   - 新增 `NotificationPosition`，上下各有行首、居中、行尾三个取值。`NotificationTheme::position(..)` 改整个应用的默认位置，`Notification::position(..)` 只改一条。
   - 没有顶栏的页面（如登录页）贴视口顶，RTL 时在左上角。窄屏铺满一行，从所在的上边或下边滑入。右上角的通知会短暂盖住页头右侧的操作键。
@@ -1240,7 +1281,7 @@
   - 菜单里 `Color::Warning` 的项（如暂停、停用）显示橙色，此前只有 `Color::Danger` 上色。
 
 - **Fly 表单页铺满内容区，删除表单限宽（`kxed-livecell`：`fly`、`sdui::panel`）**。新建、编辑、设置、转移等表单页和 API Token 页不再限宽 `56rem` 居中，与列表、详情同宽，不论 `ContentWidth` 取哪一档。删除 CSS 变量 `--kxed-fly-form-width` 与 `Layout::narrow_forms()`（含 sdui `PanelLayout` / `AppLayout` / `PageLayout` 同名方法），调用方删掉这个调用即可。
-- **区块标题加大、去掉分隔线，区块里的表格自带外框（`kxed-livecell`：`sdui::widgets`、`fly`）**。Widget 标题改为 16px、600 字重，标题下不再画通栏分隔线。区块、`Section` 和详情里的表格，以及 `TableWidget`，都带 1px 圆角外框和浅色表头，此前只有列表页独立表格和 `bare()` 区块里的表格有外框。
+- **区块标题去掉分隔线，区块里的表格自带外框（`kxed-livecell`：`sdui::widgets`、`fly`）**。Widget 标题为 600 字重，标题下不再画通栏分隔线。区块、`Section` 和详情里的表格，以及 `TableWidget`，都带 1px 圆角外框，此前只有列表页独立表格和 `bare()` 区块里的表格有外框。
 - **详情代码块与 JSON 块加边框、语言标签与复制键（`kxed-livecell`：`sdui::infolist`、`sdui::json_view`）**。`CodeEntry` 与 `JsonEntry` 画在 1px 描边圆角纸面里，顶行左端显示语言（`CodeEntry::syntax(..)` 的值，JSON 固定为 `JSON`），右端是整块复制键。两者的复制键改为缺省开启，不要时写 `copyable_if(false)`。
 - **下拉框箭头改为单个向下箭头，空值显示成占位色（`kxed-livecell`：`sdui::fields`、`sdui::table`）**。`Select`、`TreeSelect`、筛选下拉与每页条数下拉的右侧箭头由上下双箭头改为 Lucide `chevron-down`。筛选下拉选中空值项（「全部」）时文字用占位色。
 - **文件上传改为虚线拖放框（`kxed-livecell`：`sdui::fields`）**。`FileUpload` 与图片上传的选择区画成虚线框，里面依次是上传图标、浏览器的文件状态文字与图片尺寸提示，原生「选择文件」按钮隐藏，点击与拖放仍落在 file input 上。
@@ -1248,7 +1289,11 @@
 - **功能开关页每项改为子卡片（`kxed-plugins`：`settings`）**。每个开关画成描边子卡片，底栏左侧是生效态徽标与说明，右侧是范围覆写与「恢复默认放量」。删除「放量与生效态」标签及其文案键 `features-status-label`。
 - **行内「更多」与「列设置」改为图标键，操作列显示表头（`kxed-livecell`：`fly::resource`、`sdui::table`）**。行内「更多」只显示横向三点（subtle sm ActionIcon），表格工具条的列设置入口只显示分栏图标（新增 `icons::columns_3()`，名称 `columns-3`）；两者只保留可访问名、不带悬停说明，页头「更多」仍是文字键。按可见文字查找这两个按钮的测试要改用可访问名。操作列表头不再只对读屏可见，直接显示 `row_actions_label`（缺省「操作」）。
 - **行内状态下拉显示药丸底色（`kxed-livecell`：`sdui::table`）**。`ActionSelectColumn` 的触发键由 subtle 改为 light 变体，与只读降级徽章同形。
-- **表单底栏不再吸底（`kxed-livecell`：`sdui`、`fly`）**。新建、编辑页与分步表单的提交区跟在表单末尾，上方一条分隔线，长表单里不再盖住最后几个字段。
+- **整页表单的按钮靠右，多区块表单用贴底的保存栏（`kxed-livecell`：`sdui`、`fly`、`web`），破坏性变更**。见[新建与编辑页](crates/livecell/docs/FLY-DESIGN.md#新建与编辑页)。
+  - 取消在左、主按钮在最右，DOM 顺序相同，`extra_actions` 排在两者之间。分步表单仍靠左、提交在前。
+  - 表单里有两个及以上带标题的区块，或有 `Repeater::section_items()` 时，按钮排在贴住内容区底部的通栏里，有未保存的修改时按钮左边写明，保存失败的提示条紧贴在栏上方。滚到底、键盘聚焦或报错定位时，字段都停在栏的上方，不会被盖住。表单下面还有表格等内容，或旁边有侧栏时，按钮改在最后一个区块底部的灰底里。
+  - 这类表单带 `data-kxed-blocks`，错误提示与 `.kxed-resource-form-actions` 外面多一层 `.kxed-resource-form-footer`，`FormHook::ActionsBefore` 的内容排在这一层之前。按 `.kxed-resource-form > .kxed-alert` 这类直接子元素查找的样式与测试要改。
+- **页签条固定一行（`kxed-livecell`：`sdui`、`fly`、`web`）**。放不下时横向滚动，不再换行；当前页签和方向键走到的页签自动滚进可见范围。表格面板里的页签条也支持方向键与 Home、End。
 - **`NumberInput::without_controls()` 与日期范围连接词改色（`kxed-livecell`：`sdui::fields`）**。新增 `without_controls()` 去掉加减键，同 Mantine `hideControls`，缺省仍显示。日期范围的「至」改为常规字重与占位色。
 - **分页禁用键保留白底与描边（`kxed-livecell`：`sdui::pagination`）**。上一页、下一页禁用时只把不透明度降到 0.4，不再换成灰底。
 - **筛选栏字段不足一行时按钮靠右（`kxed-livecell`：`sdui::table`）**。字段保持 20rem 定宽靠左，重置按钮留在右侧，不再紧跟最后一个字段。
@@ -1308,14 +1353,13 @@
   - `Section::description(..)` 默认画成标题后的问号 tooltip，与字段 `tooltip` 同一个图标和气泡；`.description_inline()` 保留标题下的说明文字。
   - 页签面板里有出错字段时，页签标题带红色计数；服务端校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。
 - **可搜索单选 `Select` 改为在触发输入框里搜索（`kxed-livecell`：`sdui::fields`）**。照 Mantine Select searchable，触发器本身就是 `role="combobox"` 输入框：点击或按 Tab 进入即展开、打字即过滤，浮层里不再有第二个搜索框；回车选中第一个可见项，Esc 收起，已选项标签显示在输入框的占位上，失焦或选中后搜索词清空。表单与筛选栏里的可搜索单选同时生效；可搜索多选仍在浮层里搜索。
-- **页头「更多」里只会有一项时直接平铺（`kxed-livecell`：`fly::resource`、`fly::parts`）**。详情页、编辑页与 `PageActions` 的页头和工具条按列表行的规则处理：平铺名额够、菜单里只剩一项时，不再多点一下。只有「编辑」和删除的详情页因此直接显示红色的删除按钮，点击仍弹窗确认。
+- **页头的删除与 `in_more_menu()` 动作始终收在「更多」里（`kxed-livecell`：`fly::resource`、`fly::parts`）**。详情页、编辑页与 `PageActions` 的页头和工具条一致，菜单里只有一项也不平铺，例如只有「编辑」和删除的详情页显示「编辑」与「更多」。列表行尾不变，只剩一项时仍直接平铺。
 - **行里已有「更多」时内置删除只收进菜单底部，下拉浮层统一限高（`kxed-livecell`：`fly::resource`、`sdui::fields`）**。有 `.in_more_menu()` 动作时，内置删除不再同时平铺在行尾和「更多」里，只在菜单分隔线下出现一次；「更多」里除删除外没有别的项时照旧平铺。单选、多选、可搜索与筛选栏的下拉选项列表按 `--kxed-dropdown-max-height` 限高，超出在浮层内滚动。
 - **单行筛选栏主行的控件用字段标题当占位（`kxed-livecell`：`sdui::table`）**。标签只给读屏器后，文本、数字区间、日期、批量文本的占位改为字段标题，下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题。筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示。抽屉和其他排布不变。
 - **可清除 `Select` 的清除键点了能清空值，并占箭头的槽位（`kxed-livecell`：`sdui::fields`）**。清除键和多选标签的移除键不再拦住 click 冒泡，runtime 能收到并派发清空事件；触发器跳过来自这两个键的点击，清空时不会展开浮层。清除键贴右、垂直居中，和箭头在同一位置。
 - **单行筛选栏并入工具条，高级搜索默认右侧抽屉，详情页头主动作实心（`kxed-livecell`：`sdui::table`、`fly::resource`）**。
-  - `FiltersLayout::Bar` 的筛选栏和搜索框、列设置排在工具条同一行，去掉卡片边框，字段标签只给读屏器；生效胶囊条移到工具条下方。没有基础筛选时栏里只放高级入口，不出「重置」。
-  - 工具条按自然宽度排不下一行时只退成两行：第一行搜索框和右侧按钮，第二行筛选栏铺满工具条；「重置 / 高级搜索」紧跟最后一个字段，同一行有位置就不单独掉行。36rem 以下的窄屏排布不变。
-  - 内置审计日志页的「动作」筛选收进高级筛选，工具条主行只留类型和记录时间，1440 宽下排得进一行。
+  - `FiltersLayout::Bar` 的筛选栏并进工具条，去掉卡片边框，字段标签只给读屏器。没有基础筛选时栏里只放高级入口，不出「重置」。「重置 / 高级搜索」紧跟最后一个字段，同一行有位置就不单独掉行。
+  - 内置审计日志页的「动作」筛选收进高级筛选，工具条主行只留类型和记录时间。
   - `AdvancedSearch` 默认呈现从居中弹窗改为右侧抽屉，要弹窗写 `.modal()`。`Bar` 下同时有 `.advanced(..)` 筛选和 `.advanced_search(..)` 时并成一个入口、一个面板，`.advanced(..)` 的字段排在业务表单前面。
   - 详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心按钮，其余保持描边。
 - **资源动作气泡确认的确认键跟随动作颜色，开关动作不再吞掉 `.popconfirm`（`kxed-livecell`：`fly::resource`）**。
@@ -1682,6 +1726,9 @@
 
 ### 修复
 
+- **等宽列的说明文字用正文字体（`kxed-livecell`：`web`）**。`TextColumn::monospace()` 只作用于主值；要让说明文字也等宽用 `description_monospace()`。
+- **操作日志授权记录的对比表显示对象姓名（`kxed-livecell`：`fly`）**。复用记录标识的解析结果，不增加查询；`audit_change_view` 多收一个 `names` 参数。
+- **带问号的字段标签不再高 1px（`kxed-livecell`：`web`）**。两列表单里，同一行一列有问号说明、一列没有时，两个输入框现在对齐。
 - **带日期筛选的列表导出表头正确了（`kxed-livecell`：`fly`）**。此前前几列的表头写成日历的星期，其余退回字段名。现在表头直接取可见列的 `label`，并与单元格一样防公式注入。见[导出与导入](crates/livecell/docs/FLY.md#导出与导入)。
 - **统计卡里的金额不再从数字中间断开（`kxed-livecell`：`sdui`、`web`）**。把多币种金额拼成一串传给 `Stat::make` 时，窄卡片会把 `12.500000` 拆到两行。改用 `Stat::amounts(label, parts)`：每项整段不拆、项间换行，放不下时缩小字号，读屏按列表项逐个读出。`Stat::make` 的长网址折行不变。见 [SDUI-CHARTS](crates/livecell/docs/SDUI-CHARTS.md)。
 - **多币种金额不再粘在一起（`kxed-livecell`：`sdui`、`web`）**。`MultiMoneyColumn` 与 `MultiMoneyEntry` 的各币种此前首尾相连，`stacked()` 也不换行。现在按间距分隔、放不下时整个币种换行，`stacked()` 每个币种一行，读屏按列表项逐个读出。见[账本的小数位](crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位)。

@@ -30,9 +30,9 @@ export function spoiler(options: SpoilerOptions = {}) {
     toggleSpoiler() {
       self.open = !self.open
     },
-    spoilerLabel(button: HTMLElement) {
+    spoilerLabel(label: HTMLElement) {
       void self.labelRevision
-      return (self.open ? button.dataset.kxedHideLabel : button.dataset.kxedShowLabel) ?? ''
+      return (self.open ? label.dataset.kxedHideLabel : label.dataset.kxedShowLabel) ?? ''
     },
   })
 }

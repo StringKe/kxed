@@ -135,7 +135,7 @@ export class View {
       button(this.#text.replace, () => this.#actions.replace(key)),
       button(this.#text.remove, () => this.#actions.remove(key)),
     )
-    element.append(picture, name, state, actions, alt)
+    element.append(picture, name, alt, state, actions)
     return { element, name, state, alt, actions, retry: button(this.#text.retry, () => this.#actions.retry(key)) }
   }
 
@@ -195,7 +195,9 @@ export class View {
       const item = this.#items.get(row.key) ?? this.#item(row)
       this.#items.set(row.key, item)
       item.element.dataset.state = row.state
-      item.name.textContent = `${index + 1}. ${row.name}`
+      // 已有图片的 name 是整条地址，列里只放末段，全称留在悬停提示。
+      item.name.textContent = `${index + 1}. ${row.name.split(/[?#]/)[0]?.split('/').filter(Boolean).pop() ?? row.name}`
+      item.name.title = row.name
       item.state.textContent = [this.#text[STATE_TEXT[row.state]], row.line ? fill(this.#text.line, { line: row.line }) : '', row.error].filter(Boolean).join(' · ')
       item.alt.hidden = row.alt === null
       item.alt.setAttribute('aria-label', `${this.#text.imageAlt} ${index + 1}`)

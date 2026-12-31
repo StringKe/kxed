@@ -111,6 +111,7 @@ ctx_fn_into_closure!(PreEscaped<String>);
 ctx_fn_into_closure!(Value);
 ctx_fn_into_closure!(Vec<Value>);
 ctx_fn_into_closure!(Vec<String>);
+ctx_fn_into_closure!((String, crate::sdui::Color));
 
 /// 调用参数常写成数组字面量 `[json!(id)]`，与 `Vec<Value>` 和按行取值的闭包走同一个 `arguments` 入口。
 impl<const N: usize> IntoClosure<Vec<Value>> for [Value; N] {

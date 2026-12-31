@@ -18,7 +18,7 @@
 
   @media (width < 36rem) {
     /* 卡片里每列都带列名排开，不提供列设置。右侧区只剩它时整块收起，空 flex 项会占掉一份列间距。 */
-    .kxed-table-wrap:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options {
+    .kxed-table-block:has(> .kxed-table-panel > .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options {
       & > .kxed-table-column-toggle,
       &:has(> .kxed-table-column-toggle:only-child) {
         display: none;
@@ -57,8 +57,11 @@
           display: none;
         }
 
+        /* 列宽是单元格上的内联样式，收成一排后不再适用。 */
         & .kxed-table-header-cell {
           display: none;
+          width: auto !important;
+          min-width: 0 !important;
           padding: 0;
           border: 0;
           background: none;
@@ -95,7 +98,8 @@
         max-width: none;
         border: 0;
         padding: 0;
-        text-align: start !important;
+        /* 低层的 !important 压过高层，上层要换对齐只能经由这个变量。 */
+        text-align: var(--kxed-table-stack-align, start) !important;
         white-space: normal;
         overflow-wrap: anywhere;
 
@@ -111,7 +115,7 @@
         &[data-label]::before {
           content: attr(data-label);
           display: block;
-          color: var(--kxed-muted);
+          color: var(--kxed-table-head-color, var(--kxed-muted));
           font-size: var(--kxed-font-size-xs);
           line-height: var(--kxed-line-height-xs);
         }
@@ -149,6 +153,7 @@
 
       /* 触屏没有悬停提示，卡片里按列宽截断的取值改为折行显示全文。 */
       & .kxed-table-truncate-text {
+        direction: inherit;
         white-space: normal;
       }
 

@@ -1,11 +1,13 @@
 //! 列表页顶部筛选联动汇总（`ExposesTableToWidgets` 语义）：顶部统计卡片接收当前列表 `TableQuery` 并随筛选/搜索/写操作实时重算。
 
 use super::ListPage;
-use crate::fly::resource::{ResourceContract, ResourceError};
+use crate::fly::resource::hook_bridge::render_slot;
+use crate::fly::resource::{ResourceContract, ResourceError, ResourcePage};
+use crate::hooks::ResourceHook;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{
-    ComponentFuture, RenderCtx, RenderSink, RenderSsr, SchemaComponentExt, Stat, StatWidget, Table,
-    TableQuery, Viewer, Widgets,
+    ComponentFuture, RenderSink, SchemaComponentExt, Stat, StatWidget, Table, TableQuery, Viewer,
+    Widgets,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -24,7 +26,6 @@ pub(super) struct HeaderWidgetsState<R> {
     loader: Option<WidgetsLoader<R>>,
     widgets: Option<Arc<Widgets>>,
     last_query: Option<TableQuery>,
-    below_filters: bool,
 }
 
 impl<R> Default for HeaderWidgetsState<R> {
@@ -33,7 +34,6 @@ impl<R> Default for HeaderWidgetsState<R> {
             loader: None,
             widgets: None,
             last_query: None,
-            below_filters: false,
         }
     }
 }
@@ -52,11 +52,24 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
         let Some(loader) = &self.loader else {
             return;
         };
-        match loader(resource, viewer, query).await {
-            Ok(widgets) if !widgets.is_empty() => self.widgets = Some(Arc::new(widgets)),
-            Ok(_) | Err(_) => self.widgets = None,
-        }
+        // 没有部件的结果也要留住，页头说明在它身上。
+        self.widgets = loader(resource, viewer, query).await.ok().map(Arc::new);
         self.last_query = Some(query.clone());
+    }
+
+    pub(super) fn subheading(&self) -> Option<&str> {
+        self.widgets.as_deref()?.current_page_subheading()
+    }
+
+    /// 把这次取数给出的问号说明与小字写进页头。
+    pub(super) fn apply_page_copy(&self, mut page: ResourcePage) -> ResourcePage {
+        if let Some(text) = self.subheading() {
+            page = page.subheading(text);
+        }
+        if let Some(text) = self.widgets.as_deref().and_then(Widgets::current_page_help) {
+            page = page.help(text);
+        }
+        page
     }
 
     pub(super) async fn refresh_if_scope_changed(
@@ -133,49 +146,39 @@ impl<R: ResourceContract> ListPage<R> {
             .await;
     }
 
-    /// 部件改排在页签与筛选之后、表格之前，适合先选条件再看指标与图表的报表页。缺省在页签与筛选上面。
-    pub fn header_widgets_below_filters(mut self) -> Self {
-        self.header_widgets.below_filters = true;
-        self
+    /// 这一页的表格上方排部件。只看声明不看本次取回的内容：一次没有数据时筛选留在原处，版面不跳。
+    pub(super) fn has_header_widgets(&self) -> bool {
+        self.header_widgets.loader.is_some() && !self.trash
     }
 
-    fn visible_header_widgets(&self, below_filters: bool) -> Option<HeaderWidgets> {
-        if self.header_widgets.below_filters != below_filters
-            || self.error.is_some()
-            || self.trash
-            || self.table.has_missing_filter_ref()
-        {
-            return None;
-        }
-        self.header_widgets.widgets.clone().map(HeaderWidgets)
-    }
-
-    pub(super) fn render_header_widgets<'a>(
-        &'a self,
-        ctx: RenderCtx<'a>,
-    ) -> Option<impl RenderSsr + 'a> {
-        let widgets = self.visible_header_widgets(false)?;
-        Some(crate::Lazy::new(move |sink: &mut RenderSink<'_>| {
-            widgets.render_schema(&crate::sdui::resource::closure_ctx(&ctx), sink);
-        }))
-    }
-
+    /// 部件排在页签之后、表格容器之前。
     pub(super) fn place_header_widgets(&self, table: Table) -> Table {
-        match self.visible_header_widgets(true) {
-            Some(widgets) => table.below_filters(widgets),
-            None => table,
+        if !self.has_header_widgets() {
+            return table;
         }
+        let shown = !self.table.has_missing_filter_ref();
+        let widgets = self
+            .header_widgets
+            .widgets
+            .clone()
+            .filter(|widgets| shown && !widgets.is_empty());
+        table.below_filters(HeaderWidgets(widgets))
     }
 }
 
-struct HeaderWidgets(Arc<Widgets>);
+struct HeaderWidgets(Option<Arc<Widgets>>);
 
 impl SchemaComponent for HeaderWidgets {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        sink.render(kxed_view::view! {
-            <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
-                {self.0.view_in(ctx)}
-            </div>
-        });
+        if let Some(widgets) = &self.0 {
+            sink.render(kxed_view::view! {
+                <div class="kxed-list-header-widgets" data-kxed-header-widgets="true">
+                    {widgets.view_in(ctx)}
+                </div>
+            });
+        }
+        if let Some(page) = ctx.render_ctx() {
+            render_slot(page, ResourceHook::ListHeaderWidgetsAfter, None, sink);
+        }
     }
 }

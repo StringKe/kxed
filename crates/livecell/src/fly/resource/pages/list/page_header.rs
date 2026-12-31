@@ -16,7 +16,11 @@ impl<R: ResourceContract> ListPage<R> {
         if self.embedded_namespace.is_some() {
             page = page.embedded();
         }
-        if self.error.is_some() || header_in_toolbar {
+        if self.error.is_some() {
+            return page;
+        }
+        page = self.header_widgets.apply_page_copy(page);
+        if header_in_toolbar {
             return page;
         }
         self.actions.page(page, None, self.page_header())

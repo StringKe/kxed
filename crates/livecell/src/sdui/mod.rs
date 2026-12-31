@@ -175,7 +175,8 @@ pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, DateEntry, Entry, EntryAlign, EntryDefault, EntryWeight,
     IconEntry, ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry,
-    MultiMoneyEntry, NumberEntry, PreparedEntry, RepeatableEntry, Split, TextEntry, UrlEntry,
+    MultiMoneyEntry, NumberEntry, PreparedEntry, RepeatableColumn, RepeatableEntry, Split,
+    TextEntry, UrlEntry,
 };
 pub use json_view::{JsonColumn, JsonEntry, JsonView, render_json};
 pub use kxed_utils::money::{Currency, Money, MoneyError};

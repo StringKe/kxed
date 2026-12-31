@@ -39,4 +39,7 @@ core_style_files![
     "assets/slots.css",
     "assets/table-tools.css",
     "assets/fly-table-ux.css",
+    "assets/block.css",
+    "assets/table.css",
+    "assets/stat.css",
 ];

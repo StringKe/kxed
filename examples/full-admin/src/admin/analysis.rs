@@ -6,11 +6,11 @@ use crate::shop::orders::status_label;
 use crate::shop::stats::{Analysis as Reading, Period, RANGES, range_label};
 use crate::shop::{CURRENCY, yuan};
 use kxed::plugins::livecell::sdui::{
-    ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, NumberColumn,
-    PreEscaped, Record, RecordPage, RenderSink, RenderSsr, ResourcePage, RingProgress, RingSection,
-    Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaRender, SegmentedControl,
-    SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState, TextColumn,
-    Widget, WidgetChrome, Widgets, render_widget,
+    ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, Icon, Link,
+    NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr, ResourcePage,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    SchemaRender, Section, SegmentedControl, SegmentedOption, SliceLabels, Stat, StatTrend,
+    StatWidget, Table, TableState, TextColumn, Widget, WidgetChrome, Widgets, render_widget,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
@@ -128,11 +128,12 @@ impl Analysis {
             ))
     }
 
-    fn charts(&self) -> Vec<Box<dyn kxed::plugins::livecell::sdui::Widget>> {
+    /// 两张图共用一个标题：分节自己是一个部件，图表各是其中一块白面板。
+    fn sales(&self) -> Section {
         let reading = &self.reading;
         let trend = ChartWidget::make(ChartKind::Area)
-            .heading("销售趋势")
-            .description("按下单日期汇总已付款、已发货与已完成订单的实付金额（元）")
+            .heading("每日销售额")
+            .description("按下单日期汇总已付款订单的实付金额（元）")
             .labels(reading.daily.iter().map(|(day, _)| day.clone()))
             .series(
                 ChartSeries::new(
@@ -142,16 +143,6 @@ impl Analysis {
                 .color(Color::Primary),
             )
             .without_legend();
-        let statuses = ChartWidget::make(ChartKind::Doughnut)
-            .heading("订单状态分布")
-            .slice_labels(SliceLabels::Percent);
-        let statuses = reading
-            .statuses
-            .iter()
-            .fold(statuses, |chart, (status, count)| {
-                let label = format!("{} {count}", status_label(status));
-                chart.series(ChartSeries::new(label, [*count as f64]))
-            });
         let categories = ChartWidget::make(ChartKind::Bar)
             .heading("分类销售额")
             .labels(reading.categories.iter().map(|(name, _)| name.clone()))
@@ -163,6 +154,26 @@ impl Analysis {
                 .color(Color::Info),
             )
             .without_legend();
+        Section::make("销售走势")
+            .icon(Icon::TrendingUp)
+            .header_actions(Link::make("查看订单", self.ctx.url("/orders")))
+            .columns_md(2)
+            .child(trend)
+            .child(categories)
+    }
+
+    fn charts(&self) -> Vec<Box<dyn kxed::plugins::livecell::sdui::Widget>> {
+        let reading = &self.reading;
+        let statuses = ChartWidget::make(ChartKind::Doughnut)
+            .heading("订单状态分布")
+            .slice_labels(SliceLabels::Percent);
+        let statuses = reading
+            .statuses
+            .iter()
+            .fold(statuses, |chart, (status, count)| {
+                let label = format!("{} {count}", status_label(status));
+                chart.series(ChartSeries::new(label, [*count as f64]))
+            });
         let count = |status: &str| reading.statuses.get(status).copied().unwrap_or(0) as f64;
         let paid = count("paid") + count("shipped") + count("completed");
         let fulfilled = if paid == 0.0 {
@@ -175,12 +186,7 @@ impl Analysis {
             .unit("%")
             .label("已付款订单中已发货的比例")
             .color(Color::Success);
-        let total: f64 = reading
-            .statuses
-            .values()
-            .map(|count| *count as f64)
-            .sum::<f64>()
-            .max(1.0);
+        let total = reading.statuses.values().sum::<u64>().max(1) as f64;
         let ring = RingProgress::make([
             RingSection::new(paid * 100.0 / total, Color::Success, "已付款"),
             RingSection::new(count("pending") * 100.0 / total, Color::Warning, "待付款"),
@@ -226,12 +232,7 @@ impl Analysis {
                 .description("已付款订单中已发货的比例，与窗口内下单后完成付款的比例"),
             conversion,
         );
-        vec![
-            Box::new(trend),
-            Box::new(statuses),
-            Box::new(categories),
-            Box::new(conversion),
-        ]
+        vec![Box::new(statuses), Box::new(conversion)]
     }
 }
 
@@ -311,7 +312,9 @@ impl LiveComponent for Analysis {
                 .description("按销售额排序的前 5 名"),
             top,
         );
-        let headline = Widgets::make().widget(self.stats().column_span(6u8));
+        let headline = Widgets::make()
+            .widget(self.stats().column_span(6u8))
+            .widget(self.sales());
         // 宽屏固定两列：同行卡片由栅格拉至等高，热销商品独占一行，间距统一取栅格间距。
         struct WidgetCard(Box<dyn Widget>);
         impl SchemaComponent for WidgetCard {

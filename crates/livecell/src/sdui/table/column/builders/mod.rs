@@ -163,6 +163,7 @@ macro_rules! column_common_builders {
             /// 自定义汇总文本。闭包的求值根是汇总值映射，按列名取值。
             pub fn summarize_with(mut self, text: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.column.summary = Some(text.into_closure());
+                self.column.summary_parts = None;
                 self
             }
             /// 汇总值前面的说明，例如 `Total`。

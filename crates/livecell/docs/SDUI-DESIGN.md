@@ -36,13 +36,13 @@
 | `--kxed-input-border` | `var(--kxed-control-border)` | 输入框的边框色。聚焦与出错时的颜色不受影响 |
 | `--kxed-input-bg` | `var(--kxed-surface)` | 输入框的底色。禁用时的底色不受影响 |
 | `--kxed-input-min-width` | `0` | 单行输入框、下拉与多行输入框的最小宽度 |
-| `--kxed-surface-pad` | `Section`、`Infolist` 是 `--kxed-space-5`，`Tabs` 是 `--kxed-space-4`，`Fieldset` 上 `--kxed-spacing-xs`、其余三边 `--kxed-spacing-lg` | 这四种容器有外框时的内边距。嵌在别的容器里的显式卡片固定为 `--kxed-space-3` |
+| `--kxed-surface-pad` | `Section`、`Infolist` 是 `--kxed-space-5`，`Tabs` 是 `--kxed-space-4`，`Fieldset` 上 `--kxed-spacing-xs`、其余三边 `--kxed-spacing-lg` | 这四种容器有外框时的内边距。嵌在别的容器里的显式卡片固定为 `--kxed-space-3`。Fly 后台里最外层 `Section`、`Tabs` 与详情信息的默认值见[后台外观层](#后台外观层) |
 | `--kxed-card-pad` | 尺寸档的内边距 | `Card` 的内边距，`CardSection` 的外扩量随它变 |
 | `--kxed-collapse-pad-x` | `var(--kxed-spacing-md)` | 折叠面板的左右内边距。嵌套的折叠面板不继承 |
 | `--kxed-collapse-column-gap` | `var(--kxed-space-3)` | 折叠面板正文的列间距。嵌套的折叠面板不继承 |
 | `--kxed-widgets-track` | `26rem` | 仪表盘卡片一列的最小宽度 |
 | `--kxed-table-pad-x`、`--kxed-table-pad-y` | 密度档的留白 | 表格、列表与带框详情列表单元格的左右、上下留白 |
-| `--kxed-table-border`、`--kxed-table-frame-bg` | `0`、`transparent` | 表格滚动区的外框与底色。后台资源页与仪表盘卡片已经在各自的容器上赋值，要改就写在 `.kxed-resource-page-body` 或 `.kxed-widget-body` 上 |
+| `--kxed-table-border`、`--kxed-table-frame-bg` | `0`、`transparent` | 表格面板的外框与底色。Fly 后台的资源页与仪表盘卡片已经在各自的容器上赋值，要改就写在 `.kxed-resource-page-body` 或 `.kxed-widget-body` 上；直接放在[灰底区块](SDUI-LAYOUT.md#灰底区块)上的表格不读外层的值，要改就写在 `.kxed-table-panel` 上 |
 | `--kxed-table-radius`、`--kxed-table-inner-radius` | `0px` | 表格外框的圆角，以及贴边单元格的内圆角。内圆角比外圆角小一个边框宽 |
 | `--kxed-query-cols` | `3`，字段少时按字段数 | 查询筛选的列数上限，写在 `.kxed-query-filter` 上 |
 | `--kxed-sidebar-width`、`--kxed-sidebar-collapsed` | Side 布局 `16rem`、Mix 布局 `13.75rem`；`4rem` | 侧栏展开与折叠时的宽度 |
@@ -67,6 +67,29 @@
 ```
 
 值会一直继承到内层容器。只想改一个组件时，在内层把变量设回 `initial`。
+
+## 后台外观层
+
+Fly 后台的灰底区块、表格行高和指标卡样式是叠在基础组件上的一层，基础组件的默认值不变。样式写在 `web/src/patterns/admin-surface/` 的三个文件里，每页都加载，选择器全部限定在 `:where(.kxed-fly)` 内：单独使用 SDUI 组件的页面，表格、`Section` 和 `Stat` 仍是基础外观。规则在 `@layer patterns`，压过基础组件。
+
+| 文件 | 管什么 | 在 `.kxed-fly` 上改了哪些基础变量 |
+| --- | --- | --- |
+| [block.css](../web/src/patterns/admin-surface/block.css) | 最外层 `Section` 与 `Tabs`、整页表单与底栏、详情信息、关联子表的灰底外框、标题带与白面板，以及跳转占位的尺寸。多区块表单贴底的保存栏在 [resource.css](../web/src/patterns/resource-page/resource.css) | 无，只读下表的变量。最外层 `Section` 与 `Tabs` 的白面板默认内边距是上 `--kxed-space-4`、其余三边 `--kxed-spacing-lg`，详情信息是 `--kxed-space-4`，都可以用 `--kxed-surface-pad` 改 |
+| [table.css](../web/src/patterns/admin-surface/table.css) | 独立表格的灰底外框、标题带、白面板与分页条，行高与左右留白，窄屏堆叠 | `--kxed-table-pad-x-md`、`--kxed-table-pad-y-md`、`--kxed-table-head-bg`、`--kxed-table-head-color`、`--kxed-table-group-head-bg`、`--kxed-table-group-head-color`、`--kxed-table-summary-bg` |
+| [stat.css](../web/src/patterns/admin-surface/stat.css) | 指标卡与仪表盘部件 | `--kxed-stat-grid-min`、`--kxed-stat-radius`、`--kxed-stat-icon-size`、`--kxed-stat-affix-font-size` |
+
+灰底区块的底色与尺寸读下面的变量，默认值在 `:root` 上，可以用 `PanelTheme::token` 改，也可以写在任意外层容器上：
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `--kxed-block-bg` | 浅色 gray-2，深色 dark-9 | 灰底 |
+| `--kxed-block-inset` | `var(--kxed-space-1)` | 白面板四周的灰边，也是相邻白面板的间距 |
+| `--kxed-block-radius` | 白面板圆角加灰边，即 12px | 外框圆角。只改灰边时在 `:root` 上改，圆角才跟着变 |
+| `--kxed-block-header-height`、`--kxed-block-toolbar-height` | `2.75rem`、`3.25rem` | 标题带高，表格分页条的高 |
+| `--kxed-muted-strong` | 浅色 gray-7，深色 dark-1 | 灰底与表头上的次要文字 |
+
+- 只改某个应用的后台：灰底改上表的变量。文件表里列出的变量在 `.kxed-fly` 上有后台自己的值，用 `PanelTheme::token` 改，或在应用样式里写到 `.kxed-fly` 或它里面的容器上，只写在 `:root` 上不生效；其余规则直接用应用样式覆盖，应用样式不进层，总能压过它们。
+- 改后台的统一外观：改这三个文件，不改基础组件的默认值。需要基础组件配合时，只给它加一个变量入口，默认值写原来的取值。
 
 ## 尺寸体系
 
@@ -110,7 +133,7 @@
 | 树行 | - | 32 | - | md 8 | 16，字重 400 | `--kxed-row-height-dense`，横向内边距 8，层级缩进 20，展开键另算。树无悬停底色，选中行是中性底色、文字不变；树形选择下拉里字号随字段档位（12/14/16/18/20），悬停与选中随其他下拉 |
 | Slider（默认 md） | 8 | 12 | 16 | 拇指 50%、轨道 pill | - | 上列为拇指直径，lg 20、xl 24；轨道高是拇指的一半，读 `--kxed-slider-size-*`。档位只改滑块，不改字段标题。RTL 下已选段从右起画 |
 | 侧边导航项 | - | 32 | - | md 8 | 14，选中字重 600 | `--kxed-row-height-dense`，最小高；子项缩进 20，禁用项不透明度 0.4。账户页导航的圆角与选中样式相同 |
-| 表格行内操作 | - | 22 | - | md 8 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
+| 表格行内操作 | - | 22 | - | md 8 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，颜色默认主色，内置「编辑」与「更多」图标也是主色；内置「查看」与 `row_links()` 为灰色，内置删除为红色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
 | Wizard 步骤序号 | 34 | 36 | 42 | 50% | xs 12、sm 14、md 16（lg 18、xl 20） | 默认 md。lg 48、xl 52，读 `--kxed-step-icon-*`；`FlowSteps` 固定 md |
 | 折叠面板标题行 | 42 | 49 | 60 | md 8 | xs 14、sm 16、md 18 | 行高 1.55 加上下内边距 `--kxed-spacing-xs/sm/md`，左右内边距 16。缺省档 sm |
 | Card 头部最小高 / 内边距（默认 md） | 40 / 10 | 44 / 12 | 48 / 16 | md 8 | 标题 xs、sm 取 14，md 取 16（lg、xl 取 18） | lg 56 / 20、xl 64 / 32。读 `--kxed-card-header-height-*`（extra 控件保持默认档），内边距 `--kxed-spacing-*`。`data-kxed-size` 各档都写 |
@@ -121,7 +144,7 @@
 - **按压反馈** 按钮、关闭键、图标键与分页控件（含当前页）按下下移 `--kxed-press-shift`（1px），底色保持 hover 色；禁用时不响应。页签、分段、Chip、ToggleButtons、日历、输入类触发器、菜单项、选项与导航项没有按下反馈。定义于 `buttons.css`。
 - **行内样式约束** 行内 `style` 同样禁止手写几何字面量（如圆形图片挂 `kxed-infolist-image-circle` 读 `--kxed-radius-pill`）。
 
-表格、列表与带格子的 `Descriptions` 用 `TableDensity` 控制单元格内边距。内容换行、徽章和行操作都会影响实际行高。嵌套表可以用 `toolbar_size(Size::Xs)` 单独收紧工具栏。[tables.css](../web/src/components/table/tables.css) 对普通表格的中等密度有专门规则。
+表格、列表与带格子的 `Descriptions` 用 `TableDensity` 控制单元格内边距。内容换行、徽章和行操作都会影响实际行高。嵌套表可以用 `toolbar_size(Size::Xs)` 单独收紧工具栏。[tables.css](../web/src/components/table/tables.css) 对普通表格的中等密度有专门规则。Fly 后台里 `Middle` 的表格留白是 8 / 16，`Middle` 与 `Large` 另有最小行高：数据行 48 与 56，表头 40 与 48，定义在[后台外观层](#后台外观层)。
 
 | `TableDensity` | `data-density` | 表格纵向 / 横向 | 列表、带格子的详情纵向 / 横向 |
 | --- | --- | --- | --- |
@@ -137,6 +160,8 @@
 | 纵向相邻的字段 | `--kxed-form-row-gap`（即 `--kxed-space-5`，24） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |
+| Fly 后台的灰底区块 | 灰边与相邻白面板的间距 `--kxed-block-inset`（4），标题带高 `--kxed-block-header-height`（44），带按钮或输入框时以及分页条 `--kxed-block-toolbar-height`（52） |
+| 灰底区块里白面板的内边距 | 上 16，左右与下 20；详情信息四边 16；`compact()` 四边 12；表格贴满面板 |
 | 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height-md`）。Card 的 sm 与 lg 档见尺寸表 |
 | 表单 Section、查询区内边距 | `--kxed-space-5`（24） |
 | Fieldset 内边距 | 上 `--kxed-spacing-xs`（10），左右与下 `--kxed-spacing-lg`（20）；标题 14px，骑在外框线上。资源表单里与 Section 混排时左右取 24，与分节内的字段同列 |
@@ -169,7 +194,9 @@
 | 表面 | 圆角 | 阴影 |
 |---|---|---|
 | 控件、Popover、Menu、Combobox、Notification、Tooltip | 默认 md 8 | 贴地无阴影。浮层 shadow-md。Notification shadow-lg |
-| Card、Widget、列表卡片、查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无，只靠边框区分 |
+| Card、Widget、列表卡片、查询区、表单 Section、Fieldset、折叠面板、Stat 指标卡 | md 8 | 无，只靠边框区分 |
+| Fly 后台的灰底区块：独立表格、最外层 Section 与 Tabs、Widget、关联子表 | 外框 12（`--kxed-block-radius`），里面的白面板 md 8 | 无，外框不描边，靠 `--kxed-block-bg` 区分 |
+| Fly 后台的 Stat 指标卡 | 12（`--kxed-stat-radius`） | 无，只靠边框区分 |
 | Modal | md 8 | shadow-xl |
 | 会话过期提示条 | md 8 | shadow-lg |
 | Drawer | 0 | shadow-xl |

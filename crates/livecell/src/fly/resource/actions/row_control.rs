@@ -42,6 +42,7 @@ impl RowDelete {
 /// 列表行的「查看」与「编辑」：按行给出带返回地址的页面地址，`None` 的行（没有对应权限）不出现。
 pub(crate) struct RowLink {
     label: &'static str,
+    color: Color,
     skeleton: RouteSkeleton,
     url: Arc<RowUrl>,
 }
@@ -55,6 +56,7 @@ impl RowLink {
     ) -> Self {
         Self {
             label: "fly-view",
+            color: Color::Gray,
             skeleton,
             url: Arc::new(url),
         }
@@ -66,6 +68,7 @@ impl RowLink {
     ) -> Self {
         Self {
             label: "fly-edit",
+            color: Color::Primary,
             skeleton,
             url: Arc::new(url),
         }
@@ -77,7 +80,7 @@ impl RowLink {
             Link::make(crate::fly::i18n::msg(self.label), url)
                 .skeleton(self.skeleton.clone())
                 .subtle()
-                .color(Color::Gray),
+                .color(self.color),
         )
     }
 }

@@ -118,8 +118,8 @@ impl<'a> SecretReveal<'a> {
         let dismiss = ctx.render(dismiss);
         let title = self.title(&ctx);
         let length = match self.secret.expose().chars().count() {
-            0..=LARGE_CHARS => "short",
-            0..=MEDIUM_CHARS => "medium",
+            count if count <= LARGE_CHARS => "short",
+            count if count <= MEDIUM_CHARS => "medium",
             _ => "long",
         };
         let mut root = AttrBag::new()

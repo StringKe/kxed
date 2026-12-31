@@ -8,8 +8,8 @@ use crate::fly::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Section, Surface, Table,
-    TableState, Text, TextEntry, TextInput, Variant, cell_text,
+    BadgeColumn, ClosureCtx, Color, Icon, Infolist, Link, Modal, Rule, Schema, Section, Surface,
+    Table, TableState, Text, TextEntry, TextInput, Variant, cell_text,
 };
 use serde_json::{Value, json};
 
@@ -122,14 +122,20 @@ pub(super) fn form() -> Schema {
             .component(password_field("fly-users-password")),
     );
     Schema::new().component(
-        crate::sdui::Section::make(msg("fly-users-label")).schema(Schema::new().component(grid)),
+        Section::make(msg("fly-users-label"))
+            .icon(Icon::User)
+            .schema(Schema::new().component(grid)),
     )
 }
 
 /// 详情正文是一张「用户概览」卡；条目横排，宽屏三列。
 pub(super) fn detail(record: &Value) -> Schema {
     let overview = Schema::new().component(infolist(record));
-    Schema::new().component(Section::make(msg("fly-users-overview")).schema(overview))
+    Schema::new().component(
+        Section::make(msg("fly-users-overview"))
+            .icon(Icon::User)
+            .schema(overview),
+    )
 }
 
 pub(super) fn infolist(record: &Value) -> Infolist {

@@ -398,7 +398,11 @@ it('声明了宽度的列用键盘调窄，刷新后已存的更窄宽度生效�
 })
 
 it('窄屏卡片藏起列设置时，仍按有面板的表保留已存列宽', async () => {
-  const stacked = columnTable('orders').replace('<details', '<div class="kxed-table-toolbar"><div class="kxed-table-toolbar-options"><details').replace('</details>', '</details></div></div>').replace('<table class="kxed-table"', '<table class="kxed-table" data-stack="narrow"')
+  const stacked = columnTable('orders')
+    .replace('<details', '<div class="kxed-table-block"><div class="kxed-table-toolbar"><div class="kxed-table-toolbar-options"><details')
+    .replace('</details>', '</details></div></div>')
+    .replace('<div class="kxed-table-scroll"><table class="kxed-table"', '<div class="kxed-table-panel"><div class="kxed-table-scroll"><table class="kxed-table" data-stack="narrow"')
+    .concat('</div></div>')
   await withColumnTables(
     stacked,
     async (page) => {

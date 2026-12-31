@@ -108,6 +108,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn table_defaults() -> TableQuery {
         TableQuery::new()
     }
+    /// 列表表格标题前的图标；缺省 `None` 用表格图标，`ListPage::table_heading_icon` 优先于它。
+    fn table_heading_icon() -> Option<PreEscaped<String>> {
+        None
+    }
     /// 列表首次使用空态的标题，例如死信页的「没有死信」；缺省 `None` 用 Fly 的通用文案。
     fn empty_heading(_page: &impl PageLanguage) -> Option<String> {
         None
@@ -123,8 +127,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 新建与编辑共用的基础表单。要按场景分叉或捕获 `&self`（如 DB/service 句柄）时覆写 `form_for(&self, scope)`。
     fn form() -> Schema;
     /// 按场景返回对应表单：`Create` / `Edit` / `InlineEdit` / `Import` 共用这一唯一入口，默认返回 `Self::form()`。
-    fn form_for(&self, scope: FormScope) -> Schema {
-        let _ = scope;
+    fn form_for(&self, _scope: FormScope) -> Schema {
         Self::form()
     }
     /// 详情页下方的内嵌关联子表 Tab，默认空；`Panel::resource::<R>()` 构造 `ViewPage` 时自动挂载。
@@ -288,8 +291,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         t: &ActionTarget<Self::Id>,
         d: &Value,
     ) -> impl ResourceReply<()> {
-        let (id, ids) = super::action_slot::target(t);
-        defaults::run_action::<Self>(a.to_owned(), id, ids, d.clone())
+        defaults::run_action::<Self>(a.to_owned(), super::action_slot::target(t), d.clone())
     }
     /// 表单页每次 mount 之后调用一次，返回值就是最终初始值。占号、写草稿、发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行。
     fn mount_form(&self, _: &Viewer, _: MountReason, form: Value) -> impl ResourceReply<Value> {

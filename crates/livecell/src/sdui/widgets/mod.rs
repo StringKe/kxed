@@ -26,6 +26,7 @@ pub use chart::{
     ChartWidget, ECHARTS_VERSION, GaugeChart, GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode,
     ScatterPoint, ScatterSeries, SliceLabels,
 };
+pub(crate) use chrome::Frame;
 pub use chrome::{WidgetChrome, widget_chrome_builders};
 pub use container::Widgets;
 pub use countdown::format_remaining;

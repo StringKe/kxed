@@ -4,10 +4,11 @@ use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::parts::form::PendingSaveConfirm;
-use crate::fly::resource::feedback::form_write_error;
+use crate::fly::resource::feedback::{delete_refused, form_write_error};
 use crate::fly::resource::pages::{AfterUpdate, can_view};
 use crate::fly::resource::{
-    ACTION_DISMISS_FEEDBACK, ResourceContract, ResourceError, ResourceOperation, audit, denied,
+    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ResourceContract, ResourceError, ResourceOperation,
+    audit, denied,
 };
 use crate::live::SubmitRejectionKind;
 use crate::sdui::{EventCtx, MountReason};
@@ -16,6 +17,31 @@ use serde_json::Value;
 pub(super) const ACTION_RELOAD: &str = "$resource.reload";
 
 impl<R: ResourceContract> EditPage<R> {
+    /// 校验并取出提交内容；不通过时字段错误已写回表单，返回 `None`。
+    pub(super) async fn submitted(&self, id: &R::Id, ctx: &mut EventCtx<'_>) -> Option<Value> {
+        let validator = self
+            .resource
+            .validator_for(crate::fly::resource::FormScope::Edit);
+        let dehydrator = self
+            .resource
+            .dehydrator_for(crate::fly::resource::FormScope::Edit);
+        let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
+            let fields = ctx.error_fields();
+            denied::rejected_on(
+                &self.resource,
+                ctx.viewer(),
+                "update",
+                SubmitRejectionKind::Validation,
+                [id.to_string()],
+                fields,
+            )
+            .await;
+            return None;
+        };
+        PanelDefaults::current().normalize_json_text(&mut data);
+        Some(data)
+    }
+
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         let Some(id) = self.id.clone() else {
             return;
@@ -39,25 +65,9 @@ impl<R: ResourceContract> EditPage<R> {
             .await;
             return;
         }
-        let validator = self
-            .resource
-            .validator_for(crate::fly::resource::FormScope::Edit);
-        let dehydrator = self
-            .resource
-            .dehydrator_for(crate::fly::resource::FormScope::Edit);
-        let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
-            denied::rejected_on(
-                &self.resource,
-                ctx.viewer(),
-                "update",
-                SubmitRejectionKind::Validation,
-                [id.to_string()],
-                ctx.error_fields(),
-            )
-            .await;
+        let Some(mut data) = self.submitted(&id, ctx).await else {
             return;
         };
-        PanelDefaults::current().normalize_json_text(&mut data);
         let version = R::version_field();
         if let (Some(field), Value::Object(fields)) = (version, &mut data) {
             fields.insert(field.to_owned(), self.version.expected().clone());
@@ -326,7 +336,9 @@ impl<R: ResourceContract> EditPage<R> {
                 if let Some(store) = self.resource.feedback() {
                     store.clear(ctx.viewer());
                 }
-                self.form_error = Some(error.localized_message(&ctx));
+                if !delete_refused(ctx, ACTION_DELETE, &error) {
+                    self.form_error = Some(error.localized_message(&ctx));
+                }
             }
         }
     }

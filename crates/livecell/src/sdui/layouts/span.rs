@@ -68,7 +68,7 @@ pub(super) fn state_segment(raw: &str, fallback: &'static str) -> String {
     }
 }
 
-pub(super) fn effective_condition(
+pub(crate) fn effective_condition(
     ctx: &ClosureCtx<'_>,
     own: Option<&Condition>,
 ) -> Option<Condition> {

@@ -16,6 +16,7 @@ use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push
 pub struct Fieldset {
     legend: Closure<String>,
     compact: Closure<bool>,
+    required: Closure<bool>,
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<SchemaNode>,
@@ -31,6 +32,7 @@ impl Fieldset {
         Self {
             legend: legend.into_closure(),
             compact: Closure::value(false),
+            required: Closure::value(false),
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
@@ -53,6 +55,16 @@ impl Fieldset {
 
     pub fn compact_if(mut self, compact: impl IntoClosure<bool>) -> Self {
         self.compact = compact.into_closure();
+        self
+    }
+
+    /// 在 legend 上打必填标记，读屏随组名读出「必填」。只是标记，校验仍由组内字段各自声明。
+    pub fn required(self) -> Self {
+        self.required_if(true)
+    }
+
+    pub fn required_if(mut self, required: impl IntoClosure<bool>) -> Self {
+        self.required = required.into_closure();
         self
     }
 
@@ -105,10 +117,23 @@ impl Fieldset {
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             render_children(&self.schema, &self.children, &child_ctx, s);
         });
+        let required = self
+            .required
+            .get(&child_ctx)
+            .then(|| ctx.sdui("sdui-required-hint"));
+        let mark_class = ElementKind::REQUIRED.default_classes();
         crate::view! {
             <fieldset ..attrs>
                 @if !legend.is_empty() {
-                    <legend>{legend}</legend>
+                    <legend>
+                        @if required.is_some() {
+                            <span class={mark_class} aria-hidden="true">"* "</span>
+                        }
+                        {legend}
+                        @if let Some(hint) = &required {
+                            <span class="kxed-sr-only">" "{hint.as_str()}</span>
+                        }
+                    </legend>
                 }
                 <div ..body_attrs>{body}</div>
             </fieldset>

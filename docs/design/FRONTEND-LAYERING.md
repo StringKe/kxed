@@ -163,7 +163,7 @@ crates/livecell/
       components/
         button/ field/ input/ select/ upload/ menu/ modal/ tabs/ table/
         rich-text/ code-editor/ chart/
-      patterns/                 筛选栏、批量操作条、资源表单、资源列表、资源页、版本历史
+      patterns/                 筛选栏、批量操作条、资源表单、资源页、版本历史、后台外观层
       shell/                    面板、侧栏、顶栏、应用切换、账户页、通行密钥
       sdk/                      给外部页面使用的客户端
       entries/                  13 个打包入口与脚本包声明
@@ -200,7 +200,7 @@ components/menu/
 
 - 单个控件放 `components`，几个控件的固定组合放 `patterns`，只有后台外壳使用的放 `shell`。
 - 一个类的基础样式只写在它所属的组件目录。其他组件要调整时，改它提供的 CSS 变量。
-- 不新建跨组件的补丁样式文件。后台页面的整体排版，以及只在后台页面成立的组件修饰，集中在 `crates/livecell/web/src/shell/admin/admin.css`；与单个组件绑定的，写进组件自己的样式文件，另开一个 `@layer shell` 块。
+- 不新建跨组件的补丁样式文件。后台页面的整体排版，以及只在后台页面成立的组件修饰，集中在 `crates/livecell/web/src/shell/admin/admin.css`；与单个组件绑定的，写进组件自己的样式文件，另开一个 `@layer shell` 块。唯一的例外是后台外观层 `patterns/admin-surface/`：灰底区块、表格与指标卡的后台样式跨多个组件，按区块、表格、指标卡分三个文件，基础组件保持默认外观，见[后台外观层](../../crates/livecell/docs/SDUI-DESIGN.md#后台外观层)。
 - 同一功能的 Alpine 组件和插件放进同一个目录，例如菜单、页签和上传，不强求合并成一种写法。
 
 ### 4.2 依赖方向
@@ -478,7 +478,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 | --- | --- |
 | `foundation` | `tokens.css`、`tokens-components.css`，以及 `livecell.css`、`motion.css`、`color.css` 里的重置、过渡类与配色方案 |
 | `components` | 各组件的样式；`.kxed-color-*` 色调类也在这里，因为徽章用零权重写色调默认值，色调类放低一层会让徽章丢颜色 |
-| `patterns` | 筛选、操作条、资源页、版本历史 |
+| `patterns` | 筛选、操作条、资源页、版本历史，以及后台外观层 `block.css`、`table.css`、`stat.css` |
 | `shell` | 面板、导航、账户、应用切换、全局搜索，以及 `admin.css` |
 
 下面 8 个文件里不止一个分块，只含层外 `@property` 的文件和整份在层外的 `richtext-theme.css` 见后面的例外表：
@@ -508,16 +508,16 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 ### 5.3 始终加载的样式
 
-下面 26 个样式文件每页都加载，清单与次序只写在 `crates/livecell/src/page/style_bundle.rs`：
+下面 29 个样式文件每页都加载，清单与次序只写在 `crates/livecell/src/page/style_bundle.rs`：
 
 ```text
 tokens  tokens-components  motion  route-skeleton  route-skeleton-form  livecell
 input  field-shell  components  tag  layouts  surface  buttons  button-loading
 collections  tables  infolist  widget  actions  notification  color  button-variants
-layout  slots  table-tools  fly-table-ux
+layout  slots  table-tools  fly-table-ux  block  table  stat
 ```
 
-其余由 Rust 组件按需登记，都排在这 26 个之后。
+其余由 Rust 组件按需登记，都排在这 29 个之后。
 
 - **次序就是胜负。** 同一层里权重相同的规则靠先后取胜。`layouts` 在 `surface` 之前，外框才盖得过无框的基础样式；`slots` 在 `buttons` 之后，复制反馈的颜色才盖得过禁用链接的颜色；熔接控件组写在 `layout` 里，才盖得过按钮的圆角。
 - **从始终加载挪到按需之前，先查谁在用。** 跳转占位在来源页上直接输出分节、栅格、向导和页签的类，目标页的样式那时不一定已加载。所以分节、栅格与向导的基础形态留在 `layouts.css`，页签容器的排布留在 `surface.css`。

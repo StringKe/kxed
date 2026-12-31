@@ -69,6 +69,13 @@ impl TextColumn {
         self
     }
 
+    /// 同 [`Self::truncate`]，但省略号放在开头、露出末尾，适合前缀相同的键。全文仍在页面里，读屏与复制拿到完整取值。
+    pub fn truncate_start(mut self) -> Self {
+        self = self.truncate();
+        self.column.truncate_start = true;
+        self
+    }
+
     /// 单元格用等宽字体（`--kxed-font-mono`），适合 ID、哈希与代码。
     pub fn monospace(mut self) -> Self {
         self.column.monospace = true;

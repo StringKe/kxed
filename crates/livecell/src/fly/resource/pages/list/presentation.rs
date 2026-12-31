@@ -6,7 +6,8 @@ use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
 use crate::sdui::actions::Link;
 use crate::sdui::{
-    Closure, ClosureCtx, Schema, StatusView, Table, TableQuery, Text, ViewState, cell_text,
+    Closure, ClosureCtx, IntoIcon, Schema, StatusView, Table, TableQuery, Text, ViewState,
+    cell_text,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -62,6 +63,14 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     value_builders! {
+        /// 表格标题带上的标题，也是表格的可访问名称。不写时是「全部」加资源名，传空串不显示标题；回收站与详情页内嵌的子表没有缺省标题，页头、页签或区块标题已经写明。
+        table_heading(heading: impl Into<String>) => table_heading = Some(heading.into());
+        /// 表格标题后的灰色标签，例如数据范围「最近 30 天」。表格没有标题时不显示。
+        table_heading_badge(text: impl Into<String>) => table_heading_badge = Some(text.into());
+        /// 表格标题前的图标，缺省为表格图标。表格没有标题时不显示。
+        table_heading_icon(icon: impl IntoIcon) => table_heading_icon = Some(icon.into_icon());
+        /// 报表页用：统计卡与图表跟着筛选重算时，把筛选行排到它们上方。缺省筛选与搜索在表格的灰底容器里。没有部件时不起作用。
+        filters_above_widgets() => filters_above_widgets = true;
         record_target(target: RecordTarget) => record_target = target;
         /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
         account_url(url: impl Into<String>) => account_url = Some(url.into());
@@ -135,6 +144,29 @@ impl<R: ResourceContract> ListPage<R> {
             .pagination_mode(R::pagination_mode())
             .filters_layout_or(PanelDefaults::current().current_filters_layout())
             .per_page_options_or([10, 25, 50, 100]);
+        if let Some(heading) = &self.table_heading {
+            table = table.heading(heading.as_str());
+        } else if !self.trash && self.embedded_namespace.is_none() {
+            table = table.heading(crate::fly::i18n::text(
+                &self.language,
+                "fly-list-table-heading",
+                &[("resource", self.plural())],
+            ));
+        }
+        // 详情页内嵌的子表没有页面标题，页签与筛选按独立表格排。
+        if self.embedded_namespace.is_none() {
+            table = table.page_layout(self.filters_above_widgets && self.has_header_widgets());
+        }
+        if let Some(icon) = self
+            .table_heading_icon
+            .clone()
+            .or_else(R::table_heading_icon)
+        {
+            table = table.heading_icon(icon);
+        }
+        if let Some(badge) = &self.table_heading_badge {
+            table = table.heading_badge(badge.as_str());
+        }
         let actions = if header_in_toolbar {
             self.actions.embedded_toolbar(self.page_header())
         } else {

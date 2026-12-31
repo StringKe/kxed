@@ -37,8 +37,11 @@ impl<R: ResourceContract> EditPage<R> {
             .await;
             return;
         }
-        self.commit_update(&id, pending.data, R::version_field(), ctx)
-            .await;
+        // 确认开着时规则的结论可能已经变了，例如选项下架、时间过期。
+        if self.submitted(&id, ctx).await.is_some() {
+            self.commit_update(&id, pending.data, R::version_field(), ctx)
+                .await;
+        }
     }
 
     pub(super) fn fail_auth(&mut self, error: ResourceError) {

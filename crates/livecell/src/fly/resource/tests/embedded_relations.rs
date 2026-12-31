@@ -31,6 +31,11 @@ async fn embedded_tabs_declare_ui_extras_even_without_a_rendered_child_table() {
                     view.relation(EmbeddedRelation::new("notes", "Notes", |_: u64| {
                         Notes::default()
                     }))
+                    .relation(EmbeddedRelation::new(
+                        "audit",
+                        "Audit",
+                        |_: u64| Notes::default(),
+                    ))
                 } else {
                     view
                 }
@@ -165,7 +170,9 @@ async fn embedded_relations_lazy_load_sync_url_show_badges_and_allow_child_mutat
     assert_eq!(secondary_builds.load(Ordering::Relaxed), 0);
     view.assert_see("data-kxed-embedded-relations=\"true\"")
         .assert_see("href=\"/projects/1?relation=notes\"")
-        .assert_see("href=\"/projects/1?relation=audit\"");
+        .assert_see("href=\"/projects/1?relation=audit\"")
+        // 页签已经写明关联名称，不再另出标题。
+        .assert_dont_see("kxed-view-relation-heading");
     let clean = crate::fly::strip_kx_anchors(view.html());
     assert!(
         clean.contains("data-kxed-relation-badge=\"notes\" data-variant=\"light\">2</span>"),

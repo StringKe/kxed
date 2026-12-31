@@ -17,6 +17,7 @@ use crate::sdui::{Assets, PreEscaped};
 
 pub(super) use filter_row::FilterRow;
 pub use tab::Tab;
+pub(super) use tab::TabMark;
 
 /// 页签条的外观：下划线、卡片，或带关闭按钮的可编辑卡片。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

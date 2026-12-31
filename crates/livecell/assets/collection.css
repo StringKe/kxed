@@ -99,11 +99,14 @@
 
   .kxed-repeater {
     display: grid;
+    /* 条目标题不换行，自动列宽会被它撑出容器。 */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-3);
   }
 
   .kxed-repeater-item {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--kxed-space-4);
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius);
@@ -132,9 +135,85 @@
     text-overflow: ellipsis;
   }
 
+  .kxed-repeater-dot {
+    flex: none;
+    width: var(--kxed-space-2);
+    height: var(--kxed-space-2);
+    border-radius: 50%;
+    background: var(--kxed-repeater-dot-color, var(--kxed-muted));
+  }
+
+  .kxed-repeater-status {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--kxed-repeater-status-color, var(--kxed-muted));
+    font-size: var(--kxed-font-size-sm);
+
+    + .kxed-repeater-actions {
+      margin-inline-start: 0;
+    }
+  }
+
+  /* section_items 的区块外观来自 .kxed-section，这里只补间距与拖动态。 */
+  .kxed-repeater-sections {
+    gap: var(--kxed-space-4);
+  }
+
+  .kxed-repeater-item.kxed-section {
+    position: relative;
+
+    /* 落点线画在两块之间的缝里，不用条目自身的投影。 */
+    &[data-kxed-drop-position] {
+      box-shadow: none;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: 2px;
+        background: var(--kxed-primary);
+      }
+    }
+    &[data-kxed-drop-position="before"]::before {
+      inset-block-start: calc(var(--kxed-space-4) / -2 - 1px);
+    }
+    &[data-kxed-drop-position="after"]::before {
+      inset-block-end: calc(var(--kxed-space-4) / -2 - 1px);
+    }
+
+    &[data-kxed-lifted] {
+      box-shadow: var(--kxed-shadow-lg);
+    }
+  }
+
+  /* 标题行的排序组带拖动手柄，上移下移给键盘与读屏：焦点进到这一组或设备没有精细指针时才显示。 */
+  .kxed-repeater-order.kxed-repeater-actions {
+    display: flex;
+    margin-inline-start: 0;
+  }
+
+  @media (pointer: fine) {
+    .kxed-repeater-order:not(:focus-within) > :not(.kxed-repeater-drag) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
   .kxed-repeater-body {
     display: grid;
     gap: var(--kxed-space-4);
+  }
+
+  [data-kxed-item-toggle][aria-expanded="false"] svg {
+    rotate: 180deg;
+  }
+
+  /* 区块标题里拖动柄的墨迹与普通区块的标题图标左对齐：抵掉按钮盒的留白和手柄图标自身三分之一宽的边距。 */
+  .kxed-repeater-item.kxed-section .kxed-repeater-order .kxed-repeater-drag {
+    margin-inline-start: calc((var(--kxed-icon-size-md) - var(--kxed-icon-button-md)) / 2 - var(--kxed-icon-size-md) / 4);
   }
 
   .kxed-repeater-actions,

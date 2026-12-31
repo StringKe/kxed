@@ -169,12 +169,24 @@
   }
 
   .kxed-richtext-images {
+    container-type: inline-size;
     display: grid;
     /* 隐式列会按不换行的文件名撑宽。 */
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--kxed-space-2);
-    padding: var(--kxed-space-2) var(--kxed-space-3);
+    padding: 0 var(--kxed-space-3);
     border-top: 1px solid var(--kxed-border);
+  }
+
+  .kxed-richtext-image {
+    padding-block: var(--kxed-space-2);
+
+    & + & {
+      border-top: 1px solid var(--kxed-border);
+    }
+  }
+
+  .kxed-richtext-image-actions {
+    margin-inline-start: auto;
   }
 
   .kxed-richtext-thumbnail {
@@ -186,7 +198,7 @@
   }
 
   .kxed-richtext-image-name {
-    flex: 1 1 0;
+    flex: 0 0 7rem;
     min-width: 0;
     overflow: hidden;
     font-size: var(--kxed-font-size-sm);
@@ -201,11 +213,20 @@
     .kxed-richtext-image[data-state="failed"] & {
       color: var(--kxed-danger-text);
     }
+
+    /* 就绪的行不占位写状态，读屏仍能读到行号。 */
+    .kxed-richtext-image[data-state="ready"] & {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
-  /* 独占一行，排在文件名与按钮下面。 */
   .kxed-richtext-image-alt {
-    flex: 1 1 100%;
+    flex: 1 1 8rem;
     min-width: 0;
     min-height: var(--kxed-control-height-sm);
     padding: 0 var(--kxed-space-3);
@@ -214,6 +235,18 @@
     background: var(--kxed-input-bg, var(--kxed-surface));
     color: inherit;
     font-size: var(--kxed-font-size-sm);
+  }
+
+  /* 放不下一行时，说明输入框独占第二行。 */
+  @container (width < 36rem) {
+    .kxed-richtext-image-name {
+      flex: 1 1 0;
+    }
+
+    .kxed-richtext-image-alt {
+      flex-basis: 100%;
+      order: 1;
+    }
   }
 
   .kxed-richtext-count {

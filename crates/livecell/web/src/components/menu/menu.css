@@ -7,10 +7,10 @@
     display: inline-block;
   }
 
-  .kxed-menu-trigger:not(.kxed-button) {
+  /* 只管自定义内容的触发键（如头像）：画成按钮或图标键的由各自的变体配色，这里清掉就会丢颜色。 */
+  .kxed-menu-trigger:not(.kxed-button, .kxed-action-icon) {
     display: inline-flex;
     align-items: center;
-    /* 只有图标的触发键还带 .kxed-action-icon，边框与底色要在这里清掉。 */
     border: 0;
     border-radius: var(--kxed-radius);
     padding: 0;

@@ -112,6 +112,13 @@ async fn a_truncating_column_wraps_every_row_until_wrap_undoes_it() {
         "{html}"
     );
 
+    let start = render(|table| table.column(TextColumn::make("name").truncate_start())).await;
+    assert!(
+        start.contains("data-kxed-truncate-start><bdi dir=\"ltr\">row 1</bdi></span>"),
+        "{start}"
+    );
+    assert!(start.contains("tabindex=\"0\""), "{start}");
+
     let undone = render(|table| table.column(TextColumn::make("name").truncate().wrap())).await;
     assert!(!undone.contains("kxed-table-truncate"), "{undone}");
 }

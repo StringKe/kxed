@@ -111,7 +111,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `MoneyEntry` | 默认读最小单位整数，`major_units()` 改读主单位十进制字符串。`currency_field("currency")` 读取同一条记录的币种，`currency(...)` 提供固定币种或回退值。`with_code()` 显示币种代码，`pnl()` 同时开启符号和盈亏颜色。详见[金额单位](SDUI-DISPLAY.md#金额单位与空值) |
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
-| `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
+| `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。`ListEntry::item_color(|原值, ctx| ..)` 在文字前加色点，只接受 `#hex` 或颜色名。对象渲染为键值表 |
 | `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片；明细表可用 `record_url` 让[整行可点](SDUI-TABLES.md#行点击的写法) |
 | `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉。`CodeEntry` 可用 Tab 聚焦后左右滚动，鼠标点按或拖选文字时不显示焦点环 |
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（62rem 起分列，`no_wrap` 强制单行） |
@@ -154,15 +154,64 @@ fn summary(trend: &[f64]) -> Widgets {
 }
 ```
 
-- **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、说明、`extra`、`footer`、跨度与可见性。标题 16px、600 字重，下方不画分隔线；body 里的表格不论外壳是否画框都自带 1px 圆角外框与浅色表头。`bare()` 去掉卡片边框、背景与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
-- **`StatWidget` 与迷你图** `Stat` 排布标签、30px 字重 700 的主数值（图标在内容左侧垂直居中）与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
-- **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。多币种金额用 `Stat::amounts(label, vec!["INR 423.45".to_string(), "USDT 12.500000".to_string()])`：各项是调用方格式化好的文本，项内不折行，项间换行，卡片放不下最长一项时整组缩小字号。
+- **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、标题前的图标（`icon`）、说明、`extra`、`footer`、跨度与可见性。Fly 后台里外壳是[灰底区块](SDUI-LAYOUT.md#灰底区块)：标题带与页脚在灰底上，标题 14px、600 字重，正文是白面板，正文只有一张表时表格贴满面板。后台之外是白底描边卡片，标题 16px。`bare()` 去掉外壳的外框、底色与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
+- **指标卡的两种外观** 下面几条写的是 Fly 后台的外观。后台之外是基础外观：图标在内容左侧，`color` 与不带文字的 `trend` 给数值上色，多币种各项之间没有竖线，窄卡不去掉图标，手机宽度也不固定两列。后台样式在哪里改见[后台外观层](SDUI-DESIGN.md#后台外观层)。
+- **`StatWidget` 与迷你图** `Stat` 排布指标名（一行截断，悬停看全文）、右上角图标块（`icon`）、30px 字重 700 的主数值（`prefix`/`suffix` 是 20px 单位）、说明行与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。柱图末根与折线末点用实色。`color` 只作用于图标块与迷你图，数值一律正文色。
+- **并排数字** 几个数字要放在同一块面板里时写 `StatWidget::make().divided()`，再放进一个 `Section`。Fly 后台里指标不画底色与边框，之间用竖线分隔，图标缩小排在指标名前，格子窄也保留；每格最窄 4.5rem，数字更长时格子跟着变宽，一行放不下就整格换行。指标名用 12px，可折行；整组都没有说明行与图表时，折行后各格数字仍在一条线上。
+- **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。多币种金额用 `Stat::amounts(label, vec!["INR 423.45".to_string(), "USDT 12.500000".to_string()])`：各项是调用方格式化好的文本，18px 排成一行、用竖线分隔；一行放不下时整组缩小字号，缩到 14px 仍放不下才按项折行，项内不折行；只有一项时用单值字号。建议最多列三种，不同币种不折算相加。
+- **涨跌与提醒标签** `trend` 在说明行显示一枚涨跌标签，`trend_label` 是标签里的文字（如 `12.1%`），对比口径写 `description`。需要处理的数字加 `badge(label, color)`，例如 `.badge("需处理", Color::Danger)`；按条件提醒传闭包，返回空串时不渲染。
+- **缺数据** 空文本、空金额列表与非有限数字显示 `-`，不显示涨跌标签和前后缀，声明了 `chart`/`area`/`bars` 的位置画一条虚线。
+- **窄卡与排布** 卡宽不到约 200px 时去掉图标块，数字缩到 24px；较长的读数按卡宽缩字号，不从数字中间断行。36rem 以下统计卡组排两列，长金额与多币种占整行，指标卡直接放进部件里的 `Grid` 时也一样。同一排按最高的卡等高，有图与没图的卡建议分成两个 `StatWidget`。
 - **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。每个新截止时间归零时都触发一次到期动作。
 - **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。
 - **图表选项** `option_patch` 深合并配置。`renderer` 选 Canvas 或 SVG，`theme` 选 Auto、Light 或 Dark。用 `without_legend` 隐藏图例。
+- **图例与类目名** 图例放不下一行时换行，全部系列都显示。竖向条形图的类目名放不下时先折行（最多三行），再放不下就斜排、超长的截断，完整名称在悬停提示与数据表里；柱子窄到斜排也放不下，或类目名全以数字开头（日期、序号）时隔着显示。多占的高度加在 `height` 之外，绘图区不变小。用 `option_patch` 改了图例位置、把 `legend.type` 设为 `scroll`，或设了类目轴的 `axisLabel.interval`、`rotate`、`width` 时，按声明的画。
+- **扇区标签** 饼图与环图按图表宽度判断外侧标签放不放得下，放不下时名称和数值改写在图例里（`without_legend` 也会出图例），变宽后换回外侧标签。
+- **标题图标** 有标题的图表在标题前带图标：折线与面积图是趋势线，柱状与箱线图是柱形，饼图与环图是扇形，漏斗图是漏斗，热力图是网格，其余图表与 `GaugeChart` 是波形。`.icon(..)` 换成别的。放在带图标的 `Section` 里时不加默认图标，只画 `.icon(..)` 写明的。
+- **查看数据** 图下数据表的入口前是折角箭头，展开后转向下。
+- **暗色网格线** 暗色主题下网格线用 `--kxed-dark-4`；选项里写了 `splitLine.lineStyle.color` 的照写。
 - **图表事件** `on_click` 与 `on_legend_change` 把点击和图例变更传给服务端。
 - **等价数据表** `ChartWidget` 与 `HeatmapOverlay` 在图形下方带一张折叠的数据表，最多列 500 行。配了 `on_click` / `on_point_click` 时，项目列是按钮，回传参数与点击图形一致。原始选项只读取 `series[].data` 与桑基 `links`。
 - **单卡状态与时效** 支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）。宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
+
+### 一个标题下并排几张图
+
+`Section` 也是部件，能放进 `Widgets`、列表页的 `header_widgets` 和仪表盘，默认占满整行。图表直接放在它的正文里，每张图就是一块白面板，不再有自己的灰底外壳；图表的标题在左、说明在右。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed_livecell::sdui::{ChartKind, ChartSeries, ChartWidget, Icon, Link, Section, Widgets};
+
+fn daily_trend(days: &[String], people: Vec<f64>, amount: Vec<f64>) -> Section {
+    Section::make("Daily trend")
+        .icon(Icon::Activity)
+        .header_actions(Link::make("View data", "/reports/daily"))
+        .columns_md(2)
+        .child(
+            ChartWidget::make(ChartKind::Line)
+                .id("daily-people")
+                .heading("People per day")
+                .description("Unique visitors")
+                .labels(days.to_vec())
+                .series(ChartSeries::new("Visitors", people)),
+        )
+        .child(
+            ChartWidget::make(ChartKind::Bar)
+                .id("daily-amount")
+                .heading("Amount per day")
+                .labels(days.to_vec())
+                .series(ChartSeries::new("Amount", amount)),
+        )
+}
+
+fn header(days: &[String], people: Vec<f64>, amount: Vec<f64>) -> Widgets {
+    Widgets::make().widget(daily_trend(days, people, amount))
+}
+```
+
+- `columns_md(2)` 从 62rem 起并排，更窄时上下排；断点看页面宽度，规则同其他布局栅格。并排的图高度不同时，后台里各面板的「查看数据」贴到底部对齐；展开其中一张后，各自跟在图下面。
+- 正文里混进文字或 `Grid` 时，整个正文是一张白面板，图表在里面不带外框。
+- 仪表盘整块一起取数。加载中与失败时标题带（图标与右侧操作在内）照常显示，正文换成状态说明，各张图要等数据到达。右侧操作因此不能依赖读数，`build(None)` 里照样声明。读数过期或带更新时间时，时间显示在区块上方。
 
 ### 图表的数值格式
 
@@ -195,7 +244,7 @@ let players = ChartWidget::make(ChartKind::Line)
 
 - 金额的小数位、符号与负号位置取自币种，`JPY` 没有小数，`USDT` 写在数字后面。`with_code()` 改用币种代码，如 `USD 1,234.56`。
 - 舍入结果为零时不带负号。没有数据的点在提示里显示「-」，不进数据表。
-- 声明了小数位时，相邻刻度的间隔不会小于最后一位小数，人数轴不会出现两个相同的整数。
+- 声明了小数位时，相邻刻度的间隔不会小于最后一位小数，人数轴不会出现两个相同的整数。一条轴的刻度全是整数时不写小数位，如 `₹1,400,000`；提示、数据标签与数据表仍写全。
 - 一条数值轴只画一种单位、一个币种。不同币种的数值大小不能直接比较，每个币种各画一张图。
 - `ChartWidget` 的结构化写法只有一条数值轴。金额与人数要画在同一张图时，用 `ChartWidget::echarts(option)` 声明两条 `yAxis`，再用 `axis_number_format(1, ..)` 给第二条单独指定格式，`yAxisIndex` 指向它的序列跟着用。`number_format` 管其余的轴。
 - `option_patch` 或原始选项里写了刻度模板 `{value}`、标签模板 `{c}` 时，模板保留，其中的数值按格式写。自己写了 `tooltip.formatter` 模板的提示不套用格式。散点图只格式化 y 轴的数值。

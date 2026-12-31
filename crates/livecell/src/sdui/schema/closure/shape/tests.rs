@@ -120,6 +120,47 @@ fn containers_that_move_the_field_edge_say_how() {
 }
 
 #[test]
+fn only_titled_blocks_at_the_top_of_the_form_are_counted() {
+    let titled = |schema: Schema| {
+        let ctx = ClosureCtx::empty();
+        super::observe_titled_blocks("", || {
+            crate::sdui::render_with_assets(|sink| schema.render(&ctx, sink))
+        })
+        .1
+    };
+    let section = |name: &'static str| Section::make(name).child(TextInput::make(name));
+    let tabs = || Tabs::make("t").tabs([Tab::make("a").schema(Schema::new())]);
+    assert_eq!(titled(forty_fields().component(section("a"))), 1);
+    let mixed = Schema::new()
+        .component(Grid::make(2).child(section("a")).child(section("b")))
+        .component(Fieldset::make("c").schema(Schema::new()))
+        .component(section("d").collapsible())
+        .component(tabs());
+    assert_eq!(titled(mixed), 5);
+    let uncounted = Schema::new()
+        .component(section("a").child(section("b")))
+        .component(section("c").without_heading())
+        .component(section("d").surface(Surface::Plain))
+        .component(tabs().compact())
+        .component(
+            Repeater::make("lines")
+                .items([RepeaterItem::make("a").schema(Schema::new().component(section("e")))]),
+        );
+    assert_eq!(titled(uncounted), 1);
+
+    let item = RepeaterItem::make("a").schema(Schema::new().component(TextInput::make("qty")));
+    let lines = || {
+        Repeater::make("lines")
+            .section_items()
+            .items([item.clone()])
+    };
+    assert_eq!(titled(Schema::new().component(lines())), 2);
+    let nested = Schema::new().component(section("a").child(lines()));
+    assert_eq!(titled(nested), 1);
+    assert_eq!(shape(Schema::new().component(lines())), "s(i)s(i)");
+}
+
+#[test]
 fn a_custom_form_page_declares_its_own_shape() {
     let schema =
         Schema::new().component(Section::make("Site").columns(2).child(Toggle::make("on")));

@@ -2,6 +2,7 @@
 
 use super::ResourcePage;
 use crate::hooks::{HookPayload, PageHook};
+use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::{ElementKind, PositionDefault};
 use crate::sdui::{
     HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, SchemaRender, view,
@@ -59,7 +60,18 @@ impl ResourcePage {
             <header class={header_class}>
                 @if !self.embedded {
                     <div class={headings_class}>
-                        <h1 class={heading_class}>{heading}</h1>
+                        @if let Some(help) = &self.help {
+                            <div class="kxed-resource-page-title">
+                                <h1 class={heading_class}>{heading}</h1>
+                                {Lazy::new(|s| {
+                                    let c = super::closure_ctx(ctx).with_render_ctx(ctx);
+                                    help_mark(help.clone(), "page-help".to_string(), &c)
+                                        .render_with_context(&c, s);
+                                })}
+                            </div>
+                        } else {
+                            <h1 class={heading_class}>{heading}</h1>
+                        }
                         @if let Some(status) = &self.status {
                             <div class={status_class}>
                                 {ctx.render_ref(status)}
@@ -67,6 +79,9 @@ impl ResourcePage {
                         }
                         @if let Some(subheading) = subheading {
                             <p class={subheading_class}>{subheading}</p>
+                        }
+                        @if let Some(trail) = &self.trail {
+                            <p class={subheading_class}>{ctx.render_ref(trail)}</p>
                         }
                     </div>
                 }

@@ -20,9 +20,19 @@ pub struct Tab {
     pub(super) closable: Closure<bool>,
     pub(super) group: Option<Closure<String>>,
     pub(super) locale: Option<crate::Locale>,
+    pub(super) mark: Option<Closure<Option<TabMark>>>,
 }
 
+/// 页签文字后面的成功色图标与它的读屏文字。
+pub(crate) type TabMark = (PreEscaped<String>, String);
+
 impl Tab {
+    /// 只给语言页签用，见 [`crate::sdui::LocalizedTabs::tab_mark`]。
+    pub(crate) fn mark(mut self, mark: Closure<Option<TabMark>>) -> Self {
+        self.mark = Some(mark);
+        self
+    }
+
     /// 面板内容的语言，只给语言页签用，决定文本输入框与富文本编辑区的语言和书写方向，面板布局不受影响；代码不是合法 BCP 47（如 `zh.CN`）时不调用，继承页面的。
     pub(crate) fn locale(mut self, locale: crate::Locale) -> Self {
         self.locale = Some(locale);
@@ -42,6 +52,7 @@ impl Tab {
             closable: Closure::value(true),
             group: None,
             locale: None,
+            mark: None,
         }
     }
 

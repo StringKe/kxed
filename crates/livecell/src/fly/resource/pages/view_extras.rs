@@ -1,15 +1,18 @@
 //! 详情页扩展能力：主标题一键复制按钮与内嵌关联子表渲染组装。
 
-use super::{ViewPage, record_trail};
+use super::ViewPage;
 use crate::fly::i18n;
-use crate::fly::resource::feedback::notify_error;
+use crate::fly::resource::feedback::{delete_refused, notify_error};
 use crate::fly::resource::{
-    ACTION_DISMISS_FEEDBACK, EmbeddedRelation, ResourceContract, ResourceOperation, hook_bridge,
+    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, EmbeddedRelation, ResourceContract, ResourceOperation,
+    hook_bridge,
 };
 use crate::sdui::actions::CopyButton;
+use crate::sdui::resource::closure_ctx;
+use crate::sdui::schema::{ElementKind, SectionActions};
 use crate::sdui::{
-    ClosureCtx, EventCtx, Language, Lazy, RenderCtx, RenderSink, Schema, SchemaNode, SchemaRender,
-    Style, Text,
+    ClosureCtx, EventCtx, Language, Lazy, RenderCtx, RenderSink, SchemaComponent, SchemaNode,
+    SchemaRender, Style, Text,
 };
 use serde_json::Value;
 
@@ -72,8 +75,14 @@ pub(super) fn render_view_ready<R: ResourceContract>(
     let body = Lazy::new(|s| {
         crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
         page.feedback.render(&ctx, s);
-        slots.render_content(
-            &ctx,
+        let sections = page
+            .actions
+            .section_actions(owner.as_deref().unwrap_or_default(), &page.record);
+        let detail_ctx = closure_ctx(&ctx)
+            .with_render_ctx(&ctx)
+            .with_section_actions(Some(&sections));
+        slots.render_content_in(
+            &detail_ctx,
             |content_sink| {
                 if page.view_content.is_active() {
                     hook_bridge::render_view_body(
@@ -84,7 +93,8 @@ pub(super) fn render_view_ready<R: ResourceContract>(
                                 page.view_content.render(
                                     ctx,
                                     owner.as_deref(),
-                                    || detail::<R>(page),
+                                    &sections,
+                                    || R::detail(&page.record),
                                     vc_sink,
                                 );
                             })
@@ -97,7 +107,7 @@ pub(super) fn render_view_ready<R: ResourceContract>(
                 hook_bridge::render_view_body(
                     &ctx,
                     &page.record,
-                    || ctx.render(detail::<R>(page)),
+                    || (&detail_ctx).render(R::detail(&page.record)),
                     Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
                         if let Some(hooks) = &relation_hooks {
                             page.relations
@@ -109,18 +119,41 @@ pub(super) fn render_view_ready<R: ResourceContract>(
             },
             s,
         );
+        if !sections.unclaimed().is_empty() {
+            sections.probe(&detail_ctx, |ctx, probe_sink| {
+                let detail = || R::detail(&page.record);
+                let content = |s: &mut RenderSink<'_>| {
+                    if page.view_content.is_active() {
+                        page.view_content.render_all_blocks(ctx, detail, s);
+                    } else {
+                        detail().render_schema(ctx, s);
+                    }
+                };
+                slots.render_content_in(ctx, content, probe_sink);
+            });
+            render_unclaimed::<R>(&sections, &ctx, s);
+        }
     });
     let chrome = slots.apply_to_page(page.chrome());
     sink.render(chrome.render(ctx, body));
 }
 
-fn detail<R: ResourceContract>(page: &ViewPage<R>) -> Schema {
-    let declared = R::infolist(&page.record);
-    record_trail::append(
-        R::detail(&page.record),
-        page.trail.as_ref(),
-        &declared.entry_names(),
-    )
+/// 动作指定的分节不在页面里：多半是 `key` 写错，或者分节随记录没有声明。记日志并把动作留在正文末尾，操作员仍能用。
+fn render_unclaimed<R: ResourceContract>(
+    sections: &SectionActions,
+    ctx: &RenderCtx<'_>,
+    sink: &mut RenderSink<'_>,
+) {
+    for (key, nodes) in sections.unclaimed() {
+        tracing::error!(target: "kxed::livecell", resource = %R::label(), section = key, "in_detail_section() names a Section key this detail page does not render; its actions are shown after the page content");
+        sink.render(crate::view! {
+            <div class={ElementKind::RESOURCE_PAGE_ACTIONS.default_classes()}>
+                @for node in nodes {
+                    {ctx.render_ref(node)}
+                }
+            </div>
+        });
+    }
 }
 
 pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {
@@ -275,7 +308,9 @@ impl<R: ResourceContract> ViewPage<R> {
             }
             Err(error) => {
                 self.clear_pending_feedback(ctx.viewer());
-                notify_error(ctx, &error);
+                if !delete_refused(ctx, ACTION_DELETE, &error) {
+                    notify_error(ctx, &error);
+                }
             }
         }
     }
@@ -295,7 +330,7 @@ impl<R: ResourceContract> ViewPage<R> {
     pub(super) fn fail(&mut self, error: crate::fly::resource::ResourceError) {
         self.access = crate::fly::resource::ResourceAccess::none();
         self.record = Value::Null;
-        self.trail = None;
+        self.trail.clear();
         self.actions.clear();
         self.relations.clear();
         self.view_content.clear();

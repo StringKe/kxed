@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'layouts.css', 'surface.css', 'infolist.css', 'layout.css', 'list.css', 'descriptions.css']
+const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'layouts.css', 'surface.css', 'infolist.css', 'layout.css', 'list.css', 'descriptions.css', 'choice.css']
 const STYLED = {
   runtime: false,
   head: '<link rel="stylesheet" href="/ux.css">',
@@ -50,6 +50,28 @@ it('页面上的网格在 48rem、62rem、75rem 断点切换列数', async () =>
     ] as const) {
       await opened.page.setViewportSize({ width, height: 900 })
       expect(await columns(opened.page), `${width}px`).toStrictEqual(TIERS[tier])
+    }
+    expect(await opened.failures()).toStrictEqual([])
+  } finally {
+    await opened.close()
+  }
+})
+
+it('选项栅格按同一套断点换列，按列填充时行数跟着换，窄屏单列', async () => {
+  const items = Array.from({ length: 6 }, (_, i) => `<label class="kxed-checkbox-label">${i}</label>`).join('')
+  const opened = await openPage(browser, `<div class="kxed-checkbox-list kxed-options-grid" id="options" data-kxed-flow="column" style="--kxed-cols:1;--kxed-rows:6;--kxed-cols-md:3;--kxed-rows-md:2">${items}</div>`, STYLED)
+  try {
+    for (const [width, cols, rows] of [
+      [390, 1, 6],
+      [800, 1, 6],
+      [1000, 3, 2],
+    ] as const) {
+      await opened.page.setViewportSize({ width, height: 900 })
+      const tracks = await opened.page.evaluate(() => {
+        const boxes = [...window.element('#options').children].map((child) => child.getBoundingClientRect())
+        return [new Set(boxes.map((box) => Math.round(box.x))).size, new Set(boxes.map((box) => Math.round(box.y))).size]
+      })
+      expect(tracks, `${width}px`).toStrictEqual([cols, rows])
     }
     expect(await opened.failures()).toStrictEqual([])
   } finally {

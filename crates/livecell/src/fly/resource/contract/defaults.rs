@@ -103,8 +103,7 @@ pub(super) async fn authorize_action<R: ResourceContract + ?Sized>(
 
 pub(super) async fn run_action<R: ResourceContract + ?Sized>(
     action: String,
-    id: Option<String>,
-    ids: Option<Vec<String>>,
+    (id, ids): (Option<String>, Option<Vec<String>>),
     data: Value,
 ) -> Result<(), ResourceError> {
     match R::procedures().and_then(|procedures| procedures.actions) {

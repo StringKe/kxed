@@ -1,7 +1,6 @@
+use super::change_labels::{ChangeValueFormatter, ChangeValueResolver};
 use super::column::AuditLogExtraColumn;
-use crate::fly::panel::ViewerTimezone;
-use crate::sdui::temporal::normalize_temporal_value;
-use crate::sdui::{ComponentFuture, TimestampUnit};
+use crate::sdui::ComponentFuture;
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::sync::Arc;
@@ -23,22 +22,15 @@ pub type AuditActorBatchResolver = Arc<
 /// 按 `(entity, action)` 动态解析业务审计动作展示名的同步回调。
 pub type AuditActionLabelResolver = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
-/// 变更明细里按键名格式化值的回调；返回 `None` 时值照原样显示。
-type ChangeValueFormatter = Arc<dyn Fn(&serde_json::Value) -> Option<String> + Send + Sync>;
-
-/// 渲染时才读展示时区，所以同一个登记在不同查看者面前各按各的时区显示。
-fn format_instant(value: &serde_json::Value) -> Option<String> {
-    let iso = normalize_temporal_value(Some(value), "", TimestampUnit::Auto);
-    ViewerTimezone::current().format_iso(&iso).ok()
-}
-
 /// 审计日志业务展示登记：声明实体/动作展示名、变更明细的键名与值格式、按页批量操作者与记录标识解析器，以及从 `changes` 载荷抽取的列表扩展列。
 /// 列表与详情只展示解析后的名称；原始机器值留在详情页的变更 JSON 与筛选里。
 #[derive(Clone, Default)]
 pub struct AuditLogPresenter {
     entity_labels: HashMap<String, String>,
-    change_key_labels: HashMap<String, String>,
-    change_value_formats: HashMap<String, ChangeValueFormatter>,
+    pub(super) change_key_labels: HashMap<String, String>,
+    pub(super) change_value_formats: HashMap<String, ChangeValueFormatter>,
+    pub(super) entity_change_key_labels: HashMap<(String, String), String>,
+    pub(super) change_value_resolver: Option<ChangeValueResolver>,
     action_labels: HashMap<String, String>,
     entity_action_labels: HashMap<(String, String), String>,
     action_label_resolver: Option<AuditActionLabelResolver>,
@@ -55,6 +47,11 @@ impl std::fmt::Debug for AuditLogPresenter {
             .field(
                 "change_value_format_keys",
                 &self.change_value_formats.keys().collect::<BTreeSet<_>>(),
+            )
+            .field("entity_change_key_labels", &self.entity_change_key_labels)
+            .field(
+                "has_change_value_resolver",
+                &self.change_value_resolver.is_some(),
             )
             .field("action_labels", &self.action_labels)
             .field("entity_action_labels", &self.entity_action_labels)
@@ -92,100 +89,6 @@ impl AuditLogPresenter {
             self.entity_labels.insert(entity.into(), label.into());
         }
         self
-    }
-
-    /// 批量登记详情页「变更明细」里的键名，例如 `("change_kind", "变更类型")`。
-    /// 任意层级同名的键都会改用登记的名称。同一对象里展示名冲突的键保留原名，直到所有键各不相同。
-    #[must_use]
-    pub fn change_key_labels<K, V>(mut self, labels: impl IntoIterator<Item = (K, V)>) -> Self
-    where
-        K: Into<String>,
-        V: Into<String>,
-    {
-        for (key, label) in labels {
-            self.change_key_labels.insert(key.into(), label.into());
-        }
-        self
-    }
-
-    /// 登记详情页「变更明细」里某个键的值格式化回调，按原始键名匹配（不是展示名），任意层级同名的键都生效。
-    /// 回调返回 `None` 时值照原样显示；同一个键再次登记会覆盖旧回调。
-    /// 例如 `.change_value_format("enabled", |v| Some(if v.as_bool()? { "是" } else { "否" }.to_owned()))`。
-    #[must_use]
-    pub fn change_value_format<F>(mut self, key: impl Into<String>, format: F) -> Self
-    where
-        F: Fn(&serde_json::Value) -> Option<String> + Send + Sync + 'static,
-    {
-        self.change_value_formats
-            .insert(key.into(), Arc::new(format));
-        self
-    }
-
-    /// 声明变更明细里这些键的值是时刻，按查看者的展示时区渲染成 `YYYY-MM-DD HH:mm:ss`，与列表的时间列同一口径。
-    /// 接受 RFC 3339 字符串与 Unix 秒、毫秒整数（绝对值不小于 `1e11` 按毫秒）；解析不了的值照原样显示。
-    /// 例如 `.change_instant_keys(["sso_revoked_before"])`。
-    #[must_use]
-    pub fn change_instant_keys<K: Into<String>>(
-        mut self,
-        keys: impl IntoIterator<Item = K>,
-    ) -> Self {
-        for key in keys {
-            self = self.change_value_format(key, format_instant);
-        }
-        self
-    }
-
-    /// 把变更载荷里登记过的键名换成展示名、登记过格式的值换成格式化文本，供详情页的变更明细使用。
-    pub fn relabel_changes(&self, changes: &serde_json::Value) -> serde_json::Value {
-        use serde_json::Value;
-        if self.change_key_labels.is_empty() && self.change_value_formats.is_empty() {
-            return changes.clone();
-        }
-        match changes {
-            Value::Object(map) => {
-                let mut owners = HashMap::with_capacity(map.len());
-                for key in map.keys() {
-                    let name = self.change_key_labels.get(key).unwrap_or(key);
-                    owners
-                        .entry(name)
-                        .and_modify(|owner| *owner = None)
-                        .or_insert(Some(key));
-                }
-                for key in map.keys() {
-                    let name = self.change_key_labels.get(key).unwrap_or(key);
-                    if owners[name].is_none() {
-                        let mut reserved = key;
-                        while let Some(other) = owners.get_mut(reserved).and_then(Option::take) {
-                            reserved = other;
-                        }
-                    }
-                }
-                Value::Object(
-                    map.iter()
-                        .map(|(key, value)| {
-                            let name = self.change_key_labels.get(key).unwrap_or(key);
-                            let shown = if owners[name].is_some() { name } else { key };
-                            let formatted = self
-                                .change_value_formats
-                                .get(key)
-                                .and_then(|format| format(value))
-                                .map(Value::String);
-                            (
-                                shown.clone(),
-                                formatted.unwrap_or_else(|| self.relabel_changes(value)),
-                            )
-                        })
-                        .collect(),
-                )
-            }
-            Value::Array(items) => Value::Array(
-                items
-                    .iter()
-                    .map(|item| self.relabel_changes(item))
-                    .collect(),
-            ),
-            other => other.clone(),
-        }
     }
 
     /// 登记单个业务审计动作的展示名（优先于内置默认映射）。

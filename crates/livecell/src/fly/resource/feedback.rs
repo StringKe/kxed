@@ -3,8 +3,10 @@
 
 use super::{ACTION_DELETE, ResourceError, ResourceErrorKind};
 use crate::fly::i18n::{msg, msg_with};
+use crate::sdui::actions::modal_open_field;
+use crate::sdui::value::boolean_state;
 use crate::sdui::{
-    Action, Closure, Color, EventCtx, Link, ResultView, Schema, StatusView, ViewState,
+    Action, Closure, Color, EventCtx, Link, ResultView, Schema, StatusView, ViewState, modal_scope,
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
@@ -93,8 +95,34 @@ pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, error: &ResourceError) {
     ctx.notify(error.level(), message);
 }
 
-/// 表单写入失败的反馈只落一处：标了字段的错误不分种类落在字段下方，返回 `None`；
+/// 菜单里那份删除弹窗的 key 后缀：同一行的删除在行内与「更多」里各有一份，key 不能相同。
+pub(crate) const MENU_DELETE_SUFFIX: &str = ":menu";
+
+/// 删除被业务拒绝时把原因写进仍开着的确认弹窗，浏览器收到校验错误就不收起它。返回 false 时由页面按自己的方式反馈：
+/// 系统故障不归用户处理，记录已不存在时弹窗会随那一行一起消失，没有打开的弹窗也就没有落点。
+pub(crate) fn delete_refused(ctx: &mut EventCtx<'_>, key: &str, error: &ResourceError) -> bool {
+    if matches!(
+        error.kind(),
+        ResourceErrorKind::Failed | ResourceErrorKind::NotFound
+    ) {
+        return false;
+    }
+    let is_open =
+        |key: &String| boolean_state(ctx.field_store().get(modal_open_field(key))) == Some(true);
+    let Some(key) = [key.to_owned(), format!("{key}{MENU_DELETE_SUFFIX}")]
+        .into_iter()
+        .find(is_open)
+    else {
+        return false;
+    };
+    let message = error.localized_message(&ctx);
+    ctx.add_error(modal_scope(&key), message);
+    true
+}
+
+/// 表单写入失败的反馈：标了字段的错误不分种类落在字段下方，返回 `None`；
 /// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
+/// `with_field_errors` 的错误两处都落。
 pub(crate) fn form_write_error(ctx: &mut EventCtx<'_>, error: &ResourceError) -> Option<String> {
     form_write_error_scoped(ctx, None, error)
 }
@@ -116,9 +144,9 @@ pub(crate) fn form_write_error_scoped(
                     None => name.to_string(),
                 },
                 field,
-                message,
+                message.clone(),
             );
-            None
+            error.has_page_notice().then_some(message)
         }
         None => Some(message),
     }

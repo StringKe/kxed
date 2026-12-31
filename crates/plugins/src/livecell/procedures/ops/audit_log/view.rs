@@ -1,4 +1,4 @@
-use kxed_livecell::fly::ops::{AuditLogPresenter, AuditLogRecord};
+use kxed_livecell::fly::ops::{AuditLogPresenter, AuditLogRecord, audit_change_view};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -30,6 +30,8 @@ pub(crate) struct AuditLogView {
     pub(super) extras: BTreeMap<String, String>,
     pub(super) changes: Value,
     pub(super) changes_pretty: String,
+    pub(super) change_rows: Value,
+    pub(super) change_compared: bool,
     pub(super) redacted_fields: Vec<String>,
     pub(super) redacted_summary: Option<String>,
 }
@@ -85,11 +87,7 @@ pub(crate) fn view_with_names(
     let extras = extract_extras(presenter, record);
     let redacted_fields = redacted_fields(&record.changes);
     let redacted_summary = (!redacted_fields.is_empty()).then(|| redacted_fields.join(", "));
-    let shown = presenter.map_or_else(
-        || record.changes.clone(),
-        |p| p.relabel_changes(&record.changes),
-    );
-    let changes_pretty = serde_json::to_string_pretty(&shown).unwrap_or_else(|_| shown.to_string());
+    let change = audit_change_view(presenter, &record.entity, &record.changes, subject_names);
     AuditLogView {
         id: record.id.to_string(),
         created_at: record.created_at.clone(),
@@ -108,7 +106,9 @@ pub(crate) fn view_with_names(
         request_id,
         extras,
         changes: record.changes.clone(),
-        changes_pretty,
+        changes_pretty: change.changes_pretty,
+        change_rows: change.rows,
+        change_compared: change.compared,
         redacted_fields,
         redacted_summary,
     }

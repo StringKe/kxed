@@ -75,7 +75,12 @@ fn write_custom_row(
                 if let Some(align) = item.alignment() {
                     attrs = attrs.class(align_class(align));
                 }
-                (attrs, item.label_text(&ctx), Some(item.value_text(&ctx)))
+                let value = item.value_text(&ctx);
+                (
+                    stack_attrs(frame, position, &value, attrs),
+                    item.label_text(&ctx),
+                    Some(value),
+                )
             } else if position == 0 {
                 (attrs, row_label.map(str::to_string), None)
             } else {
@@ -111,12 +116,31 @@ fn write_custom_row(
     });
 }
 
+/// 堆叠成卡片后没有表头，有值的汇总格自己带列名；标题列的汇总值（多为「合计」）做卡片标题。
+fn stack_attrs(frame: &Frame<'_>, position: usize, value: &str, attrs: AttrBag) -> AttrBag {
+    if !frame.table.view.stack_narrow || value.is_empty() {
+        attrs
+    } else if frame.stack_title() == Some(position) {
+        attrs.data("stack-title", "")
+    } else {
+        attrs.data("label", frame.header_label(position))
+    }
+}
+
 const fn align_class(align: ColumnAlign) -> &'static str {
     match align {
         ColumnAlign::Start => "kxed-align-start",
         ColumnAlign::Center => "kxed-align-center",
         ColumnAlign::End => "kxed-align-end",
     }
+}
+
+/// 汇总行的一格。`value` 与 `parts` 只有一个有内容：只有一段时按普通文字输出，几段的才逐段包一层。
+struct RenderedCell {
+    attrs: AttrBag,
+    label: Option<String>,
+    value: Option<String>,
+    parts: Vec<String>,
 }
 
 /// 汇总闭包的求值根换成汇总值映射：列的 summary 按列名取值，与单元格闭包同一套路径规则。
@@ -131,7 +155,7 @@ pub(in crate::sdui::table::render) fn row(
         .map(|index| frame.lead(index, ElementKind::TABLE_SUMMARY_CELL))
         .collect();
     let desc_class = ElementKind::TABLE_DESCRIPTION.default_classes();
-    let data_cells: Vec<(AttrBag, Option<String>, Option<String>)> = frame
+    let data_cells: Vec<RenderedCell> = frame
         .columns
         .iter()
         .enumerate()
@@ -141,9 +165,28 @@ pub(in crate::sdui::table::render) fn row(
             let attrs = sticky.apply(chrome.summary_attributes_with(&ctx, &sticky.style));
             if let Some(summary) = &chrome.summary {
                 let label = chrome.summary_label.as_ref().map(|l| l.get(&ctx));
-                (attrs, label, Some(summary.get(&ctx)))
+                let value = summary.get(&ctx);
+                let attrs = stack_attrs(frame, position, &value, attrs);
+                let parts = chrome
+                    .summary_parts
+                    .as_ref()
+                    .map(|parts| parts.get(&ctx))
+                    .filter(|parts| parts.len() > 1)
+                    .unwrap_or_default();
+                let value = parts.is_empty().then_some(value);
+                RenderedCell {
+                    attrs,
+                    label,
+                    value,
+                    parts,
+                }
             } else {
-                (attrs, None, None)
+                RenderedCell {
+                    attrs,
+                    label: None,
+                    value: None,
+                    parts: Vec::new(),
+                }
             }
         })
         .collect();
@@ -158,13 +201,19 @@ pub(in crate::sdui::table::render) fn row(
             @for (idx, attrs) in leading_cells.iter().enumerate() key=idx {
                 <td ..attrs></td>
             }
-            @for (idx, (attrs, label, value)) in data_cells.iter().enumerate() key=idx {
-                <td ..attrs>
-                    @if let Some(label) = label {
+            @for (idx, cell) in data_cells.iter().enumerate() key=idx {
+                <td ..&cell.attrs>
+                    @if let Some(label) = &cell.label {
                         <span class={desc_class}>{label}</span>
                     }
-                    @if let Some(value) = value {
+                    @if let Some(value) = &cell.value {
                         {value}
+                    }
+                    @for (part_idx, part) in cell.parts.iter().enumerate() key=part_idx {
+                        @if part_idx > 0 {
+                            <span class="kxed-table-summary-separator">{" / "}</span>
+                        }
+                        <span class="kxed-table-summary-part">{part}</span>
                     }
                 </td>
             }

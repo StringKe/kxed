@@ -1,6 +1,6 @@
 use super::choice::{
     FALSE_VALUE, GridDirection, OptionGrid, TRUE_VALUE, apply_grid, boolean_value, choice_style,
-    option_input_attributes, required_group,
+    option_columns_builders, option_input_attributes, required_group,
 };
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::{
@@ -148,11 +148,7 @@ impl ToggleButtons {
         self
     }
 
-    /// 选项分成几列排布。列数缺省时按 flex 自然折行，输出不带任何栅格属性。
-    pub fn columns(mut self, columns: impl IntoClosure<u16>) -> Self {
-        self.grid.set_columns(columns);
-        self
-    }
+    option_columns_builders!();
 
     /// 多列时的填充顺序，默认逐行铺开。
     pub fn grid_direction(mut self, direction: GridDirection) -> Self {

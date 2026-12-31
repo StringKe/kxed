@@ -6,7 +6,9 @@ use crate::fly::panel::PanelDefaults;
 use crate::sdui::infolist::{row_link, write_cell};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::table::TableDensity;
-use crate::sdui::{AttrBag, AttrBagExt, ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
+use crate::sdui::{
+    AttrBag, AttrBagExt, ComponentFuture, IntoIcon, RenderSink, Viewer, Widget, WidgetChrome,
+};
 use kxed_view::{Lazy, view};
 use serde::Serialize;
 use serde_json::Value;
@@ -85,6 +87,10 @@ impl TableWidget {
     /// 整行点击跳转到这个地址，与 `Table::record_url` 同一套：求值根是整行记录，链接写在主列（`TableWidgetColumn::record_title`，没有就取首列）。
     pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
         self.record_url = Some(url.into_closure());
+        self
+    }
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.chrome = self.chrome.icon(icon);
         self
     }
     pub fn description(mut self, description: impl Into<String>) -> Self {

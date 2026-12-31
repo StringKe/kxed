@@ -46,6 +46,36 @@ fn page_moves_danger_actions_into_more_menu_when_overflowing() {
     }
 }
 
+/// 写了 `in_more_menu` 的动作只有一项也收着；没写的照常平铺，不为它出菜单。
+#[test]
+fn a_lone_pinned_action_stays_in_the_more_menu() {
+    use kxed_view::RenderSsrExt;
+    for pinned in [true, false] {
+        let action = ResourceAction::new("disable", ActionScope::Record)
+            .configure(|action| action.label("Disable"));
+        let action = if pinned {
+            action.in_more_menu()
+        } else {
+            action
+        };
+        let mut state = ActionState::new(vec![action]);
+        let grants = state.allowed.entry("disable".to_owned()).or_default();
+        grants.insert(Some("1".to_owned()));
+        let page = state.page(
+            ResourcePage::make("User"),
+            Some(("1", &Value::Null)),
+            PageHeader::default(),
+        );
+        let html = page
+            .render(crate::sdui::RenderCtx::new("test", 0), "")
+            .render_to_string();
+        let label = html.find("Disable").expect("label");
+        let panel = html.find("id=\"kxed-menu-resource-page-header\"");
+        assert_eq!(panel.is_some_and(|panel| panel < label), pinned, "{html}");
+        assert_eq!(panel.is_some(), pinned, "{html}");
+    }
+}
+
 /// 页头资源动作没写变体时取页头位置默认 default，只写了危险色的改取 outline 留住红色，显式写的变体照画。
 #[test]
 fn header_actions_default_to_default_variant_and_explicit_variant_wins() {

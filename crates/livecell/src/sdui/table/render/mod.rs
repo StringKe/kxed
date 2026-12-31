@@ -1,6 +1,7 @@
 //! 表格渲染：工具条、批量操作条、表格本体、汇总行与分页条。渲染是同步的，取数只发生在 mount 与 event，这里只把已经取回的一页记录写成 HTML。
 
 mod action_bar;
+mod block;
 mod body;
 mod empty;
 mod fixed;
@@ -142,27 +143,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
     let wrap_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         toolbar::write_query_wrap_state(&frame, s);
         crate::sdui::schema::render_wrapped_slot("kxed-table-header", &table.header, &frame.ctx, s);
-        hooks::render(&frame, TableHook::TabsBefore, s);
-        tabs::render(&frame, s);
-        hooks::render(&frame, TableHook::TabsAfter, s);
-        toolbar::query_form(&frame, s);
-        toolbar::render(&frame, s);
-        hooks::render(&frame, TableHook::FilterIndicatorsBefore, s);
-        toolbar::indicators(&frame, s);
-        hooks::render(&frame, TableHook::FilterIndicatorsAfter, s);
-        if let Some(below) = &table.toolbar.below {
-            below.render(&frame.ctx, s);
-        }
-        action_bar::render(&frame, false, s);
-        hooks::render(&frame, TableHook::ContentBefore, s);
-        scroll_region(&frame, s);
-        hooks::render(&frame, TableHook::ContentAfter, s);
-        action_bar::render(&frame, true, s);
-        if frame.table.rows.selectable {
-            selection_stats(s);
-        }
-        hooks::render(&frame, TableHook::PaginationBefore, s);
-        pagination::render(&frame, s);
+        block::render(&frame, s);
         crate::sdui::schema::render_wrapped_slot("kxed-table-footer", &table.footer, &frame.ctx, s);
     });
     sink.render(crate::view! {
@@ -260,19 +241,14 @@ fn scroll_region(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     });
 }
 
+/// 没有 `caption` 时的可访问名称：先取标题带上的标题，再取宿主给的缺省名。
 fn fallback_name(frame: &Frame<'_>) -> String {
-    frame
-        .table
-        .view
-        .default_name
-        .clone()
+    let view = &frame.table.view;
+    view.heading
+        .as_ref()
+        .or(view.default_name.as_ref())
+        .cloned()
         .unwrap_or_else(|| frame.ctx.sdui("sdui-table"))
-}
-
-fn selection_stats(sink: &mut RenderSink<'_>) {
-    sink.render(crate::view! {
-        <div class="kxed-selection-stats" data-kxed-selection-stats=""></div>
-    });
 }
 
 fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
@@ -327,7 +303,9 @@ fn table_element(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     }
     let caption_text = frame.table.caption.as_ref().map(|c| c.get(&frame.ctx));
     let caption_ref = caption_text.as_deref();
-    if caption_ref.is_none() && (frame.tree || frame.table.view.default_name.is_some()) {
+    let view = &frame.table.view;
+    let named = view.heading.is_some() || view.default_name.is_some();
+    if caption_ref.is_none() && (frame.tree || named) {
         attrs = attrs.aria("label", fallback_name(frame));
     }
     let sections = crate::Lazy::new(|s: &mut RenderSink<'_>| {

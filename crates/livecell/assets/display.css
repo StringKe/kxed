@@ -30,6 +30,11 @@
     width: 0;
     height: 0;
     border-inline: var(--kxed-trend-arrow-half) solid transparent;
+
+    /* 标记里的箭头图标只给后台外壳用。 */
+    > svg {
+      display: none;
+    }
   }
 
   .kxed-stat-trend-up {
@@ -47,8 +52,9 @@
     background: currentcolor;
   }
 
-  /* 对比行：三角与文字取趋势色，数值保持正文色。 */
-  .kxed-stat-compare {
+  /* 对比行与提醒标签：三角与文字取语义色，数值保持正文色。 */
+  .kxed-stat-compare,
+  .kxed-stat-badge {
     display: inline-flex;
     align-items: center;
     gap: var(--kxed-stat-diff-gap);
@@ -98,6 +104,11 @@
   .kxed-stat-bar {
     fill: currentcolor;
     fill-opacity: 0.85;
+  }
+
+  /* 末点只给后台外壳用；只有一个点时没有折线，它就是整张图。 */
+  .kxed-stat-chart > polyline + .kxed-stat-dot {
+    display: none;
   }
 
   .kxed-stat-meter {

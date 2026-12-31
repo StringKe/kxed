@@ -435,9 +435,9 @@ async fn panel_defaults_filters_layout_applies_to_list_page_when_not_overridden(
         (
             FiltersLayout::Bar,
             "class=\"kxed-bar-filter\"",
-            "list/b1.4tc.2",
+            "list/b1.4tcl.2",
         ),
-        (FiltersLayout::Query, "kxed-query-filter", "list/q1.4tc.2"),
+        (FiltersLayout::Query, "kxed-query-filter", "list/q1.4tcl.2"),
     ] {
         let runtime = LivecellRuntime::default();
         Panel::new("admin", "/admin", Arc::new(AllowAll))

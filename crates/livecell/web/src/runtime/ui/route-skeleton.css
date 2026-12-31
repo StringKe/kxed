@@ -131,9 +131,23 @@
     margin-inline-start: auto;
   }
 
+  /* 第二行的按钮紧跟筛选框。 */
+  .kxed-sk-toolbar.kxed-table-toolbar-filters > .kxed-sk-button {
+    margin-inline-start: 0;
+  }
+
   .kxed-sk-search {
     flex: 0 1 var(--kxed-skeleton-min-width);
     height: var(--kxed-control-height-sm);
+  }
+
+  /* 标题在前时搜索与列设置一起靠末尾。 */
+  .kxed-sk-toolbar > .kxed-sk-label + .kxed-sk-search {
+    margin-inline-start: auto;
+
+    & + .kxed-sk-button {
+      margin-inline-start: 0;
+    }
   }
 
   .kxed-sk-button {
@@ -262,12 +276,11 @@
     min-height: var(--kxed-skeleton-stat-height);
   }
 
-  /* 列表页的统计卡片：排布与 .kxed-stat-grid 一致，高度等于标签、数字、说明三行加间距；与表格的间距也取真实列表的值，比页面分块的间距小。 */
+  /* 列表页的统计卡片：排布与 .kxed-stat-grid 一致，高度等于标签、数字、说明三行加间距。 */
   .kxed-sk-summary {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(var(--kxed-skeleton-min-width), 1fr));
     gap: var(--kxed-space-4);
-    margin-block-end: calc(var(--kxed-space-4) - var(--kxed-space-5));
   }
 
   @media (width >= 62rem) {
@@ -283,12 +296,8 @@
     padding: var(--kxed-space-4);
   }
 
-  .kxed-sk-chart {
-    min-height: var(--kxed-skeleton-chart-height);
-  }
-
   .kxed-sk-fill {
-    flex: 1 1 auto;
+    height: var(--kxed-skeleton-chart-height);
   }
 
   .kxed-sk-card-title {

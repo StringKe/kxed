@@ -70,6 +70,13 @@ impl ImageUpload {
         self.multiple_if(false)
     }
 
+    /// 平铺格形态：单张图片，方块撑满所在列，字段名在方块下方，删除键在右上角。格旁的格式、大小与尺寸提示只留给读屏，
+    /// 成组使用时放进 `Grid`，限制写一次在外层 `Section` 的 `description` 里。
+    pub fn tile(mut self) -> Self {
+        self.core.view.tile = true;
+        self.multiple_if(false)
+    }
+
     /// 关闭新选图片的本地预览。
     pub fn without_local_preview(mut self) -> Self {
         self.core.local_preview = false;

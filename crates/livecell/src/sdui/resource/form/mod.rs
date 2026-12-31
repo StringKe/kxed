@@ -10,6 +10,8 @@ mod render;
 
 pub use change::{FieldChange, FormChangeCtx};
 pub use reactivity::SchemaEventOutcome;
+#[cfg(feature = "fly")]
+pub(crate) use render::render_fields;
 pub use render::render_form;
 
 use self::change::FieldWatcher;

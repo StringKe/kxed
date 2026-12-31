@@ -206,6 +206,7 @@
 
   .kxed-infolist-placeholder {
     color: var(--kxed-muted);
+    font-family: var(--kxed-font);
   }
 
   .kxed-infolist-icon {
@@ -241,6 +242,7 @@
     height: var(--kxed-icon-size-md);
     border: 1px solid var(--kxed-border);
     border-radius: var(--kxed-radius);
+    background: var(--kxed-infolist-swatch, transparent);
     vertical-align: var(--kxed-inline-icon-baseline);
   }
 

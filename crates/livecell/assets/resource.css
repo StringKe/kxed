@@ -41,6 +41,13 @@
     overflow-wrap: anywhere;
   }
 
+  .kxed-resource-page-title {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    min-width: 0;
+  }
+
   .kxed-resource-page-subheading {
     grid-column: 1 / -1;
     color: var(--kxed-muted);
@@ -116,11 +123,6 @@
     border-top: 1px solid var(--kxed-divider);
   }
 
-  /* 详情页的关联表标题没有别的样式，与上下内容的间距靠浏览器默认外边距。 */
-  .kxed-view-relation-heading {
-    margin-block: revert;
-  }
-
   .kxed-resource-page-message {
     padding: var(--kxed-space-5);
     border: 1px dashed var(--kxed-divider);
@@ -165,6 +167,11 @@
       padding-inline: var(--kxed-form-inset);
     }
 
+    /* 后台里页签容器是灰底区块，内边距加灰边与分节相同。 */
+    .kxed-fly &:not(:has(> :is(.kxed-wizard, .kxed-section, .kxed-fieldset))):has(> .kxed-tabs:not(.kxed-tabs-compact):is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
+      --kxed-form-inset: calc(var(--kxed-space-5) + 1px);
+    }
+
     & > :is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert),
     & > :is(.kxed-grid, .kxed-grid-sidebar, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs)) {
       margin-inline: calc(-1 * var(--kxed-form-inset));
@@ -204,13 +211,130 @@
     }
   }
 
-  /* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。底栏跟在表单末尾，不吸底：吸底的底栏在长表单里会盖住最后几个字段。 */
+  /* 取消在左、主按钮在最右，整组靠右。分步表单的底栏接在「上一步」「下一步」后面，仍从左起排。 */
   .kxed-resource-form-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--kxed-space-2);
     padding-block: var(--kxed-space-3);
+
+    .kxed-resource-form:has(> .kxed-wizard) > & {
+      justify-content: flex-start;
+    }
+  }
+
+  /* 表单有两个及以上带标题的区块时，服务端把错误条与按钮包进这一层。整页之外（弹窗、抽屉）不成盒，两者仍像表单的直接内容那样排。 */
+  .kxed-resource-form-footer {
+    display: contents;
+  }
+
+  .kxed-resource-form-unsaved {
+    min-width: 0;
+    color: var(--kxed-muted-strong);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+  }
+
+  /* 贴底的保存栏：贴在滚动区底部，内容与页面内容同宽同列，底色与上沿的线用 border-image 向两侧铺满内容区，不占布局、不产生横向滚动。栏在文档流里，滚到底时最后的字段在栏的上方。只在表单是页面最后一块内容时用；下面还有表格、页尾，或旁边有侧栏时，按钮留在表单末尾的灰底里（block.css），不横在两块内容之间。 */
+  .kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child {
+    & > :has(+ .kxed-resource-form-footer) {
+      margin-block-end: var(--kxed-space-2);
+    }
+
+    /* 内容不满一屏时栏也在底部：单列的表单改成弹性列，栏用自动外边距沉底；宽屏上直接放了字段的表单要留着两列栅格，改由吸顶位置把栏推到底。 */
+    &:not(:has(> .kxed-field:not(.kxed-field-sections))) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (width < 36rem) {
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (width >= 36rem) {
+      &:has(> .kxed-field:not(.kxed-field-sections)) > .kxed-resource-form-footer:not(:has(> .kxed-alert)) {
+        inset-block-start: calc(100dvh - var(--kxed-form-bar-height));
+      }
+    }
+
+    & > .kxed-resource-form-footer {
+      display: block;
+      position: sticky;
+      inset-block-end: 0;
+      /* 高于表格从 z-sticky 起叠到 +5 的表头，低于顶栏，与批量操作条同层。 */
+      z-index: calc(var(--kxed-z-sticky) + 6);
+      margin-block-start: auto;
+      margin-inline: calc(-1 * var(--kxed-form-inset));
+      border-image: linear-gradient(var(--kxed-surface) 0 0) fill 0 / 0 / 0 100vw;
+
+      /* 栏上动作的 Modal 显示期间抬到 Modal 层，遮罩才盖得住顶栏。 */
+      &:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
+        z-index: var(--kxed-z-overlay);
+      }
+
+      /* 高度封顶，滚动区才能按固定的量给聚焦的字段让位；更长的说明在条内滚动。 */
+      & > .kxed-alert {
+        max-height: var(--kxed-form-alert-max);
+        overflow: auto;
+        border: 0;
+        border-image: linear-gradient(var(--kxed-role-light) 0 0) fill 0 / 0 / 0 100vw;
+        border-radius: 0;
+        padding-inline: 0;
+        background: none;
+      }
+
+      & > .kxed-resource-form-actions {
+        min-height: var(--kxed-form-bar-height);
+        padding-block: var(--kxed-space-2);
+        border-image: linear-gradient(var(--kxed-divider) 1px, transparent 1px) fill 0 / 0 / 0 100vw;
+      }
+    }
+  }
+
+  /* 键盘聚焦与报错定位都按滚动区的 scroll-padding 停在栏的上方；栏上有错误条时再让出它的最大高度。 */
+  :root:has(.kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child > .kxed-resource-form-footer) {
+    --kxed-form-bar-height: 4rem;
+    --kxed-form-alert-max: 8rem;
+    scroll-padding-block-end: calc(var(--kxed-form-bar-height) + var(--kxed-space-4));
+
+    &:has(.kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child > .kxed-resource-form-footer > .kxed-alert) {
+      scroll-padding-block-end: calc(var(--kxed-form-bar-height) + var(--kxed-form-alert-max) + var(--kxed-space-4));
+    }
+  }
+
+  /* 从内容区到表单逐层占满剩余高度，栏再用负外边距盖住内容区的下内边距，正好落在内容区底部。 */
+  .kxed-panel-content:has(:is(.kxed-resource-page, .kxed-route-skeleton) > .kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child > .kxed-resource-form-footer) {
+    display: flex;
+    flex-direction: column;
+
+    & > :is(.kxed-panel-content-inner, .kxed-route-skeleton) {
+      flex: 1 0 auto;
+      width: 100%;
+    }
+
+    /* 模拟登录时页面外面多一层，横幅在上，剩余高度全给页面。 */
+    & > .kxed-panel-content-inner > .kxed-fly-impersonating {
+      flex: 1 0 auto;
+      grid-template-rows: auto 1fr;
+    }
+
+    & :is(.kxed-resource-page, .kxed-route-skeleton):has(> .kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child),
+    & .kxed-resource-page-body:last-child:has(> .kxed-resource-form[data-kxed-blocks]:last-child) {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+    }
+
+    & .kxed-resource-page-body:last-child > .kxed-resource-form[data-kxed-blocks]:last-child {
+      flex: 1 0 auto;
+
+      & > .kxed-resource-form-footer {
+        margin-block-end: calc(-1 * var(--kxed-panel-gap, var(--kxed-panel-gap-size)));
+      }
+    }
   }
 
   .kxed-resource-dashboard {

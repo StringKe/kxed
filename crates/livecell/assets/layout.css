@@ -89,7 +89,7 @@
   }
 
   /* 断点只改「当前列数」与「当前跨列」两个变量，每个栅格和子项都重新赋值，不会读到外层栅格的值。 */
-  :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns) {
+  :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns, .kxed-options-grid) {
     --kxed-cols-now: var(--kxed-cols, 1);
     grid-template-columns: repeat(var(--kxed-cols-now), minmax(0, 1fr));
   }
@@ -101,7 +101,7 @@
   }
 
   @container kxed (width >= 48rem) {
-    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns) {
+    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns, .kxed-options-grid) {
       --kxed-cols-now: var(--kxed-cols-sm, var(--kxed-cols, 1));
     }
 
@@ -111,7 +111,7 @@
   }
 
   @container kxed (width >= 62rem) {
-    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns) {
+    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns, .kxed-options-grid) {
       --kxed-cols-now: var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)));
     }
 
@@ -121,7 +121,7 @@
   }
 
   @container kxed (width >= 75rem) {
-    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns) {
+    :is(.kxed-grid, .kxed-infolist-split, .kxed-list-grid, .kxed-infolist-columns, .kxed-options-grid) {
       --kxed-cols-now: var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))));
     }
 
@@ -132,7 +132,7 @@
 
   /* 再窄就只排一列，不看声明的列数。 */
   @container kxed (width < 36rem) {
-    :is(.kxed-grid, .kxed-infolist-split) {
+    :is(.kxed-grid, .kxed-infolist-split, .kxed-options-grid) {
       --kxed-cols-now: 1;
 
       > * {

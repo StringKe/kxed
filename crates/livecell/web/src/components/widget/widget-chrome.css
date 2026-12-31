@@ -7,6 +7,9 @@
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2) var(--kxed-space-3);
     background: color-mix(in srgb, var(--kxed-subtle) 55%, transparent);
+    /* 后台外壳把图标放右上角时按这两档内边距定位。 */
+    --kxed-stat-inset-block: var(--kxed-space-2);
+    --kxed-stat-inset-inline: var(--kxed-space-3);
 
     &:has(> .kxed-stat-icon) {
       padding-inline-start: calc(var(--kxed-space-3) + var(--kxed-stat-icon-size) + var(--kxed-spacing-sm));

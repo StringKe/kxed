@@ -69,6 +69,38 @@ it('窄容器里省略长文本而不撑宽表格，复制键留在单元格里'
   expect(m.button.left).toBeGreaterThanOrEqual(m.pathText.right - 0.5)
 })
 
+it('从开头截断时露出末尾，冒号与数字顺序不变，复制拿到全文', async () => {
+  const key = '12:34448:app_session_start:264309083319398400:1'
+  const cell = `<span class="kxed-table-truncate"><span class="kxed-table-truncate-text" data-kxed-truncate-start><bdi dir="ltr">${key}</bdi></span></span>`
+  const opened = await openPage(browser, `<div style="width:220px"><table class="kxed-table" style="table-layout:fixed;width:100%"><tbody><tr><td class="kxed-table-cell" id="cell">${cell}</td></tr></tbody></table></div>`, {
+    head: `<style>${sheets.map(css).join('\n')}</style>`,
+    viewport: { width: 600, height: 400 },
+  })
+  try {
+    const m = await opened.page.evaluate(() => {
+      const box = window.element('.kxed-table-truncate-text').getBoundingClientRect()
+      const text = window.element('bdi').firstChild as Text
+      const x = (index: number) => {
+        const range = document.createRange()
+        range.setStart(text, index)
+        range.setEnd(text, index + 1)
+        return range.getBoundingClientRect().left
+      }
+      const xs = Array.from({ length: text.length }, (_, index) => x(index))
+      const selection = window.defined(getSelection())
+      selection.selectAllChildren(window.element('bdi'))
+      return { left: box.left, right: box.right, first: xs[0], last: xs.at(-1), ordered: xs.every((value, index) => value > (xs[index - 1] ?? Number.NEGATIVE_INFINITY)), copied: selection.toString() }
+    })
+    expect(m.first, JSON.stringify(m)).toBeLessThan(m.left)
+    expect(m.last).toBeGreaterThan(m.left)
+    expect(m.last).toBeLessThan(m.right)
+    expect(m.ordered).toBeTruthy()
+    expect(m.copied).toBe(key)
+  } finally {
+    await opened.close()
+  }
+})
+
 it('窄屏堆叠成卡片时长文本折行，不溢出卡片', async () => {
   const m = await measure(340, 360, ' data-stack="narrow"')
   expect(m.scroll).toBeLessThanOrEqual(0)

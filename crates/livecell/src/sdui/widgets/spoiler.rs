@@ -103,12 +103,16 @@ impl Spoiler {
                     x-show="overflow || open"
                     x-cloak=""
                     x-bind:aria-expanded="open ? 'true' : 'false'"
-                    data-kxed-show-label={&show}
-                    data-kxed-hide-label={&hide}
                     x-on:click="toggleSpoiler()"
-                    x-text="spoilerLabel($el)"
                 >
-                    {button_text}
+                    <span
+                        data-kxed-show-label={&show}
+                        data-kxed-hide-label={&hide}
+                        x-text="spoilerLabel($el)"
+                    >
+                        {button_text}
+                    </span>
+                    <span aria-hidden="true">{crate::sdui::icons::chevron_down()}</span>
                 </button>
             </div>
         });

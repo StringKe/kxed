@@ -4,8 +4,12 @@ mod render;
 
 use super::status::{self, WidgetStatus};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{Lazy, RenderSink, RenderSsr, ViewState};
+use crate::sdui::{IntoIcon, Lazy, PreEscaped, RenderSink, RenderSsr, ViewState};
+use std::sync::Arc;
 use std::time::SystemTime;
+
+/// 自带标题带的部件在没有读数时，把状态说明（已渲染的 HTML）装进自己的框。
+pub(crate) type Frame = Arc<dyn Fn(&ClosureCtx<'_>, String, &mut RenderSink<'_>) + Send + Sync>;
 
 /// 卡片能跨的最大列数。栅格按可用宽度自适应，跨度只是上限，实际跨度由 CSS 按当前列数封顶。
 const MAX_COLUMN_SPAN: u8 = 12;
@@ -15,6 +19,8 @@ pub struct WidgetChrome {
     id: Option<String>,
     kind: Option<&'static str>,
     heading: Option<Closure<String>>,
+    icon: Option<PreEscaped<String>>,
+    default_icon: Option<crate::sdui::Icon>,
     description: Option<Closure<String>>,
     extra: Option<SchemaNode>,
     footer: Option<SchemaNode>,
@@ -25,6 +31,7 @@ pub struct WidgetChrome {
     stale: Closure<bool>,
     push_transport: Option<crate::PushTransport>,
     bare: bool,
+    frame: Option<Frame>,
 }
 
 impl WidgetChrome {
@@ -33,6 +40,8 @@ impl WidgetChrome {
             id: None,
             kind: None,
             heading: None,
+            icon: None,
+            default_icon: None,
             description: None,
             extra: None,
             footer: None,
@@ -43,6 +52,15 @@ impl WidgetChrome {
             stale: Closure::value(false),
             push_transport: None,
             bare: false,
+            frame: None,
+        }
+    }
+
+    /// body 自己画标题与外框的部件用它：外壳只占栅格位置，body 不出现的状态下由 `frame` 画同一个框。
+    pub(crate) fn self_framed(frame: Frame) -> Self {
+        Self {
+            frame: Some(frame),
+            ..Self::new()
         }
     }
 
@@ -77,6 +95,18 @@ impl WidgetChrome {
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
         self.heading = Some(heading.into_closure());
+        self
+    }
+
+    /// 标题文字前的图标；没有标题时不显示。
+    pub fn icon(mut self, icon: impl IntoIcon) -> Self {
+        self.icon = Some(icon.into_icon());
+        self
+    }
+
+    /// 调用方没写 `icon` 时用它；部件排在带图标的分节里时不画。
+    pub(crate) fn default_icon(mut self, icon: crate::sdui::Icon) -> Self {
+        self.default_icon = Some(icon);
         self
     }
 
@@ -193,6 +223,10 @@ macro_rules! widget_chrome_builders {
             }
             pub fn heading(mut self, heading: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).heading(heading);
+                self
+            }
+            pub fn icon(mut self, icon: impl $crate::sdui::IntoIcon) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).icon(icon);
                 self
             }
             pub fn description(

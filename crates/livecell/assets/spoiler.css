@@ -3,8 +3,7 @@
 @layer components {
   .kxed-spoiler {
     display: grid;
-    justify-items: start;
-    gap: var(--kxed-space-1);
+    justify-items: center;
   }
 
   /* 展开与收起在 max-height 上过渡：max-content 要靠根上的 interpolate-size 才能插值，不支持的浏览器直接开合；overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
@@ -20,25 +19,32 @@
   .kxed-spoiler-clipped {
     max-height: var(--kxed-spoiler-max);
     overflow: hidden;
-    mask-image: linear-gradient(to bottom, var(--kxed-black) calc(100% - 2.5rem), transparent);
   }
 
   .kxed-spoiler-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--kxed-space-1);
+    min-height: var(--kxed-control-height-sm);
     border-radius: var(--kxed-radius);
     padding: 0;
     color: var(--kxed-primary-text);
-    font-size: var(--kxed-font-size-md);
+    font-size: var(--kxed-font-size-sm);
     font-weight: var(--kxed-font-weight-regular);
     cursor: pointer;
 
     &:hover {
       text-decoration: underline;
     }
-  }
 
-  @media (width < 36rem) {
-    .kxed-spoiler-toggle {
-      min-height: var(--kxed-control-height-sm);
+    svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+      transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    }
+
+    &[aria-expanded="true"] svg {
+      rotate: 180deg;
     }
   }
 }

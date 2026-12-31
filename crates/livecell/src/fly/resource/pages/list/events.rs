@@ -5,7 +5,7 @@ use super::{ListPage, auth, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ActionOutcome;
-use crate::fly::resource::feedback::notify_error;
+use crate::fly::resource::feedback::{delete_refused, notify_error};
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use crate::fly::resource::{audit, denied};
 use crate::sdui::table::FilterOptionsCtx;
@@ -140,6 +140,7 @@ impl<R: ResourceContract> ListPage<R> {
             denied::refused::<R>("delete", [id.to_string()]).await;
             return true;
         }
+        let mut key = None;
         let outcome = match authorize(
             self.resource.as_ref(),
             ctx.viewer(),
@@ -148,7 +149,11 @@ impl<R: ResourceContract> ListPage<R> {
         )
         .await
         {
-            Ok(_) => self.resource.delete(ctx.viewer(), &id).await,
+            Ok(_) => {
+                // 授权没过时这一行随后收回删除动作，弹窗不再存在，只有这里的失败才写进弹窗。
+                key = Some(self.delete_confirm_key(&id.to_string()));
+                self.resource.delete(ctx.viewer(), &id).await
+            }
             Err(error) => Err(error),
         };
         match outcome {
@@ -165,7 +170,9 @@ impl<R: ResourceContract> ListPage<R> {
             }
             Err(error) => {
                 self.clear_pending_feedback(ctx.viewer());
-                notify_error(ctx, &error);
+                if !key.is_some_and(|key| delete_refused(ctx, &key, &error)) {
+                    notify_error(ctx, &error);
+                }
                 denied::report::<R>(&error, "delete", [id.to_string()]).await;
             }
         }

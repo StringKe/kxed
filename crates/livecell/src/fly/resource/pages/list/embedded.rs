@@ -53,7 +53,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
-    #[allow(dead_code)]
+    /// 行内删除弹窗的 key，「更多」里那份另带 `MENU_DELETE_SUFFIX`。
     pub(crate) fn delete_confirm_key(&self, id: &str) -> String {
         format!("{}:{id}", self.delete_action_name())
     }

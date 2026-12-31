@@ -20,13 +20,22 @@ fly-create-breadcrumb = 新建
 fly-edit-title = 编辑{ $resource_gap }{ $resource }
 fly-edit-heading = 编辑{ $record_gap }{ $record }
 fly-view-heading = { $resource } 详情
-fly-record-trail = 创建与更新
-fly-record-trail-created-at = 创建时间
-fly-record-trail-created-by = 创建人
-fly-record-trail-updated-at = 更新时间
-fly-record-trail-updated-by = 更新人
-fly-record-trail-deleted-at = 删除时间
-fly-record-trail-deleted-by = 删除人
+fly-record-trail-created = { $actor ->
+    [person] { $name } 创建于 { $at }
+    [system] 系统 创建于 { $at }
+   *[none] 创建于 { $at }
+}
+fly-record-trail-updated = { $actor ->
+    [person] { $name } 更新于 { $at }
+    [system] 系统 更新于 { $at }
+   *[none] 更新于 { $at }
+}
+fly-record-trail-deleted = { $actor ->
+    [person] { $name } 删除于 { $at }
+    [system] 系统 删除于 { $at }
+   *[none] 删除于 { $at }
+}
+fly-record-trail-separator = ，
 fly-record-trail-unknown = 未知账号（{ $id }）
 fly-delete-confirm = 删除这个{ $resource_gap }{ $resource }？
 fly-delete-irreversible = 删除后无法恢复。
@@ -36,6 +45,7 @@ fly-trash-heading = 已删除的{ $resource_gap }{ $resource }
 fly-restore = 恢复
 fly-restore-selected = 恢复所选
 fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面上的输入都还在。请减少本次修改的内容，例如分几次添加明细行，再提交。
+fly-form-unsaved = 有未保存的修改
 
 ## 通知
 
@@ -70,6 +80,7 @@ fly-operation-not-implemented = 这项操作还没有开放
 
 ## 页面状态：空态、无权、请求无效与加载失败各用一条文案
 
+fly-list-table-heading = 全部{ $resource_gap }{ $resource }
 fly-list-empty-title = 这里还没有记录
 fly-list-empty-description = 新建的记录会显示在这里。
 fly-list-empty-readonly-description = 有记录时会显示在这里。
@@ -514,7 +525,16 @@ fly-audit-log-entity-placeholder = 列表里显示的对象名或表名
 fly-audit-log-subject-id = 记录标识
 fly-audit-log-subject-column = 对象 / 记录标识
 fly-audit-log-search = 搜索表名或完整记录标识
-fly-audit-log-heading-id = 日志 ID { $id }
+fly-audit-log-heading-actor = { $actor } 操作于 { $time }
+fly-audit-log-info = 操作信息
+fly-audit-log-raw = 原始记录
+fly-audit-log-change-count = { $count } 项
+fly-audit-log-change-field = 字段
+fly-audit-log-change-before = 改动前
+fly-audit-log-change-after = 改动后
+fly-audit-log-change-content = 内容
+fly-audit-log-value-enabled = 启用
+fly-audit-log-value-disabled = 停用
 fly-audit-log-action = 动作
 fly-audit-log-actor = 操作者
 fly-audit-log-actor-id = 操作者 ID
@@ -523,9 +543,8 @@ fly-audit-log-request-id = 请求编号
 fly-audit-log-request-id-placeholder = 精确的请求编号
 fly-audit-log-subject-id-placeholder = 完整的记录标识
 fly-audit-log-tenant = 租户
-fly-audit-log-changes = 变更明细
-fly-audit-log-redacted = 已脱敏字段
-fly-audit-log-redacted-none = 无
+fly-audit-log-changes = 改动内容
+fly-audit-log-redacted = 脱敏字段
 fly-cron-label = 定时任务
 fly-cron-plural-label = 定时任务
 fly-cron-empty = 暂无定时任务

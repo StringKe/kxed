@@ -175,7 +175,7 @@ impl PanelTheme {
         &self.tokens
     }
 
-    /// 生成 `:root { ... }` CSS 覆写规则；无任何视觉 token 改动时返回 `None`。
+    /// 生成 `:root,.kxed-fly { ... }` CSS 覆写规则；无任何视觉 token 改动时返回 `None`。
     pub fn to_css(&self) -> Option<String> {
         let mut declarations = Vec::new();
         if let Some(primary) = &self.primary {
@@ -190,7 +190,8 @@ impl PanelTheme {
         if declarations.is_empty() {
             return None;
         }
-        Some(format!(":root{{{}}}", declarations.concat()))
+        // 后台外观层在 .kxed-fly 上给一部分变量重新赋值，只写 :root 会被它挡住。
+        Some(format!(":root,.kxed-fly{{{}}}", declarations.concat()))
     }
 
     /// 生成可放入 `<head>` 的内联 `<style data-kxed-theme-vars="true">` 标签。

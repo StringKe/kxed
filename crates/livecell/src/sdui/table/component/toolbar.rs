@@ -27,6 +27,8 @@ pub(crate) struct TableToolbar {
     pub extra: Option<SchemaSlot>,
     pub actions: Option<SchemaSource>,
     pub below: Option<SchemaSlot>,
+    /// Fly 列表页的排法，值为筛选是否排在部件之上；独立使用的表格为 `None`。
+    pub page_filters_above: Option<bool>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
     pub filters_layout_explicit: bool,
@@ -72,6 +74,7 @@ impl TableToolbar {
             extra: None,
             actions: None,
             below: None,
+            page_filters_above: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Bar,
             filters_layout_explicit: false,
@@ -153,7 +156,14 @@ impl Table {
         self
     }
 
-    /// Fly 列表页放在页签与筛选之后、批量操作条与表格之前的内容。
+    /// Fly 列表页：页签排在容器外；筛选默认进标题带第二行，`filters_above` 时排在部件之上。
+    #[cfg(feature = "fly")]
+    pub(crate) fn page_layout(mut self, filters_above: bool) -> Self {
+        self.toolbar.page_filters_above = Some(filters_above);
+        self
+    }
+
+    /// Fly 列表页放在页签之后、批量操作条与表格之前的内容。
     #[cfg(feature = "fly")]
     pub(crate) fn below_filters(mut self, content: impl IntoSchemaSlot) -> Self {
         self.toolbar.below = Some(content.into_schema_slot());
@@ -314,7 +324,7 @@ impl Table {
         self
     }
 
-    /// 表格顶部筛选标签组，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选。
+    /// 表格顶部筛选标签组，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选。表格没有标题也没有筛选时占标题带的标题位置，否则排在白面板最上面。
     pub fn filter_tabs(mut self, tabs: FilterTabs) -> Self {
         self.toolbar.tabs = tabs;
         self

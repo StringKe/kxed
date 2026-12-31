@@ -39,20 +39,24 @@ const page = `
     ${disclosure('closed', false)}
   </div>`
 
-it('最外层带边框的 Fly 分节，标题画成通栏标题栏', async () => {
+it('后台外壳里最外层分节是灰底容器：标题在灰色标题带上，正文是白面板，子分节各是一张白面板', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'admin.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'block.css', 'admin.css'),
       },
     },
   })
   try {
     const got = await opened.page.evaluate(() => {
       const px = (value: string) => Number.parseFloat(value)
+      const probe = document.createElement('i')
+      probe.style.background = 'var(--kxed-block-bg)'
+      document.body.append(probe)
+      const gray = getComputedStyle(probe).backgroundColor
       const read = (id: string) => {
         const root = window.element(`#${id}`)
         const header = root.querySelector<HTMLElement>(':scope > .kxed-section-header')
@@ -61,35 +65,42 @@ it('最外层带边框的 Fly 分节，标题画成通栏标题栏', async () =>
         const headerStyle = header && getComputedStyle(header)
         const bodyStyle = getComputedStyle(body)
         const rootBox = root.getBoundingClientRect()
+        const bodyBox = body.getBoundingClientRect()
+        const headerBox = header?.getBoundingClientRect()
         return {
-          rootPad: px(rootStyle.paddingTop),
-          barY: headerStyle ? px(headerStyle.paddingTop) : null,
+          filled: rootStyle.backgroundColor === gray,
+          border: px(rootStyle.borderTopWidth),
+          radius: px(rootStyle.borderTopLeftRadius),
+          pad: px(rootStyle.paddingTop),
+          bar: headerBox ? Math.round(headerBox.height) : null,
           barX: headerStyle ? px(headerStyle.paddingLeft) : null,
           barEnd: headerStyle ? px(headerStyle.paddingRight) : null,
-          // 标题栏通栏：左右贴着根的边框内缘。
-          barSpans: header ? Math.abs(header.getBoundingClientRect().width - (rootBox.width - px(rootStyle.borderLeftWidth) * 2)) <= 0.5 : null,
+          // 白面板四周露出的灰边：上（没有标题时）、右、下、左。
+          inset: [bodyBox.top - (headerBox?.bottom ?? rootBox.top), rootBox.right - bodyBox.right, rootBox.bottom - bodyBox.bottom, bodyBox.left - rootBox.left].map(Math.round),
           line: px(bodyStyle.borderTopWidth),
-          bodyY: px(bodyStyle.paddingTop),
-          bodyX: px(bodyStyle.paddingLeft),
-          headerBottomGap: header ? rootBox.bottom - header.getBoundingClientRect().bottom : null,
+          bodyRadius: px(bodyStyle.borderTopLeftRadius),
+          body: bodyStyle.padding,
+          top: rootBox.top,
+          bottom: rootBox.bottom,
+          headerBottomGap: headerBox ? rootBox.bottom - headerBox.bottom : null,
         }
       }
-      return Object.fromEntries(['auto', 'card', 'tabbed', 'nested', 'nested-card', 'plain', 'bare', 'described', 'compact', 'open', 'closed'].map((id) => [id, read(id)]))
+      return Object.fromEntries(['auto', 'card', 'tabbed', 'outer', 'nested', 'nested-card', 'plain', 'bare', 'described', 'compact', 'open', 'closed'].map((id) => [id, read(id)]))
     })
     const dump = JSON.stringify(got)
-    for (const id of ['auto', 'card', 'tabbed']) {
-      const s = got[id]
-      expect([s.rootPad, s.barY, s.barX, s.barEnd, s.line, s.bodyY, s.bodyX, s.barSpans], `${id}: ${dump}`).toStrictEqual([0, 12, 24, 24, 1, 20, 24, true])
-    }
-    for (const id of ['nested', 'nested-card', 'plain', 'described']) {
-      expect([got[id].barY, got[id].line], `${id} 保持普通标题：${dump}`).toStrictEqual([0, 0])
-    }
-    expect(got.bare.line, `没有标题的分节没有分隔线：${dump}`).toBe(0)
-    expect(got.bare.rootPad, `没有标题的分节保留卡片内边距：${dump}`).toBe(24)
-    expect([got.compact.barY, got.compact.barX, got.compact.bodyY, got.compact.bodyX, got.compact.line], `compact: ${dump}`).toStrictEqual([8, 16, 12, 16, 1])
-    // 折叠分节：行尾给折角多留 32px；收起后根只剩标题栏和上下边框，不留分隔线的位置。
-    expect([got.open.barY, got.open.barX, got.open.barEnd, got.open.line, got.open.bodyY], `open: ${dump}`).toStrictEqual([12, 24, 56, 1, 20])
-    expect(Math.abs(defined(got.closed.headerBottomGap, '收起分节的标题栏底边距') - 1) <= 0.5, `收起的分节紧接标题栏下方结束：${dump}`).toBeTruthy()
+    const block = { filled: true, border: 0, radius: 12, bar: 44, barX: 16, barEnd: 16, inset: [0, 4, 4, 4], line: 1, bodyRadius: 8, body: '16px 20px 20px' }
+    for (const id of ['auto', 'card', 'tabbed']) expect(got[id], `${id}: ${dump}`).toMatchObject(block)
+    expect(got.described, `只有说明的头部也是标题带：${dump}`).toMatchObject({ filled: true, barX: 16, inset: [0, 4, 4, 4] })
+    expect(got.bare, `没有标题的分节四周灰边一样宽：${dump}`).toMatchObject({ ...block, bar: null, barX: null, barEnd: null, inset: [4, 4, 4, 4] })
+    expect(got.compact, `compact: ${dump}`).toMatchObject({ ...block, body: '12px' })
+    // 正文全是子分节：外层正文不画面板，子分节各是一张白面板，标题不再画成灰带。
+    expect(got.outer, dump).toMatchObject({ filled: true, line: 0, body: '0px', inset: [0, 4, 4, 4] })
+    for (const id of ['nested', 'nested-card']) expect(got[id], `${id}: ${dump}`).toMatchObject({ filled: false, border: 1, radius: 8, pad: 16, barX: 0, line: 0 })
+    expect(Math.round(got['nested-card'].top - got.nested.bottom), `子分节之间只留一道灰缝：${dump}`).toBe(4)
+    expect(got.plain, `plain 不画容器：${dump}`).toMatchObject({ filled: false, border: 0, barX: 0, line: 0 })
+    // 折叠分节：行尾给折角多留 32px；收起后容器只剩标题带。
+    expect(got.open, `open: ${dump}`).toMatchObject({ ...block, barEnd: 48 })
+    expect(Math.abs(defined(got.closed.headerBottomGap, '收起分节的标题带底边距')) <= 0.5, `收起的分节紧接标题带下方结束：${dump}`).toBeTruthy()
     expect(await opened.failures()).toStrictEqual([])
   } finally {
     await opened.close()

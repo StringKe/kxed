@@ -89,6 +89,7 @@ fn list<R: ResourceContract>(
         R::has_filter_tabs(),
         usize::from(row_actions),
         resource.supports_create(),
+        true,
     )
 }
 

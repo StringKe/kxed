@@ -225,9 +225,10 @@ fn build_heatmap(chart: &ChartWidget) -> Option<BuiltOption> {
     })
 }
 
+/// 图例放不下时换行，全部系列都看得到；多出来的行由浏览器驱动（`chart-fit.ts`）给图表加高。
 pub(super) fn legend_json(show: bool) -> Value {
     if show {
-        json!({ "type": "scroll", "bottom": 0 })
+        json!({ "type": "plain", "bottom": 0 })
     } else {
         json!({ "show": false })
     }

@@ -135,7 +135,7 @@ impl Settings {
                     CheckboxList::make("carriers")
                         .label("合作快递")
                         .options(carriers)
-                        .columns(2u16)
+                        .columns(2)
                         .required(),
                 ),
             Schema::new().component(

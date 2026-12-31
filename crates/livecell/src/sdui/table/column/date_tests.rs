@@ -35,7 +35,10 @@ fn date_cells_keep_the_machine_value_and_delegate_the_human_text() {
         &DateColumn::make("created_at").placeholder("--"),
         json!({"created_at": null}),
     );
-    assert!(missing.contains(">--</td>"), "{missing}");
+    assert!(
+        missing.contains("<span class=\"kxed-cell-empty\">--</span>"),
+        "{missing}"
+    );
     assert!(!missing.contains("<time"), "{missing}");
 }
 

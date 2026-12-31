@@ -65,7 +65,7 @@ describe('fly-tenant 用户页与成员页', () => {
     const { page, close } = await signIn(browser, 'alice')
     try {
       await page.goto(`${BASE}/t/acme/members`)
-      await page.getByRole('heading', { name: 'Members' }).waitFor()
+      await page.getByRole('heading', { name: 'Members', exact: true }).waitFor()
       await page.getByText('alice (you)').waitFor()
       await expectAccessible(page)
       const row = page.getByRole('row').filter({ hasText: 'bob' })
@@ -91,7 +91,7 @@ describe('fly-tenant 用户页与成员页', () => {
       await page.goto(`${BASE}/t/ops/orders`)
       await page.getByRole('heading', { name: 'Access denied' }).waitFor()
       await page.goto(`${BASE}/t/ops/users`)
-      await page.getByRole('heading', { name: 'Users' }).waitFor()
+      await page.getByRole('heading', { name: 'Users', exact: true }).waitFor()
       await page.getByText('olivia (you)').waitFor()
       await expectAccessible(page)
       const disable = await rowAction(page, 'bob', 'Disable')

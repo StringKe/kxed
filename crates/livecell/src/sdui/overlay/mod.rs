@@ -15,6 +15,8 @@ pub use drawer::{DRAWER_FIELD_ROOT, Drawer, DrawerPlacement, DrawerToggle, drawe
 pub(crate) use drawer::{mark_open, write_state_input};
 pub use hover_card::HoverCard;
 pub use popconfirm::Popconfirm;
+#[cfg(feature = "fly")]
+pub(crate) use popconfirm::popconfirm_panel;
 pub use popover::Popover;
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{hashed_key, help_mark, tooltip_id};

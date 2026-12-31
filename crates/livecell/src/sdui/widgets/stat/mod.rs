@@ -1,4 +1,4 @@
-//! 指标卡：label/value 数字块，可选前后缀、精度、金额、趋势、描述、图标、语义色、迷你图（折线、面积、柱、进度条）、页脚、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
+//! 指标卡：label/value 数字块，可选前后缀、精度、金额、趋势、提醒标签、描述、图标、语义色、迷你图（折线、面积、柱、进度条）、页脚、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
 
 mod parts;
 mod value_row;
@@ -24,6 +24,7 @@ pub struct Stat {
     trend: Option<Closure<StatTrend>>,
     trend_inverse: bool,
     trend_label: Option<Closure<String>>,
+    badge: Option<(Closure<String>, Color)>,
     loading: Closure<bool>,
     loading_label: Closure<String>,
     visual: Option<Visual>,
@@ -74,6 +75,7 @@ impl Stat {
             trend: None,
             trend_inverse: false,
             trend_label: None,
+            badge: None,
             loading: Closure::value(false),
             loading_label: crate::sdui::i18n::msg("sdui-loading"),
             visual: None,
@@ -88,7 +90,7 @@ impl Stat {
         description(description: String) => Some;
         /// 装饰图标，接受内置 `Icon` 或自定义 `PreEscaped<String>`。图标是装饰，标签已经说明了数字含义。
         icon(icon: PreEscaped<String>) => Some;
-        /// 语义色。只收 `Color`，任意字符串不进 inline style。显式颜色优先于趋势色。
+        /// 语义色。只收 `Color`，任意字符串不进 inline style。显式颜色优先于趋势色。基础外观下数值与迷你图跟着它走；后台外壳里只给图标块与迷你图着色（缺省主色），数值保持正文色。
         color(color: Color) => Some;
         prefix(prefix: String) => Some;
         suffix(suffix: String) => Some;
@@ -124,9 +126,15 @@ impl Stat {
         self
     }
 
-    /// 趋势方向。没有显式 `color` 时上升取成功色、下降取危险色。
+    /// 趋势方向：上升成功色、下降危险色、持平灰色。带 `trend_label` 时在数值下方显示涨跌标签，不带时数值旁只画箭头。缺数据或加载中不显示。
     pub fn trend(mut self, trend: impl IntoClosure<StatTrend>) -> Self {
         self.trend = Some(trend.into_closure());
+        self
+    }
+
+    /// 需要注意的提醒标签（如 `需处理`），排在说明前；`label` 返回空串时不显示，按条件提醒写闭包即可。
+    pub fn badge(mut self, label: impl IntoClosure<String>, color: Color) -> Self {
+        self.badge = Some((label.into_closure(), color));
         self
     }
 
@@ -137,7 +145,7 @@ impl Stat {
     }
 
     closure_builders! {
-        /// 趋势的对比文字（例如「较上周 +12%」），在数值下方单独一行显示，三角与文字取趋势色，数值保持正文色；不设时趋势只是数值旁的三角，读屏念 `Up`、`Down` 或 `No change`，整块指标取趋势色。
+        /// 涨跌标签里的文字（例如 `12.1%`），对比口径写在 `description`。读屏总是先念 `Up`、`Down` 或 `No change`。
         trend_label(label: String) => Some;
         /// 加载中：数值换成占位骨架，数字块带 `aria-busy`。
         loading(loading: bool);
@@ -204,56 +212,72 @@ impl Stat {
     }
 
     fn render_as(&self, ctx: &ClosureCtx<'_>, loading: bool, sink: &mut RenderSink<'_>) {
-        let trend = self.trend.as_ref().map(|trend| trend.get(ctx));
-        // 显示出来的对比文字自带趋势色，数字保持正文色。
-        let compare = self.trend_label.is_some() && trend.is_some();
-        let color = match (&self.color, trend) {
-            (Some(color), _) => Some(color.get(ctx)),
-            (None, Some(_)) if compare => None,
-            (None, Some(trend)) => Some(trend.color(self.trend_inverse)),
-            (None, None) => None,
-        };
-        let stat_class = ElementKind::STAT.default_classes();
+        let row = (!loading).then(|| self.value_row(ctx));
+        let missing = row.as_ref().is_some_and(value_row::ValueRow::is_missing);
+        // 缺数据或加载中没有可比的读数，不显示涨跌标签。
+        let trend = self
+            .trend
+            .as_ref()
+            .filter(|_| !loading && !missing)
+            .map(|trend| trend.get(ctx));
+        let badge = self
+            .badge
+            .as_ref()
+            .filter(|_| !loading)
+            .map(|(label, color)| (label.get(ctx), *color))
+            .filter(|(label, _)| !label.is_empty());
+        let mut stat_class = ElementKind::STAT.default_classes().to_string();
+        if row.as_ref().is_some_and(value_row::ValueRow::is_wide) {
+            stat_class.push_str(" kxed-stat-wide");
+        }
+        let stat_class = stat_class.as_str();
+        let label = self.label.get(ctx);
+        let label = label.as_str();
         let label_class = ElementKind::STAT_LABEL.default_classes();
-        let desc_class = ElementKind::STAT_DESCRIPTION.default_classes();
         let icon_class = ElementKind::STAT_ICON.default_classes();
-        // 颜色写在卡片上，数字与 sparkline 走 currentcolor 继承，标签与描述在 CSS 里已固定为 muted。
-        let style = color.map(|color| format!("color:{}", color.text_var()));
+        // 带文字的涨跌标签自带颜色；不带文字时箭头排在数值旁。
+        let compare = trend.filter(|_| self.trend_label.is_some());
+        let mark = trend
+            .filter(|_| self.trend_label.is_none())
+            .map(|trend| self.trend_mark(ctx, trend));
+        // `color` 是基础外观给数值与迷你图的着色；后台外壳里数值保持正文色，只有显式语义色经变量给图标块与迷你图。
+        let style = match (&self.color, trend) {
+            (Some(color), _) => {
+                let var = color.get(ctx).text_var();
+                Some(format!("color:{var};--kxed-stat-accent:{var}"))
+            }
+            (None, Some(trend)) if compare.is_none() => Some(format!(
+                "color:{}",
+                trend.color(self.trend_inverse).text_var()
+            )),
+            (None, _) => None,
+        };
         let aria_busy = loading.then_some("true");
         let description = self.description.as_ref().map(|d| d.get(ctx));
-        let desc_ref = description.as_deref();
         let icon = self.icon.as_ref().map(|i| i.get(ctx));
         let icon_ref = icon.as_ref();
 
         let label_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            self.write_label(ctx, s);
+            self.write_label(ctx, label, s);
         });
         let main_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-            if loading {
-                self.write_skeleton(ctx, s);
-            } else {
-                self.write_value_row(ctx, trend.filter(|_| !compare), s);
+            match &row {
+                Some(row) => row.write(mark.as_ref(), s),
+                None => self.write_skeleton(ctx, s),
             }
-            if let (Some(trend), Some(label), false) =
-                (trend.filter(|_| compare), &self.trend_label, loading)
-            {
-                self.write_compare(trend, &label.get(ctx), s);
-            }
+            self.write_meta(ctx, compare, badge.clone(), description.as_deref(), s);
             if !loading {
-                self.write_foot(ctx, s);
+                self.write_foot(ctx, missing, s);
             }
         });
 
         sink.render(crate::view! {
             <div class={stat_class} style={style.as_deref()} aria-busy={aria_busy}>
-                <span class={label_class}>{&label_body}</span>
-                {&main_body}
-                @if let Some(description) = desc_ref {
-                    <span class={desc_class}>{description}</span>
-                }
+                <span class={label_class} title={label}>{&label_body}</span>
                 @if let Some(icon) = icon_ref {
                     <span class={icon_class} aria-hidden="true">{icon}</span>
                 }
+                {&main_body}
             </div>
         });
         push_style(sink, super::chrome_style());
