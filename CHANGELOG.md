@@ -918,6 +918,7 @@
 
 ### 变更
 
+- **`MeshScopeError` 加 `#[non_exhaustive]`（`kxed-plugins`：`mesh`），破坏性变更**。应用里对它的 `match` 要带通配分支。
 - **内置删除被拒绝时原因留在弹窗里（`kxed-livecell`：`fly::resource`、`sdui::actions`）**。列表、详情与编辑页的删除遇到冲突、无权、输入不合格或结果未确认时，弹窗不关，原因写在弹窗里，不再弹通知。系统故障与记录已不存在的处理不变。所有弹窗的错误提示从标题下移到说明之后、正文之前。
 - **统计卡换新样式（`kxed-livecell`：`sdui::widgets`、`web`），破坏性变更**。
   - 所有页面：新增 `Stat::badge(label, color)` 提醒标签。缺数据显示 `-`（非有限数字原来显示 `—`），声明的趋势图画虚线。

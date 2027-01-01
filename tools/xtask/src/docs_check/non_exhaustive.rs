@@ -69,7 +69,11 @@ pub const EXEMPT: &[&str] = &[
     "WebhookEventKind",
 ];
 /// 字段全部公开却刻意不带属性的 `*Config`，按（文件路径、类型名、理由）登记；该文件里必须真有这样一个类型，理由不能为空。
-pub const CONFIG_EXEMPT: &[(&str, &str, &str)] = &[];
+pub const CONFIG_EXEMPT: &[(&str, &str, &str)] = &[(
+    "crates/plugins/src/livecell/fly/session/access/policies.rs",
+    "AppAccessPolicyConfig",
+    "策略生成函数的入参，不从配置加载；调用方用字面量逐项写明放行范围，新增字段时应当编译失败并重新确认",
+)];
 const ITEM: &str = "- ";
 const LOOKAHEAD: usize = 12;
 

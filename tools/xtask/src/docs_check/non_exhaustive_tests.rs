@@ -1,4 +1,4 @@
-use super::non_exhaustive::{EXEMPT, Marked, check, listed};
+use super::non_exhaustive::{CONFIG_EXEMPT, EXEMPT, Marked, check, listed};
 
 const PATH: &str = "plugins/demo/src/lib.rs";
 const SOURCE: &str = r#"
@@ -31,6 +31,9 @@ fn marked_with_exemptions(source: &str) -> Marked {
     marked.scan(PATH, source);
     for name in EXEMPT {
         marked.scan(PATH, &format!("#[non_exhaustive]\npub enum {name} {{}}\n"));
+    }
+    for (path, name, _) in CONFIG_EXEMPT {
+        marked.scan(path, &format!("pub struct {name} {{\n    pub a: u8,\n}}\n"));
     }
     marked
 }
@@ -130,7 +133,11 @@ fn exemptions_must_name_unlisted_marked_enums() {
     marked.scan(PATH, SOURCE);
     let text = design("`PushError`、`ResidentSettingsError`", "");
     let failures = check(&text, &marked);
-    assert_eq!(failures.len(), EXEMPT.len(), "{failures:?}");
+    assert_eq!(
+        failures.len(),
+        EXEMPT.len() + CONFIG_EXEMPT.len(),
+        "{failures:?}"
+    );
     assert!(
         failures
             .iter()

@@ -38,7 +38,7 @@
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
 - plugin（存储、认证与外呼）：`SiteMountError`、`DnsError`、`CloudFrontError`、`CloudFrontErrorKind`、`DnsVerdict`、`AwsSigV4Error`、`ObjectStoreError`、`TusError`、`AuditPipelineError`、`AuditTablesError`、`AuthError`、`AuthTablesError`、`AuthzTablesError`、`OAuthError`、`OAuthProviderError`、`OtpError`、`PasskeyConfigError`、`PasskeyStoreError`、`PasswordVerifyError`、`TotpError`、`CsrfError`、`CacheError`、`IdempotencyConflict`
-- plugin（设备与投递） `DeliveryError`、`DeliveryTablesError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`JsonRpcProtocolErrorKind`、`MailError`、`MeshError`、`NshError`、`NshPlatform`、`NshTablesError`、`WebSsrError`
+- plugin（设备与投递） `DeliveryError`、`DeliveryTablesError`、`DeviceLeaseError`、`DomainEventError`、`DrawError`、`LedgerError`、`LedgerTablesError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`JsonRpcProtocolErrorKind`、`MailError`、`MeshError`、`MeshScopeError`、`NshError`、`NshPlatform`、`NshTablesError`、`WebSsrError`
 - plugin（查询与报表） `RangeBound`、`ReliablePushTablesError`、`RestrictedMcpAuthError`、`RestrictedMcpIdentity`、`RestrictedMcpRequest`、`RollupError`、`SpreadsheetError`、`TiFlashOutcome`、`UnmarkedSourceWriteError`、`WebhookOutboxError`、`WebhookTablesError`、`WebhookTransportError`、`InboundWebhookError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SlotLeaseError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`SmsError`、`SmsDeliveryStatus`、`SmsReportOutcome`、`RollbackError`、`TimedTransactionError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`SettingsTablesError`、`StateMachineError`、`StoreError`、`ConsensusError`、`FlowError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），`AccountLifecycleEvent`，`SubmitRejection`、`SubmitRejectionKind`，`SseWriteError`，统一渲染钩子类型（`RenderHookSlot`、`HookScope`、`HookLayoutKind`、`HookResourcePageKind`、`HookAccountPageKind`、`HookPayload`、`DocumentHook`、`ShellHook`、`PageHook`、`ResourceHook`、`TableHook`、`FormHook`、`DashboardHook`、`AccountHook`、`OverlayHook`），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
@@ -58,7 +58,7 @@
 - `kxed-view-core` 响应式运行时内部错误 `RuntimeError`（封闭的 6 变体运行时约束错误，与 `kxed-livecell` 带 `#[non_exhaustive]` 的 `RuntimeError` 区分）
 - RFC 9110 单段 Range 解析错误 `RangeError`（封闭的 2 变体协议语义错误：`InvalidSyntax` 与 `Unsatisfiable`，静态文件与对象存储下载路径穷尽匹配区分 200 与 416）
 
-字段全部公开的 `pub struct *Config` 也必须带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造。这样新增配置键不会让下游编译失败。
+字段全部公开的 `pub struct *Config` 也必须带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造。这样新增配置键不会让下游编译失败。例外是 `app_access_policies` 的入参 `AppAccessPolicyConfig`：它不从配置加载，调用方用字面量逐项写明放行范围，新增字段时下游编译失败，以便重新确认授权。
 
 ### 3.1 Router
 

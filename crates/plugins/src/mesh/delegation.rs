@@ -108,6 +108,7 @@ pub struct MeshScope {
 
 /// [`MeshScope`] 解析或资源归属校验失败错误。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MeshScopeError {
     EmptyVerifiedPeer,
     UnknownOwnerApp(String),
