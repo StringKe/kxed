@@ -1,5 +1,5 @@
 use super::support::{Render, users};
-use crate::sdui::table::{Table, TextColumn, TextInputColumn};
+use crate::sdui::table::{FilterBar, Table, TextColumn, TextFilter, TextInputColumn};
 use crate::sdui::{ClosureCtx, RouteSkeleton, SchemaComponentExt};
 
 async fn render(build: impl FnOnce(Table) -> Table) -> String {
@@ -430,6 +430,34 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
     );
     assert!(settings.contains("field:$table.users.cols"), "{html}");
     assert!(!html[search..options].contains("data-kxed-density-select"));
+}
+
+/// 第一行起始侧有搜索时筛选排在操作之后，另占第二行；没有时排在操作之前，两者同一行。
+#[tokio::test]
+async fn filters_lead_the_toolbar_when_nothing_else_starts_its_first_row() {
+    for searchable in [true, false] {
+        let html = render(|table| {
+            let table = if searchable {
+                table.searchable()
+            } else {
+                table
+            };
+            table
+                .with_column_settings()
+                .filter_bar(FilterBar::new().basic(TextFilter::make("name").label("Name")))
+                .column(TextColumn::make("name"))
+        })
+        .await;
+        let at = |class: &str| {
+            html.find(class)
+                .unwrap_or_else(|| panic!("{class}: {html}"))
+        };
+        let (filters, options) = (
+            at("class=\"kxed-table-toolbar-filters\""),
+            at("class=\"kxed-table-toolbar-options\""),
+        );
+        assert_eq!(options < filters, searchable, "{html}");
+    }
 }
 
 #[tokio::test]

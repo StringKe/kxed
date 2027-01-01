@@ -133,3 +133,46 @@ it('标题下面接筛选行时，标题那一行与只有标题的标题带一�
     options,
   )
 })
+
+it('没有标题与搜索时筛选和操作同一行；筛选多了在自己那边折行，操作留在右上角', async () => {
+  const field = '<div class="kxed-field"><input class="kxed-input"></div>'
+  const bar = (id: string, count: number) =>
+    `<div class="kxed-table-toolbar" id="${id}"><div class="kxed-table-toolbar-filters"><div class="kxed-bar-filter"><div class="kxed-bar-filter-fields">${field.repeat(count)}</div></div></div><div class="kxed-table-toolbar-options"><button class="kxed-button">New</button></div></div>`
+  await within(
+    shell(bar('few', 2) + bar('many', 12), true),
+    async (page) => {
+      const read = (id: string) =>
+        page.evaluate((id) => {
+          const box = (selector: string) => window.element(`#${id} ${selector}`).getBoundingClientRect()
+          const tops = Array.from(document.querySelectorAll(`#${id} .kxed-field`)).map((node) => node.getBoundingClientRect().top)
+          const bar = window.element(`#${id}`)
+          const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)
+          return { rows: new Set(tops).size, offset: box('.kxed-button').top - tops[0], end: Math.round(end - box('.kxed-button').right), clear: box('.kxed-table-toolbar-filters').right <= box('.kxed-table-toolbar-options').left }
+        }, id)
+      const few = await read('few')
+      const many = await read('many')
+      expect(few).toMatchObject({ rows: 1, end: 0, clear: true })
+      expect(Math.abs(few.offset)).toBeLessThanOrEqual(4)
+      expect(many).toMatchObject({ end: 0, clear: true })
+      expect(many.rows).toBeGreaterThan(1)
+      expect(Math.abs(many.offset)).toBeLessThanOrEqual(4)
+    },
+    options,
+  )
+})
+
+it('仪表盘筛选分几行栅格写时，行距与栅格里的字段相同', async () => {
+  const row = (ids: string[]) => `<div class="kxed-grid" style="--kxed-cols:1">${ids.map((id) => `<div class="kxed-field" id="${id}"><input class="kxed-input"></div>`).join('')}</div>`
+  await within(
+    `<div class="kxed-fly"><section class="kxed-dashboard-filters"><div class="kxed-dashboard-filters-fields">${row(['a', 'b'])}${row(['c'])}</div></section></div>`,
+    async (page) => {
+      const gaps = await page.evaluate(() => {
+        const box = (id: string) => window.element(`#${id}`).getBoundingClientRect()
+        return [box('b').top - box('a').bottom, box('c').top - box('b').bottom]
+      })
+      expect(gaps[0]).toBeGreaterThan(0)
+      expect(gaps[1]).toBe(gaps[0])
+    },
+    { ...options, head: styles('layouts.css', 'layout.css', 'widget.css') },
+  )
+})

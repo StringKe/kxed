@@ -1,43 +1,12 @@
 @layer foundation, components, patterns, shell;
 
-/* 功能开关分组卡片：每个分类一张卡片，每个开关一张子卡片，名称与说明在左、开关靠右，底栏是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
+/* 功能开关页：分类与开关的外框由分节样式画，这里只排开关内部。名称与说明在左、开关靠右，下一行是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
 
 @layer components {
 .kxed-features-groups {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--kxed-space-4);
-}
-
-.kxed-features-group {
-  display: grid;
-  gap: var(--kxed-space-4);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-5);
-  background: var(--kxed-surface);
-}
-
-.kxed-features-group-title {
-  border-bottom: 1px solid var(--kxed-divider);
-  padding-bottom: var(--kxed-space-3);
-  color: var(--kxed-text);
-  font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-md);
-}
-
-.kxed-features-list {
-  display: grid;
-  gap: var(--kxed-space-3);
-}
-
-/* 每个开关是分组卡片里的一张描边子卡片。 */
-.kxed-features-item {
-  display: grid;
-  gap: var(--kxed-space-4);
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-md);
-  padding: var(--kxed-space-4);
 }
 
 .kxed-features-main {
@@ -145,8 +114,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-3);
-  border-top: 1px solid var(--kxed-divider);
-  padding-top: var(--kxed-space-4);
 }
 
 .kxed-features-rollout-note {
@@ -162,17 +129,16 @@
   color: var(--kxed-text);
 }
 
+/* 展开区留在同一张白面板里，用分隔线分组，不再套框。 */
 .kxed-features-scope-panel {
   display: grid;
-  gap: var(--kxed-space-3);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-3) var(--kxed-space-4) var(--kxed-space-4);
-  background: color-mix(in srgb, var(--kxed-default-hover) 60%, var(--kxed-surface));
+  gap: var(--kxed-space-4);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-4);
 }
 
 .kxed-features-scope-list {
   display: grid;
-  gap: var(--kxed-space-2);
 }
 
 .kxed-features-scope-row {
@@ -181,10 +147,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-2);
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-2) var(--kxed-space-3);
-  background: var(--kxed-surface);
+  border-bottom: 1px solid var(--kxed-divider);
+  padding-block: var(--kxed-space-2);
 }
 
 .kxed-features-scope-row-info {
@@ -205,10 +169,6 @@
 .kxed-features-scope-form {
   display: grid;
   gap: var(--kxed-space-3);
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
-  background: var(--kxed-surface);
 }
 
 .kxed-features-scope-form-title {
@@ -239,16 +199,8 @@
 }
 
 @media (width < 36rem) {
-  .kxed-features-group {
-    padding: var(--kxed-space-4);
-  }
-
   .kxed-features-rollout-note {
     flex: 1 1 100%;
-  }
-
-  .kxed-features-scope-form {
-    padding: var(--kxed-space-3);
   }
 
   .kxed-features-scope-row {

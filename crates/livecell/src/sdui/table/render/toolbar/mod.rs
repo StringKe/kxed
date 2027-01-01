@@ -1,4 +1,4 @@
-//! 标题带：起始侧是标题或占标题位置的页签，末尾侧依次是全局搜索、产品动作、分组、密度与列设置；两者都没有时搜索靠起始侧。筛选与「已生效筛选」标签排在第二行。
+//! 标题带：起始侧是标题或占标题位置的页签，末尾侧依次是全局搜索、产品动作、分组、密度与列设置；两者都没有时搜索靠起始侧。筛选与「已生效筛选」标签排在第二行；第一行只有末尾侧的操作时，筛选排在同一行的起始侧。
 //! 列表页的标题带里有筛选行时，搜索框移到第二行开头。
 //! 每页条数随分页条渲染。选中之后的批量动作在独立的 `ActionBar` 里；查询表单是标题带的兄弟节点，整行铺开。
 
@@ -21,7 +21,7 @@ pub(super) use controls::per_page_select;
 /// 一段已渲染的内容与它登记的资源。
 type Part = (String, kxed_view::Assets);
 
-/// 标题带，`with_filters` 为真时筛选排在它的第二行。
+/// 标题带，`with_filters` 为真时筛选也在这条带子里。
 pub(super) fn render(frame: &Frame<'_>, with_filters: bool, sink: &mut RenderSink<'_>) {
     let table = frame.table;
     let search = render_with_assets(|s| {
@@ -83,6 +83,11 @@ pub(super) fn render(frame: &Frame<'_>, with_filters: bool, sink: &mut RenderSin
         .heading
         .as_deref()
         .map(|heading| (heading, table.view.heading_badge.as_deref()));
+    // 起始侧空着时筛选行排到操作之前，两者同一行；焦点顺序跟着画面走。
+    let first = parts.iter().find(|(_, (html, _))| !html.is_empty());
+    if heading.is_none() && first.is_some_and(|(class, _)| *class == "kxed-table-toolbar-options") {
+        parts.rotate_right(1);
+    }
     bar(frame, heading, &parts, sink);
 }
 

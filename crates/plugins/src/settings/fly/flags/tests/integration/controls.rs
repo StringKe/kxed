@@ -196,11 +196,13 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
         .unwrap();
     let html = mounted.html.as_str();
 
-    // 分组卡片结构：不渲染表格，也不产生 .kxed-resource-form 缩窄页面
-    assert!(html.contains("kxed-features-group"), "{html}");
+    // 分类与开关都是分节，由后台画成灰底区块与白面板；不渲染表格，也不产生 .kxed-resource-form 缩窄页面
+    assert!(
+        html.contains("class=\"kxed-section kxed-features-group\" data-kxed-surface=\"auto\""),
+        "{html}"
+    );
     assert!(!html.contains("kxed-table"), "{html}");
     assert!(!html.contains("kxed-resource-form"), "{html}");
-    assert!(!html.contains("kxed-section"), "{html}");
 
     // 元数据渲染与无元数据回退
     let billing_row = row_slice(html, "billing-v2");

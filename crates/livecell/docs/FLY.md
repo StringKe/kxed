@@ -1742,7 +1742,7 @@ let csv = tz.scope(async { build_csv().await }).await;
   - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方显示关联子表。只有一张时标题带写表格图标与声明的名称；多张时标题带里是页签，切到才加载。支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标。
   - 子表自己的表格不再出标题。新建、回收站切换和全部 Page 动作放在表格工具条右侧，超过 3 个时收进「More」。用 `configured` 写了 `ListPage::subheading` 时才渲染页头。
   - 用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的子表，默认动作留在页头，覆写照常作用于它们。
-  - 子表没有搜索、筛选、动作和[列设置](SDUI-TABLES.md#工具栏和列)时，表格上方不留空行。单张子表的工具条只有动作或列设置时，与标题同一行；多张子表只有列设置时，与页签同一行。
+  - 子表没有搜索、筛选、动作和[列设置](SDUI-TABLES.md#工具栏和列)时，表格上方不留空行。单张子表的工具条只有动作或列设置时，与标题同一行；多张子表只有列设置时，与页签同一行。没有搜索时，筛选与动作、列设置同一行，筛选在左。
   - `EmbeddedRelation` 对子列表调用 `ListPage::with_embedded_namespace(slug)`，避免多个 Tab 或父子页互相收到对方的事件。子表动作的方法名是 `fly_action:<slug>:<action>`，表单 key 是 `fly-action:<slug>:<action>[:<id>]`，行内删除是 `fly_delete:<slug>`。
   - 表格同步、清除筛选及跳转链接都保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）。
 - **归属校验**

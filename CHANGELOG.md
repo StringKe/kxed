@@ -1726,6 +1726,9 @@
 
 ### 修复
 
+- **没有标题与搜索的表格，筛选和操作排在同一行（`kxed-livecell`：`sdui`、`web`）**。此前动作与列设置独占第一行，左边整行空着，详情页的关联子表最明显。现在筛选在左、操作在右，键盘与读屏顺序同步改为先筛选后操作；手机上不变。见[筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器)。
+- **仪表盘筛选分几行写时有行距（`kxed-livecell`：`web`）**。`filters_schema` 顶层放多个 `Grid` 或字段时，行距与同一个 `Grid` 里的字段相同，此前下一行的标签贴着上一行的输入框。
+- **功能开关页改用后台的灰底区块（`kxed-plugins`：`settings`）**。每个分类是一块灰底区块，每个开关是其中一张白面板，不再卡片套卡片，范围覆写展开区改用分隔线。样式类 `kxed-features-group-title`、`kxed-features-list` 已删除。
 - **等宽列的说明文字用正文字体（`kxed-livecell`：`web`）**。`TextColumn::monospace()` 只作用于主值；要让说明文字也等宽用 `description_monospace()`。
 - **操作日志授权记录的对比表显示对象姓名（`kxed-livecell`：`fly`）**。复用记录标识的解析结果，不增加查询；`audit_change_view` 多收一个 `names` 参数。
 - **带问号的字段标签不再高 1px（`kxed-livecell`：`web`）**。两列表单里，同一行一列有问号说明、一列没有时，两个输入框现在对齐。

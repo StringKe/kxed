@@ -15,7 +15,11 @@
     padding: var(--kxed-space-4);
     background: var(--kxed-surface);
   }
+  /* 筛选 schema 顶层可以放几行栅格，行距与栅格里的字段相同。 */
   .kxed-dashboard-filters-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kxed-form-row-gap);
     min-width: 0;
   }
   .kxed-dashboard-filters-actions {

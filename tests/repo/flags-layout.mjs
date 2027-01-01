@@ -3,11 +3,11 @@ import { readFileSync } from 'node:fs'
 import { launchBrowser, openPage } from '../../crates/livecell/web/tests/support/real-browser.ts'
 
 const source = path => readFileSync(new URL('../../crates/' + path, import.meta.url), 'utf8')
-const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'buttons', 'tables', 'table-view'].map(name =>
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'layouts', 'surface', 'buttons', 'tables', 'block', 'table-view'].map(name =>
   source('livecell/assets/' + name + '.css'),
 )
 styles.push(source('plugins/src/settings/fly/flags/features.css'))
-const body = readFileSync(0, 'utf8')
+const body = '<div class="kxed-fly">' + readFileSync(0, 'utf8') + '</div>'
 const browser = await launchBrowser()
 try {
   const opened = await openPage(browser, body, { head: '<style>' + styles.join('\n') + '</style>' })
@@ -40,17 +40,19 @@ try {
             const toggle = rect(row.querySelector('[role="switch"]'))
             return [rect(row).right - toggle.right, identity.left - rect(row).left, toggle.left - identity.right]
           }),
-          titles: [...document.querySelectorAll('.kxed-features-group-title')].map(title => {
-            const style = getComputedStyle(title)
-            return style.borderBottomStyle + ' ' + style.borderBottomWidth
-          }),
+          groups: [...document.querySelectorAll('.kxed-features-group')].map(box => getComputedStyle(box).borderTopWidth),
+          items: [...document.querySelectorAll('.kxed-features-item')].map(box => getComputedStyle(box).borderTopWidth),
+          filled: new Set([...document.querySelectorAll('.kxed-features-group, .kxed-features-item')].map(box => getComputedStyle(box).backgroundColor)).size,
         }
       })
       assert.equal(placed.rows.length, 5)
       for (const [end, start, between] of placed.rows) {
         assert.ok(Math.abs(end) <= 1 && Math.abs(start) <= 1 && between >= 0, JSON.stringify({ width, placed }))
       }
-      assert.deepEqual(placed.titles, ['solid 1px', 'solid 1px', 'solid 1px'])
+      // 分类是灰底区块，不描边；开关是其中的白面板，只有这一层描边。
+      assert.deepEqual(placed.groups, Array(3).fill('0px'))
+      assert.deepEqual(placed.items, Array(5).fill('1px'))
+      assert.equal(placed.filled, 2)
     }
     for (const width of [320, 375, 430, 540, 639, 640]) {
       await page.setViewportSize({ width, height: 800 })

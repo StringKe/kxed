@@ -1,4 +1,4 @@
-//! 功能开关管理页的 SDUI 渲染：按分类分组的卡片列表，每个开关的子卡片、生效态和范围覆写入口见 `row`。
+//! 功能开关管理页的 SDUI 渲染：每个分类是一个分节，用 `Section` 的类名取得后台的灰底区块外观；每个开关是其中一张白面板，生效态和范围覆写入口见 `row`。
 
 use super::row::render_feature;
 use super::{FeatureSummary, FeaturesPage};
@@ -107,9 +107,11 @@ fn render_groups<'a>(ctx: RenderCtx<'a>, page: &'a FeaturesPage) -> impl View + 
     kxed_view::view! {
         <div class="kxed-features-groups">
             @for group in &groups key=group.title.as_str() {
-                <section class="kxed-features-group">
-                    <h2 class="kxed-features-group-title">{group.title.as_str()}</h2>
-                    <div class="kxed-features-list">
+                <section class="kxed-section kxed-features-group" data-kxed-surface="auto">
+                    <div class="kxed-section-header">
+                        <h2>{group.title.as_str()}</h2>
+                    </div>
+                    <div class="kxed-section-body">
                         @for item in &group.items key=item.name.as_str() {
                             {render_feature(ctx, page, item)}
                         }

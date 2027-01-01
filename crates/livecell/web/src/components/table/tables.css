@@ -122,6 +122,18 @@
     flex: 1 1 100%;
   }
 
+  /* 第一行没有标题、页签与搜索时，筛选与末尾侧的操作同一行：筛选占剩余宽度并在自己那半边折行，窄到 20rem 以下操作才换行。 */
+  @media (width >= 36rem) {
+    .kxed-table-toolbar-filters:first-child:not(:only-child) {
+      flex: 1 1 0;
+      min-width: min(20rem, 100%);
+
+      & + .kxed-table-toolbar-options {
+        align-self: flex-start;
+      }
+    }
+  }
+
   /* 占标题位置的页签：宽屏与搜索、操作同一行，放不下时先压窄页签条；窄屏独占第一行。 */
   .kxed-table-toolbar-tabs {
     flex: 1 1 auto;
