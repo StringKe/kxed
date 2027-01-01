@@ -234037,7 +234037,7 @@
                   "fontSize": "$kxed-font-size-sm",
                   "fontWeight": "$kxed-font-weight-regular",
                   "lineHeight": "$kxed-line-height-sm",
-                  "content": "功能开关按分组列卡片，拨动即生效。",
+                  "content": "每个分类是一块灰底区块，每个开关是其中一张白面板，拨动即生效。",
                   "textGrowth": "fixed-width"
                 }
               ]
@@ -234047,7 +234047,7 @@
               "id": "KZYYj",
               "name": "screen",
               "width": "fill_container",
-              "height": 1050,
+              "height": 908,
               "fill": "$kxed-canvas",
               "layout": "vertical",
               "clip": true,
@@ -234198,7 +234198,7 @@
                           "enabled": false
                         },
                         "w4Eok": {
-                          "content": "查看已声明的功能开关；开关立即生效，可按全局强制开启、关闭，或恢复默认放量。",
+                          "content": "查看已声明的功能开关，管理全局或指定范围的覆写。改动立即生效。",
                           "textGrowth": "fixed-width",
                           "width": "fill_container"
                         },
@@ -234216,40 +234216,40 @@
                       "name": "Group 归因与风控",
                       "width": "fill_container",
                       "stroke": "$kxed-border",
-                      "strokeWidth": 1,
                       "strokeAlignment": "inner",
-                      "fill": "$kxed-surface",
-                      "cornerRadius": "$kxed-radius",
+                      "fill": "$kxed-block-bg",
+                      "cornerRadius": "$kxed-block-radius",
                       "layout": "vertical",
-                      "gap": "$kxed-space-4",
-                      "padding": "$kxed-space-4",
+                      "padding": [
+                        0,
+                        "$kxed-block-inset",
+                        "$kxed-block-inset",
+                        "$kxed-block-inset"
+                      ],
                       "children": [
                         {
                           "type": "frame",
                           "id": "TaVaa",
                           "name": "Group Head",
                           "width": "fill_container",
+                          "height": 44,
                           "stroke": "$kxed-divider",
-                          "strokeWidth": {
-                            "bottom": 1
-                          },
                           "strokeAlignment": "inner",
                           "padding": [
-                            0,
-                            0,
-                            "$kxed-space-3",
-                            0
+                            "$kxed-space-2",
+                            "$kxed-space-4"
                           ],
+                          "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
                               "id": "gAHoK",
                               "name": "Group Title",
-                              "fill": "$kxed-text",
+                              "fill": "$kxed-bright",
                               "fontFamily": "$kxed-font",
-                              "fontSize": "$kxed-font-size-md",
+                              "fontSize": "$kxed-font-size-sm",
                               "fontWeight": "$kxed-font-weight-medium",
-                              "lineHeight": "$kxed-line-height-md",
+                              "lineHeight": "$kxed-line-height-sm",
                               "content": "归因与风控"
                             }
                           ]
@@ -234260,7 +234260,7 @@
                           "name": "Feature List",
                           "width": "fill_container",
                           "layout": "vertical",
-                          "gap": "$kxed-space-3",
+                          "gap": "$kxed-block-inset",
                           "children": [
                             {
                               "type": "frame",
@@ -234270,9 +234270,10 @@
                               "stroke": "$kxed-divider",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
+                              "fill": "$kxed-surface",
                               "cornerRadius": "$kxed-radius-md",
                               "layout": "vertical",
-                              "gap": "$kxed-space-4",
+                              "gap": "$kxed-space-3",
                               "padding": "$kxed-space-4",
                               "children": [
                                 {
@@ -234364,18 +234365,9 @@
                                   "name": "Rollout",
                                   "width": "fill_container",
                                   "stroke": "$kxed-divider",
-                                  "strokeWidth": {
-                                    "top": 1
-                                  },
                                   "strokeAlignment": "inner",
                                   "layout": "vertical",
                                   "gap": "$kxed-space-3",
-                                  "padding": [
-                                    "$kxed-space-4",
-                                    0,
-                                    0,
-                                    0
-                                  ],
                                   "children": [
                                     {
                                       "id": "zIglq",
@@ -234401,7 +234393,7 @@
                                       "fontSize": "$kxed-font-size-xs",
                                       "fontWeight": "$kxed-font-weight-regular",
                                       "lineHeight": "$kxed-line-height-xs",
-                                      "content": "已全局强制覆盖"
+                                      "content": "已全局强制覆写"
                                     },
                                     {
                                       "type": "frame",
@@ -234460,9 +234452,10 @@
                               "stroke": "$kxed-divider",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
+                              "fill": "$kxed-surface",
                               "cornerRadius": "$kxed-radius-md",
                               "layout": "vertical",
-                              "gap": "$kxed-space-4",
+                              "gap": "$kxed-space-3",
                               "padding": "$kxed-space-4",
                               "children": [
                                 {
@@ -234554,18 +234547,9 @@
                                   "name": "Rollout",
                                   "width": "fill_container",
                                   "stroke": "$kxed-divider",
-                                  "strokeWidth": {
-                                    "top": 1
-                                  },
                                   "strokeAlignment": "inner",
                                   "layout": "vertical",
                                   "gap": "$kxed-space-3",
-                                  "padding": [
-                                    "$kxed-space-4",
-                                    0,
-                                    0,
-                                    0
-                                  ],
                                   "children": [
                                     {
                                       "id": "gHkpr",
@@ -234591,7 +234575,7 @@
                                       "fontSize": "$kxed-font-size-xs",
                                       "fontWeight": "$kxed-font-weight-regular",
                                       "lineHeight": "$kxed-line-height-xs",
-                                      "content": "已全局强制覆盖"
+                                      "content": "已全局强制覆写"
                                     },
                                     {
                                       "type": "frame",
@@ -234652,40 +234636,40 @@
                       "name": "Group 其他",
                       "width": "fill_container",
                       "stroke": "$kxed-border",
-                      "strokeWidth": 1,
                       "strokeAlignment": "inner",
-                      "fill": "$kxed-surface",
-                      "cornerRadius": "$kxed-radius",
+                      "fill": "$kxed-block-bg",
+                      "cornerRadius": "$kxed-block-radius",
                       "layout": "vertical",
-                      "gap": "$kxed-space-4",
-                      "padding": "$kxed-space-4",
+                      "padding": [
+                        0,
+                        "$kxed-block-inset",
+                        "$kxed-block-inset",
+                        "$kxed-block-inset"
+                      ],
                       "children": [
                         {
                           "type": "frame",
                           "id": "XfkFP",
                           "name": "Group Head",
                           "width": "fill_container",
+                          "height": 44,
                           "stroke": "$kxed-divider",
-                          "strokeWidth": {
-                            "bottom": 1
-                          },
                           "strokeAlignment": "inner",
                           "padding": [
-                            0,
-                            0,
-                            "$kxed-space-3",
-                            0
+                            "$kxed-space-2",
+                            "$kxed-space-4"
                           ],
+                          "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
                               "id": "KLYpu",
                               "name": "Group Title",
-                              "fill": "$kxed-text",
+                              "fill": "$kxed-bright",
                               "fontFamily": "$kxed-font",
-                              "fontSize": "$kxed-font-size-md",
+                              "fontSize": "$kxed-font-size-sm",
                               "fontWeight": "$kxed-font-weight-medium",
-                              "lineHeight": "$kxed-line-height-md",
+                              "lineHeight": "$kxed-line-height-sm",
                               "content": "其他"
                             }
                           ]
@@ -234696,7 +234680,7 @@
                           "name": "Feature List",
                           "width": "fill_container",
                           "layout": "vertical",
-                          "gap": "$kxed-space-3",
+                          "gap": "$kxed-block-inset",
                           "children": [
                             {
                               "type": "frame",
@@ -234706,9 +234690,10 @@
                               "stroke": "$kxed-divider",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
+                              "fill": "$kxed-surface",
                               "cornerRadius": "$kxed-radius-md",
                               "layout": "vertical",
-                              "gap": "$kxed-space-4",
+                              "gap": "$kxed-space-3",
                               "padding": "$kxed-space-4",
                               "children": [
                                 {
@@ -234800,18 +234785,9 @@
                                   "name": "Rollout",
                                   "width": "fill_container",
                                   "stroke": "$kxed-divider",
-                                  "strokeWidth": {
-                                    "top": 1
-                                  },
                                   "strokeAlignment": "inner",
                                   "layout": "vertical",
                                   "gap": "$kxed-space-3",
-                                  "padding": [
-                                    "$kxed-space-4",
-                                    0,
-                                    0,
-                                    0
-                                  ],
                                   "children": [
                                     {
                                       "id": "W7Vfv",
