@@ -44,7 +44,7 @@
       min-height: var(--kxed-block-header-height);
       padding: var(--kxed-space-2) var(--kxed-space-4);
 
-      > .kxed-widget-heading {
+      .kxed-widget-heading {
         font-size: var(--kxed-font-size-sm);
         line-height: var(--kxed-line-height-sm);
       }

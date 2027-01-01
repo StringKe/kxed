@@ -154,7 +154,7 @@ fn summary(trend: &[f64]) -> Widgets {
 }
 ```
 
-- **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、标题前的图标（`icon`）、说明、`extra`、`footer`、跨度与可见性。Fly 后台里外壳是[灰底区块](SDUI-LAYOUT.md#灰底区块)：标题带与页脚在灰底上，标题 14px、600 字重，正文是白面板，正文只有一张表时表格贴满面板。后台之外是白底描边卡片，标题 16px。`bare()` 去掉外壳的外框、底色与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
+- **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、标题前的图标（`icon`）、说明、`extra`、`footer`、跨度与可见性。`extra` 在标题行右侧，对着标题与说明整体上下居中，放不下时换到它们下方。Fly 后台里外壳是[灰底区块](SDUI-LAYOUT.md#灰底区块)：标题带与页脚在灰底上，标题 14px、600 字重，正文是白面板，正文只有一张表时表格贴满面板。后台之外是白底描边卡片，标题 16px。`bare()` 去掉外壳的外框、底色与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
 - **指标卡的两种外观** 下面几条写的是 Fly 后台的外观。后台之外是基础外观：图标在内容左侧，`color` 与不带文字的 `trend` 给数值上色，多币种各项之间没有竖线，窄卡不去掉图标，手机宽度也不固定两列。后台样式在哪里改见[后台外观层](SDUI-DESIGN.md#后台外观层)。
 - **`StatWidget` 与迷你图** `Stat` 排布指标名（一行截断，悬停看全文）、右上角图标块（`icon`）、30px 字重 700 的主数值（`prefix`/`suffix` 是 20px 单位）、说明行与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。柱图末根与折线末点用实色。`color` 只作用于图标块与迷你图，数值一律正文色。
 - **并排数字** 几个数字要放在同一块面板里时写 `StatWidget::make().divided()`，再放进一个 `Section`。Fly 后台里指标不画底色与边框，之间用竖线分隔，图标缩小排在指标名前，格子窄也保留；每格最窄 4.5rem，数字更长时格子跟着变宽，一行放不下就整格换行。指标名用 12px，可折行；整组都没有说明行与图表时，折行后各格数字仍在一条线上。

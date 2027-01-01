@@ -138,8 +138,8 @@ impl WidgetChrome {
             }
         });
         let extra_ref = &extra_content;
-        sink.render(crate::view! {
-            <div class={header_class}>
+        let titles = Lazy::new(|s: &mut RenderSink<'_>| {
+            s.render(crate::view! {
                 @if let Some(heading) = heading_ref {
                     <h2 class={heading_class}>
                         @if let Some(icon) = icon_ref {
@@ -150,6 +150,17 @@ impl WidgetChrome {
                 }
                 @if let Some(description) = desc_ref {
                     <p class={desc_class}>{description}</p>
+                }
+            });
+        });
+        // 标题与说明包成一列，extra 才能对着两行一起居中。
+        let stacked = desc_ref.is_some() && has_extra;
+        sink.render(crate::view! {
+            <div class={header_class}>
+                @if stacked {
+                    <div class="kxed-widget-titles">{&titles}</div>
+                } else {
+                    {&titles}
                 }
                 @if has_extra {
                     <div class="kxed-widget-extra">{extra_ref}</div>

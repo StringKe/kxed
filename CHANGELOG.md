@@ -1727,6 +1727,8 @@
 
 ### 修复
 
+- **关联子表的副标题与页签、表头左对齐（`kxed-livecell`：`web`）**。`EmbeddedRelation::configured` 里写了 `ListPage::subheading` 时，说明此前贴着灰底左边、下面空出一截，现在是标题带下面的一行，上下各留 8px。
+- **标题下有说明时，右侧内容上下居中（`kxed-livecell`：`sdui`、`web`）**。部件的 `extra` 与写了 `description_inline()` 的 `Section` 的 `header_actions` 此前只与标题那行对齐，现在对着标题与说明两行居中；部件太窄时 `extra` 换到说明下面。部件同时有说明与右侧内容时，标题和说明外面多一层 `.kxed-widget-titles`。
 - **点选分段控件后滑块不再偏上（`kxed-livecell`：`sdui`）**。此前第一次点击 `SegmentedControl`，选项整体上移 3px，滑块贴住底槽顶边，刷新页面才恢复。选项里的 radio 类名由 `kxed-segmented` 改为 `kxed-segmented-input`。
 - **没有标题与搜索的表格，筛选和操作排在同一行（`kxed-livecell`：`sdui`、`web`）**。此前动作与列设置独占第一行，左边整行空着，详情页的关联子表最明显。现在筛选在左、操作在右，键盘与读屏顺序同步改为先筛选后操作；手机上不变。见[筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器)。
 - **仪表盘筛选分几行写时有行距（`kxed-livecell`：`web`）**。`filters_schema` 顶层放多个 `Grid` 或字段时，行距与同一个 `Grid` 里的字段相同，此前下一行的标签贴着上一行的输入框。

@@ -106,6 +106,35 @@
     }
   }
 
+  /* 标题下还有一行说明时，右侧控件对着两行一起居中；手机上仍按上面的规则与标题同排。 */
+  @media (width >= 36rem) {
+    .kxed-section-header:has(> .kxed-section-title > .kxed-section-suffix):has(> .kxed-section-description) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      &:has(> .kxed-section-title > .kxed-section-icon) {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+      }
+      & > .kxed-section-title {
+        display: contents;
+
+        & > .kxed-section-icon {
+          align-self: center;
+        }
+        & > .kxed-section-suffix {
+          grid-row: 1 / span 2;
+          grid-column: -2 / -1;
+        }
+      }
+      & > .kxed-section-description {
+        grid-row: 2;
+        grid-column: 1 / -2;
+      }
+      & > .kxed-section-header-extra {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
   .kxed-section-description {
     color: var(--kxed-muted);
     font-size: var(--kxed-font-size-sm);

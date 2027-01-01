@@ -111,6 +111,31 @@ it('关联子表有标题带：单张写标题，多张放页签，只有操作�
   })
 })
 
+it('关联子表的副标题与标题、页签同列，是标题带下面的一行', async () => {
+  const note = '<header class="kxed-resource-page-header"><div class="kxed-resource-page-headings"><p class="kxed-resource-page-subheading"><span class="note">Pick a role per app</span></p></div></header>'
+  const noted = (html: string) => html.replace('<section class="kxed-resource-page">', `$&${note}`)
+  const cases = { one: noted(single('one')), many: noted(many('many')), tools: noted(many('tools', options())) }
+  await within(Object.values(cases).join(''), async (page) => {
+    const measured = await page.evaluate(
+      (ids) =>
+        Object.fromEntries(
+          ids.map((id) => {
+            const root = window.element(`#${id}`)
+            const outer = root.getBoundingClientRect()
+            const box = (selector: string) => window.element(selector, root).getBoundingClientRect()
+            const text = box('.kxed-resource-page-subheading')
+            const next = (root.querySelector('.kxed-table-toolbar') ?? window.element('.kxed-table-panel', root)).getBoundingClientRect()
+            return [id, { left: Math.round(box('.note').left - outer.left), above: Math.round(text.top - outer.top), below: Math.round(next.top - text.bottom) }]
+          }),
+        ),
+      Object.keys(cases),
+    )
+    // 44 是标题带的高度，说明上下各留 8px。
+    const row = { left: 20, above: 52, below: 8 }
+    expect(measured).toStrictEqual({ one: row, many: row, tools: row })
+  })
+})
+
 it('没有标题的表格把筛选页签放在标题带，位置与关联子表的页签一致，窄屏操作另起一行', async () => {
   const own = (id: string, extra = '', names = ['All', 'Pending']) =>
     `<div class="kxed-table-wrap" id="${id}"><div class="kxed-table-block"><div class="kxed-table-toolbar"><div class="kxed-table-toolbar-tabs">${strip(names)}</div>${extra}</div>

@@ -116,7 +116,10 @@
           align-items: baseline;
           justify-content: space-between;
 
-          > .kxed-widget-heading {
+          &:has(> .kxed-widget-extra) {
+            align-items: center;
+          }
+          .kxed-widget-heading {
             font-size: var(--kxed-font-size-sm);
             line-height: var(--kxed-line-height-sm);
           }
@@ -456,6 +459,21 @@
       font-size: var(--kxed-font-size-sm);
       font-weight: var(--kxed-font-weight-medium);
       line-height: var(--kxed-line-height-sm);
+    }
+
+    /* 子表写了副标题时，说明是标题带下面的一行：与标题、页签和表头同列，上下各留 8px，不用整页页头的间距。 */
+    & > .kxed-resource-page,
+    & > .kxed-tab-panel > .kxed-resource-page {
+      gap: 0;
+
+      & > .kxed-resource-page-header {
+        --kxed-muted: var(--kxed-muted-strong);
+        padding: var(--kxed-space-2) var(--kxed-space-4);
+
+        & > .kxed-resource-page-headings {
+          min-height: 0;
+        }
+      }
     }
   }
 

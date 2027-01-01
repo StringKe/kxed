@@ -118,6 +118,16 @@ fn the_extra_slot_sits_in_the_header_after_the_title_block() {
     assert!(bare.contains(
         "<div class=\"kxed-widget-header\"><div class=\"kxed-widget-extra\">Drill down</div></div>"
     ));
+    let described = strip_kx_anchors(
+        &ChartWidget::make(ChartKind::Line)
+            .heading("Revenue")
+            .description("Last 7 days")
+            .extra(SchemaNode::view("View details"))
+            .render_to_string(),
+    );
+    assert!(described.contains(
+        "<p class=\"kxed-widget-description\">Last 7 days</p></div><div class=\"kxed-widget-extra\">View details</div></div>"
+    ));
     let plain = ChartWidget::make(ChartKind::Line).render_to_string();
     assert!(!plain.contains("kxed-widget-header"));
 }

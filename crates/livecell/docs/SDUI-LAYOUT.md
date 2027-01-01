@@ -75,7 +75,7 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 `Section::without_heading()` 不渲染 `<h2>`，页签内容区里与页签同名的分节用它去掉重复标题；`description` 也为空时整个 header 一并省掉。折叠的 `<summary>` 是点击目标，`collapsible()` 与 `collapsed()` 时忽略该设置。折叠状态键仍按标题生成。
 
-`Section::icon(Icon::Activity)` 在标题前加一个装饰图标。`Section::header_actions(slot)` 把控件或动作放进标题带并靠行尾对齐，标题和问号留在行首，例如每种登录方式的启用开关。控件与正文字段一样进绑定、校验与提交面，放多个时传元组。开关不显示文字时写 `.label(..).hidden_label()`，读屏仍能读到名称。折叠分节的 `<summary>` 里不能放可交互控件，控件改排在正文最前面并独占一行。详情页的记录动作不用放进这个槽，写 [`ResourceAction::in_detail_section`](FLY.md#列表动作列自动桥接与折叠布局)。表单里分节正文默认两列，规则见[表单列数](SDUI-FORMS.md#表单列数)。
+`Section::icon(Icon::Activity)` 在标题前加一个装饰图标。`Section::header_actions(slot)` 把控件或动作放进标题带并靠行尾对齐，标题和问号留在行首，例如每种登录方式的启用开关。标题下有 `description_inline()` 的说明时，控件对着两行上下居中。控件与正文字段一样进绑定、校验与提交面，放多个时传元组。开关不显示文字时写 `.label(..).hidden_label()`，读屏仍能读到名称。折叠分节的 `<summary>` 里不能放可交互控件，控件改排在正文最前面并独占一行。详情页的记录动作不用放进这个槽，写 [`ResourceAction::in_detail_section`](FLY.md#列表动作列自动桥接与折叠布局)。表单里分节正文默认两列，规则见[表单列数](SDUI-FORMS.md#表单列数)。
 
 `Section::heading_badge(Badge)` 在标题文字后放徽标，例如「共 3 条」或状态。`Badge::make` 与 `color` 都能接按记录计算的闭包，文字为空时不画。放不下时徽标随标题换行，读屏能读到；折叠分节与仪表盘部件的加载、失败状态同样显示，`without_heading()` 时不显示。`Section::heading_note(闭包)` 在徽标后放同一行的次要色短注，例如「12-31 13:05 检查」，显隐与换行规则相同。
 

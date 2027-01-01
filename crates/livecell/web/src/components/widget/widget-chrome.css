@@ -83,25 +83,26 @@
     line-height: var(--kxed-line-height-sm);
   }
 
-  /* 标题行宽度不够时 extra 整体换到标题下方，标题不被挤成竖排；描述总在最后独占一行。 */
+  /* 右侧的 extra 对着标题与说明整体居中；宽度不够时 extra 换到它们下方，标题不被挤成竖排。 */
   .kxed-widget-header:has(> .kxed-widget-extra) {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
 
-    > .kxed-widget-heading {
+    > :is(.kxed-widget-heading, .kxed-widget-titles) {
       flex: 1 1 8rem;
     }
 
     > .kxed-widget-extra {
       flex-wrap: wrap;
-      order: 1;
     }
+  }
 
-    > .kxed-widget-description {
-      flex-basis: 100%;
-      order: 2;
-    }
+  .kxed-widget-titles {
+    display: grid;
+    row-gap: var(--kxed-space-1);
+    min-width: 0;
   }
 
   /* 更新时间是标题行右侧的次要文字，不占独立页脚。 */

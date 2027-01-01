@@ -109,6 +109,32 @@ it('外壳外的表格、指标卡与分节保持基础默认值，外壳内才�
   )
 })
 
+it('标题下还有说明时，右侧的链接与控件对着两行一起居中，放不下时换到下面', async () => {
+  const link = '<a class="kxed-link end" href="#">View all</a>'
+  const titles = '<div class="kxed-widget-titles"><h2 class="kxed-widget-heading">Recent changes</h2><p class="kxed-widget-description">Last 10 operations</p></div>'
+  const widget = (id: string) => `<section class="kxed-widget" id="${id}"><div class="kxed-widget-header">${titles}<div class="kxed-widget-extra">${link}</div></div><div class="kxed-widget-body">text</div></section>`
+  const icon = '<span class="kxed-section-icon" aria-hidden="true"><svg></svg></span>'
+  const described = (id: string, lead = '') =>
+    `<section class="kxed-section" id="${id}" data-kxed-surface="auto"><div class="kxed-section-header"><div class="kxed-section-title">${lead}<h2>Details</h2><div class="kxed-section-suffix">${link}</div></div><p class="kxed-section-description">One line of help</p></div><div class="kxed-section-body">text</div></section>`
+  const ids = ['widget', 'nested', 'section', 'iconed', 'narrow']
+  await within(`${widget('widget')}${section('host', widget('nested'))}${described('section')}${described('iconed', icon)}<div style="width: 180px">${widget('narrow')}</div>`, async (page) => {
+    const measured = await page.evaluate(
+      (ids) =>
+        Object.fromEntries(
+          ids.map((id) => {
+            const root = window.element(`#${id}`)
+            const box = (selector: string) => window.element(selector, root).getBoundingClientRect()
+            const [title, note, end] = [box('h2'), box('p'), box('.end')]
+            return [id, { off: Math.round(Math.abs((end.top + end.bottom) / 2 - (title.top + note.bottom) / 2)), stacked: note.top >= title.bottom, below: end.top >= note.bottom, right: end.left > title.left }]
+          }),
+        ),
+      ids,
+    )
+    const centered = { off: 0, stacked: true, below: false, right: true }
+    expect(measured).toMatchObject({ widget: centered, nested: centered, section: centered, iconed: centered, narrow: { stacked: true, below: true } })
+  })
+})
+
 it('分节里并排的图表各是一张白面板：间距与灰边 4、圆角 8，窄屏上下排', async () => {
   await within(trend('trend'), async (page) => {
     const measure = () =>
