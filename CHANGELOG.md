@@ -1726,6 +1726,7 @@
 
 ### 修复
 
+- **点选分段控件后滑块不再偏上（`kxed-livecell`：`sdui`）**。此前第一次点击 `SegmentedControl`，选项整体上移 3px，滑块贴住底槽顶边，刷新页面才恢复。选项里的 radio 类名由 `kxed-segmented` 改为 `kxed-segmented-input`。
 - **没有标题与搜索的表格，筛选和操作排在同一行（`kxed-livecell`：`sdui`、`web`）**。此前动作与列设置独占第一行，左边整行空着，详情页的关联子表最明显。现在筛选在左、操作在右，键盘与读屏顺序同步改为先筛选后操作；手机上不变。见[筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器)。
 - **仪表盘筛选分几行写时有行距（`kxed-livecell`：`web`）**。`filters_schema` 顶层放多个 `Grid` 或字段时，行距与同一个 `Grid` 里的字段相同，此前下一行的标签贴着上一行的输入框。
 - **功能开关页改用后台的灰底区块（`kxed-plugins`：`settings`）**。每个分类是一块灰底区块，每个开关是其中一张白面板，不再卡片套卡片，范围覆写展开区改用分隔线。样式类 `kxed-features-group-title`、`kxed-features-list` 已删除。

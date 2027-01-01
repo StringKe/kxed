@@ -41,6 +41,18 @@ fn renders_one_radio_per_option_inside_a_shared_label() {
 }
 
 #[test]
+fn hidden_radios_do_not_take_the_track_class() {
+    let html = render(&plan(), json!({}));
+    for value in ["basic", "pro", "enterprise"] {
+        let input = input_tag(&html, value);
+        assert!(
+            input.contains("class=\"kxed-segmented-input kxed-sr-only\""),
+            "{input}"
+        );
+    }
+}
+
+#[test]
 fn icons_are_hidden_from_assistive_technology() {
     let html = render(
         &SegmentedControl::make("view").options([

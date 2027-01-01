@@ -13,6 +13,8 @@ use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, Style, view};
 mod tests;
 
 const SEGMENTED: ElementKind = ElementKind::new("kxed-segmented");
+/// 字段类名落在每个隐藏的 radio 上，不能与底槽同名：底槽的高度会把 radio 撑出滚动区，点选时聚焦把整组选项滚歪。
+const SEGMENTED_INPUT: ElementKind = ElementKind::new("kxed-segmented-input");
 const SEGMENTED_ITEM: ElementKind = ElementKind::new("kxed-segmented-item");
 const SEGMENTED_ICON: ElementKind = ElementKind::new("kxed-segmented-icon");
 const SEGMENTED_FULL_WIDTH: ElementKind = ElementKind::new("kxed-segmented-full-width");
@@ -63,7 +65,7 @@ pub struct SegmentedControl {
 
 impl SegmentedControl {
     pub fn make(name: impl IntoClosure<String>) -> Self {
-        let mut field = Field::new(name, SEGMENTED);
+        let mut field = Field::new(name, SEGMENTED_INPUT);
         field.assets = std::mem::take(&mut field.assets).styles([segmented_style()]);
         Self {
             field,
