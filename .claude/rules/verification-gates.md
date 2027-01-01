@@ -7,7 +7,7 @@ description: kxed 门禁纪律、真实库轮次触发与证据词汇
 
 - 完整门禁入口为 `cargo xtask gate`，步骤见[本地门禁](../../CONTRIBUTING.md#本地门禁)与 `tools/xtask/src/gate/`。发布 crate 或改部署配置另跑 `cargo xtask release`。发版前在 Linux 跑 `cargo xtask reliability`。全量收尾跑 `cargo xtask verify-all`。
 - `cargo xtask ci-fast` 由远端 CI 执行，需要在本地复现时手动运行。遇到首个失败就停止。修复后从失败步骤继续，完整门禁用 `cargo xtask gate --from <step>`，复现 CI 用 `cargo xtask ci-fast --from <step>`，禁止从头重跑。
-- 复用根 `target/`。fuzz 和 loom 分别使用 `fuzz/target` 与 `target/loom`。推送钩子的编译和纯文档检查固定使用 `target/push-check` 与 `target/docs-check`，避开日常构建锁。不为临时实验或 worktree 另建 `CARGO_TARGET_DIR`，各工作区以自身 `Cargo.toml` 的 debug profile 为准（根工作区与 `clients/` 独立配置）。
+- 主检出复用根 `target/`；worktree 与临时编译另设 `CARGO_TARGET_DIR`，放外接盘。fuzz 和 loom 分别使用 `fuzz/target` 与 `target/loom`。推送钩子的编译和纯文档检查固定使用 `target/push-check` 与 `target/docs-check`，避开日常构建锁。各工作区以自身 `Cargo.toml` 的 debug profile 为准（根工作区与 `clients/` 独立配置）。
 - `advisory` 审计根锁、`fuzz/Cargo.lock` 与 `third_party/` 合成锁，漏洞、unsound 与 yanked 让步骤失败，unmaintained 只打印；严禁加 ignore；上游补丁版本有 advisory 时升级上游并删补丁。
 
 ## 额外触发
