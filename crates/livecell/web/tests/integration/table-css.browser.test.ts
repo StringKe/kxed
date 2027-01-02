@@ -56,6 +56,51 @@ it('基础表格的表头、正文与汇总共用密度，加载 Table 后保留
   })
 })
 
+it('可点行的悬停底色带主色，与灰底区块、选中行、选中且悬停的行两两不同，明暗都成立', async () => {
+  const row = (id: string, selected: boolean) => `<tr class="kxed-table-row" id="${id}" aria-selected="${selected}"><td class="kxed-table-cell"><a href="#" data-kxed-row-link>${id}</a></td></tr>`
+  const body = `<div id="block" style="background:var(--kxed-block-bg)"><table class="kxed-table"><tbody class="kxed-table-body">${row('plain', false)}${row('chosen', true)}</tbody></table></div>`
+  await within(body, [], async (page) => {
+    await page.addStyleTag({ content: '.kxed-table-row { transition: none !important }' })
+    for (const scheme of ['light', 'dark']) {
+      await page.evaluate((value) => document.documentElement.style.setProperty('color-scheme', value), scheme)
+      // 画到 canvas 上读像素，各种颜色写法归一成 rgb。
+      const color = (id: string) =>
+        page.locator(id).evaluate((el) => {
+          const context = window.defined(document.createElement('canvas').getContext('2d'))
+          context.fillStyle = getComputedStyle(el).backgroundColor
+          context.fillRect(0, 0, 1, 1)
+          return Array.from(context.getImageData(0, 0, 1, 1).data.subarray(0, 3))
+        })
+      await page.mouse.move(5, 500)
+      const [block, rest, selected] = [await color('#block'), await color('#plain'), await color('#chosen')]
+      await page.hover('#plain')
+      const hover = await color('#plain')
+      await page.hover('#chosen')
+      const both = await color('#chosen')
+      expect(new Set([block, rest, selected, hover, both].map(String)).size, scheme).toBe(5)
+      expect(hover[2] - hover[0], `${scheme} ${hover.join(' ')}`).toBeGreaterThan(20)
+    }
+  })
+})
+
+it('详情里单行取值的上下留白相等，横排竖排都成立', async () => {
+  const list = (id: string, look: string) => `<div id="${id}" style="width:600px;padding:16px"><dl class="kxed-infolist ${look}"><div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label">路径</dt><dd class="kxed-infolist-entry-value">承接站</dd></div></dl></div>`
+  await within(list('across', 'kxed-infolist-horizontal') + list('down', ''), ['infolist', 'descriptions'], async (page) => {
+    const gaps = await page.evaluate(() =>
+      ['across', 'down'].map((id) => {
+        const outer = window.element(`#${id}`).getBoundingClientRect()
+        const text = (selector: string) => {
+          const range = document.createRange()
+          range.selectNodeContents(window.element(`#${id} ${selector}`))
+          return range.getBoundingClientRect()
+        }
+        return Math.abs(text('dt').top - outer.top - (outer.bottom - text('dd').bottom))
+      }),
+    )
+    for (const gap of gaps) expect(gap).toBeLessThan(1.5)
+  })
+})
+
 it('外层容器赋的留白盖过密度档，赋的外框画到表格上', async () => {
   const table = `<div class="kxed-table-wrap"><div class="kxed-table-block"><div class="kxed-table-panel"><div class="kxed-table-scroll"><table class="kxed-table" data-density="middle">
       <thead class="kxed-table-head"><tr><th class="kxed-table-header-cell">客户</th></tr></thead>

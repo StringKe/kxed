@@ -1727,6 +1727,9 @@
 
 ### 修复
 
+- **详情条目上下居中（`kxed-livecell`：`web`）**。取值此前固定至少 26px 高，文字贴着上沿，单行条目在白面板里偏上。现在按一行字高排，行距仍是 12px，详情页因此略微变紧。
+- **表格行的悬停底色改为浅蓝（`kxed-livecell`：`web`）**。此前的浅灰与表格外面的灰底区块几乎一样。悬停、选中、选中且悬停现在是依次加深的三档主色，明暗两种配色都成立。按旧颜色做的截图要重做。见[交互状态](crates/livecell/docs/SDUI-DESIGN.md#交互状态)。
+- **分节和部件里的表格，列设置与动作并进标题带（`kxed-livecell`：`web`）**。正文只有一张表、工具条又只有动作或列设置时，不再单独占一行。例外情形见[灰底区块](crates/livecell/docs/SDUI-LAYOUT.md#灰底区块)。
 - **关联子表的副标题与页签、表头左对齐（`kxed-livecell`：`web`）**。`EmbeddedRelation::configured` 里写了 `ListPage::subheading` 时，说明此前贴着灰底左边、下面空出一截，现在是标题带下面的一行，上下各留 8px。
 - **标题下有说明时，右侧内容上下居中（`kxed-livecell`：`sdui`、`web`）**。部件的 `extra` 与写了 `description_inline()` 的 `Section` 的 `header_actions` 此前只与标题那行对齐，现在对着标题与说明两行居中；部件太窄时 `extra` 换到说明下面。部件同时有说明与右侧内容时，标题和说明外面多一层 `.kxed-widget-titles`。
 - **点选分段控件后滑块不再偏上（`kxed-livecell`：`sdui`）**。此前第一次点击 `SegmentedControl`，选项整体上移 3px，滑块贴住底槽顶边，刷新页面才恢复。选项里的 radio 类名由 `kxed-segmented` 改为 `kxed-segmented-input`。

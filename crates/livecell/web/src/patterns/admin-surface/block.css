@@ -509,6 +509,38 @@
     }
   }
 
+  /* 分节或部件的正文只有一张表、工具条又只有末尾侧的操作时，工具条并进标题带，对着标题与说明居中。标题带高度随说明折行变化，所以用锚点取位置；浏览器不支持锚点，或标题带右侧已有内容、分节可折叠时，工具条仍另占一行。 */
+  @supports (anchor-scope: --kxed-block-title) {
+    @media (width >= 36rem) {
+      :where(.kxed-fly)
+        :is(.kxed-section:not(.kxed-section-collapsible, :has(> .kxed-section-header :is(.kxed-section-suffix, .kxed-section-header-extra))), .kxed-widget:not(:has(> .kxed-widget-header > .kxed-widget-extra))):has(
+          > :is(.kxed-section-header, .kxed-widget-header) + :is(.kxed-section-body, .kxed-widget-body) > .kxed-table-wrap:only-child > .kxed-table-block:first-child > .kxed-table-toolbar > .kxed-table-toolbar-options:only-child
+        ) {
+        anchor-scope: --kxed-block-title;
+        position: relative;
+
+        & > :is(.kxed-section-header, .kxed-widget-header) {
+          anchor-name: --kxed-block-title;
+          min-height: var(--kxed-block-toolbar-height);
+          padding-inline-end: 50%;
+        }
+        /* 只有列设置键时宽度固定，标题让出这一格就够。 */
+        &:has(> * > .kxed-table-wrap > .kxed-table-block > .kxed-table-toolbar > .kxed-table-toolbar-options > .kxed-table-column-toggle:only-child) > :is(.kxed-section-header, .kxed-widget-header) {
+          padding-inline-end: calc(var(--kxed-control-height-sm) + var(--kxed-space-5));
+        }
+        & > * > .kxed-table-wrap > .kxed-table-block > .kxed-table-toolbar {
+          position: absolute;
+          inset-block: anchor(--kxed-block-title start) anchor(--kxed-block-title end);
+          inset-inline-end: anchor(--kxed-block-title end);
+          align-content: center;
+          max-width: 50%;
+          min-height: 0;
+          padding-block: 0;
+        }
+      }
+    }
+  }
+
   /* 跳转占位与本层的真实页面同尺寸，换成内容时不上下跳。 */
   :where(.kxed-fly) {
     & .kxed-sk-heading {

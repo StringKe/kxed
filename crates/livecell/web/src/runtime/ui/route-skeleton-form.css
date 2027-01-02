@@ -56,13 +56,9 @@
     margin-block-end: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-md) - 1) / 2 + var(--kxed-space-1));
   }
 
-  /* 只读条目的取值行按复制键与徽标的高度留位。 */
-  .kxed-infolist-entry > .kxed-sk-caption {
+  /* 只读条目的标签与取值各占一行字高。 */
+  .kxed-infolist-entry > :is(.kxed-sk-caption, .kxed-sk-line) {
     margin-block: calc(var(--kxed-font-size-sm) * (var(--kxed-line-height-sm) - 1) / 2);
-  }
-
-  .kxed-infolist-entry > .kxed-sk-line {
-    margin-block: calc((var(--kxed-control-height-compact-sm) - var(--kxed-font-size-sm)) / 2);
   }
 
   .kxed-sk-hint {

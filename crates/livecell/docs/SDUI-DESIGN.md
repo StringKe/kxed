@@ -247,7 +247,7 @@ Fly 后台的灰底区块、表格行高和指标卡样式是叠在基础组件�
 
 | 状态 | 规则 |
 |---|---|
-| hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
+| hover | default 与 outline 用 `--kxed-default-hover`。可点的表格行用 `--kxed-primary-light` 的 50%，选中行用 `--kxed-primary-light`，选中且悬停用 `--kxed-primary-light-hover`，三档依次加深，不与灰底区块混淆，过渡 `--kxed-duration-fast` |
 | active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级。其余可点控件与条目行见尺寸表说明 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 输入框类边框不变，换 `--kxed-disabled` 底色与 `--kxed-disabled-color` 字色，整体 opacity 0.6，`cursor: not-allowed`。勾选与开关另用 disabled 边框，不用透明度。按钮与图标按钮亮色没有边框，暗色下底色与卡片相同，用 `--kxed-disabled-border` 描边。分页键保留底色与描边，整体 opacity 0.4，暗色描边换 `--kxed-border-hover` |

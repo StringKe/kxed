@@ -109,6 +109,49 @@ it('外壳外的表格、指标卡与分节保持基础默认值，外壳内才�
   )
 })
 
+it('正文只有一张表且工具条只有末尾侧操作时，工具条并进标题带并居中；右侧已有内容或窄屏时另占一行', async () => {
+  const actions = columns.replace('<details', '<button type="button" class="kxed-button">New</button><details')
+  const note = '<p class="kxed-section-description">One line of help</p>'
+  const widget = (id: string, body: string) => `<section class="kxed-widget" id="${id}"><div class="kxed-widget-header"><h2 class="kxed-widget-heading">Stats</h2><p class="kxed-widget-description">${'Range and time zone '.repeat(12)}</p></div><div class="kxed-widget-body">${body}</div></section>`
+  const cases = {
+    columns: section('columns', table('t1', columns)),
+    actions: section('actions', table('t2', actions)),
+    described: section('described', table('t3', columns)).replace('</h2>', `</h2>${note}`),
+    widget: widget('widget', table('t4', columns)),
+    search: section('search', table('t5', search + columns)),
+    taken: section('taken', table('t6', columns)).replace('<h2>Details</h2>', '<div class="kxed-section-title"><h2>Details</h2><div class="kxed-section-suffix">On</div></div>'),
+  }
+  await within(Object.values(cases).join(''), async (page) => {
+    const read = () =>
+      page.evaluate(
+        (ids) =>
+          Object.fromEntries(
+            ids.map((id) => {
+              const root = window.element(`#${id}`)
+              const box = (selector: string) => window.element(selector, root).getBoundingClientRect()
+              const [outer, head, options, panel] = [root.getBoundingClientRect(), box(':scope > :first-child'), box('.kxed-table-toolbar-options'), box('.kxed-table-panel')]
+              const text = window.element('h2', root).getBoundingClientRect()
+              return [
+                id,
+                {
+                  merged: options.top >= head.top && options.bottom <= head.bottom,
+                  off: Math.round(Math.abs((options.top + options.bottom) / 2 - (head.top + head.bottom) / 2)),
+                  end: Math.round(outer.right - options.right),
+                  flush: Math.round(panel.top - head.bottom),
+                  clear: text.right <= options.left,
+                },
+              ]
+            }),
+          ),
+        Object.keys(cases),
+      )
+    const merged = { merged: true, off: 0, end: 16, flush: 0, clear: true }
+    expect(await read()).toMatchObject({ columns: merged, actions: merged, described: merged, widget: merged, search: { merged: false }, taken: { merged: false } })
+    await page.setViewportSize({ width: 500, height: 900 })
+    expect(await read()).toMatchObject({ columns: { merged: false }, widget: { merged: false } })
+  })
+})
+
 it('标题下还有说明时，右侧的链接与控件对着两行一起居中，放不下时换到下面', async () => {
   const link = '<a class="kxed-link end" href="#">View all</a>'
   const titles = '<div class="kxed-widget-titles"><h2 class="kxed-widget-heading">Recent changes</h2><p class="kxed-widget-description">Last 10 operations</p></div>'

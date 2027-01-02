@@ -68,8 +68,6 @@
     overflow-wrap: anywhere;
     /* inline 标签布局是 flex：anywhere 让值的最小宽度趋近 0，不给伸展就会被挤成逐字竖排。 */
     flex: 1 1 8rem;
-    /* 复制键与徽标比一行字高；统一取其高度，带控件的行与纯文字行等高。 */
-    min-height: var(--kxed-control-height-compact-sm);
 
     /* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
     &:has(> [data-kxed-copy-button]) {
