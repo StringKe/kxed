@@ -50,7 +50,7 @@ assert_eq!(start_of_utc_day_secs(86_400 + 123), 86_400);
 
 `SnowflakeId` 用非负 `i64` 存储。符号位固定为 0，后面依次是 41 位毫秒偏移、10 位节点编号和 12 位毫秒内序列。默认起点为 `2025-01-01T00:00:00Z`。单个生成器可保持递增，跨进程需要单独分配节点编号。
 
-1. 在首次调用 `next_id()` 或 `next_id_i64()` 前，用 `init_node_id(node_id)` 为每个并行进程指定唯一的 `0..=1023` 编号。未指定时按主机名和进程 ID 推导，可能发生碰撞。重复指定相同编号会成功，改成其他编号返回 `NodeIdAlreadyInitialized`。
+1. 在首次调用 `next_id()` 或 `next_id_i64()` 前，用 `init_node_id(node_id)` 为每个并行进程指定唯一的 `0..=1023` 编号。多实例部署可改用环境变量注入：`KXED_SNOWFLAKE_NODE_ID_BASE` 为作业独占的基址，`KXED_SNOWFLAKE_NODE_ID_OFFSET` 为实例序号（Nomad 可用 `${NOMAD_ALLOC_INDEX}`），节点编号取两者之和，基址与偏移非法或越界时在首次生成 ID 处报错。两者都未配置时按主机名和进程 ID 推导，可能发生碰撞。重复指定相同编号会成功，改成其他编号返回 `NodeIdAlreadyInitialized`。
 2. 需要隔离配置或测试时钟时，用 `SnowflakeConfig::new` 和 `SnowflakeGenerator::new` 或 `with_clock`。`try_next_id` 在时钟回拨超过容忍值（默认 5 毫秒）时返回 `ClockMovedBackwards`。`next_id` 改用逻辑时钟继续推进，因此 ID 中的时间可能与系统时刻有偏差。
 3. 以 `min_for_timestamp_ms` 和 `max_for_timestamp_ms` 构造包含指定毫秒的主键范围。自定义起点时改用对应的 `*_with_epoch` 版本。需要严格按业务发生时间筛选时仍保留独立时间字段。
 

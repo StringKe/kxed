@@ -1729,6 +1729,7 @@
 
 ### 修复
 
+- **雪花节点编号支持按部署作业与实例注入（`kxed-utils`：`id`）**。未显式调用 `init_node_id` 时优先读取 `KXED_SNOWFLAKE_NODE_ID_BASE` 与 `KXED_SNOWFLAKE_NODE_ID_OFFSET`，节点编号取两者之和；未配置时才回退到主机名与进程 ID 的哈希。此前同节点上主机名相同、PID 都为 1 的多个容器会推导出同一节点编号，同毫秒生成的雪花 ID 会相撞。见[统一 64 位时间有序数字 ID](crates/utils/README.md#统一-64-位时间有序数字-id-snowflakeid)。
 - **大型异步 Future 体积压至 8 KB 以下并启用 8 KB 门禁（`kxed`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`）**。拆分异步状态机热路径与互斥分支并按需 `Box::pin`，将跨 `.await` 的大栈数组缓冲改为堆分配，避免深调用栈下的栈拷贝开销与栈溢出风险。工作区默认启用 `clippy::large_futures`（`future-size-threshold = 8192`），`manifest-check` 校验各成员包继承工作区 lints，`code-shape` 禁止静默 `allow(clippy::large_futures)` 绕过。
 - **抽屉形态的动作弹窗会加载异步选项（`kxed-livecell`：`sdui`、`fly`）**。`Modal::slide_over()` 里的 `options_async`、`options_async_with` 与远程选项第一页此前一直是空的，编辑时已选值也显示不出名称。抽屉的开合现在与居中弹窗同用 `$ui:modal:<key>` 并立即回传，打开时取数、重挂后重取、提交成功后由服务端收起都走同一条路径。编辑后取消再打开，抽屉不再带着取消掉的输入。按 `$drawer.action-<key>` 读写开合的测试与脚本改用 `modal_open_field(key)`。见[确认弹窗](crates/livecell/docs/SDUI-FORMS.md#确认弹窗)。
 - **详情条目上下居中（`kxed-livecell`：`web`）**。取值此前固定至少 26px 高，文字贴着上沿，单行条目在白面板里偏上。现在按一行字高排，行距仍是 12px，详情页因此略微变紧。
