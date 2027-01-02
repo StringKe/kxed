@@ -158,7 +158,7 @@ Livecell 命令默认走 HTTP（`livecell.command_transport = "http"`），切�
 | 需求 | 账户插件入口 |
 | --- | --- |
 | 修改登录字段、说明与品牌 | `with_login_field`、`with_login_subheading`、`with_account_brand`。未覆盖品牌时继承所属面板的品牌及样式 |
-| 插入局部内容或替换页面 | `with_render_hook`、`with_render_hook_weighted`、`with_sync_render_hook`、`with_page_override` |
+| 插入局部内容或替换页面 | `with_render_hook`、`with_render_hook_weighted`、`with_sync_render_hook`、`with_page_override`；异步钩子回调中可直接调用 `ctx.form_card(key, form)` 绘制带当前页 CSRF 与语言的账户表单卡片（`key` 须在页面内唯一，见[账户钩子实现](../src/livecell/fly/customize.rs)） |
 | 开放注册、通行密钥或 API 令牌 | `with_registration`、`with_passkeys`、`with_api_tokens`。临时暂停签发用 `with_token_issuance_paused` 并提供原因 |
 | 指定外部登录页 | `with_external_login`。多个应用共享登录态时按下节配置单点登录 |
 
@@ -191,7 +191,7 @@ Livecell 命令默认走 HTTP（`livecell.command_transport = "http"`），切�
 
 ### 应用切换器和启动器
 
-1. 用 `with_accessible_apps` 登记 `AppLink` 候选项。运行中用 `set_registered_apps` 替换整组，或 `register_app` 追加一项。渲染时按 `Fly::App.Access` 检查当前用户的可见范围，目标应用仍需独立鉴权。
+1. 用 `with_accessible_apps` 登记 `AppLink` 候选项。运行中用 `set_registered_apps` 替换整组，或 `register_app` 追加一项。渲染时按 `Fly::App.Access` 检查当前用户的可见范围，目标应用仍需独立鉴权。构造 Cedar 策略时可用 `app_access_policies(&AppAccessPolicyConfig { .. })` 与 `scoped_app_admin_policies(app_slug)` 生成逐应用收敛规则，并在启动或测试期调用 `assert_no_wildcard_app_access` 拦截非超管角色的跨应用无资源约束通配放行，见[策略构造与校验](../src/livecell/fly/session/access/policies.rs)。
 2. 要提供独立启动器，用 `FlyAccounts::app_launcher_router` 挂载页面，再用 `with_app_launcher` 设置切换器中的入口地址。`AppLauncherConfig` 的路径默认是根路径，和已有首页冲突时通过 `with_path` 指定其他地址。启用 `strict_production_urls` 后只接受非回环的 HTTPS 目标。
 3. 多应用同步需同时开启 `livecell-fly` 与 `mesh`。用 `FlySwitcherHub` 和 `FlySwitcherSpoke` 分别调用 `register_on_app_state`，检查结果。总台可用 `with_allowed_peers` 限定可拉取和接收推送的子站。
 4. 总台调用 `publish_entries` 并发扇出到全部在线子站健康副本并返回 `SwitcherPublishReport`，子站用 `pull_once` 主动拉取，或 `spawn_sync_task` 周期核对。切换器使用 「fly.switcher.apps」 与 「fly.switcher.updated」，和[授权清单](AUTH-SYNC.md)分开同步。见[入口过滤与权限测试](../src/livecell/fly/tests/switcher_sync.rs)。

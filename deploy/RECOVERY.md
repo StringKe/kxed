@@ -32,7 +32,8 @@
 | 搜索同步 | `kxed_search_outbox`、`kxed_search_dead_letter`、`kxed_search_import_progress` | 丢失后要重建索引 |
 | 站内信与推送 | `kxed_notifications`、`kxed_notify_outbox`、`kxed_notify_dead_letter` | 包括待发送项与死信 |
 | SQL 认证 | 默认 `kxed_auth_records`、`kxed_auth_subjects` | 与账户、凭据和恢复码一起备份，恢复后检查撤销状态 |
-| Fly 账户 | [`AccountTables`](../crates/livecell/src/fly/seaorm/account/tables/mod.rs) 指定的用户、租户、成员、登录限制、恢复码五张表 | 表名由应用指定。自建 `AccountService` 按应用模型备份 |
+| 统一身份（`IdentityPlugin`） | `<前缀>_users`、`<前缀>_user_identities`、`<前缀>_user_credentials`、`<前缀>_user_sessions` 及应用扩展的 `<前缀>_user_profiles` | Fly 默认账户服务（`FlyIdentityService`）复用这四张表；表前缀按 `identity.table_prefix` 核对，详见[统一身份](../crates/plugins/docs/IDENTITY.md) |
+| 旧版 Fly 账户 | [`AccountTables`](../crates/livecell/src/fly/seaorm/account/tables/mod.rs) 指定的用户、租户、成员、登录限制、恢复码五张表 | 表名由应用指定。自建 `AccountService` 按应用模型备份 |
 | 会话与缓存 | SQL 默认使用 `kxed_session_records`，设备租约用 `kxed_session_leases`。Redis 依插件配置 | 允许用户重新登录与缓存冷启动时可以舍弃 |
 
 ### SQLite 在线快照

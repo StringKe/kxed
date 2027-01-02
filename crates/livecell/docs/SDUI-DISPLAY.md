@@ -66,7 +66,7 @@ fn json_view() -> impl View {
 
 ### 展示组件
 
-`Badge`、`Tag`、`Indicator`、`Divider`、`Code` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/web/src/components/data-display/data-display.css`；`Burger` 的样式独立在 `crates/livecell/web/src/components/burger/burger.css`。
+`Badge`、`Tag`、`Indicator`、`Divider`、`Code`、`QrCode` 与 `NumberFormatter` 是无状态纯展示组件，样式位于 `crates/livecell/web/src/components/data-display/data-display.css`；`Burger` 的样式独立在 `crates/livecell/web/src/components/burger/burger.css`。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -91,6 +91,7 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠 10px 圆点或 `value(n)` 数字，默认主色（超 `max` 99 显 `99+`，0 照常显示，`without_zero()` 隐藏，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |
 | `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 [Livecell](LIVECELL.md) 的 `data-livecell-copy`；行内形态用 `weight(TextWeight)` 取字重档） |
+| `QrCode` | 服务端本地编码的白底黑码 SVG 二维码（保障暗色主题扫码对比度，不走外部图片链接）。`QrCode::make(value)` 编码文本或 URI（如 `otpauth://`、`tg://`），`QrCode::from_svg(PreEscaped)` 包裹已生成的 SVG；支持 `label(aria_label)`（默认 `"QR Code"`）、`caption(text)` 与 `frame_class(class)`（默认 `kxed-qr-frame`）。需要裸 SVG 片段时直接调 `render_qr_svg(data, label)`，超出容量返回 `None` |
 | `CopyButton::make(text)` | 点击把 `text` 写进剪贴板的灰色图标键，复制成功后换勾并显示「已复制」。不带悬停说明。`label(..)` 改可访问名（默认 i18n `sdui-copy`），`copied_label(..)` 改复制成功后通知与状态区的文案（默认 i18n `sdui-copied`），`size(Size)` 指定档位。自带所需脚本与样式 |
 | `TextBlock::make(text)` | 排版文本，默认 `<p>`，文本转义。`size(Size)`（`Xs` 到 `Xl`，默认 `Md`）、`weight(TextWeight::Regular/Medium/Bold)`、`dimmed()` 次要色、`span()` 改行内、`truncate()` 单行省略，全部走 token，自定义页面不必写内联样式 |
 | `MoneyValue::make(value)` | 独立金额文本，`value` 是最小货币单位整数或数字字符串，格式化与表格 `MoneyColumn`、`MoneyEntry` 一致：`currency(Currency)`、`signed()`、`colored()`；无法解析时显示 `EmptyValue` |

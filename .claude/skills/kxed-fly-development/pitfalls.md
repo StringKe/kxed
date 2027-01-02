@@ -99,15 +99,11 @@ let column = TextColumn::make("tags").html_with(|ctx, sink| {
 | 需求 | 当下最不坏的写法 |
 | --- | --- |
 | 仪表盘里放 Schema、静态表或提示条 | 见[仪表盘里放任意内容](#仪表盘里放任意内容) |
-| `sdui::MoneyColumn` 与 `sdui::MoneyEntry` 按列指定小数位（超过内置币种精度） | `TextColumn::format_state_using` 里调 `kxed::money::format_minor_grouped_i64`，列加 `TextColumn::align_end`。小数位来自账本定义，不用币种内置值 |
-| 一格多行多币种金额 | `TextColumn::html_with` 里用 `sdui::Stack` 装多个 `sdui::MoneyValue` |
-| 表格标签列（超出折叠） | `TextColumn::html_with` 里用 `sdui::Group` 装 `sdui::Badge`，超出数量另出一个徽标 |
 | `TableWidgetColumn` 的链接、徽标、日期 | `TableWidgetColumn::render_row_html` 渲染组件，或整张表换 `Table::static_rows` |
 | `sdui::TextBlock` 等宽字体 | 用 `sdui::Code` 行内形态 |
 | 详情长文本保留换行 | 共享函数给 `sdui::TextEntry` 挂应用类名和样式文件。长单词折行默认已有，不必补 |
 | 聊天气泡、会话工作台 | 单向记录用 `sdui::Timeline` 或 `sdui::List`；必须做成对话界面时用 `fly::FrontendPage` |
 | `sdui::AccountInput` 的多行输入与自动填充设置 | 登录后的页面改用 `fly::PageContract` 加 `fly::FlyForm`；只能在账户页时写一处共享函数 |
-| 密钥展示的弹窗形态 | 沿用页内卡片，不改它的结构 |
 | 授权服务端页面的默认样式 | 实现 `provider::OAuthPageRenderer` 返回整页 |
 | 按语义断言表单动作区与反馈条 | 测试断言可见文字、提交结果和存储读回，不断言 `kxed-` 类名与 `data-kxed-*` |
 

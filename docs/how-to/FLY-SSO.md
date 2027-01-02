@@ -41,6 +41,8 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 
 启用 `mesh` 时，由总台将入口组装成 `SwitcherAppEntry`，用 `FlySwitcherHub::publish_entries` 并发扇出到各在线子站的全部健康副本（返回 `SwitcherPublishReport`），子站用 `FlySwitcherSpoke` 同步。生产环境填完整 HTTPS 地址。按[切换器与工作台](../../crates/livecell/docs/FLY.md#侧栏多应用切换器)核对清单、应用权限和面板权限。
 
+构造多应用切换器的 `Fly::Action::"App.Access"` Cedar 策略时，用 `app_access_policies(&AppAccessPolicyConfig { .. })` 按目标应用和角色逐条生成放行规则，本应用管理员策略用 `scoped_app_admin_policies(app_slug)` 收敛到当前应用资源。启动或测试阶段可调用 `assert_no_wildcard_app_access` 探测非超管角色是否存在无资源约束的通配放行。
+
 ### 区分租户成员角色与应用岗位
 
 总台在登录、通过两步验证或切换租户后签发加密 Cookie。子站可用角色写审计或选择业务分支，授权仍交给 `Authorizer`。

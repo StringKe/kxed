@@ -253,6 +253,24 @@ WebSocket 升级完成后，双方在 `mesh.handshake_timeout` 窗口内交换�
 - `with_allowed_peers_for(methods, peers)` 批量应用相同限制；同名方法多次登记取交集，显式空集合拒绝全部对端，未登记方法无额外限制。
 - 需在处理器内读取应用状态时可使用 `with_call_handler_ctx`、`with_notify_handler_ctx` 与 `with_stream_handler_ctx`。见[对端权限测试](../src/mesh/tests/peer_acl.rs)。
 
+### 多级委托头与归属作用域校验
+
+跨服务代理调用（`A -> B -> C`）时，直接调用方身份取自传输层已验签的 `peer_slug`，最终资产归属与操作人经 `MeshFrame.meta` 中的 `META_ON_BEHALF_OF`（`x-kxed-on-behalf-of`）和 `META_ACTOR_ID`（`x-kxed-actor-id`）透传。默认仅放行 `verified_peer == owner_app` 的直调，跨服务代理必须命中显式 `MeshDelegationGrant`。
+
+- **调用方声明委托**：在 `MeshPeerClient` 上调用 `.on_behalf_of(owner_app, actor_id)` 或 `.with_delegation(Option<&MeshDelegation>)`，框架将目标归属与可选操作人 ID 写入传输层元数据。
+- **服务端解析作用域**：处理器调用 `caller.delegation()` 提取传输层委托，或直接调用 `caller.resolve_scope(fallback, grants, resource_type, action, is_known_owner, shared_owner)`（优先采用传输层元数据，缺失时可选回退 `fallback`）解析生效的 `MeshScope`（含 `verified_peer`、`owner_app`、`delegated` 与 `actor_id`）。直调场景可用 `MeshScope::direct`。
+- **通配符与公共归属约束**：`MeshDelegationGrant.owner_app` 支持通配符 `WILDCARD_OWNER_APP`（`"*"`），但仅在 `is_known_owner(target_owner)` 为真时匹配；保留公共归属（`shared_owner`，如 `"platform"`）必须显式授权，不会被 `"*"` 隐式放行。
+- **资源归属校验**：读写资源前调用 `scope.ensure_owns(resource_owner, allow_shared_owner)` 或 `scope.can_read(resource_owner, allow_shared_owner)`，未匹配时 Fail-Closed 拒绝。见[委托实现](../src/mesh/delegation.rs)。
+
+`MeshScopeError`（`#[non_exhaustive]`）转为 `AppErr` 时统一返回 HTTP `403`：
+
+| `MeshScopeError` 变体 | 机器错误码 | 触发场景 |
+| --- | --- | --- |
+| `EmptyVerifiedPeer` | `mesh_scope_empty_peer` | 传入的已验签 `peer_slug` 为空 |
+| `UnknownOwnerApp` | `mesh_scope_unknown_owner` | 委托目标不在 `is_known_owner` 且不等于 `shared_owner` |
+| `DelegationNotGranted` | `mesh_delegation_denied` | 存在跨服务委托但未命中任何允许该 `resource_type:action` 的 `MeshDelegationGrant` |
+| `OwnerMismatch` | `mesh_owner_mismatch` | 目标资源的 `owner_app` 与当前生效 `MeshScope.owner_app` 不匹配 |
+
 ## 拨号发现、滚动排水与两阶段停机
 
 ### 拨号拓扑模式与退避

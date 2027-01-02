@@ -1003,7 +1003,7 @@ panel.register(&runtime)?;
 
 **受限入口只放在动态清单里。** 否则，当用户一个应用也无权访问时，面板会显示静态清单。最终列表至少有两个入口才显示切换器。列表里没有标为当前的应用时，切换器上显示面板自己的品牌名和 logo，清单照常列出。打开切换器时，当前应用会滚到弹层可视区。侧栏加载时也只滚动自身，整页位置不变。
 
-`FlyAccounts` 校验会话，按 `Fly::App.Access` 和 `Resource::"app:<slug>"` 逐项检查，没写 `slug` 时使用应用名。缺少授权器、当前用户无法识别时返回空列表，单项拒绝或判断失败时隐藏该项。无本地数据库的 SSO 子站另用 `Fly::Panel.Access` 检查 `Resource::"<panel>:<path>"`。可用 `fly_access_schema_fragment()` 声明这两个动作。进入应用后仍要检查资源和记录权限。
+`FlyAccounts` 校验会话，按 `Fly::App.Access` 和 `Resource::"app:<slug>"` 逐项检查，没写 `slug` 时使用应用名。缺少授权器、当前用户无法识别时返回空列表，单项拒绝或判断失败时隐藏该项。无本地数据库的 SSO 子站另用 `Fly::Panel.Access` 检查 `Resource::"<panel>:<path>"`。可用 `fly_access_schema_fragment()` 声明这两个动作；策略侧用 `app_access_policies`（`AppAccessPolicyConfig`）与 `scoped_app_admin_policies` 生成逐应用收敛策略，并在测试或启动期用 `assert_no_wildcard_app_access` 拦截通配泄露（均由 `kxed::plugins::livecell` 导出）。进入应用后仍要检查资源和记录权限。
 
 #### 选择切换器和工作台
 
@@ -1219,8 +1219,8 @@ panel.resource(OrderResource { store })
 | `table` | `Table::from_schema(state, Self::form())`，顶层非敏感字段各一列文本 | 需排序、筛选、格式化或展示表单外列时 |
 | `table_defaults` | `TableQuery::new()`，由 `PanelDefaults` 按表格能力合并默认排序与每页条数 | 需固定默认排序、游标分页或关闭默认排序时 |
 | `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时。只读资源的 `form()` 为空又没覆盖 `infolist` 时，详情页只显示 id |
-| `detail_fields` | `&[]`，详情页读取、不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认投影一并带上 | 自定义 `detail` 读了表单与 `infolist` 之外的记录字段时（漏声明时详情拿到空值或错误值） |
-| `record_value` / `record_id` | `Record`（须 `Serialize`）经 `Schema::project` 裁剪，只留顶层表单字段、`infolist()` 引用字段、`detail_fields()` 声明字段，以及 `key_field` 与 `version_field`。密码哈希等内部列因此不会进页面。主键按 `FromStr` 解析 | 表格或详情需读取表单外字段而 `detail_fields` 不够时（如要按权限脱敏或计算派生值） |
+| `detail_fields` | `&[]`，详情页额外需要保留的字段名（支持点分路径），并入默认投影 | 常规 `detail()` 条目与 `Entry::needs_fields`、`Schema::needs_fields`、`SchemaComponent::projected_fields()` 已自动收集；仅极端动态分支（空记录干跑未走到）或未声明投影的自定义组件需手动补齐 |
+| `record_value` / `record_id` | `Record`（须 `Serialize`）经 `Schema::project` 裁剪，留顶层表单字段、`infolist()` 与 `detail()` 自动收集的字段、`detail_fields()` 声明字段，以及 `key_field` 与 `version_field`。密码哈希等内部列因此不会进页面。主键按 `FromStr` 解析 | 需要按权限脱敏、异步查名或计算派生值时 |
 | `validator` / `dehydrator` | 从 `form()` 自动收集全部可见容器（含非当前页签、向导步与 Repeater）的校验规则与白名单提交面 | 需用 `Validator::from_schema(..).field(..).without(..)` 增减校验时 |
 | `version_field` | `None`（不启用并发版本比对） | 返回 `Some("lockVersion")` 开启[乐观锁](#乐观锁) |
 
@@ -1415,7 +1415,7 @@ OneTimeSecret::new(code)
 
 ### 页面级操作结果提示
 
-写操作完成后的动态警告、草稿说明或表单挂载时的上游不可用提示，可以用 `ResourceFeedbackStore` 直接挂到 `ResourceContract::feedback()`，不必在 `render_hook` 中手写展示逻辑，也无需自己处理跨页传递。
+写操作完成后的动态警告、草稿说明或表单挂载时的上游不可用提示，可以用 `ResourceFeedbackStore` 直接挂到 `ResourceContract::feedback()`，不必在页面插槽中手写展示逻辑，也无需自己处理跨页传递。
 
 <!-- 不编译：示意 ResourceContract 实现中的 `feedback`、`mount_form` 与 `create` 写法，`self.insert` 由业务服务提供 -->
 ```rust,ignore
@@ -1442,7 +1442,7 @@ impl ResourceContract for ChannelsResource {
 }
 ```
 
-- 可在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form`、`on_form_change` 中写入 `Alert`。`Panel::resource` 为每张页面克隆资源，克隆出的 `ResourceFeedbackStore` 共用同一份存储。
+- 可在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form` 及字段联动回调（`after_state_updated` / `after_state_updated_async`）中写入 `Alert`。`Panel::resource` 为每张页面克隆资源，克隆出的 `ResourceFeedbackStore` 共用同一份存储。
 - 每条提示绑定当前操作者的 guard、主体、租户、模拟登录者、登录会话，以及本次命令或挂载的一次性结果编号。其他用户、其他会话和同一登录的其他标签页看不到它。
 - 站内跳转由 `Viewer` 在内部传递结果编号。整页重载用 `_kxed_result` 传递，并继续核对同一登录。
 - 新建、编辑、详情、列表和详情页内嵌子表在加载或写操作完成后取出提示，显示在页面主体顶部。用户点关闭按钮，或在同一页面执行下一次写操作时，提示消失。

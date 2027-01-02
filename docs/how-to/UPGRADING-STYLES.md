@@ -68,6 +68,8 @@ rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|tim
 
 `layouts.css` 改为每页都加载，应用不用再自己登记它。
 
+**后台外观层。** Fly 后台新增 `block.css`、`table.css`、`stat.css` 三份样式（位于 `web/src/patterns/admin-surface/`，属于 `@layer patterns`，作用域限定在 `:where(.kxed-fly)`），负责灰底区块、表格默认 48px 行高与浅蓝悬停行，以及后台指标卡外观。只用默认样式清单的应用不用改；在 `livecell.assets.local_dir` 覆盖过 `admin.css`、`tables.css`、`resource.css` 或手动按文件名引入样式的应用，需重新复制并补齐这三份文件。自定义 `--kxed-block-*` 或后台表格变量时，按[后台外观层](../../crates/livecell/docs/SDUI-DESIGN.md#后台外观层)写到 `.kxed-fly` 或内层容器。
+
 **旧类。** 下面这些没有任何内置组件输出，已从样式里删除。应用自己写了这些名字的，样式不再生效，需要时在应用样式里自己定义。
 
 | 名字 | 替代 |

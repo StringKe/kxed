@@ -204,6 +204,7 @@ let app = kxed::App::new().http_router(routes);
 | `@kxed/solid` SSR 脱水、`WebSsr` 清单与 `InspectPlugin` | Solid 脱水仅保留单一作用域键；`WebSsr` 与 Vite 插件共用 `server/build-id` 入口清单；仅启用 `InspectPlugin` 默认不再向 HTML 注入 DebugBar | 重建前端产物以写入 `server/build-id` 入口；需要页面调试条时显式启用 `DebugBarPlugin` |
 | 生产 `all` 拓扑声明与注入内存存储守卫 | 生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，不再静默回退 `server.multi_process = false`；显式注入的内存或本机目录后端同样参与 `ProcessTopology` 本地数据面检查 | 单实例生产 `all` 显式写入 `server.multi_process = false`（多实例写 `true`）；多进程部署下注入的后端切换为共享实现或写入 `fabric.allow_process_local` |
 | `Collapse` 默认行为与外观 | 缺省同一时刻只展开一个面板，缺省外观是没有外框的 `Surface::Plain`，`accordion()` 已删除，新增 `Surface::Separated` | 删除 `.accordion()`；要同时展开多个写 `.multiple()`；要保留原来的外框写 `.surface(Surface::Auto)`；对 `Surface` 穷尽匹配处补 `Separated`；按类名写的样式与脚本把箭头改为 `.kxed-collapse-chevron`，删掉针对单开修饰类的选择器 |
+| `MeshScopeError` | 新增 `#[non_exhaustive]` 标记 | 对 `MeshScopeError` 做穷尽 `match` 的调用处补上通配分支 |
 
 ## 统一身份的配置与钩子
 

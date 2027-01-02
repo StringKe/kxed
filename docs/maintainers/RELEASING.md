@@ -5,7 +5,7 @@
 | 交付物 | 版本和发布依据 | 验证方式 |
 | --- | --- | --- |
 | Rust 框架与改名依赖 | [根清单](../../Cargo.toml)和 `cargo xtask publish-plan` | 检查下文的打包顺序与仓库外工程 |
-| Solid 与三个小游戏包 | 各自的 `package.json` | 按 [npm 手册](../how-to/NPM-PACKAGES.md)逐包检查产物与依赖 |
+| Fluent、Solid 与三个小游戏包 | 各自的 `package.json` | 按 [npm 手册](../how-to/NPM-PACKAGES.md)逐包检查产物与依赖 |
 | 原生客户端 | [Rust 客户端](../../clients/Cargo.toml)中三个包均禁止发布，[Capacitor 桥](../../clients/capacitor/packages/capacitor/package.json)标为 `private` | 按[宿主说明](../../clients/README.md)检查依赖、平台资源和打包前置条件，另行管理应用签名 |
 
 ## 版本号规范与发布渠道门禁

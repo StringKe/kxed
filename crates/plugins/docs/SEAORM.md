@@ -247,9 +247,9 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 | 对比项 | `ctx.transaction`、`seaorm::transaction` | `seaorm::with_tx_retry` |
 | --- | --- | --- |
 | 闭包返回的错误 | `AppErr`，数据库错误用 `?` 转入 | `DbErr` |
-| 重放条件 | 503 `database_busy` | `is_retryable_tx_conflict` 返回真 |
+| 重放条件 | 503 `database_busy` | `is_retryable_tx_conflict` 返回真（`is_unique_violation` 判定的唯一约束冲突永不归类为可重试冲突） |
 | TiDB 8002（`SELECT FOR UPDATE` 写冲突） | 不重放 | 重放 |
-| 尝试次数 | 调用方传 `attempts` | 默认 5 次，改用 `with_tx_retry_with_config` 配 `TxRetryConfig` |
+| 尝试次数 | 调用方传 `attempts` | 默认 5 次，改用 `with_tx_retry_with_config` 配 `TxRetryConfig`（默认 `initial_backoff = 10ms`、`max_backoff = 200ms`） |
 | 退避上限 | 160ms | 默认 200ms，可配置 |
 | 请求期限 | `ctx.transaction` 遵守 `ctx.deadline()` | 不读取 |
 
@@ -423,8 +423,8 @@ TiDB 取消在途语句后不会报告 `Confirmed`。通常返回 `Isolated`，�
 | `WorkerLease::acquire(db, key, owner, ttl)` | 抢到返回 `Some`，别人仍持有返回 `None` |
 | `WorkerLease::renew` | 返回 `None` 表示已经失去租约，立即停止工作 |
 | `WorkerLease::verify_owned` | 核验当前租约是否仍归属本持有者且未按 DB 时钟过期 |
-| `WorkerLease::verify_owned_for_update` | 传业务写事务，MySQL/TiDB 与 PostgreSQL 加 `FOR UPDATE` 行锁后核验归属防提交前脑裂 |
-| `WorkerLease::spawn_renewer` | 启动后台 `LeaseRenewer` 守卫，按 `ttl / 3` 自动续租，失租或连续报错置 `is_owned() == false`，`stop`/`Drop` 中止 |
+| `WorkerLease::verify_owned_for_update` | 传业务写事务，MySQL/TiDB 与 PostgreSQL 加 `FOR UPDATE` 行锁后核验归属防提交前脑裂（SQLite 写事务已串行化，等价于 `verify_owned`） |
+| `WorkerLease::spawn_renewer` | 启动后台 `LeaseRenewer` 守卫，按 `ttl / 3`（下限 `20ms`）自动续租，续租返回 `None` 或连续 3 次数据库报错置 `is_owned() == false`（`is_lost() == true`）；`cancel()` 非阻塞发取消信号，`stop()` 等待退出，`Drop` 中止后台任务 |
 | `WorkerLease::release` | 主动释放，下一个持有者的 `fencing_token` 加一 |
 
 执行时间可能超过 `ttl` 时，可用 `spawn_renewer` 托管后台续租并轮询 `is_owned()` / `is_lost()`，也可按小于 `ttl` 的间隔手动调用 `renew`。写外部系统时带上 `fencing_token`，让对端拒绝旧持有者。

@@ -211,7 +211,7 @@ Cookie 后端适合小型表单回显和短期状态。并发响应中最后写�
 
 配合 `AuthPlugin` 时，退出登录会撤销服务端的认证记录。长连接在握手时保留已验证的会话 ID 摘要和 Cookie 到期时间，复查时核对认证记录、账号状态和会话绑定。原 Cookie 到期、会话 ID 轮换或对应身份退出后，旧连接需重新认证。同一个 Cookie 登录多个守卫时，轮换 ID 会把仍有效的登录一并迁到新 ID。
 
-`session_block` 依赖后端租约，Cookie 后端不支持。路由挂载了 `session_block` 时，应用启动报错。可对照[Cookie 后端操作测试](../src/session/tests/cookie_backend_ops.rs)。
+`session_block` 依赖后端租约，Cookie 后端不支持。路由挂载了 `session_block` 时，应用启动报错。`CookieSessionStore` 还将 `SessionBackend::supports_server_lookup` 覆写为 `false`（服务端存储后端默认 `true`），`SessionReader::supports_server_lookup()` 同步反映该能力；在此模式下 `SessionReader::read` 恒返回 `Ok(None)`，`SessionReader::delete` 为空操作并返回 `Ok(())`，无法在服务端单点吊销已签发的加密 Cookie。可对照[Cookie 后端操作测试](../src/session/tests/cookie_backend_ops.rs)。
 
 ## Config
 
@@ -264,7 +264,7 @@ Cookie 后端适合小型表单回显和短期状态。并发响应中最后写�
 - 读取遇到超限记录或损坏 JSON 时，删除该记录并按新会话处理，浏览器不会一直收到错误。
 - SQL 记录一到期就无法读取。每个 `SqlSessionStore` 与它的克隆共享创建计数，每 32 次 `create` 调用在写入前清理一次，会话表和租约表各清理至多 64 行。
 
-认证层轮换 ID 时可调用 `cycle_id_keep_old`，先建新会话，迁移成功后再删旧会话。WebSocket 长连接可通过 `ctx.session_reader()?` 取得句柄，按摘要复查会话是否仍然存在。
+认证层轮换 ID 时可调用 `cycle_id_keep_old`，先建新会话，迁移成功后再删旧会话。WebSocket 长连接可通过 `ctx.session_reader()?` 取得句柄，先通过 `supports_server_lookup()` 确认后端具备服务端回读能力，再按摘要复查会话是否仍然存在。
 
 ### 多实例集群与运维命令
 

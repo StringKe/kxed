@@ -138,7 +138,7 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 }
 ```
 
-延迟与批量发送：`Notify` 与 `NotifyMany` 均支持 `.deliver_at(DateTimeUtc)` 和 `.delay(Duration)`（零 schema 变更直接写 outbox `lease_until`），并可通过 `ctx.notify_many(recipients, notification)` 经分块 multi-row INSERT 原子群发。
+延迟与批量发送：`Notify` 与 `NotifyMany` 均支持 `.deliver_at(DateTimeUtc)` 和 `.delay(Duration)`（零 schema 变更直接写 outbox `lease_until`），并可通过 `ctx.notify_many(recipients, notification)` 经分块 multi-row INSERT 原子群发。需要按收件人独立隔离写入时调用 `.send_individually().await`（在外部 SQL 事务内经 `.within(&txn).send_individually()` 时按收件人建立 savepoint 隔离，不支持事务内单收件人隔离的后端在写入前返回 `InvalidRequest`）；全部成功返回 `Ok(outcomes)`，存在任一失败项时返回 `Err(NotifyError::BatchFailed { outcomes })`，可通过 `batch_outcomes()` 或 `into_batch_outcomes()` 按原顺序读取每人结果以仅重试失败项。
 
 收件人（`Recipient`）寻址与多租户隔离规则：
 
@@ -388,7 +388,7 @@ fn database() -> SeaOrmPlugin {
 
 `retry` 和 `purge` 加 `--dry-run` 只预览会处理哪些死信，不改存储。
 
-开启主包 `notify` 特性后，`/metrics` 自动输出以下指标（`NotifyError` 映射为 400 `notify_invalid_request`、503 `notify_unavailable` 与 500 `notify_failed`）：
+开启主包 `notify` 特性后，`/metrics` 自动输出以下指标（`NotifyError` 映射为 400 `notify_invalid_request`、503 `notify_unavailable` 与 500 `notify_failed`；其中 `BatchFailed` 全部失败项均为 `Unavailable` 时失败分类为 `NotExecuted`，其余为 `Settled`）：
 
 | 指标 | 含义 |
 | --- | --- |

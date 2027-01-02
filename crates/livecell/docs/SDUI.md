@@ -93,7 +93,7 @@
 
 ## 数据展示组件
 
-`Timeline` 按时间展示记录，`JsonView` 展开树形数据，`Card` 组合图文和动作。[展示组件](SDUI-DISPLAY.md)
+`Timeline` 按时间展示记录，`JsonView` 展开树形数据，`Card` 组合图文和动作，`QrCode` 本地生成二维码 SVG，`PhonePreview` 在手机外框里嵌入预览页。[展示组件](SDUI-DISPLAY.md) · [手机预览](SDUI-DISPLAY.md#phonepreview)
 
 ### 分页
 
@@ -105,7 +105,7 @@
 
 ## 布局与导航
 
-`PanelLayout` 控制侧栏、顶栏和内容区。需要权限的导航项在 `mount` 中异步筛选。[导航实现](SDUI-LAYOUT.md#布局与导航)
+`PanelLayout` 控制侧栏、顶栏和内容区。需要权限的导航项在 `mount` 中异步筛选。固定宽侧栏预览用 `Grid::sidebar`。[导航实现](SDUI-LAYOUT.md#布局与导航) · [固定宽侧栏](SDUI-LAYOUT.md#固定宽侧栏)
 
 ### 页面文案与 Document
 

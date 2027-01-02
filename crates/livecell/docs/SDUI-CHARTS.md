@@ -108,7 +108,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | --- | --- |
 | `TextEntry` | 文本展示。`monospace()` 适合 ID、编号和需要逐字比对的短文本。`limit` 按字符截断，`markdown()` 复用编辑器安全排版，`html()` 经 `sanitize_html` 白名单输出，`rich_text(content_css, image_url)` 隔离展示 `RichText` 存下的[正文](SDUI-FIELDS.md#详情页展示)，不过滤内容（这两种都不与 `limit`/`prefix`/`suffix` 混用） |
 | `NumberEntry` | 与 `NumberColumn` 共用 `precision`、`group_separator`、`decimal_separator` 及支持闭包的 `prefix`、`suffix`、`currency("¥")` |
-| `MoneyEntry` | 默认读最小单位整数，`major_units()` 改读主单位十进制字符串。`currency_field("currency")` 读取同一条记录的币种，`currency(...)` 提供固定币种或回退值。`with_code()` 显示币种代码，`pnl()` 同时开启符号和盈亏颜色。详见[金额单位](SDUI-DISPLAY.md#金额单位与空值) |
+| `MoneyEntry` / `MultiMoneyEntry` | `MoneyEntry` 默认读最小单位整数，`major_units()` 改读主单位十进制字符串；`currency_field("currency")` 读取同条记录的币种，`currency(...)` 提供固定币种或回退值，`scale(n)` 覆盖本项小数位，`with_code()` 显示币种代码，`pnl()` 开启符号和盈亏颜色。`MultiMoneyEntry` 展示币种到金额的映射对象（支持 `without_zero()` 与 `stacked()`）。详见[金额单位](SDUI-DISPLAY.md#金额单位与空值)与[账本的小数位](SDUI-DISPLAY.md#账本的小数位) |
 | `BooleanEntry` / `IconEntry` | 布尔状态与图标。`IconEntry` 可用 `label_for(value, text)` 或 `boolean_labels(truthy, falsy)` 补齐可见文字与读屏名 |
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。`ListEntry::item_color(|原值, ctx| ..)` 在文字前加色点，只接受 `#hex` 或颜色名。对象渲染为键值表 |

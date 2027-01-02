@@ -50,6 +50,7 @@
 | `FormChangeHandler`、`ResourceContract::form_change()` | 已删除 | 改在字段旁写 `.depends_on([...])`、`.after_state_updated(...)`、`.after_state_updated_async(...)` 与 `Select::remote_options(...)` / `options_async_with(...)`；Repeater 同行用 `get_sibling` / `set_sibling_if_empty`，无关选择字段自动保留浏览器本地处理 |
 | `ResourceContract::render_hook` 与 `ListPage`/`ViewPage`/`CreatePage`/`EditPage::page(ResourcePage)` | 已删除 | 改用 `ResourceContract::{list_slots, view_slots, create_slots, edit_slots}` 或页面 `.slots(PageSlots::new()...)` 逐块替换 `header`/`actions`/`summary`/`content`/`sidebar`/`footer`；自定义页用 `PageWorkbench` + `RefreshPlan` 托管刷新 |
 | 详情页手工维护 `detail_fields()` / `record_value()` 仅为了补展示字段 | `default_record_value` 自动收集 `detail()` 中的条目与 `Entry::needs_fields` / `Schema::needs_fields` / `SchemaComponent::projected_fields()` | 常规详情直接写 `detail()` 即可保留真实 `0`/`false`/`""`；仅极端动态分支或脱敏场景保留 `detail_fields()` / `record_value()` |
+| `ListPage::header_widgets_below_filters()` | 已删除；列表页筛选默认收进表格灰底区块，报表页的统计卡与图表随筛选重算时改用 `ListPage::filters_above_widgets()` | 删除旧调用；需要筛选留在部件上方时换成 `filters_above_widgets()` |
 
 ## 组件缺省值与尺寸档变更
 
@@ -82,6 +83,8 @@
 | 日期与时间字段 | 输入框没有日历或时钟图标；时间面板没有列头和确认按钮，点面板外或按 Esc 关闭 | 删掉依赖 `kxed-date-input-section`、`kxed-time-col-head`、`kxed-time-footer`、`kxed-time-done` 的样式与用例步骤 |
 | `Tabs` | 没有滑动指示条 | 删掉针对 `.kxed-tab-ink` 的样式 |
 | 过渡与 token | `kxed-motion-zoom-*`、`kxed-motion-slide-*` 与标题收紧字距的 token 已删除；`Tooltip` 延时改读 `--kxed-delay-tooltip-open`、`--kxed-delay-tooltip-close` | 过渡 class 改为 `kxed-motion-pop-*`；靠覆盖 `--kxed-delay-hover-*` 调 `Tooltip` 的主题改覆盖新名字 |
+| Fly 后台容器与多区块表单 | 最外层 `Section`/`Tabs`、独立表格、仪表盘部件与关联子表改为[灰底区块](../../crates/livecell/docs/SDUI-LAYOUT.md#灰底区块)；两个及以上带标题区块的整页表单改用贴底保存栏；分节与部件的表格列设置并进标题带 | 单独区块不要灰底写 `.surface(Surface::Plain)`，仪表盘部件写 `.bare()`；按旧卡片外观写的截图基线同步更新 |
+| Fly 后台 `Stat` 统计卡 | `color` 只作用于图标块与迷你图，数值一律正文色；多币种金额改用 `Stat::amounts(...)` | 不再依赖数值本身变色表达趋势，用 `trend`、`trend_label` 或 `badge` 区分；多币种读数迁到 `Stat::amounts` |
 
 尺寸档按下表改写。「保持原大小」一列写的是最接近原几何的档位。
 

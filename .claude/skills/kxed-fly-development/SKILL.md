@@ -51,7 +51,7 @@ cargo run -- ai page plan --kind resource --goal "运营在订单页核对状态
 | 概览里的几行小表 | 仪表盘卡片用 `fly::TableWidget`，其余位置用 `Table::static_rows` |
 | 统计卡、KPI | `sdui::StatWidget` 装一组 `sdui::Stat` |
 | 提示条、警告、错误说明 | `sdui::Alert` |
-| 金额 | `sdui::MoneyColumn`、`sdui::MoneyEntry`、`sdui::MoneyValue`，小数位由币种决定；精度不同（如 6 位账本）见[缺口清单](pitfalls.md#缺口清单) |
+| 金额 | `sdui::MoneyColumn`、`sdui::MoneyEntry`、`sdui::MoneyValue`、`sdui::MultiMoneyColumn`、`sdui::MultiMoneyEntry`，支持 `Currency::register_decimals` 按币种声明或 `.scale(n)` 逐列/逐项指定小数位 |
 | 时间 | `sdui::DateColumn`、`sdui::DateEntry`，加 `viewer_time_zone` |
 | 整页前端：编辑器、可视化搭建、试玩页 | `fly::FrontendPage` 经 `Panel::frontend_page` 注册 |
 | 弹窗要宽一点 | `Action::modal_size` 或 `Modal::size`，取 `sdui::OverlaySize` |
@@ -74,7 +74,7 @@ cargo run -- ai page plan --kind resource --goal "运营在订单页核对状态
 | --- | --- | --- | --- |
 | 1 | 在一批对象中查找、处理某一条 | `Panel` 或 `Cluster` 下的 `fly::ResourceContract`（列表、详情、编辑） | 没有单条主对象、多个数据源共同支持一个任务时，考虑 `fly::PageContract` |
 | 2 | 新建与修改同一对象 | 共享 `form()`；差异小用操作条件，结构不同时覆写 `ResourceContract::form_for`，按 `fly::FormScope` 返回 | 多步且前一步决定后一步才用 `sdui::Wizard` |
-| 3 | 只读查询与业务判断 | 简单对象用 `infolist()`，有重点与分组用 `detail()`、`record_heading` 和 `detail_fields()` | 需挂单张子列表先用 `embedded_relations`；多表混排再评估自定义宿主 |
+| 3 | 只读查询与业务判断 | 简单对象用 `infolist()`，有重点与分组用 `detail()` 与 `record_heading`（常规详情条目自动投影，仅极端动态分支或脱敏需 `detail_fields()`） | 需挂单张子列表先用 `embedded_relations`；多表混排再评估自定义宿主 |
 | 4 | 改状态、填理由、二次确认 | 指定页面、记录或批量作用域的 `fly::ResourceAction`；少量值看 `ResourceAction::quick_edit` | 需对照多组数据、编辑长集合或 10 个以上控件时用独立编辑页 |
 | 5 | 按维度改规则并看预览 | `fly::PageContract` 组合 `fly::PageTabs`、`fly::FlyForm`、`fly::FlyTable`、`fly::PageBody` | 简单元数据设置先看 `SettingsPage<T>` |
 | 6 | 看趋势与指标再下钻 | `fly::DashboardContract` 与统计、图表、`fly::TableWidget` 卡片 | 主任务是逐条处理记录时回列表；混合表单与专用操作换 `fly::PageContract` |

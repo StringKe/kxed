@@ -125,9 +125,9 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 ### 有序集合
 
-`cache.sorted(name)`（或指定集群同槽分组的 `cache.sorted_in(group, name)`）返回排行榜句柄 `SortedSet`，在内存与 Redis 后端上提供完全一致的 `i64` 分数排序语义（高分在前，同分按成员名字典序升序）：
+`cache.sorted(name)`（或指定集群同槽分组的 `cache.sorted_in(group, name)`）返回排行榜句柄 `SortedSet`，在内存、Redis 与 SQL 三种内置后端（以及实现对应方法的自定义 `CacheBackend`）上提供一致的 `i64` 分数排序语义（高分在前，同分按成员名字典序升序）：
 
-- **支持方法**：`add`、`add_many`、`replace_all`、`incr`、`top`、`range`、`rank`、`around`、`score`、`len`、`remove`、`expire` 与 `clear`。排行榜键不带代次号，`Cache::invalidate_all` 清不掉它，清空榜单用 `SortedSet::clear`。
+- **支持方法**：`add`、`add_many`、`replace_all`、`incr`、`top`、`range`、`rank`、`around`、`score`、`len`、`is_empty`、`remove`、`expire` 与 `clear`。排行榜键不带代次号，`Cache::invalidate_all` 清不掉它，清空榜单用 `SortedSet::clear`。
 
 下面每分钟最多为一个成员记一次分，再取他前后各两名。
 
@@ -146,7 +146,7 @@ let neighbors = board.around(&member, 2).await?;
 - 从数据库重算整张榜时用 `replace_all(&entries, ttl)`，读者不会看到写到一半的榜。`ttl` 传 `None` 会清掉原有期限。
 - 冷却一旦取得就开始计时。后面的写入失败时，用 `clear_cooldown` 放行下一次。
 
-内存榜第一次写入会把榜名计入容量，后续只为新增成员计费。查询名次时，写入后先按排序结果查找。累计扫描达到全榜长度后，下次查询会重建名次，后续查询直接复用到分数或成员变化为止。每个成员额外保存一个 `usize`，属于索引开销。
+进程内排行榜使用顺序统计 B+ 树维护排序与名次，支持对数时间的名次定位与邻域查询。首次写入把榜名计入容量，后续按新增成员的字节长度与固定开销增量维护 `memory_usage`。
 
 ### 缓存匿名 HTTP 响应
 

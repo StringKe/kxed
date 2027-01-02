@@ -150,7 +150,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 要核对配置预检，可在另一个终端执行 `KXED__CHAT__MAX_TEXT_BYTES=0 cargo run -- config check`，应提示范围为 1 到 4096。去掉临时变量后重新预检。再用 `KXED__CHAT__MAX_TEXT_BYTES=6 cargo run` 重启示例，先查 `/config`，再观察「你好」通过而 `one two` 超限。覆盖顺序见[配置](03-config.md)。
 
-要把内部接口从主端口分离，见[独立 HTTP 监听](../reference/HTTP.md#独立-http-监听)。用[独立 JSON-RPC 教程](32-jsonrpc-listener.md)可同时验证内部地址可用、主地址访问相同路径返回 404。
+要把内部接口从主端口分离，见[独立 HTTP 监听](../reference/HTTP.md#独立-http-监听)。用[独立 JSON-RPC 教程](32-jsonrpc-listener.md)可同时验证内部地址可用、主地址访问相同路径返回 404。若要在启动和 `config check` 时强制核对所有路由（含分组、域名组与挂载路由）都显式声明了授权意图，在顶层调用 `router.require_route_auth_decls()`，见[声明授权意图](../reference/HTTP.md#声明授权意图)。
 
 ## 自动化测试
 

@@ -21,7 +21,7 @@
 | 状态、徽标、badge、颜色药丸 | `sdui::BadgeColumn` 加 `color_for`；单色用 `TextColumn::badge` | 带颜色值的 `<span>` |
 | 是否、启停图标 | `sdui::BooleanColumn`、`sdui::IconColumn` | 自己拼「是」「否」 |
 | 行内开关、下拉改状态 | `sdui::ActionToggleColumn`、`sdui::ActionSelectColumn`；直接改字段用 `sdui::ToggleColumn`、`sdui::SelectColumn` | 行尾「启用」「停用」两个按钮 |
-| 金额、货币、盈亏 | `sdui::MoneyColumn`：`MoneyColumn::currency_field`、`MoneyColumn::pnl`、`MoneyColumn::major_units`。小数位由币种决定，精度不同见[缺口清单](pitfalls.md#缺口清单) | 自写千分位函数、右对齐样式 |
+| 金额、货币、盈亏 | `sdui::MoneyColumn`：`MoneyColumn::currency_field`、`MoneyColumn::pnl`、`MoneyColumn::major_units`、`MoneyColumn::scale`。账本小数位与内置币种不同时用 `Currency::register_decimals` 或 `scale`，见[账本的小数位](../../../crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位) | 自写千分位函数、右对齐样式 |
 | 数量、千分位 | `sdui::NumberColumn` | 把数字先格式化成字符串放进行数据 |
 | 时间、时区、相对时间 | `sdui::DateColumn` 加 `viewer_time_zone` 或 `relative`；纯日期用 `calendar_date` | 读查看者时区后自己格式化 |
 | 缩略图、头像、色块、进度、评分、JSON | `sdui::ImageColumn`、`sdui::ColorColumn`、`sdui::ProgressColumn`、`sdui::RatingColumn`、`sdui::JsonColumn` | `<img>`、进度条 `<div>` |
@@ -39,7 +39,8 @@
 | 空状态、暂无数据 | `Table::empty_heading`、`Table::empty_description`、`Table::empty_actions`；`FlyTable::empty_heading` | `colspan` 单元格 |
 | 合计行、多列共用表头 | `sdui::MoneyColumn` 等列的 `summarize`、`Table::summary_row`、`Table::column_group` | 页面里另算一行合计 |
 | 窄屏、手机卡片 | `Table::stacked_on_narrow`、`TextColumn::hidden_on_narrow` | 媒体查询覆盖表格结构 |
-| 导出、导入 | `fly::ExportAction`、`fly::ImportAction` | 自建下载路由和上传表单 |
+| 导出、导入 | `fly::ExportAction`、`fly::ImportAction`；自建下载路由取查看者时区用 `fly::ViewerTimezone::from_query` 配 `ViewerTimezone::scope` | 自建下载路由和上传表单 |
+| 软删除列表筛选已删除行 | `fly::SeaOrmStore::with_deleted_filter(key)`，按筛选值切换未删除、`only` 与 `all` | 绕过软删除范围另写一套查询 |
 
 见[筛选器](../../../crates/livecell/docs/SDUI-TABLES.md#筛选器)、[汇总行与列分组](../../../crates/livecell/docs/SDUI-TABLES.md#汇总行与列分组)、[批量操作条](../../../crates/livecell/docs/SDUI-TABLES.md#批量操作条)与[导出和导入](../../../crates/livecell/docs/FLY.md#导出与导入)。
 
@@ -57,11 +58,12 @@
 | 时间线、跟进记录、操作流水 | `sdui::Timeline` 配 `sdui::TimelineItem` | 圆点和竖线样式 |
 | 带头像和摘要的记录流、消息列表 | `sdui::List` 配 `sdui::ListState` | 循环拼卡片 |
 | 文件与图片预览、下载 | `sdui::ImageEntry`、`sdui::UrlEntry`；表单字段用 `FileUpload::openable`、`FileUpload::downloadable`、`FileUpload::preview_url` | 图片弹层脚本 |
+| 二维码展示 | `sdui::QrCode`（`QrCode::make`、`QrCode::from_svg`、`QrCode::caption`），裸 SVG 调 `sdui::render_qr_svg` | 调第三方二维码外链或手拼 SVG |
 | 代码、JSON、Markdown | `sdui::CodeEntry`、`sdui::JsonEntry`、`TextEntry::markdown` | `<pre>` |
 | 详情里可复制 | `TextEntry::copyable` | 复制脚本 |
 | 次要说明文字、灰字小字 | `sdui::TextBlock` 配 `TextBlock::size`、`TextBlock::dimmed`、`TextBlock::span` | 带 `color` 与 `font-size` 的 `<span>` |
 
-详情读表单之外的字段时声明 `ResourceContract::detail_fields`。见[展示组件](../../../crates/livecell/docs/SDUI-DISPLAY.md#展示组件)与[详情项](../../../crates/livecell/docs/SDUI-CHARTS.md#详情项)。
+`detail()` 中声明的条目默认自动投影；仅极端动态分支或未实现 `projected_fields` 的自定义组件需额外声明 `ResourceContract::detail_fields`。见[展示组件](../../../crates/livecell/docs/SDUI-DISPLAY.md#展示组件)与[详情项](../../../crates/livecell/docs/SDUI-CHARTS.md#详情项)。
 
 ## 总览与图表
 
@@ -69,7 +71,7 @@
 | --- | --- | --- |
 | 仪表盘、工作台首页 | `fly::DashboardContract` 经 `Panel::dashboard` 注册；固定列数覆写 `DashboardContract::columns` | 自定义栅格和断点 CSS |
 | 单个数字指标 | `DashboardWidgets::stat_fn` | 单独实现一个部件类型 |
-| 一组统计卡、KPI、同环比 | 一个 `sdui::StatWidget` 装多个 `sdui::Stat`：`Stat::number`、`Stat::group_separator`、`Stat::currency`、`Stat::trend`、`Stat::url`；需要处理的数字加 `Stat::badge`。不要一卡一个部件 | 卡片网格和数值颜色样式 |
+| 一组统计卡、KPI、同环比、多币种金额 | 一个 `sdui::StatWidget` 装多个 `sdui::Stat`：`Stat::number`、`Stat::amounts`、`Stat::group_separator`、`Stat::currency`、`Stat::trend`、`Stat::url`；需要处理的数字加 `Stat::badge`。不要一卡一个部件 | 卡片网格和数值颜色样式 |
 | 部件占整行 | `StatWidget` 默认占整行；其他部件调 `column_span_full()` | 按断点改栅格 CSS |
 | 列表页上方的汇总卡、图表 | `ListPage::header_summary`、`ListPage::header_widgets` | 另做一页 |
 | 页头随筛选变的问号说明与小字 | `header_widgets` 返回的 `Widgets::page_help`、`Widgets::page_subheading`；表格标题后的标签用 `ListPage::table_heading_badge`，标题图标用 `ListPage::table_heading_icon` | 在部件里另放说明文字 |
@@ -77,7 +79,7 @@
 | 一块面板里并排几个数字 | `sdui::Section` 里放 `StatWidget::divided` | 自己写分隔线样式 |
 | 一个标题下并排几张图 | `sdui::Section` 配 `Section::icon`、`Section::columns_md`，`sdui::ChartWidget` 直接放进 `Section::child`；`Section` 可放进 `sdui::Widgets`、`ListPage::header_widgets` 和 `DashboardWidgets::widget_fn` | 灰底容器和白面板样式 |
 | 迷你趋势、占比条 | `Stat::chart`、`Stat::meter` | SVG |
-| 折线、柱状、饼图、漏斗等图表 | `sdui::ChartWidget` 配 `sdui::ChartKind` 与 `sdui::ChartSeries`；仪表指针用 `sdui::GaugeChart`，热力叠加用 `sdui::HeatmapOverlay` | 引第三方图表脚本 |
+| 折线、柱状、饼图、漏斗等图表 | `sdui::ChartWidget` 配 `sdui::ChartKind`、`sdui::ChartSeries` 与 `ChartWidget::number_format`（`ChartNumberFormat::number`/`percent`/`money`）；仪表指针用 `sdui::GaugeChart`，热力叠加用 `sdui::HeatmapOverlay` | 引第三方图表脚本 |
 | 进度条、环形进度 | `sdui::Progress`、`sdui::RingProgress` | 定宽 `<div>` |
 | 仪表盘里的小表 | `fly::TableWidget`，链接用 `TableWidget::record_url` | 卡片里手写表格 |
 | 自定义页里拼卡片 | `fly::PageGrid` 经 `PageBody::grid`：`PageGrid::stat_widget`、`PageGrid::chart`、`PageGrid::table`、`PageGrid::alert`、`PageGrid::schema` | 应用自己的栅格类名 |
@@ -102,7 +104,7 @@
 | 悬停说明、气泡卡片 | `sdui::Tooltip`、`sdui::Popover`、`sdui::HoverCard` | `title` 属性堆说明 |
 | 连通性检测、健康诊断结果反馈 | `sdui::ActionDiagnostic`：`ActionDiagnostic::to_alert`、`ActionDiagnostic::to_notification_text` | `format!` 拼诊断说明 |
 | 审计日志里的敏感字段脱敏 | `fly::redact_sensitive_payload`，按 `Schema` 的敏感字段声明处理 | 按字段名黑名单过滤 |
-| 密钥只显示一次 | `fly::SecretRevealStore` 与 `fly::OneTimeSecret`，经 `ResourceContract::secret_reveal` | 把明文放进通知或地址 |
+| 密钥只显示一次 | `fly::SecretRevealStore` 与 `fly::OneTimeSecret`（居中大号等宽弹窗加 `OneTimeSecret::modal()`），经 `ResourceContract::secret_reveal` | 把明文放进通知或地址 |
 
 见[动作与弹窗](../../../crates/livecell/docs/FLY.md#自定义动作)与[一次性展示密钥](../../../crates/livecell/docs/FLY.md#一次性展示密钥)。
 
@@ -124,7 +126,7 @@
 | 金额输入框、按元填按分存 | `sdui::MoneyInput` | 数字框加乘除 100 |
 | 一组勾选、按模块勾权限 | `sdui::CheckboxList` 配 `sdui::CheckboxGroup` | 循环拼复选框 |
 | 自定义控件还有本地工作未完成时拦住保存 | 在自己的状态元素上写 `data-kxed-pending`，见[页面运行时](../../../crates/livecell/docs/LIVECELL.md) | 捕获阶段拦截提交的脚本 |
-| 账户页卡片、改密码、绑定设置 | `sdui::AccountPage` 的 `AccountPage::card`，字段用 `sdui::AccountForm` 与 `sdui::AccountInput` | 手抄账户页类名 |
+| 账户页卡片、改密码、绑定设置 | `sdui::AccountPage` 的 `AccountPage::card`，字段用 `sdui::AccountForm`（表单级错误用 `AccountForm::error`、异步 hook 卡片用 `AccountForm::render_card_to`）与 `sdui::AccountInput`（长度限制 `min_length`/`max_length`） | 手抄账户页类名 |
 | 登录类窄页面 | `sdui::SimplePage` | 整页 HTML 字符串 |
 
 见[表单手册](../../../crates/livecell/docs/SDUI-FORMS.md)与[认证表单](../../../crates/livecell/docs/SDUI-FORMS.md#认证表单)。

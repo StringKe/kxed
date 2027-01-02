@@ -335,6 +335,8 @@ curl --fail --silent http://127.0.0.1:8080/notes/3; echo
 | 自管事务只限制其中一步 | `CancellableTransaction::begin_on(&db)` | 在执行语句前登记会话。超时后用 `cancel_and_rollback` 消耗事务，按[数据库实际确认结果](../../crates/plugins/docs/SEAORM.md#带超时的事务取消与回滚确认)处理 |
 | 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](06-migrations.md#第二个数据库)） |
 | 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)） |
+| 跨数据库错误分类与重试 | `is_unique_violation`、`is_retryable_tx_conflict`、`with_tx_retry` | 统一识别 SQLite、PostgreSQL、MySQL 与 TiDB 的唯一键冲突及可重试事务冲突，按等幅抖动退避重试（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
+| 分布式任务单写者租约 | `WorkerLeaseStore` + `verify_owned_for_update` / `spawn_renewer` | 统一使用数据库服务端时钟避免本机时钟漂移双主，事务内行锁校验归属并自动续租（见 [分布式任务租约](../../crates/plugins/docs/SEAORM.md#分布式任务租约)） |
 
 ## 常见排错
 

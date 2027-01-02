@@ -25,6 +25,8 @@
 | 错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指定的环境目录与 `.env.<env>` 都不存在 | 改对 `KXED_ENV`，或新建 `config/environments/<env>/` |
 | 错误含 `have no ConfigSection` | 配置键前缀拼错，没有任何结构体读取该段配置 | 修正键名拼写，自定义配置需加 `#[derive(ConfigSection)]`（见 [配置](03-config.md)） |
 | 错误含 `path "users" must start with '/'` | 路由路径漏写了前导斜杠（`group` 内同样要求） | 改成 `"/users"`，组根路径写 `"/"` |
+| 启动或 `config check` 报错含 `HTTP route` 缺少授权声明 | 开启了 `Router::require_route_auth_decls()`，但组内、域名组或 `nest_http`/`merge_http`/`map_http` 路由未声明授权意图 | 逐条补齐 `.action(..)`、`.action_id(..)` 或 `.public(..)`，详见[路由授权声明](../how-to/UPGRADING.md#路由授权声明在启动时检查) |
+| 统一身份启动报 `unknown typed field` 或 `required_for_roles` 非空 | 配置中保留了已删除的身份键或未实现的按角色强制 TOTP 键 | 删除对应键，全局强制两步验证改用热开关 `require_mfa_all`（见[统一身份的配置与钩子](../how-to/UPGRADING.md#统一身份的配置与钩子)） |
 | Task 或 dispatch 声明重名 | 不同模块定义了同名的 `#[task]` 或 `#[dispatch]` | 给其中一个加上 `name = ".."` 区分 |
 
 ## 日志与就绪检查
@@ -112,6 +114,10 @@
 | `IdentityRoutes` 重新生成恢复码时返回 401 `invalid_login_challenge` | 提交了恢复码，或动态码无效、已用过 | 等验证器显示新码后再[重新生成恢复码](../../crates/plugins/docs/IDENTITY.md#重新生成恢复码)。收到 429 时先等 `Retry-After` 指定的秒数 |
 | 409 `totp_enabled_conflict` / `totp_disabled_conflict` | 账户已开启 TOTP 却重复开启，或未开启就重置恢复码 | 换绑验证器先停用再启用。先完成扫码确认再生成恢复码 |
 | 422 `totp_invalid_setup` 或 `totp_invalid_code` | 绑定 token 超过 10 分钟过期，或扫了旧二维码 | 重新调用 `begin` 生成新二维码扫码验证 |
+| 统一身份 `/oauth/{provider}/*` 或 `/passkey/*` 返回 `404` | 未向 `IdentityPlugin` 注册对应验证器，端点不会挂载 | 用 `with_oauth_verifier` / `with_passkey_verifier` 注册验证器（见[接入第三方登录与 Passkey](../../crates/plugins/docs/IDENTITY.md#接入第三方登录与-passkey)） |
+| 统一身份删号、签发 API key、改已有 PIN 或添加登录手段返回 `403` `recent_auth_required` | 当前会话尚未完成近期验证，或已超过有效期 | 先调用 `POST /api/auth/recent-auth/confirm` 后重发原请求；PIN 或动态码连续输错返回 `429` 时按 `Retry-After` 退避（见[改密、两步验证和近期验证](../../crates/plugins/docs/IDENTITY.md#改密两步验证和近期验证)） |
+| 统一身份 `/otp/verify` 返回 `401` 或 `/password/reset` 返回 `404` | 对应的手机或邮箱尚未验证（`verified_at` 为空） | 确认归属后调用 `bind_identity` 并传入 `verified: true`（见[绑定标识与自定义登录接口](../../crates/plugins/docs/IDENTITY.md#绑定标识与自定义登录接口)） |
+| 统一身份换票 `/session/exchange` 返回 `401` `invalid_login_challenge` | 签发票据的来源会话已登出、过期或被吊销 | 先完成换票再登出来源会话（见[删号、签发 key 与改 PIN 要求近期验证](../how-to/UPGRADING.md#删号签发-key-与改-pin-要求近期验证)） |
 
 ## 路由绑定、请求校验与限流
 
@@ -148,6 +154,7 @@
 | 500 `database_backend_unsupported` | 在 MySQL / TiDB 上调用了不支持的 `exec_with_returning` | 改为先执行 `exec` 再查询，或在事务内先查后改 |
 | `from_connection` 启动失败，或 PostgreSQL 缺 `pg_control_system` 权限 | 外部传入的连接池与 `database.url` 指向不同实例，或数据库收回了应用账号的函数执行权限 | 确保两边直连同一台主库，请数据库管理员给应用账号补授 `pg_control_system()` 权限 |
 | 迁移报 `missing or invalid indexes after creation` 或 `unexpected index` | 名称已被其他表占用，或索引的列和唯一性与迁移要求不符 | 核对 schema、表、键列和唯一性，保留仍被其他业务使用的索引。解决名称或定义冲突后[重新检查存储](../../crates/plugins/docs/SEAORM.md#业务表迁移) |
+| 事务内写授权（`upsert_entity_on_tx` / `set_entity_active_on_tx`）阻塞或版本号冲突 | 权限版本号由计数行原子取号，长事务或同库另一连接并发写会等待 | 缩短事务并把授权写入放在业务写入之后，期间不要经另一条连接写授权（见[管理授权数据](../../crates/plugins/docs/AUTHZ.md#管理授权数据)） |
 
 ### 超时后是否可以重试
 
@@ -162,6 +169,8 @@
 | OAuth 登录能跳转，回调后仍无本地身份 | 先区分[登录外部平台](../../crates/plugins/docs/OAUTH.md)与[自行签发令牌](../../crates/plugins/docs/OAUTH-PROVIDER.md)。核对回调地址、会话连续性和账号绑定结果 |
 | 子站注册成功，角色或权限范围缺失 | 检查总台支持的清单版本与同步结果。旧格式无法完整表达作用域与策略模板，见[多站清单](../concepts/AUTHZ-MULTI-SITE-MANIFEST.md) |
 | Fly 取消权限后仍看见应用入口 | 核对动态清单和 `Panel::with_apps` 的静态回退。用同一身份直接访问受限页面再验证拒绝结果，见 [Fly](../../crates/livecell/docs/FLY.md) |
+| Fly 表单上传文件期间点击提交或向导换步无响应 | 文件仍在上传时前端会拦住提交与换步，防止写入未完成状态。等待上传完成或移除失败条目后再提交 |
+| Fly 远程下拉打开为空，或筛选搜索后下拉面板异常 | 远程下拉打开即拉取第一页，检查 `Select::remote` / `remote_options` 是否处理空搜索词并返回仍有效的已选项，见[远程选项](../../crates/livecell/docs/SDUI-FIELDS.md#远程选项) |
 | 调试条能打开，查询记录返回 `404` | 核对当前查看者、请求所在实例、记录保留时间和容量。见[调试记录的归属](../design/KXED-DEBUG.md) |
 | 导航有页面内容，探针却得到 `503` 或 `504` | [Web SSR](../../crates/plugins/docs/WEB-SSR.md)失败时可以给浏览器返回页面外壳。查原始响应码、排队长度和剩余渲染预算 |
 | 宿主升级后再次启动回到旧版 | 检查首屏能否交互、更新命令名和待确认槽。见[客户端恢复步骤](../design/KXED-CLIENTS.md#rust-宿主切换资源槽) |

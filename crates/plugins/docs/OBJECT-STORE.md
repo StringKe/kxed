@@ -212,7 +212,7 @@ async fn archive(stores: &ObjectStoreClient, from: &ObjectPath, to: &ObjectPath)
 }
 ```
 
-等待缓冲额度超时会返回 503 `object_store_busy`。检查并发数和 `object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`，默认各 256 MiB。
+等待缓冲额度超时会返回 503 `object_store_busy`。检查并发数和 `object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`，默认各 256 MiB。写句柄发生写入/中止失败（毒化状态）或未调用 `finish()` 即丢弃时，由兜底清理逻辑尝试中止远端未完成分片上传。
 
 ### 具名存储
 
@@ -340,5 +340,5 @@ bucket = "media-backup"
 | 对象或复制源不存在 | 404 `object_store_not_found` | `Settled` |
 | 上传文件超出 `FileRule::max_bytes` / 图片损坏或尺寸超限 | 413 `file_too_large` / 422 `object_store_invalid_image` | `Settled` |
 | 存储网络故障、超时、5xx 或磁盘满 / 读写缓冲额度耗尽 | 503 `object_store_unavailable` / 503 `object_store_busy` | `NotExecuted` |
-| 分片上传最终合并请求发出后超时，无法确认是否已生效 | 504 `object_store_commit_unknown` | `Indeterminate` |
+| 非幂等提交类写操作（`ObjectWriter::finish` 合并阶段、`put_create`、`rename`、TUS `complete_multipart`）超时，无法确认是否已生效 | 504 `object_store_commit_unknown` | `Indeterminate` |
 | 写只读盘 / 镜像盘写入失败（`fail` 策略） / 本地无权限等其他错误 | 500 `object_store_write_forbidden` / `object_store_mirror_failed` / `object_store_failed` | `Settled` |

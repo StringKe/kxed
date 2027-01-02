@@ -18,6 +18,7 @@
 | 两行单元格、灰色说明 | `TextColumn::description_below` | SDUI-TABLES.md |
 | 整行进详情、链接 | `Table::record_url`、`TextColumn::url` | SDUI-TABLES.md |
 | 复制 copy、ID、域名 | `TextColumn::copyable`、`sdui::CopyButton` | SDUI-DISPLAY.md |
+| 二维码 QR、本地 SVG | `sdui::QrCode`、`sdui::render_qr_svg` | SDUI-DISPLAY.md |
 | 单元格徽标、拼 HTML | `TextColumn::html_with` | 界面 skill |
 | 灰色小字 dimmed、提示条 alert | `sdui::TextBlock`、`sdui::Alert` | 界面 skill |
 | 弹窗宽度、列明细 modal | `Action::modal_size`、`sdui::RepeatableEntry` | 界面 skill |
@@ -33,6 +34,7 @@
 | 后台任务 job、互斥、去重 | `#[task]` 的 `exclusive`、`unique`；`AppCtxTasks::submit` | TASK.md |
 | 多步流程 saga、失败续跑 | `state_machine::Flow` | STATE-MACHINE.md |
 | 出站 HTTP、reqwest、SSRF | `AppCtxHttp::http`、`HttpClient::only_public_targets` | HTTP-CLIENT.md |
+| 跨应用委托、资产归属校验 | `MeshPeerClient::on_behalf_of`、`MeshCaller::resolve_scope` | MESH.md |
 | 幂等 Idempotency-Key 防重 | `cache::IdempotencyLayer` | CACHE.md |
 | 限流 rate limit | `AppCtxRateLimiter::rate_limiter` | HTTP-SECURITY.md |
 | S3、对象存储、上传 | `AppCtxObjectStore::object_store` | OBJECT-STORE.md |

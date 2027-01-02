@@ -113,4 +113,5 @@ _form 422
 
 - `FlyForm` 处理字段读取和类型转换。非空标题、库存上限和审批权限仍需业务校验。
 - `FlyRecord` 为记录生成主键提取、字段常量和投影方法。列顺序由 `project_cells` 的参数决定。输入与展示模型可以使用不同字段名。
+- Fly 表单与动作弹窗在宽屏下默认两列（单列写 `Schema::columns(1)`），可将整页提示与多字段错误一并返回（`ResourceError::with_field_errors`）。金额与富文本字段分别按[账本的小数位](../../crates/livecell/docs/SDUI-DISPLAY.md#账本的小数位)和 HTML 字符串处理。
 - 挂载可操作的列表、新建页与编辑页，见 [Fly 后台教程](../../crates/livecell/docs/FLY-GUIDE.md)。关联 SeaORM 的资源声明与派生限制见[宏手册](../../crates/macros/README.md#fly-表单记录与资源)。

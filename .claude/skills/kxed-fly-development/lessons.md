@@ -38,23 +38,23 @@ Section::make("联系人").schema(schema![
 
 | 开关关闭时的写法 | 空值触发必填错误 | 旧值进入提交数据 |
 | --- | --- | --- |
-| 只设 `Section::body_visible_when(on)` | 是（常见坑） | 是（常见坑） |
-| 受控字段同步加 `.visible_when(on)` | 否 | 否 |
-| 受控字段加 `.visible_when(on).saved(true)` | 否 | 是 |
+| `Section::body_visible_when(on)` 或 `Section::visible_when(on)`（条件自动传给正文与页脚子字段） | 否 | 否 |
+| 容器条件开启后，受控字段显式加 `.saved(true)` | 否 | 是 |
+| 只用 `Section::collapsible().collapsed()`（纯视觉折叠） | 是 | 是 |
 
-- **故意写错的反例**：只用 `body_visible_when` 收起区块，用户关闭开关后点保存仍被隐藏必填项拦截，或旧值悄悄覆盖后端数据。
+- **故意写错的反例**：业务上只是想默认收起区块但仍提交旧值，却用了 `body_visible_when` 且没给子字段加 `.saved(true)`，导致关闭后旧值被静默丢弃；或反过来需要停用整组字段，却只用 `collapsed()`，用户收起后点保存仍被隐藏必填项拦截。
 - **验收**：用 `Validator::from_schema` 与 `Dehydrator::from_schema` 测开关开与关、空值与旧值，覆盖编辑回填、逆向切换与异步选项失效。
 
-### 第 3 课：只读详情与 `detail_fields`
+### 第 3 课：只读详情与投影边界
 
 详情从第一屏要回答的判断开始，三条路径同等有效：
 
 1. 简单读取：默认 `infolist()`，或用 `Infolist::make(v).form_fields(Self::form(), ["name"])` 复用叫法与选项。
-2. 先有阅读需求：只读对象直接写 `detail()` 加 `detail_fields()`，无需捏造空表单。
+2. 先有阅读需求：只读对象直接写 `detail()`，无需捏造空表单。`default_record_value` 会自动收集 `detail()` 中声明的条目、`Entry::needs_fields`、`Schema::needs_fields` 与 `SchemaComponent::projected_fields()`。
 3. 表单与详情共用字段组：抽共享函数按需引用，向导步骤、输入提示与敏感字段不自动搬到详情。
 
-- **故意写错的反例**：在 `detail()` 新增了 `form()` 里没有的 `is_reply` 与 `reply_count` 条目却漏写 `detail_fields()`。详情页有标签无值，数字显示空值占位，缺失的布尔值被误判为「否」。
-- **最小修正**：实现 `fn detail_fields() -> &'static [&'static str] { &["is_reply", "reply_count"] }`；脱敏与异步查名放服务层投影，不把整条原始记录塞给客户端。
+- **故意写错的反例**：在 `detail()` 里按记录值做了动态条件分支（空记录干跑时未走到该分支）或放了未实现 `projected_fields()` 的自定义组件，却漏写 `detail_fields()`。详情页有标签无值，数字显示空值占位，缺失的布尔值被误判为「否」。
+- **最小修正**：对动态分支或未声明投影的字段实现 `fn detail_fields() -> &'static [&'static str] { &["is_reply", "reply_count"] }`；脱敏与异步查名放服务层投影（覆写 `record_value()`），不把整条原始记录塞给客户端。
 - **验收**：用真值、假值、真实 `0` 与缺失值做对照挂载测试，确认不把缺失布尔误判为假、不把 `0` 显示成空值。
 
 ### 第 4 课：关联与多列表

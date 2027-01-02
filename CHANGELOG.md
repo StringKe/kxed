@@ -68,6 +68,8 @@
 
 ### 新增
 
+- **Mesh 原生多级委托头与 Fly `App.Access` 策略构造及防通配校验（`kxed-plugins`：`mesh`、`livecell-fly`；`kxed-livecell`：`fly`）**。Mesh 侧新增 `META_ON_BEHALF_OF`、`META_ACTOR_ID`、`WILDCARD_OWNER_APP`、`MeshDelegation`、`MeshDelegationGrant`、`MeshScope`、`MeshScopeError`（4 个 403 机器错误码）、`MeshPeerClient::on_behalf_of` / `with_delegation` 及 `MeshCaller::delegation` / `resolve_scope`，支持跨应用多级委托调用与归属作用域校验；Fly 侧新增 `AppAccessPolicyConfig`、`app_access_policies`、`scoped_app_admin_policies` 与 `assert_no_wildcard_app_access`，按应用列表精确下发 `Fly::Action::"App.Access"` 并拦截通配授权。见[多级委托头与归属作用域校验](crates/plugins/docs/MESH.md#多级委托头与归属作用域校验)与[页面接入](crates/plugins/docs/LIVECELL-HOST.md)。
+- **二维码展示组件与 SVG 渲染函数公开导出（`kxed-livecell`：`sdui`）**。新增 `sdui::QrCode`（`make`、`from_svg`、`label`、`caption`、`frame_class`）与纯 Rust 本地生成的 `sdui::render_qr_svg`，用于展示两步验证绑定码、扫码登录或付款码，不依赖外链服务。见[展示组件](crates/livecell/docs/SDUI-DISPLAY.md#展示组件)。
 - **列表页头随筛选更新的说明与表格标题标签（`kxed-livecell`：`fly`、`sdui`）**。`Widgets::page_help`、`Widgets::page_subheading` 让 `header_widgets` 的取数结果写页头问号说明与标题下小字，`ResourcePage::help` 给任意页面加问号说明，`ListPage::table_heading_badge` 在表格标题后放灰色标签，`ListPage::table_heading_icon` 换标题前的图标，资源可经 `ResourceContract::table_heading_icon` 给缺省值（操作日志为剪贴板）。部件之上的筛选行自成灰底区块，筛选栏的日期框带日历图标，直接放进 `Grid` 的指标卡间距为 16px，等宽列的空值占位改用正文字体。空态说明为空串时不再输出空段落。见[列表页的标题带与部件](crates/livecell/docs/FLY.md#列表页的标题带与部件)。
 - **并排数字的指标组（`kxed-livecell`：`sdui`）**。`StatWidget::divided` 去掉指标底色、用竖线分隔，并在窄格里保留小图标。见[统计卡片和图表](crates/livecell/docs/SDUI-CHARTS.md#统计卡片和图表)。
 - **折叠键、区块拖动柄与正文图片清单的外观（`kxed-livecell`：`sdui`）**。`Repeater`、`Builder` 条目折叠键改为主色单箭头；`section_items` 的拖动柄与普通区块标题图标左对齐；`RichText` 的图片清单每张排一行，就绪状态只留给读屏，已有图片只显示地址末段。
@@ -95,14 +97,14 @@
 - **表格列新增 `truncate()`：单元格单行显示，按列实际分到的宽度用省略号截断，悬停看全文，复制仍是原文（`kxed-livecell`：`sdui`、`web`）**。用法见[数值和日期](crates/livecell/docs/SDUI-TABLES.md#数值和日期)。
 - **SeaORM 标准错误分类、事务冲突重试与基于 DB 时钟的 `WorkerLease` 原语**（`kxed-plugins` / `kxed`）：
   - 新增 `is_unique_violation(&DbErr)`、`is_retryable_tx_conflict(&DbErr)`（兼容 MySQL/TiDB `1062`/`1213`/`1205`/`9007`/`8002`、PostgreSQL `23505`/`40001`/`40P01`/`55P03` 与 SQLite `UNIQUE`/`SQLITE_BUSY`/`SQLITE_LOCKED`）以及 `TxRetryConfig` / `with_tx_retry` / `with_tx_retry_with_config` 等幅抖动指数退避事务重试辅助函数。
-  - 新增 `WorkerLease` 与 `WorkerLeaseStore`（默认表 `DEFAULT_WORKER_LEASE_TABLE = "kxed_worker_leases"`，支持自定义表名与 `ensure_table`），全链路使用数据库服务端统一时钟避免本机时钟漂移双主，提供 `acquire`、`renew`、`verify_owned`、`release`、单调递增 `fencing_token` 与不删行防 ABA 归属校验。
+  - 新增 `WorkerLease` 与 `WorkerLeaseStore`（默认表 `DEFAULT_WORKER_LEASE_TABLE = "kxed_worker_leases"`，支持自定义表名与 `ensure_table`），全链路使用数据库服务端统一时钟避免本机时钟漂移双主，提供 `acquire`、`renew`、`verify_owned`、`release`、单调递增 `fencing_token` 与不删行防 ABA 归属校验，并配套事务内行锁归属校验 `WorkerLease::verify_owned_for_update` 与自动续租守卫 `WorkerLease::spawn_renewer`（`LeaseRenewer`）。见[分布式任务租约](crates/plugins/docs/SEAORM.md#分布式任务租约)。
 - **领域事件批量标记已发送与三张表按期清理**（`kxed-plugins` / `kxed`）：
   - `DomainEventStore` 新增 `mark_sent_batch(owner, ids, sent_at_ms)`（SQL 实现为单条 `UPDATE ... WHERE lease_owner = ? AND id IN (...)`，默认实现逐条回退兼容内存存储）；`OutboxRelay` 在共享缓冲中按条数或 1 秒间隔批量冲刷已发送记录，停机时先落库未冲刷记录再交还剩余租约。
   - `SqlDomainEventStore::claim_outbox` 仅在无时间下界的全量扫描轮（首轮、每 2 分钟全量轮与积压未扫空时）执行过期耗尽行死信清扫，避免每轮空认领重复全表扫描。
   - 新增 `[domain_events.cleanup]`（`DomainEventsCleanupConfig` / `DomainEventsCleanup` / `DomainEventsCleanupReport` / `CleanupLease` / `DomainEvents::run_cleanup_once_at`），支持按保留期分批限速清理 `outbox`（按雪花主键 `id` 顺序扫描、遇未过期即停、仅删 `sent`）、`inbox`（`MIN(consumer_group)` 跳跃扫描加索引范围扫描）与显式开启的 `watermark`（按主键游标跨轮慢扫，默认不删），多实例互斥单跑且支持停机断点续删。
   - 无版本键事件的 `commit_inbox_sql` 省掉显式 `BEGIN`/`COMMIT` 事务，直接单条自动提交幂等插入；带版本键事件仍保持单事务原子写入 `inbox` 与 `watermark`。
 - **权限版本号单语句查询与列表翻页/导出查询优化**（`kxed-plugins` / `kxed-livecell`）：
-  - `SqlEntityStore::current_revision` 将 6 张授权表的 `MAX(revision)` 合并为单条 `UNION ALL` 查询。
+  - `SqlEntityStore::current_revision` 将 6 张授权表的 `MAX(revision)` 读取合并为单条 `UNION ALL` 查询；写事务分配版本号则改由 `sync_state` 计数行原子取号，并发写不再撞号（见下方修复段与[管理授权数据](crates/plugins/docs/AUTHZ.md#管理授权数据)）。
   - `TableQuery::has_same_scope` 忽略排序、分页位置与每页条数；`ListPage` 翻页、排序、改每页条数时跳过 `header_summary` 与依赖查询的异步筛选选项重算，改筛选/搜索/切标签、写操作重载与自动刷新照常重算。
   - 列表导出首页校验总数上限后，非游标路径自动切为 `PaginationMode::Simple` 并以 `has_more() == Some(false)` 终止，整次导出仅执行 1 次 `COUNT(*)`。
 
@@ -1756,6 +1758,13 @@
 - **恢复账号时逐条检查再注册策略（`kxed-plugins`：`identity`）**。同一标识先后在几个 Realm 删除过时，`reopen_erased_account` 此前只看第一条记录。现在任一被删账号的策略是 `Forbid` 就返回 `identity_retired`。
 - **近期验证记录过期后释放内存（`kxed-plugins`：`identity`）**。此前每个确认过的会话都留下一条记录，直到进程退出。
 - **恢复码与动态码在账户退避期内不再核对（`kxed-plugins`：`identity`）**。`verify_totp_or_recovery_for_user` 此前只记失败、不查退避，近期验证、停用两步验证和两步验证登录可以不限次试码。现在限次期间返回 429。开了两步验证的账号，密码验对不再清零失败数，动态码或恢复码验对才清零，重新登录也不能多试。
+- **点关闭按钮关页签后焦点落到相邻页签（`kxed-livecell`：`web`）**。
+- **菜单与树的长文字折行，最窄列宽按实际宽度保存，重置后立刻输入不再拼接旧词（`kxed-livecell`：`web`）**。
+- **列设置的重置连列宽一起恢复，声明宽度的列可拖窄，无列设置的表不保存列宽（`kxed-livecell`：`web`）**。
+- **提示框与各类浮层里的长串折行，不再溢出或被裁（`kxed-livecell`：`web`）**。
+- **可搜索下拉的方向键不再走到刚被过滤掉的选项（`kxed-livecell`：`web`）**。过滤隐藏选项在下一帧写入样式前，导航判断同步跳过已标记待隐藏的选项与分组。
+- **日期时间点选后立即回显与高亮，本地值跟随后续改值与取消（`kxed-livecell`：`web`）**。点选日期后触发按钮立即回显并更新选中语义，选时刻、按 Esc 还原、局部更新与提交前均从控件读回最新值，不再回弹旧值或归零时刻。
+- **筛选重置后搜索框清空，下拉与日期区间清空后回到占位文字（`kxed-livecell`：`web`）**。
 - **焦点所在的元素被更新换掉、删掉或停用后，焦点不再丢失（`kxed-livecell`：`web`）**。焦点交给接替的控件、相邻条目的同一控件或所在区域的标题；行内动作的弹窗与抽屉关闭时同样处理。
 - **站内换页后焦点移到新页面标题并播报页面标题（`kxed-livecell`：`web`）**。只改查询串的排序、翻页与筛选留在原处。依赖换页后焦点仍在导航链接上的用例要改。
 - **只读字段可聚焦、读屏读得到值（`kxed-livecell`：`sdui`、`web`）**。只读不再用 `disabled` 表达，键盘与点击改不了值；只读时 `CheckboxList` 的全选键隐藏。只读的必填勾选框、单选与开关只带 `aria-required`，不带原生 `required`，浏览器不会因为用户改不了的空值拦下提交。

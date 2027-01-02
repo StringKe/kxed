@@ -80,6 +80,7 @@
 | 自己做授权服务器、OIDC、SSO 总台 | `OAuthProviderPlugin`（`auth-oauth-provider`） | [授权服务器](../../crates/plugins/docs/OAUTH-PROVIDER.md) |
 | 多应用统一分配权限 | `AuthSyncHub`、`AuthSyncSpoke`（`auth-sync`） | [跨应用授权](../../crates/plugins/docs/AUTH-SYNC.md) |
 | 多个后台共享一套登录 | 子站没有账号表时用 `FlyAccountPlugin::stateless_spoke`，其余用 `[accounts.sso]` 配置 | [共享登录](../../crates/plugins/docs/LIVECELL-HOST.md#多个后台共享登录) |
+| 多应用切换器权限与防通配校验 | `app_access_policies`、`scoped_app_admin_policies`、`assert_no_wildcard_app_access` | [单点登录与应用切换](../how-to/FLY-SSO.md#在侧栏显示其他应用) |
 | 短信或邮件验证码、一次性链接 | `OtpPlugin`（`auth-otp`） | [OTP](../../crates/plugins/docs/OTP.md) |
 | 两步验证、通行密钥 | `AppCtxAuth::totp_setup`（`auth`、`auth-passkey`） | [接入认证](../../crates/plugins/docs/AUTH-SETUP.md) |
 | 角色、权限、按对象授权 | `CedarAuthorizer`（`auth`） | [授权](../../crates/plugins/docs/AUTHZ.md) |
@@ -112,6 +113,7 @@
 | 我要做什么 | 入口 | 手册 |
 | --- | --- | --- |
 | 应用调应用、内网 RPC、广播 | `MeshPlugin`、`MeshClient`（`mesh`） | [Mesh](../../crates/plugins/docs/MESH.md) |
+| 跨应用多级委托与归属作用域校验 | `MeshPeerClient::on_behalf_of`、`MeshDelegationGrant`、`MeshCaller::resolve_scope`（`mesh`） | [Mesh](../../crates/plugins/docs/MESH.md) |
 | 跨服务业务事件，与写库同事务 | `DomainEventsPlugin`（`domain-events`） | [领域事件](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | 进程内发事件、多处理器订阅 | `kxed::event::Event` | [Event](../../crates/runtime/docs/EVENT.md) |
 | 自定义待发消息表与投递循环 | `outbox::run_relay_loop`（`outbox`） | [Outbox](../../crates/plugins/docs/OUTBOX.md) |
