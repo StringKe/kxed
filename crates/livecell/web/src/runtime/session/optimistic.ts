@@ -30,7 +30,11 @@ interface LocalValue {
   label?: string
   seen: unknown
   origin: { value: unknown } | null
+  form: string | undefined
 }
+
+// 抽屉形态的弹窗关闭时不卸载面板，服务端清空表单后换掉正文的键，按它认出控件已属于新的一份表单。
+const formKey = (carrier?: BindableElement) => carrier?.closest<HTMLElement>('.kxed-drawer-body')?.dataset.livecellKey
 
 const CONTROL_ATTRS = ['aria-checked', 'aria-pressed', 'aria-selected'] as const
 
@@ -143,8 +147,8 @@ export class OptimisticFields {
     let touched = false
     for (const [path, entry] of this.#localValues) {
       const carriers = this.#store.carriers(path)
-      if (carriers.length === 0) {
-        // 弹窗关闭后面板卸载（取消/右上角关闭/Esc/点遮罩），立即清理该弹窗的本地选择，避免重开同路径记录 2 时带入记录 1 的旧值。
+      if (carriers.length === 0 || formKey(carriers[0]) !== entry.form) {
+        // 弹窗关闭后面板卸载或抽屉表单清空（取消/右上角关闭/Esc/点遮罩），立即清理该弹窗的本地选择，避免重开同路径记录 2 时带入记录 1 的旧值。
         if (path.startsWith('$modal:')) this.#localValues.delete(path)
         continue
       }
@@ -213,7 +217,7 @@ export class OptimisticFields {
     const known = this.#localValues.get(path)
     const carriers = this.#store.carriers(path)
     writeFieldValue(carriers, value)
-    this.#localValues.set(path, { method, value, label, seen: this.#store.get(path), origin: known ? known.origin : { value: before } })
+    this.#localValues.set(path, { method, value, label, seen: this.#store.get(path), origin: known ? known.origin : { value: before }, form: formKey(carriers[0]) })
     for (const [peer, selected] of clickPeers(method, path).map(([peer, own]) => [peer, selectedIn(method, value, own)] as [HTMLElement, boolean])) {
       setSelected(peer, selected, null)
     }

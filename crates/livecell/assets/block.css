@@ -513,16 +513,8 @@
   @supports (anchor-scope: --kxed-block-title) {
     @media (width >= 36rem) {
       :where(.kxed-fly)
-        :is(
-          .kxed-section:not(.kxed-section-collapsible, :has(> .kxed-section-header :is(.kxed-section-suffix, .kxed-section-header-extra))),
-          .kxed-widget:not(:has(> .kxed-widget-header > .kxed-widget-extra))
-        ):has(
-          > :is(.kxed-section-header, .kxed-widget-header)
-            + :is(.kxed-section-body, .kxed-widget-body)
-            > .kxed-table-wrap:only-child
-            > .kxed-table-block:first-child
-            > .kxed-table-toolbar
-            > .kxed-table-toolbar-options:only-child
+        :is(.kxed-section:not(.kxed-section-collapsible, :has(> .kxed-section-header :is(.kxed-section-suffix, .kxed-section-header-extra))), .kxed-widget:not(:has(> .kxed-widget-header > .kxed-widget-extra))):has(
+          > :is(.kxed-section-header, .kxed-widget-header) + :is(.kxed-section-body, .kxed-widget-body) > .kxed-table-wrap:only-child > .kxed-table-block:first-child > .kxed-table-toolbar > .kxed-table-toolbar-options:only-child
         ) {
         anchor-scope: --kxed-block-title;
         position: relative;

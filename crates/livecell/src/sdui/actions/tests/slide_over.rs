@@ -202,8 +202,9 @@ fn slide_over_forwards_icon_footer_hooks_modal_path_and_pins_validation_error() 
         "modal icon must render in drawer header: {html}"
     );
     assert!(
-        html.contains("data-kxed-modal-path=\"$drawer.action-tier-9\""),
-        "submit button must carry drawer modal path: {html}"
+        html.contains("data-kxed-modal-path=\"$ui:modal:tier-9\"")
+            && html.contains("data-livecell-model=\"field:$ui:modal:tier-9\""),
+        "submit button and live state input must share the modal open path: {html}"
     );
 
     let header_end = html.find("</header>").expect("header end");

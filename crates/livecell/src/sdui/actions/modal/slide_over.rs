@@ -1,14 +1,16 @@
-//! Action::slide_over() 渲染：复用 `Drawer` 侧滑抽屉，保留 `$modal:<key>` 表单作用域与含表单防误触关闭。
+//! Action::slide_over() 渲染：复用 `Drawer` 侧滑抽屉，保留 `$modal:<key>` 表单作用域与含表单防误触关闭。开合与居中弹窗同用 `modal_open_field` 并立即回传，服务端按同一条路径在打开时取异步选项、在成功后收起。
 
 use super::preview::{PreviewState, preview_back_action, step1_submit_action, step1_submit_label};
-use super::{Modal, modal_scope};
+use super::{Modal, is_open, modal_field, modal_open_field, modal_scope};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
-use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::{Button, Drawer, HtmlBuffer, Lazy, RenderSink, RenderSsr, push_assets};
 use serde_json::Value;
+
+/// 弹窗作用域里的保留键：这份表单被清空过几次。非 live 字段的改动只留在浏览器，服务端不知道要改回；抽屉正文拿次数作键，清空后整块换成新节点。
+pub(crate) const MODAL_RESETS: &str = "$resets";
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render(
@@ -25,8 +27,12 @@ pub(super) fn render(
     sink: &mut RenderSink<'_>,
 ) {
     let scope_name = modal_scope(key);
-    let drawer_key = format!("action-{key}");
-    let drawer_path = drawer_field(&drawer_key);
+    let open_path = modal_open_field(key);
+    let resets = ctx
+        .for_page_scope("")
+        .get(&modal_field(key, MODAL_RESETS))
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
     let preview = PreviewState::from_scope(ctx, &scope_name);
     let form_ctx = modal.form_ctx(ctx, &scope_name);
     let mut form_buf = HtmlBuffer::new();
@@ -67,7 +73,7 @@ pub(super) fn render(
             .action(action.to_string())
             .arguments(arguments)
             .metadata(metadata)
-            .extra_attribute("data-kxed-modal-path", drawer_path);
+            .extra_attribute("data-kxed-modal-path", open_path.clone());
         (back, confirm)
     } else {
         let cancel = Button::make(modal.cancel_label.get(ctx))
@@ -78,7 +84,7 @@ pub(super) fn render(
             .action(step1_submit_action(modal, action))
             .arguments(arguments)
             .metadata(metadata)
-            .extra_attribute("data-kxed-modal-path", drawer_path)
+            .extra_attribute("data-kxed-modal-path", open_path.clone())
             .extra_attribute("data-livecell-validate", "true");
         (cancel, submit)
     };
@@ -112,7 +118,11 @@ pub(super) fn render(
         ));
     }
 
-    let mut drawer = Drawer::make(drawer_key)
+    let mut drawer = Drawer::make(format!("action-{key}"))
+        .state_path(open_path)
+        .body_key(format!("drawer-body:{key}:{resets}"))
+        .open(is_open(ctx, key))
+        .live()
         .heading(heading.to_string())
         .placement(modal.slide_over_placement)
         .size(modal.size.get(ctx))

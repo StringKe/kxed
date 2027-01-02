@@ -197,7 +197,7 @@ function makeLocalHarness(initial: Record<string, string> = {}) {
       type: 'hidden',
       value: String(values.get(path) ?? ''),
       dataset: { livecellBind: `field:${path}` },
-      closest: () => scopeEl,
+      closest: (selector: string): unknown => (selector === '.kxed-drawer-body' ? null : scopeEl),
       dispatchEvent() {},
     }
     if (scopeEl) scopeEl._nodes.add(carrier)
@@ -259,6 +259,27 @@ it('重置、保存并新建、关闭弹窗后打开第二条记录时，本地�
   hooks.emit('morph.updated', { el: modalCarrier })
   expect(modalCarrier.value, '第二条记录的弹窗显示自己的值，不是第一条过期的本地选择').toBe('r2_server')
   expect(optimistic.pendingLocalUpdates().some((u) => u.path === 'field:$modal:edit.role')).toBe(false)
+})
+
+it('抽屉弹窗的正文换了键后丢弃旧的本地选择，键没变的重绘照旧保留', () => {
+  const path = '$modal:edit.role'
+  const { values, makeCarrier, hooks, optimistic, trigger } = makeLocalHarness({ [path]: 'server' })
+  const body = { dataset: { livecellKey: 'drawer-body:edit:0' } }
+  const carrier = makeCarrier(path)
+  carrier.closest = (selector) => (selector === '.kxed-drawer-body' ? body : null)
+  optimistic.applyLocalField(trigger, '$field.select', [path, 'picked'])
+  values.set(path, 'picked')
+
+  carrier.value = 'server'
+  hooks.emit('morph.updated', { el: carrier })
+  expect(carrier.value).toBe('picked')
+
+  body.dataset.livecellKey = 'drawer-body:edit:1'
+  carrier.value = 'server'
+  values.set(path, 'server')
+  hooks.emit('morph.updated', { el: carrier })
+  expect(carrier.value, '关闭后清空的抽屉不能写回取消掉的选择').toBe('server')
+  expect(optimistic.pendingLocalUpdates()).toStrictEqual([])
 })
 
 it('先前命令返回时保留在途的本地重新选择，pendingLocalUpdates 按表单范围收集', () => {

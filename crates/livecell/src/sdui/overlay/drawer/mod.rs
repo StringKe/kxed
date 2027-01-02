@@ -87,6 +87,8 @@ pub struct Drawer {
     pub(super) footer: Option<SchemaSlot>,
     pub(super) trigger: Option<ActionChrome>,
     pub(super) open: Closure<bool>,
+    pub(super) state_path: Option<String>,
+    pub(super) body_key: Option<String>,
     pub(super) live: bool,
     pub(super) modal: bool,
     pub(super) close_on_escape: Closure<bool>,
@@ -113,6 +115,8 @@ impl Drawer {
             footer: None,
             trigger: None,
             open: Closure::value(false),
+            state_path: None,
+            body_key: None,
             live: false,
             modal: true,
             close_on_escape: Closure::value(true),
@@ -193,6 +197,24 @@ impl Drawer {
         self
     }
 
+    /// 开合改存到指定的 field path，不用 `$drawer.<key>`；动作弹窗的抽屉形态用它与居中弹窗共用一个开合字段。
+    pub(crate) fn state_path(mut self, path: String) -> Self {
+        self.state_path = Some(path);
+        self
+    }
+
+    /// 正文元素的 morph 键，变了就整块换新节点，浏览器里没回传的输入随旧节点丢弃。
+    pub(crate) fn body_key(mut self, key: String) -> Self {
+        self.body_key = Some(key);
+        self
+    }
+
+    pub(super) fn resolve_state_path(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.state_path
+            .clone()
+            .unwrap_or_else(|| drawer_field(&self.key.get(ctx)))
+    }
+
     /// 每次开合立即回传服务端，组件 `event` 收到 `field:$drawer.<key>` 更新，可在打开时取数；不开启时开合暂存在浏览器，随下一次批次或重挂送达。
     pub fn live(mut self) -> Self {
         self.live = true;
@@ -263,8 +285,7 @@ impl Drawer {
 
     /// 本 Drawer 此刻是否打开：store 有记录时以 store 为准，否则取 `open` 的默认值。
     pub fn is_open(&self, ctx: &ClosureCtx<'_>) -> bool {
-        let path = drawer_field(&self.key.get(ctx));
-        boolean_state(ctx.get(&path)).unwrap_or_else(|| self.open.get(ctx))
+        boolean_state(ctx.get(&self.resolve_state_path(ctx))).unwrap_or_else(|| self.open.get(ctx))
     }
 
     /// 在 event 中打开指定 Drawer。写入随本次响应落进 field store，渲染与快照都看到它。

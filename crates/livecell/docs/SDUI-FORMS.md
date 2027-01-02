@@ -166,12 +166,14 @@ impl LiveComponent for Removal {
 - **字段隔离** 弹窗内的表单字段写入 `$modal:<action key>` 命名空间，不同弹窗的同名字段互不影响。服务端用 `modal_field(key, field)` 读取。
 - **打开**
   - 关闭的弹窗只渲染保存开合状态的隐藏输入和遮罩外壳。点击后写入 `$ui:modal:<action key> = true`，立即回传，服务端重绘整页并带回面板。
-  - 打开时的这次写入不交给组件 `event`。关闭时回传的 `false` 会作为字段更新交给 `event`。
-  - 表格只挂载被点那一行的面板和表单，位置在 `body > [data-kxed-portal]`。`slide_over()` 仍预渲染。
+  - 打开与关闭的回传都作为字段更新交给组件 `event`。Fly 资源页与表格在打开时加载弹窗里的异步选项。
+  - 表格只挂载被点那一行的面板和表单，位置在 `body > [data-kxed-portal]`。
+  - `slide_over()` 用同一个开合字段，每次开合都立即回传，面板仍预渲染。
 - **等待和恢复** 加载时遮罩阻止重复点击，显示加载圈。回传失败时仍可按 Esc 或点遮罩关闭。重挂时按回传的状态恢复弹窗与允许恢复的未提交输入。
 - **关闭时的草稿**
   - 没改过表单就关闭时，只在浏览器收起，`false` 随下一次动作批次或重挂送达。在那之前重绘仍会带回隐藏的面板，但不会再弹出来。
   - 控件值与打开时不同（含已回传的 live 字段）时，关闭会立即回传。服务端丢掉这次草稿并卸载面板。
+  - Fly 资源页与表格的 `slide_over()` 关闭时清掉没提交的输入，再打开显示记录当前值。
 - **无障碍与焦点** 面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby` 和右上角关闭按钮，Tab 键只在面板内循环。按 Escape、点取消、关闭或遮罩后，焦点回到触发按钮。
 - **记录预填** 用 `Modal::fill_from_record()` 打开普通弹窗或 `slide_over()` 时，用户没改过的字段显示当前记录值，改过的字段以 `$modal:<key>` store 为准。提交时服务端用记录快照补齐没改过的字段，再按弹窗 `Schema` 脱水，`Schema` 之外的字段不提交。
 - **提交错误** 校验失败或服务端返回 `field_errors` 时，错误写入 `modal_field(key, field)`。弹窗级错误写入 `modal_scope(key)`，渲染为 `.kxed-modal-error`。弹窗保持打开并保留用户输入。

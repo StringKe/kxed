@@ -48,6 +48,26 @@ impl ActionState {
         None
     }
 
+    pub(super) fn is_slide_over(&self, key: &str, ctx: &EventCtx<'_>) -> bool {
+        let Some((action, record_id)) = self.find_action_for_key(key) else {
+            return false;
+        };
+        let errors = BTreeMap::new();
+        let record = record_id.and_then(|id| self.record_values.get(id));
+        let mut eval_ctx = ClosureCtx::for_render(
+            &errors,
+            record.unwrap_or(&Value::Null),
+            ctx.viewer(),
+            RenderOperation::Event,
+            false,
+        )
+        .with_language(ctx.locale(), ctx.catalog());
+        if let Some(record) = record {
+            eval_ctx = eval_ctx.with_record(record);
+        }
+        action.action.is_slide_over(&eval_ctx)
+    }
+
     pub(super) fn resolve_modal_schema(
         &mut self,
         key: &str,

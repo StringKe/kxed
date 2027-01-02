@@ -4,12 +4,12 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::fly::ResourceError;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{add_field_errors, notify_error};
-use crate::sdui::actions::modal_open_field;
+use crate::sdui::actions::{MODAL_RESETS, modal_open_field};
 use crate::sdui::{
     ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState, PageLanguage,
     RenderOperation, modal_field, modal_scope,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub(super) struct PreparedSubmit {
@@ -41,6 +41,10 @@ impl ActionState {
                     .is_some_and(|v| !v.is_null());
                 if had_preview || has_confirm {
                     ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+                }
+                // 居中弹窗关闭时卸下面板，没提交的输入随之丢弃；抽屉面板一直挂着，要显式清掉。
+                if self.is_slide_over(&key, ctx) {
+                    self.reset_modal_input(&key, ctx);
                 }
             }
             return true;
@@ -256,7 +260,13 @@ impl ActionState {
         if let Some(form) = self.forms.get_mut(key) {
             *form = FormState::scoped(scope.clone());
         }
-        ctx.write_field(scope, Value::Object(Default::default()));
+        let resets = ctx
+            .field_store()
+            .get(&scope)
+            .and_then(|stored| stored.get(MODAL_RESETS))
+            .and_then(Value::as_u64)
+            .unwrap_or_default();
+        ctx.write_field(scope, json!({ MODAL_RESETS: resets.wrapping_add(1) }));
     }
 }
 

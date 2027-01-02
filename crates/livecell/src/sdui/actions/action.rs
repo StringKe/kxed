@@ -179,6 +179,13 @@ impl Action {
             .map(|modal| modal.schema_source().clone())
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn is_slide_over(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.modal
+            .as_ref()
+            .is_some_and(|modal| modal.is_slide_over(ctx))
+    }
+
     /// 当前行/页上下文下是否需要渲染此动作（`visible`/`hidden` 判定）。
     #[cfg(feature = "fly")]
     pub(crate) fn is_rendered(&self, ctx: &ClosureCtx<'_>) -> bool {

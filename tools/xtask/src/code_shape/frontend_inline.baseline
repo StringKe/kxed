@@ -80,7 +80,7 @@ crates/livecell/src/sdui/overlay/affix.rs	<div class="kxed-affix-container" data
 crates/livecell/src/sdui/overlay/drawer/render.rs	.attr("x-data", format!("kxedDrawer({options})"))
 crates/livecell/src/sdui/overlay/drawer/render.rs	"x-on:kxed:message-completed.dot.window", format!("kxedCompleted($event, {action})"),
 crates/livecell/src/sdui/overlay/drawer/render.rs	x-on:click=backdrop_click
-crates/livecell/src/sdui/overlay/drawer/render.rs	<div class="kxed-drawer-body" style=columns>{body_content}</div>
+crates/livecell/src/sdui/overlay/drawer/render.rs	<div class="kxed-drawer-body" style=columns data-livecell-key=body_key>{body_content}</div>
 crates/livecell/src/sdui/overlay/hover_card.rs	.attr("x-data", hover_data(self.open_delay, self.close_delay))
 crates/livecell/src/sdui/overlay/popconfirm.rs	panel_attrs = panel_attrs.attr("style", format!("width:{width};min-width:0"));
 crates/livecell/src/sdui/overlay/popconfirm.rs	.alpine("x-on:click", format!("toggle('{CANCEL_REF}')"))

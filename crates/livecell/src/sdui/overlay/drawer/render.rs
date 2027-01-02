@@ -1,6 +1,6 @@
 //! Drawer 的 HTML。开合由 runtime 的 `kxedDrawer` 组件从 field store 读取：隐藏 input 承载 store 值，组件与服务端 morph 都改它，所以浏览器与服务端对开合只有一个来源，批次发出后到响应回来之前也不会回弹。
 
-use super::{Drawer, drawer_field};
+use super::Drawer;
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::overlay::{drawer_style, state_key};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -26,7 +26,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_ui_extras(sink);
     let key = state_key(&drawer.key.get(ctx), "drawer");
-    let path = drawer_field(&key);
+    let path = drawer.resolve_state_path(ctx);
     let open = drawer.is_open(ctx);
     let ids = Ids::new(&key);
     let options = json!({"path": path, "open": open, "live": drawer.live});
@@ -210,6 +210,7 @@ fn write_panel(
         panel_attrs = panel_attrs.aria("describedby", &ids.description);
     }
 
+    let body_key = drawer.body_key.as_deref();
     let payload = HookPayload::Overlay {
         id: Some(key),
         kind: "drawer",
@@ -241,7 +242,7 @@ fn write_panel(
             @if let Some(ref description) = description {
                 <p id={ids.description.as_str()} class="kxed-drawer-description">{description}</p>
             }
-            <div class="kxed-drawer-body" style=columns>{body_content}</div>
+            <div class="kxed-drawer-body" style=columns data-livecell-key=body_key>{body_content}</div>
             @if let Some(ref footer_view) = footer_view {
                 <footer class="kxed-drawer-footer">{footer_view}</footer>
             }

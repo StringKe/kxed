@@ -4,7 +4,7 @@ mod preview;
 pub(super) mod render;
 #[cfg(test)]
 mod render_tests;
-mod slide_over;
+pub(super) mod slide_over;
 #[cfg(test)]
 pub(crate) mod testing;
 
