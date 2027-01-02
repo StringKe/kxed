@@ -199,109 +199,115 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        self.sync_panel_defaults();
-        let path = ctx.path().to_string();
-        let query = ctx.query().map(str::to_string);
-        self.table
-            .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
-        self.table.read_location(&path, query.as_deref());
-        self.language = ctx.language();
-        self.trash = trash::requested(query.as_deref());
-        let plural = match self.trash {
-            true => self.trash_heading(),
-            false => R::localized_plural_label(&self.language),
-        };
-        if self.default_title {
-            self.page = self.page.clone().title(plural.clone());
-        }
-        if self.default_heading {
-            self.page = self.page.clone().heading(plural);
-        }
-        self.page = self.copy.apply(self.page.clone(), &self.language);
-        match self.authorize_list(ctx.viewer()).await {
-            Ok(true) => {}
-            Ok(false) => return Ok(()),
-            Err(error) => {
+        Box::pin(async move {
+            self.sync_panel_defaults();
+            let path = ctx.path().to_string();
+            let query = ctx.query().map(str::to_string);
+            self.table
+                .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
+            self.table.read_location(&path, query.as_deref());
+            self.language = ctx.language();
+            self.trash = trash::requested(query.as_deref());
+            let plural = match self.trash {
+                true => self.trash_heading(),
+                false => R::localized_plural_label(&self.language),
+            };
+            if self.default_title {
+                self.page = self.page.clone().title(plural.clone());
+            }
+            if self.default_heading {
+                self.page = self.page.clone().heading(plural);
+            }
+            self.page = self.copy.apply(self.page.clone(), &self.language);
+            match self.authorize_list(ctx.viewer()).await {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
+                Err(error) => {
+                    self.reject(error);
+                    return super::mount_outcome(ctx, self.error.as_ref());
+                }
+            }
+            // 标签可能要查应用的库，放在授权之后；`?tab=` 要等标签登记后才能解码，所以重读地址。
+            if let Err(error) = self.init_tabs(ctx.viewer()).await {
                 self.reject(error);
                 return super::mount_outcome(ctx, self.error.as_ref());
             }
-        }
-        // 标签可能要查应用的库，放在授权之后；`?tab=` 要等标签登记后才能解码，所以重读地址。
-        if let Err(error) = self.init_tabs(ctx.viewer()).await {
-            self.reject(error);
-            return super::mount_outcome(ctx, self.error.as_ref());
-        }
-        self.table.read_location(&path, query.as_deref());
-        self.table.set_source(ScopedRecords::source(
-            self.resource.clone(),
-            ctx.viewer().clone(),
-            self.trash,
-        ));
-        self.load_mounted_list(ctx).await;
-        if self.error.is_none() {
-            self.refresh.mount(ctx);
-        }
-        super::mount_outcome(ctx, self.error.as_ref())
+            self.table.read_location(&path, query.as_deref());
+            self.table.set_source(ScopedRecords::source(
+                self.resource.clone(),
+                ctx.viewer().clone(),
+                self.trash,
+            ));
+            self.load_mounted_list(ctx).await;
+            if self.error.is_none() {
+                self.refresh.mount(ctx);
+            }
+            super::mount_outcome(ctx, self.error.as_ref())
+        })
+        .await
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        match self.authorize_list(ctx.viewer()).await {
-            Ok(true) => {}
-            Ok(false) => return Ok(()),
-            Err(error) => {
-                self.actions.keep_modal(&event, &error, ctx);
-                notify_error(ctx, &error);
-                return Ok(());
-            }
-        }
-        let mut need_row_auth = true;
-        let result = if self.dismiss_feedback_event(&event)
-            || (!self.trash && self.actions.apply(&event, ctx).await)
-            || self.search_filter_options(&event, ctx).await
-        {
-            need_row_auth = false;
-            Ok(())
-        } else {
-            self.table
-                .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
-            match self.table.handle(&event, ctx).await {
-                // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
-                TableEvent::Reload => {
-                    self.sync_list_url(ctx);
-                    self.refresh_header_widgets_if_scope_changed(ctx.viewer())
-                        .await;
-                    self.refresh_filter_options(ctx).await;
-                    Ok(())
-                }
-                TableEvent::Unchanged if !self.table.matches_location() => {
-                    self.sync_list_url(ctx);
-                    need_row_auth = false;
-                    Ok(())
-                }
-                TableEvent::Ignored if !self.passive_update(&event) => {
-                    self.action(&event, ctx).await
-                }
-                // 查询没变，或只是抽屉开合这类不改行的字段回写：不必重新授权行。
-                TableEvent::Unchanged | TableEvent::Ignored => {
-                    need_row_auth = false;
-                    Ok(())
+        Box::pin(async move {
+            match self.authorize_list(ctx.viewer()).await {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
+                Err(error) => {
+                    self.actions.keep_modal(&event, &error, ctx);
+                    notify_error(ctx, &error);
+                    return Ok(());
                 }
             }
-        };
-        if need_row_auth {
-            match self
-                .authorize_rows(ctx.viewer(), runner_of(ctx.procedures()))
-                .await
+            let mut need_row_auth = true;
+            let result = if self.dismiss_feedback_event(&event)
+                || (!self.trash && self.actions.apply(&event, ctx).await)
+                || self.search_filter_options(&event, ctx).await
             {
-                Ok(()) => {}
-                Err(error) if error.is_retryable() => notify_error(ctx, &error),
-                Err(error) => self.reject(error),
+                need_row_auth = false;
+                Ok(())
+            } else {
+                self.table
+                    .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
+                match self.table.handle(&event, ctx).await {
+                    // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
+                    TableEvent::Reload => {
+                        self.sync_list_url(ctx);
+                        self.refresh_header_widgets_if_scope_changed(ctx.viewer())
+                            .await;
+                        self.refresh_filter_options(ctx).await;
+                        Ok(())
+                    }
+                    TableEvent::Unchanged if !self.table.matches_location() => {
+                        self.sync_list_url(ctx);
+                        need_row_auth = false;
+                        Ok(())
+                    }
+                    TableEvent::Ignored if !self.passive_update(&event) => {
+                        self.action(&event, ctx).await
+                    }
+                    // 查询没变，或只是抽屉开合这类不改行的字段回写：不必重新授权行。
+                    TableEvent::Unchanged | TableEvent::Ignored => {
+                        need_row_auth = false;
+                        Ok(())
+                    }
+                }
+            };
+            if need_row_auth {
+                match self
+                    .authorize_rows(ctx.viewer(), runner_of(ctx.procedures()))
+                    .await
+                {
+                    Ok(()) => {}
+                    Err(error) if error.is_retryable() => notify_error(ctx, &error),
+                    Err(error) => self.reject(error),
+                }
             }
-        }
-        if result.is_ok() {
-            self.flush_deferred_refresh(ctx).await?;
-        }
-        result
+            if result.is_ok() {
+                self.flush_deferred_refresh(ctx).await?;
+            }
+            result
+        })
+        .await
     }
 
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {

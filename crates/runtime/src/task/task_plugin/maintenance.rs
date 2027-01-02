@@ -50,7 +50,7 @@ impl TaskPlugin {
             {
                 return Err(format!("maintenance storage file {} does not exist: database.url is a SQLite path relative to the working directory, and a command does not create an empty database; run it in the service's working directory or set an absolute path", file.display()).into());
             }
-            let opened = crate::task::storage::SqlTaskStore::connect_control(config)
+            let opened = Box::pin(crate::task::storage::SqlTaskStore::connect_control(config))
                 .await
                 .map_err(|error| error.to_string())?;
             *store = Some(std::sync::Arc::new(opened));

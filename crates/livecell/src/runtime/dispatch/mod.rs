@@ -158,7 +158,9 @@ impl LivecellRuntime {
         // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
         let outcome = tokio::time::timeout_at(
             deadline + MOUNT_VERDICT_GRACE,
-            unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline, frames)),
+            unwind::guarded(Box::pin(
+                self.dispatch_live(message, &mut state, viewer, deadline, frames),
+            )),
         )
         .await;
         let mut result = match outcome {

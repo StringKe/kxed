@@ -21,7 +21,7 @@ pub(in crate::app) fn spawn_startup(
     kxed_core::install_handler_panic_hook();
     let task = tokio::spawn(
         async move {
-            let startup = app.boot(aborted).await;
+            let startup = Box::pin(app.boot(aborted)).await;
             if let Ok(Startup::Aborted(Err(error))) = &startup {
                 tracing::error!(error = %error, "aborted startup cleanup failed");
             }

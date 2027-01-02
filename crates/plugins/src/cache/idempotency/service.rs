@@ -54,7 +54,7 @@ impl HttpService for IdempotencyService {
         let inner = self.inner.clone();
         let cache = self.cache.clone();
         let config = Arc::clone(&self.config);
-        async move { handle(inner, cache, config, request).await }
+        async move { Box::pin(handle(inner, cache, config, request)).await }
     }
 }
 
@@ -133,7 +133,7 @@ async fn handle(
                     fingerprint,
                     operation_id,
                 };
-                return execute_and_commit(inner, cache, &config, pending, request).await;
+                return Box::pin(execute_and_commit(inner, cache, &config, pending, request)).await;
             }
             Ok(false) => match cache.get(&cache_key).await {
                 Ok(Some(raw)) => {

@@ -169,7 +169,11 @@ impl Fixture {
 
 /// 重建期间持续写入与隐藏行，两次重建后别名下的内容与业务表逐行一致。
 async fn reindex_scenario(backend: ConfiguredSearchEngine) {
-    let fixture = fixture(backend).await;
+    Box::pin(reindex_scenario_inner(backend)).await
+}
+
+async fn reindex_scenario_inner(backend: ConfiguredSearchEngine) {
+    let fixture = Box::pin(fixture(backend)).await;
     for id in 1..=6 {
         fixture.write(id, "original", false, true).await;
     }

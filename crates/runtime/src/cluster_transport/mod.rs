@@ -85,7 +85,10 @@ pub fn noise_pair(key: &PskKey) -> (snow::HandshakeState, snow::HandshakeState) 
     };
     let mut initiator = build().build_initiator().unwrap();
     let mut responder = build().build_responder().unwrap();
-    let (mut message, mut payload) = ([0u8; 1024], [0u8; 1024]);
+    let (mut message, mut payload) = (
+        vec![0u8; MAX_HANDSHAKE_MESSAGE],
+        vec![0u8; MAX_HANDSHAKE_MESSAGE],
+    );
     let len = initiator.write_message(&[], &mut message).unwrap();
     responder
         .read_message(&message[..len], &mut payload)

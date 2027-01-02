@@ -273,14 +273,14 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 >,
                       forms::PostedForm(fields): forms::PostedForm| async move {
                     let scheme = scheme.map(|ext| ext.0);
-                    actions::account_action(
+                    Box::pin(actions::account_action(
                         accounts,
                         words,
                         session,
                         (headers, scheme),
                         fields,
                         action,
-                    )
+                    ))
                     .await
                 },
             ),

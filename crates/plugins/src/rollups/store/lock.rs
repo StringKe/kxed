@@ -59,7 +59,7 @@ impl WriteLockGuard {
         drop(renewal);
         #[cfg(feature = "cache")]
         if let Some(lock) = distributed {
-            let _ = lock.release().await;
+            let _ = Box::pin(lock.release()).await;
         }
         drop(_local);
     }

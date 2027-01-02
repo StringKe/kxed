@@ -190,8 +190,8 @@ pub(super) async fn backfill(
     at: DateTimeUtc,
 ) -> Result<(), DbErr> {
     let dialect = crate::seaorm::connection::dialect::detect(db).await?;
-    let columns = match dialect {
-        SqlDialect::Postgres => columns(dialect, kind),
+    let columns: Vec<ColumnDef> = match dialect {
+        SqlDialect::Postgres => columns(dialect, kind).into_iter().collect(),
         SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite => {
             let migrated = migrated_at(dialect, at);
             definitions(
@@ -207,6 +207,8 @@ pub(super) async fn backfill(
                     column.extra(format!("DEFAULT {literal}"));
                 },
             )
+            .into_iter()
+            .collect()
         }
     };
     // SQLite 一条 ALTER 只能加一列，逐列执行时靠事务（调用方已在事务中则是 savepoint）保证不留半迁移的表。

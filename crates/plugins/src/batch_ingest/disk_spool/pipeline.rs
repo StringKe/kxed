@@ -42,6 +42,15 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
         spec: &BatchPipelineSpec<T>,
         app_ctx: AppCtx,
     ) -> Result<Self, BatchIngestError> {
+        Box::pin(Self::spawn_inner(config, options, spec, app_ctx)).await
+    }
+
+    async fn spawn_inner(
+        config: BatchIngestConfig,
+        options: DiskSpoolOptions,
+        spec: &BatchPipelineSpec<T>,
+        app_ctx: AppCtx,
+    ) -> Result<Self, BatchIngestError> {
         let name = spec.name.clone();
         let codec = spec
             .codec

@@ -39,7 +39,7 @@ impl RollupEngine {
     pub async fn run_work(&self, max_days: Option<usize>) -> Result<WorkReport, RollupError> {
         let dialect = self.snapshot.detect_dialect(self.store.db()).await?;
         let now = self.snapshot.physical_now(self.store.db(), dialect).await?;
-        self.run_work_at(now, max_days).await
+        Box::pin(self.run_work_at(now, max_days)).await
     }
 
     /// 在指定物理时刻 `now` 运行按天重算与每晚重扫（便于测试确定性验证钟点触发与熔断恢复）。
@@ -90,7 +90,7 @@ impl RollupEngine {
                 initial_cutoff: published_at,
                 now,
             };
-            match self.process_single_day(task, &mut window).await {
+            match Box::pin(self.process_single_day(task, &mut window)).await {
                 Ok(day_outcome) => {
                     if day_outcome.stale_version {
                         skipped_in_run.insert((rollup_name, kind, day));

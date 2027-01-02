@@ -156,7 +156,7 @@ impl RuntimeEventEmitter {
             } = publication_encoded(&app, name, payload, key.as_ref(), false, limit)?;
             let durable = !deliveries.is_empty();
             if durable {
-                submit_batch(&app, deliveries).await?;
+                Box::pin(submit_batch(&app, deliveries)).await?;
             }
             sync_within_event_propagation(propagation, || {
                 emit_plain(&app, identity, payload, durable)

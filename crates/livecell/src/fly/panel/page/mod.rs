@@ -255,7 +255,12 @@ impl LiveComponent for PanelPage {
 
     async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
         let (defaults, timezone) = (self.shared.defaults.clone(), self.timezone.clone());
-        context::scope_async(defaults, timezone, self.route_stream(item, ctx)).await
+        Box::pin(context::scope_async(
+            defaults,
+            timezone,
+            self.route_stream(item, ctx),
+        ))
+        .await
     }
 
     async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {

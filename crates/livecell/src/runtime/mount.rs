@@ -44,6 +44,19 @@ impl LivecellRuntime {
         replacing_page: Option<&str>,
         turn: MountTurn,
     ) -> Result<MountedPage, MountError> {
+        Box::pin(self.mount_internal_inner(path, query, viewer, session, replacing_page, turn))
+            .await
+    }
+
+    async fn mount_internal_inner(
+        &self,
+        path: &str,
+        query: Option<&str>,
+        viewer: Viewer,
+        session: Option<&str>,
+        replacing_page: Option<&str>,
+        turn: MountTurn,
+    ) -> Result<MountedPage, MountError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(MountError::Draining);
         }

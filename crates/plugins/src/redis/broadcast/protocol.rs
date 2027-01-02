@@ -43,7 +43,7 @@ pub(super) async fn establish_or_stop(
     timeout: Duration,
     stop: &StopMonitor,
 ) -> EstablishOutcome {
-    let call = establish_subscription(client, channel, clustered);
+    let call = Box::pin(establish_subscription(client, channel, clustered));
     tokio::select! {
         biased;
         () = stop.cancelled() => EstablishOutcome::Stopped,
@@ -83,12 +83,12 @@ pub(super) async fn try_resubscribe(
     timeout: Duration,
     stop: &StopMonitor,
 ) -> ResubscribeOutcome {
-    let call = async {
+    let call = Box::pin(async {
         match mode {
             PubsubMode::Sharded => client.ssubscribe(wire_channel).await,
             PubsubMode::Legacy => client.subscribe(wire_channel).await,
         }
-    };
+    });
     tokio::select! {
         biased;
         () = stop.cancelled() => ResubscribeOutcome::Stopped,

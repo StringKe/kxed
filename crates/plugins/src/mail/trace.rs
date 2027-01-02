@@ -149,7 +149,7 @@ mod tests {
             DebugTraceLimits::default(),
             TraceThresholds::default(),
         ));
-        scope(Arc::clone(&session), async {
+        Box::pin(scope(Arc::clone(&session), async {
             mailer
                 .send(
                     MailMessage::new()
@@ -174,7 +174,7 @@ mod tests {
                         .text("Do not expose"),
                 )
                 .await;
-        })
+        }))
         .await;
 
         let raw = session

@@ -56,12 +56,12 @@ async fn login_posts_use_a_refresh_page_only_when_changing_origins() {
 
 #[tokio::test]
 async fn local_login_omits_a_return_address_when_it_is_not_a_business_path() {
-    check_login_targets(false).await;
+    Box::pin(check_login_targets(false)).await;
 }
 
 #[tokio::test]
 async fn hub_login_routes_back_to_the_requesting_spoke() {
-    check_login_targets(true).await;
+    Box::pin(check_login_targets(true)).await;
 }
 
 async fn check_login_targets(via_hub: bool) {

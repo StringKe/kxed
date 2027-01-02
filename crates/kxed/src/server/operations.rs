@@ -189,6 +189,7 @@ impl Runtime {
         #[cfg(feature = "otel")]
         crate::telemetry::link(&span, trace);
         let mut admission = admission;
+        let future = Box::pin(future);
         let task = tokio::spawn(
             async move {
                 let panicked = AssertUnwindSafe(future).catch_unwind().await.is_err();

@@ -143,6 +143,14 @@ async fn open_denied_with(
     supported: &[&str],
     headers: &[(header::HeaderName, &str)],
 ) -> (StatusCode, String, String) {
+    Box::pin(open_denied_with_inner(livecell, supported, headers)).await
+}
+
+async fn open_denied_with_inner(
+    livecell: LivecellPlugin,
+    supported: &[&str],
+    headers: &[(header::HeaderName, &str)],
+) -> (StatusCode, String, String) {
     livecell.runtime().page("/denied", || Denied).unwrap();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))

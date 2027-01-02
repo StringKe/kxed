@@ -219,7 +219,7 @@ async fn read_reply(
 }
 
 async fn read_more(stream: &mut TcpStream, buffer: &mut Vec<u8>) -> Result<(), String> {
-    let mut chunk = [0_u8; 16 * 1024];
+    let mut chunk = vec![0_u8; 16 * 1024].into_boxed_slice();
     let read = tokio::time::timeout(READ_LIMIT, stream.read(&mut chunk))
         .await
         .map_err(|_| format!("HTTP response exceeded {READ_LIMIT:?}"))?

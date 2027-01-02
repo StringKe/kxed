@@ -160,6 +160,16 @@ impl Fixture {
         observe: impl FnOnce(AuthPlugin) -> AuthPlugin,
         fly: impl FnOnce(FlyAccountPlugin) -> FlyAccountPlugin,
     ) -> Self {
+        Box::pin(Self::assemble_inner(store, livecell, harness, observe, fly)).await
+    }
+
+    async fn assemble_inner(
+        store: impl AuthStore,
+        livecell: LivecellPlugin,
+        harness: PluginHarness,
+        observe: impl FnOnce(AuthPlugin) -> AuthPlugin,
+        fly: impl FnOnce(FlyAccountPlugin) -> FlyAccountPlugin,
+    ) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
             Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());

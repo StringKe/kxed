@@ -175,8 +175,8 @@ async fn run_cross_service_case<const CAP: bool>(cancel_mode: bool) {
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn cross_service_cancel_never_overlaps_old_and_new_handlers() {
-    run_cross_service_case::<false>(true).await;
-    run_cross_service_case::<false>(false).await;
-    run_cross_service_case::<true>(true).await;
-    run_cross_service_case::<true>(false).await;
+    Box::pin(run_cross_service_case::<false>(true)).await;
+    Box::pin(run_cross_service_case::<false>(false)).await;
+    Box::pin(run_cross_service_case::<true>(true)).await;
+    Box::pin(run_cross_service_case::<true>(false)).await;
 }

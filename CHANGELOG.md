@@ -1729,6 +1729,7 @@
 
 ### 修复
 
+- **大型异步 Future 体积压至 8 KB 以下并启用 8 KB 门禁（`kxed`、`kxed-runtime`、`kxed-livecell`、`kxed-plugins`）**。拆分异步状态机热路径与互斥分支并按需 `Box::pin`，将跨 `.await` 的大栈数组缓冲改为堆分配，避免深调用栈下的栈拷贝开销与栈溢出风险。工作区默认启用 `clippy::large_futures`（`future-size-threshold = 8192`），`manifest-check` 校验各成员包继承工作区 lints，`code-shape` 禁止静默 `allow(clippy::large_futures)` 绕过。
 - **详情条目上下居中（`kxed-livecell`：`web`）**。取值此前固定至少 26px 高，文字贴着上沿，单行条目在白面板里偏上。现在按一行字高排，行距仍是 12px，详情页因此略微变紧。
 - **表格行的悬停底色改为浅蓝（`kxed-livecell`：`web`）**。此前的浅灰与表格外面的灰底区块几乎一样。悬停、选中、选中且悬停现在是依次加深的三档主色，明暗两种配色都成立。按旧颜色做的截图要重做。见[交互状态](crates/livecell/docs/SDUI-DESIGN.md#交互状态)。
 - **分节和部件里的表格，列设置与动作并进标题带（`kxed-livecell`：`web`）**。正文只有一张表、工具条又只有动作或列设置时，不再单独占一行。例外情形见[灰底区块](crates/livecell/docs/SDUI-LAYOUT.md#灰底区块)。

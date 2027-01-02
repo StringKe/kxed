@@ -28,6 +28,10 @@ where
 
 /// 用例 15：Passkey（`sign_count` 防克隆/注销清 `lookup_hash`）、TOTP（`last_step` 防重放/恢复码/密钥轮换）与 PAT（90d 上限/CIDR/限流）。
 pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentityStore) {
+    Box::pin(case_15_passkey_totp_apikey_security_guards_inner(store)).await
+}
+
+async fn case_15_passkey_totp_apikey_security_guards_inner(store: SharedIdentityStore) {
     let _clock_read = super::shared_clock_guard().await;
     let h = TestIdentityHarness::with_store_and_config(store.clone(), default_test_config());
     let (user, _) = h
@@ -216,6 +220,10 @@ pub async fn case_15_passkey_totp_apikey_security_guards(store: SharedIdentitySt
 
 /// 用例 16：多租户（租户停用仅撤该租户会话、`switch_tenant` 保留绝对上限、邀请、LastManager 保护）、模拟登录双向失效与合并防环。
 pub async fn case_16_tenancy_impersonation_and_merge_cycle(store: SharedIdentityStore) {
+    Box::pin(case_16_tenancy_impersonation_and_merge_cycle_inner(store)).await
+}
+
+async fn case_16_tenancy_impersonation_and_merge_cycle_inner(store: SharedIdentityStore) {
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let (owner, _) = h
         .register_email("member", "owner@example.com", "Pass#202612", true)

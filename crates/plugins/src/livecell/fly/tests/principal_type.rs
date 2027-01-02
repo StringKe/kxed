@@ -128,7 +128,7 @@ async fn login(
 #[tokio::test]
 async fn fly_impersonate_and_enrich_viewer_respect_configured_principal_type() {
     for principal_type in principal_types() {
-        check_impersonation(&principal_type).await;
+        Box::pin(check_impersonation(&principal_type)).await;
     }
 }
 

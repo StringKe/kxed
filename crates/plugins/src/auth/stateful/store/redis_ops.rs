@@ -136,17 +136,14 @@ pub(crate) async fn release_lock(pool: &RedisPool, key: String, owner: &str) {
     let _ = RELEASE_LOCK_SCRIPT.delete_if_equal(pool, key, owner).await;
 }
 
-pub(crate) async fn with_lock<T, Fut>(
+pub(crate) async fn with_lock<T>(
     pool: &RedisPool,
     lock_key: String,
-    op: Fut,
-) -> Result<T, AuthError>
-where
-    Fut: std::future::Future<Output = Result<T, AuthError>>,
-{
-    let owner = acquire_lock(pool, &lock_key).await?;
+    op: std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, AuthError>> + Send + '_>>,
+) -> Result<T, AuthError> {
+    let owner = Box::pin(acquire_lock(pool, &lock_key)).await?;
     let result = op.await;
-    release_lock(pool, lock_key, &owner).await;
+    Box::pin(release_lock(pool, lock_key, &owner)).await;
     result
 }
 

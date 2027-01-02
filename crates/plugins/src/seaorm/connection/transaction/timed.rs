@@ -90,7 +90,7 @@ where
     };
 
     let txn = Arc::new(txn);
-    let outcome = run_before(deadline, work(txn.clone())).await;
+    let outcome = run_before(deadline, Box::pin(work(txn.clone()))).await;
 
     let txn = match Arc::try_unwrap(txn) {
         Ok(txn) => txn,

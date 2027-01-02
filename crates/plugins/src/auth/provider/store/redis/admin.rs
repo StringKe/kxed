@@ -211,8 +211,8 @@ impl super::RedisOAuthProviderStore {
         now: i64,
     ) -> Result<Vec<String>, OAuthProviderError> {
         let (tokens, consents) = tokio::try_join!(
-            self.list_client_tokens_inner(client_id, now),
-            self.list_client_consents_inner(client_id),
+            Box::pin(self.list_client_tokens_inner(client_id, now)),
+            Box::pin(self.list_client_consents_inner(client_id)),
         )?;
         let mut subjects = BTreeSet::new();
         for tok in tokens {

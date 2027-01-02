@@ -33,6 +33,10 @@ pub(super) struct Invocation {
 
 /// argv 含程序名。没有参数、只有全局选项或第一个命令是 `serve` 时启动服务；否则按命令树解析并执行一条命令。
 pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Console) -> Dispatched {
+    Box::pin(dispatch_inner(app, argv, console)).await
+}
+
+async fn dispatch_inner(app: App, argv: Vec<OsString>, console: &mut Console) -> Dispatched {
     if argv.len() <= 1 {
         return Dispatched::Serve(Box::new(app));
     }
@@ -94,7 +98,7 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
     let running = &mut *console;
     let (result, queried) = PRESENCE_QUERIED
         .scope(Cell::new(false), async move {
-            let result = run(app, invocation, running).await;
+            let result = Box::pin(run(app, invocation, running)).await;
             (result, PRESENCE_QUERIED.with(Cell::get))
         })
         .await;

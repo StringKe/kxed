@@ -22,9 +22,7 @@ fn a_write_after_the_admin_role_is_revoked_is_refused_even_though_the_check_pass
             title: "Taken over".to_owned(),
             amount: 99,
         };
-        let statement = shop
-            .run(&alice, orders.store.update(&alice, bobs, &taken))
-            .await;
+        let statement = Box::pin(shop.run(&alice, orders.store.update(&alice, bobs, &taken))).await;
         assert!(statement.unwrap_err().is_not_found());
         let refused = shop
             .run(

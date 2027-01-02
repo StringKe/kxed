@@ -239,6 +239,14 @@ impl SqlTaskStore {
         tune: impl FnOnce(&mut ConnectOptions),
         tasks: bool,
     ) -> Result<Self, TaskStoreError> {
+        Box::pin(Self::open_inner(config, tune, tasks)).await
+    }
+
+    async fn open_inner(
+        config: &SqlTaskStoreConfig,
+        tune: impl FnOnce(&mut ConnectOptions),
+        tasks: bool,
+    ) -> Result<Self, TaskStoreError> {
         config.validate()?;
         let deadline = Instant::now() + config.startup_timeout;
         let database = config

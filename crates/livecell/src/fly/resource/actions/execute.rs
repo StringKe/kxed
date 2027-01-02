@@ -31,7 +31,7 @@ impl ActionState {
         ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
     ) -> Option<bool> {
-        self.dispatch_outcome(resource, event, ctx, selection)
+        Box::pin(self.dispatch_outcome(resource, event, ctx, selection))
             .await
             .map(|outcome| outcome == ActionOutcome::Succeeded)
     }

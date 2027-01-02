@@ -50,7 +50,7 @@ impl App {
     /// 按 `#[kxed::main]` 记下的命令行分发：没有参数或第一个参数是 `serve` 时启动服务，等待 SIGINT 或 SIGTERM 后走逆序退出路径（启动期收到信号时回滚后成功返回）；带子命令时执行这条命令后返回；没经过 `#[kxed::main]` 的进程带着本 App 的命令运行时不启动服务，以 64 结束。
     /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误；命令失败与未经 `#[kxed::main]` 的命令返回 [`Exit`](crate::app::Exit)。
     pub async fn run(self) -> Result<()> {
-        match self.supervise().await? {
+        match Box::pin(self.supervise()).await? {
             Some(supervised) => supervised.wait().await,
             None => Ok(()),
         }
@@ -63,11 +63,11 @@ impl App {
             if let Some(code) = super::cli::refuse_undispatched(&self) {
                 return Err(super::cli::Exit { code }.into());
             }
-            return self.serve().await;
+            return Box::pin(self.serve()).await;
         };
         let mut console = super::cli::Console::stdio();
         match super::cli::dispatch(self, argv.to_vec(), &mut console).await {
-            super::cli::Dispatched::Serve(app) => (*app).serve().await,
+            super::cli::Dispatched::Serve(app) => Box::pin((*app).serve()).await,
             super::cli::Dispatched::Exit(0) => Ok(None),
             super::cli::Dispatched::Exit(code) => Err(super::cli::Exit { code }.into()),
         }

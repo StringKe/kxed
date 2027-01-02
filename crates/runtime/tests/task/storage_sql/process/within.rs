@@ -104,7 +104,7 @@ async fn producer(fixture: &DatabaseFixture) -> TaskService {
 async fn a_within_admission_killed_before_commit_leaves_no_task() {
     const CASE: &str = "a_within_admission_killed_before_commit_leaves_no_task";
     if std::env::var_os(ROLE).is_some() {
-        return admit_within(false).await;
+        return Box::pin(admit_within(false)).await;
     }
     let fixture = DatabaseFixture::new().await;
     let directory = tempfile::tempdir().unwrap();
@@ -129,7 +129,7 @@ async fn a_within_admission_killed_before_commit_leaves_no_task() {
 async fn a_within_admission_killed_after_commit_runs_exactly_once() {
     const CASE: &str = "a_within_admission_killed_after_commit_runs_exactly_once";
     if std::env::var_os(ROLE).is_some() {
-        return admit_within(true).await;
+        return Box::pin(admit_within(true)).await;
     }
     let fixture = DatabaseFixture::new().await;
     let directory = tempfile::tempdir().unwrap();

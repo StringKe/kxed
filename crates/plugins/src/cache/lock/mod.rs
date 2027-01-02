@@ -38,9 +38,9 @@ impl Cache {
         let held = match self.backend() {
             Backend::Local(local) => local.locks.lock(key.clone(), &owner, ttl)?,
             #[cfg(feature = "cache-redis")]
-            Backend::Redis(redis) => redis.lock(&key, &owner, ttl).await?,
+            Backend::Redis(redis) => Box::pin(redis.lock(&key, &owner, ttl)).await?,
             #[cfg(feature = "cache-sql")]
-            Backend::Sql(sql) => sql.lock(&key, &owner, ttl).await?,
+            Backend::Sql(sql) => Box::pin(sql.lock(&key, &owner, ttl)).await?,
             Backend::Custom(custom) => custom.lock(key.clone(), &owner, ttl).await?,
         };
         Ok(held.then(|| CacheLock {
@@ -87,9 +87,9 @@ pub(super) async fn renew_lock(
     match cache.backend() {
         Backend::Local(local) => Ok(local.locks.renew(key, owner, ttl)),
         #[cfg(feature = "cache-redis")]
-        Backend::Redis(redis) => redis.renew(key, owner, ttl).await,
+        Backend::Redis(redis) => Box::pin(redis.renew(key, owner, ttl)).await,
         #[cfg(feature = "cache-sql")]
-        Backend::Sql(sql) => sql.renew(key, owner, ttl).await,
+        Backend::Sql(sql) => Box::pin(sql.renew(key, owner, ttl)).await,
         Backend::Custom(custom) => custom.renew(key, owner, ttl).await,
     }
 }
@@ -98,9 +98,9 @@ async fn unlock(cache: &Cache, key: &str, owner: &str) -> Result<bool, CacheErro
     match cache.backend() {
         Backend::Local(local) => Ok(local.locks.unlock(key, owner)),
         #[cfg(feature = "cache-redis")]
-        Backend::Redis(redis) => redis.unlock(key, owner).await,
+        Backend::Redis(redis) => Box::pin(redis.unlock(key, owner)).await,
         #[cfg(feature = "cache-sql")]
-        Backend::Sql(sql) => sql.unlock(key, owner).await,
+        Backend::Sql(sql) => Box::pin(sql.unlock(key, owner)).await,
         Backend::Custom(custom) => custom.unlock(key, owner).await,
     }
 }

@@ -78,6 +78,14 @@ impl SqlTaskStore {
         connection: &C,
         task: TaskAdmission,
     ) -> Result<TaskId, TaskStoreError> {
+        Box::pin(self.admit_within_inner(connection, task)).await
+    }
+
+    async fn admit_within_inner<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: TaskAdmission,
+    ) -> Result<TaskId, TaskStoreError> {
         if connection.get_database_backend() != super::backend(&self.database)? {
             return Err(TaskStoreError::TransactionWrongDatabase);
         }

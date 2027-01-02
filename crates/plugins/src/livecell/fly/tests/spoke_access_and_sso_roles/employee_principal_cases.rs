@@ -101,7 +101,7 @@ fn seal_claims_cookie(
 #[tokio::test]
 async fn employee_entity_graph_allows_non_superadmin_via_stateless_sso_principal_type() {
     for principal_type in ["Employee", "AdminUser", "User"] {
-        check_role_graph(principal_type).await;
+        Box::pin(check_role_graph(principal_type)).await;
     }
 }
 
@@ -296,7 +296,7 @@ async fn check_synced_roles(principal_type: &str) {
 async fn stateless_spoke_preserves_typed_principal_in_livecell_command() {
     for principal_type in principal_types().filter(|pt| !pt.contains("::")) {
         for from_cookie in [false, true] {
-            check_command(&principal_type, from_cookie).await;
+            Box::pin(check_command(&principal_type, from_cookie)).await;
         }
     }
 }

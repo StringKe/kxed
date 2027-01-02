@@ -231,7 +231,7 @@ impl AuthStore for RedisAuthStore {
         redis_ops::with_lock(
             &self.pool,
             lock_key,
-            self.issue_locked(session, policy, limit, audit.now, body, ttl_secs),
+            Box::pin(self.issue_locked(session, policy, limit, audit.now, body, ttl_secs)),
         )
         .await
     }
@@ -247,7 +247,7 @@ impl AuthStore for RedisAuthStore {
         redis_ops::with_lock(
             &self.pool,
             lock_key,
-            self.replace_locked(current, session, audit.now, body, ttl_secs),
+            Box::pin(self.replace_locked(current, session, audit.now, body, ttl_secs)),
         )
         .await
     }
@@ -289,7 +289,10 @@ impl AuthStore for RedisAuthStore {
             return Ok(None);
         }
         if touch && should_touch(&record.info, now) {
-            return redis_ops::touch_record(&self.pool, &rec_key, id, &raw, record, now).await;
+            return Box::pin(redis_ops::touch_record(
+                &self.pool, &rec_key, id, &raw, record, now,
+            ))
+            .await;
         }
         Ok(Some(record))
     }
@@ -331,7 +334,7 @@ impl AuthStore for RedisAuthStore {
         redis_ops::with_lock(
             &self.pool,
             self.lock_key(subject),
-            self.revoke_locked(subject, &scope, audit.now),
+            Box::pin(self.revoke_locked(subject, &scope, audit.now)),
         )
         .await
     }

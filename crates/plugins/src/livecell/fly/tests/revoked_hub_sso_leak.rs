@@ -370,10 +370,18 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
 
 #[tokio::test]
 async fn revoked_hub_session_with_sso_cookie_redirects_303_under_required_policy() {
-    verify_revoked_device_cannot_leak("required", StatusCode::UNAUTHORIZED).await;
+    Box::pin(verify_revoked_device_cannot_leak(
+        "required",
+        StatusCode::UNAUTHORIZED,
+    ))
+    .await;
 }
 
 #[tokio::test]
 async fn revoked_hub_session_with_sso_cookie_redirects_303_under_anonymous_policy() {
-    verify_revoked_device_cannot_leak("anonymous", StatusCode::FORBIDDEN).await;
+    Box::pin(verify_revoked_device_cannot_leak(
+        "anonymous",
+        StatusCode::FORBIDDEN,
+    ))
+    .await;
 }

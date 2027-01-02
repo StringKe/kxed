@@ -50,7 +50,7 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
         .expect("hung connection exceeded the shutdown bound")
         .expect("hung connection shutdown");
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        let mut buffer = [0_u8; 64 * 1024];
+        let mut buffer = vec![0_u8; 64 * 1024];
         loop {
             match client.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,

@@ -78,6 +78,7 @@ pub fn run() -> Result<()> {
         members.push((label, text));
     }
     let violations = violations(&shared, &members)?;
+    let lints = workspace_lints_violations(&members)?;
     let directions = direction::violations(&direction::packages(&metadata, &root)?);
     let facade = std::fs::read_to_string(root.join("crates/kxed/Cargo.toml"))
         .context("reading crates/kxed/Cargo.toml")?;
@@ -95,6 +96,7 @@ pub fn run() -> Result<()> {
     let versions = version::violations(&root, &manifest, &metadata)?;
     for violation in violations
         .iter()
+        .chain(&lints)
         .chain(&directions)
         .chain(&about_feats)
         .chain(&facade_exp)
@@ -109,6 +111,7 @@ pub fn run() -> Result<()> {
         eprintln!("FAIL {violation}");
     }
     if !violations.is_empty()
+        || !lints.is_empty()
         || !directions.is_empty()
         || !about_feats.is_empty()
         || !facade_exp.is_empty()
@@ -121,8 +124,9 @@ pub fn run() -> Result<()> {
         || !versions.is_empty()
     {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/maintainers/LAYOUT.md; {} about.rs features drift from crates/kxed/Cargo.toml; {} facade re-exports missing; {} plugin migrations unregistered; {} config_section wiring checks failed; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/maintainers/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} members must set [lints] workspace = true; {} dependencies break the crate dependency direction in docs/maintainers/LAYOUT.md; {} about.rs features drift from crates/kxed/Cargo.toml; {} facade re-exports missing; {} plugin migrations unregistered; {} config_section wiring checks failed; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/maintainers/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
             violations.len(),
+            lints.len(),
             directions.len(),
             about_feats.len(),
             facade_exp.len(),
@@ -222,6 +226,25 @@ pub(crate) fn violations(
                     }
                 }
             }
+        }
+    }
+    Ok(found)
+}
+
+/// 每个 workspace 成员包必须写 `[lints] workspace = true`，否则根 `[workspace.lints]`（如 `clippy::large_futures`）对其不生效。
+pub(crate) fn workspace_lints_violations(members: &[(String, String)]) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    for (label, text) in members {
+        let manifest: Table = text
+            .parse()
+            .with_context(|| format!("{label} is not valid TOML"))?;
+        let inherits = manifest
+            .get("lints")
+            .and_then(|lints| lints.get("workspace"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        if !inherits {
+            found.push(format!("{label}: must declare `[lints] workspace = true`"));
         }
     }
     Ok(found)

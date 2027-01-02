@@ -86,7 +86,7 @@ impl HttpService for ResponseCacheService {
     fn call(&self, request: Request) -> impl Future<Output = Response> + Send {
         let inner = self.inner.clone();
         let cache = self.cache.clone();
-        async move { handle_request(inner, cache, request).await }
+        async move { Box::pin(handle_request(inner, cache, request)).await }
     }
 }
 

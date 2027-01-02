@@ -97,21 +97,42 @@ impl Report {
 }
 
 /// 以 `plan.concurrency` 个并发循环持续施加超限负载 `window`，每秒采样 RSS 与 fd；撤负载后探测恢复。
-pub(crate) async fn saturate<L, P>(
+pub(crate) fn saturate<L, P>(
     window: Duration,
     plan: Plan,
     load: L,
     probe: P,
-) -> Result<Report, String>
+) -> impl Future<Output = Result<Report, String>>
 where
     L: Fn() -> LoadFuture + Send + Sync + 'static,
     P: Future<Output = Result<(), String>>,
 {
-    saturate_then(window, plan, load, || {}, probe).await
+    saturate_then(window, plan, load, || {}, probe)
 }
 
 /// `release` 在负载排空后、恢复采样前运行，归还驱动自己持有的资源（如客户端 keep-alive 池），让 fd 回落只反映被测进程侧的释放。
-pub(crate) async fn saturate_then<L, R, P>(
+pub(crate) fn saturate_then<L, R, P>(
+    window: Duration,
+    plan: Plan,
+    load: L,
+    release: R,
+    probe: P,
+) -> impl Future<Output = Result<Report, String>>
+where
+    L: Fn() -> LoadFuture + Send + Sync + 'static,
+    R: FnOnce(),
+    P: Future<Output = Result<(), String>>,
+{
+    Box::pin(saturate_then_inner(
+        window,
+        plan,
+        load,
+        release,
+        Box::pin(probe),
+    ))
+}
+
+async fn saturate_then_inner<L, R, P>(
     window: Duration,
     plan: Plan,
     load: L,

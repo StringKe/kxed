@@ -93,9 +93,11 @@ impl<T: Clone + Send + 'static> PipelineFactory for TypedPipelineFactory<T> {
                             self.spec.name
                         ))
                     })?;
-                    let pipeline = DiskSpoolPipeline::spawn(config, options, &self.spec, app_ctx)
-                        .await
-                        .map_err(|error| PluginError::config(error.to_string()))?;
+                    let pipeline = Box::pin(DiskSpoolPipeline::spawn(
+                        config, options, &self.spec, app_ctx,
+                    ))
+                    .await
+                    .map_err(|error| PluginError::config(error.to_string()))?;
                     Ok((
                         Arc::new(PipelineRuntime::DiskSpool(Box::new(pipeline)))
                             as Arc<dyn ErasedPipeline>,

@@ -141,7 +141,7 @@ async fn handle_stream(
         let scope_viewer = viewer.clone();
         as_checked_viewer(&scoped, &scope_viewer, checked.as_deref(), async move {
             let Some(forward) = forward_slot.get() else {
-                run_local(LocalStreamArgs {
+                Box::pin(run_local(LocalStreamArgs {
                     writer,
                     runtime,
                     forward_slot,
@@ -151,7 +151,7 @@ async fn handle_stream(
                     last_event_id,
                     rebind_rx,
                     _registration: registration,
-                })
+                }))
                 .await;
                 return;
             };
@@ -179,7 +179,7 @@ async fn handle_stream(
                 }
                 Locality::Unsettled => {}
                 _ => {
-                    run_local(LocalStreamArgs {
+                    Box::pin(run_local(LocalStreamArgs {
                         writer,
                         runtime,
                         forward_slot,
@@ -189,7 +189,7 @@ async fn handle_stream(
                         last_event_id,
                         rebind_rx,
                         _registration: registration,
-                    })
+                    }))
                     .await;
                 }
             }

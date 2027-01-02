@@ -260,6 +260,10 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kxed_loom)"] }
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 
+[workspace.lints.clippy]
+# 防止 rust-lang/rust#62958 超大 Future 多次 memcpy 拖垮栈帧与热路径，阈值见根 clippy.toml；CI 与 ci-fast 均带 -D warnings。
+large_futures = "warn"
+
 # 门禁与本地开发在多特性组合下会链接大量二进制：关掉 dev debug info 并设 split-debuginfo = "off"，
 # 彻底杜绝 macOS 上 `.rcgu.o` 与 `.dSYM` 堆积（panic 的 file:line 来自 core::panic::Location，不受影响）。
 [profile.dev]

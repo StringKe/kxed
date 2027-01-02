@@ -88,7 +88,7 @@ async fn linger(
     let drain = async {
         let _ = stream.shutdown().await;
         let _ = tokio::time::timeout(LINGER_TIME, async {
-            let mut buffer = [0_u8; 8 * 1024];
+            let mut buffer = vec![0_u8; 8 * 1024].into_boxed_slice();
             let mut drained = 0;
             while drained < LINGER_BYTES {
                 match stream.read(&mut buffer).await {

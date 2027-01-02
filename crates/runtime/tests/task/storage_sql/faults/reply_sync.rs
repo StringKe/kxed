@@ -142,16 +142,16 @@ async fn cancel_then_reuse<F: Future>(cancelled: impl FnOnce(DatabaseConnection)
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (MySQL or TiDB)"]
 async fn mysql_a_cancelled_ping_does_not_shift_later_replies() {
-    cancel_then_reuse(|pool| async move { pool.ping().await }).await;
+    Box::pin(cancel_then_reuse(|pool| async move { pool.ping().await })).await;
 }
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (MySQL or TiDB)"]
 async fn mysql_a_cancelled_prepare_does_not_shift_later_replies() {
-    cancel_then_reuse(|pool| async move {
+    Box::pin(cancel_then_reuse(|pool| async move {
         let sql = "SELECT CAST(? AS SIGNED) AS prepared_once";
         let statement = Statement::from_sql_and_values(DbBackend::MySql, sql, [7_i64.into()]);
         pool.query_one_raw(statement).await
-    })
+    }))
     .await;
 }

@@ -50,7 +50,7 @@ async fn every_plan(service: &TaskService) -> Vec<CronScheduleId> {
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn adding_the_app_marker_keeps_the_cursor() {
     let fixture = Fixture::new().await;
-    let idle = host(&fixture, 1, false).await;
+    let idle = Box::pin(host(&fixture, 1, false)).await;
     let unmarked = idle
         .service
         .declare_cron("probe", every_minute(), probe())
@@ -117,7 +117,7 @@ async fn retire_converged(
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     let fixture = Fixture::new().await;
-    let idle = host(&fixture, 1, false).await;
+    let idle = Box::pin(host(&fixture, 1, false)).await;
     let names: Vec<String> = (0..600).map(|index| format!("plan-{index:03}")).collect();
     let mut kept = Vec::new();
     let (mut first, mut second) = (BTreeSet::new(), BTreeSet::new());
@@ -153,7 +153,7 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     assert_eq!(every_plan(&idle.service).await.len(), 601);
     idle.service.shutdown().await.unwrap();
 
-    let scheduler = host(&fixture, 2, true).await;
+    let scheduler = Box::pin(host(&fixture, 2, true)).await;
     let retired = retire_converged(&scheduler.service, &declared, 1).await;
     assert_eq!(retired, first, "plans of generation 2 stay");
     assert_eq!(every_plan(&scheduler.service).await, kept);

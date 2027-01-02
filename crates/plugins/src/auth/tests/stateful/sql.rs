@@ -30,7 +30,7 @@ async fn contract(url: &str) {
     let namespace = super::sql_shared::namespace("test");
     let one = Arc::new(SqlAuthStore::new(first.clone(), &namespace).await.unwrap());
     let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).await.unwrap());
-    super::store::contract(one.clone(), two.clone()).await;
+    Box::pin(super::store::contract(one.clone(), two.clone())).await;
     concurrent_writers(one.clone(), two.clone()).await;
     same_second_activity(&first, one.clone(), &namespace).await;
     soft_deletion(&first, &namespace).await;
@@ -92,7 +92,7 @@ async fn contract(url: &str) {
 async fn sqlite_connections_share_revocation_and_survive_reopen() {
     let name = format!("kxed-{}.sqlite", super::sql_shared::namespace("sqlite"));
     let path = std::env::temp_dir().join(name);
-    contract(&format!("sqlite://{}?mode=rwc", path.display())).await;
+    Box::pin(contract(&format!("sqlite://{}?mode=rwc", path.display()))).await;
     std::fs::remove_file(path).unwrap();
 }
 
@@ -123,7 +123,7 @@ async fn shared_database_auth_contract() {
             || url.starts_with("postgresql://")
             || url.starts_with("mysql://")
     );
-    contract(&url).await;
+    Box::pin(contract(&url)).await;
 }
 
 /// 启用认证存储特性而未注册 `SeaOrmPlugin` 时，`config check` 预检与启动报同一错误并指明通过 facade 启用任一 `seaorm-*` 特性。

@@ -144,27 +144,31 @@ impl SqlTaskStore {
     }
 
     /// 调用方期限到了只停止等待，事务体在独立任务里继续到提交；重试靠 fence 读到已提交的结果。
-    pub(super) async fn detach<T, F>(
+    pub(super) fn detach<T, F>(
         &self,
         work: impl FnOnce(Cutoff) -> F,
-    ) -> Result<T, TaskStoreError>
+    ) -> impl Future<Output = Result<T, TaskStoreError>> + Send + 'static
     where
         T: Send + 'static,
         F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
     {
         let cutoff = Cutoff::default();
-        self.detach_until(work(cutoff.clone()), cutoff).await
+        self.detach_until(work(cutoff.clone()), cutoff)
     }
 
     /// 事务体带着事务续跑时传入事务的 `cutoff`：放弃后事务体、提交、回滚合计只续跑一个 `begin_limit`。
-    pub(super) async fn detach_until<T: Send + 'static>(
+    pub(super) fn detach_until<T: Send + 'static>(
         &self,
         work: impl Future<Output = Result<T, TaskStoreError>> + Send + 'static,
         cutoff: Cutoff,
-    ) -> Result<T, TaskStoreError> {
-        detached_until(work, self.begin_limit, cutoff)
-            .await
-            .unwrap_or(Err(TaskStoreError::Unavailable))
+    ) -> impl Future<Output = Result<T, TaskStoreError>> + Send + 'static {
+        let work = Box::pin(work);
+        let limit = self.begin_limit;
+        async move {
+            detached_until(work, limit, cutoff)
+                .await
+                .unwrap_or(Err(TaskStoreError::Unavailable))
+        }
     }
 
     /// 在控制面许可下开启一致性快照读事务（不加行锁）；SQLite 使用 WAL 读事务直接读取快照，不经进程内写闸且无 fsync。

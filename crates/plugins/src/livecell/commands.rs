@@ -108,12 +108,8 @@ async fn handle(
     frames: Option<Frames>,
 ) -> Result<EncodedResponse, RuntimeError> {
     match frames {
-        Some(frames) => {
-            runtime
-                .handle_decoded_with_frames(message, viewer, frames)
-                .await
-        }
-        None => runtime.handle_decoded(message, viewer).await,
+        Some(frames) => Box::pin(runtime.handle_decoded_with_frames(message, viewer, frames)).await,
+        None => Box::pin(runtime.handle_decoded(message, viewer)).await,
     }
 }
 

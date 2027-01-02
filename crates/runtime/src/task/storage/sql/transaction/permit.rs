@@ -42,7 +42,7 @@ impl SqlTaskStore {
         T: Send + 'static,
         F: Future<Output = Result<T, TaskStoreError>> + Send + 'static,
     {
-        let work = work(self.clone());
+        let work = Box::pin(work(self.clone()));
         let Some(permit) = permit else {
             return work.await;
         };

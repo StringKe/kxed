@@ -7,6 +7,7 @@ use fred::error::Error;
 use fred::interfaces::KeysInterface;
 use kxed_utils::log_gate::WarnWindow;
 use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 
 static QUOTA_SCRIPT: LuaScript = LuaScript::from_source(include_str!("../shared_rate/quota.lua"));
@@ -35,7 +36,9 @@ impl SharedCounter {
         key: &str,
         cost: u32,
     ) -> Result<RateStatus, RateLimitError> {
-        let (wait, lead) = self.bounded(self.run(quota, key, i64::from(cost))).await?;
+        let (wait, lead) = self
+            .bounded(Box::pin(self.run(quota, key, i64::from(cost))))
+            .await?;
         if wait > 0 {
             return Err(RateLimitError::Limited {
                 retry_after: Duration::from_micros(wait),
@@ -52,16 +55,19 @@ impl SharedCounter {
         count: u32,
     ) -> Result<RateStatus, RateLimitError> {
         let (_, lead) = self
-            .bounded(self.run(quota, key, -i64::from(count)))
+            .bounded(Box::pin(self.run(quota, key, -i64::from(count))))
             .await?;
         Ok(status(quota, lead))
     }
 
     pub(super) async fn clear(&self, quota: &RateQuota, key: &str) -> Result<(), RateLimitError> {
         let connection = self.pool.next_connected();
-        self.bounded(connection.del::<i64, _>(counter_key(&self.key_prefix, quota, key)))
-            .await
-            .map(drop)
+        let redis_key = counter_key(&self.key_prefix, quota, key);
+        self.bounded(Box::pin(async move {
+            connection.del::<i64, _>(redis_key).await
+        }))
+        .await
+        .map(drop)
     }
 
     pub(super) async fn hit_dynamic(
@@ -73,12 +79,12 @@ impl SharedCounter {
     ) -> Result<RateStatus, RateLimitError> {
         let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
         let (wait, lead) = self
-            .bounded(self.run_raw(
+            .bounded(Box::pin(self.run_raw(
                 redis_key,
                 budget.emission(),
                 budget.burst(),
                 i64::from(cost),
-            ))
+            )))
             .await?;
         if wait > 0 {
             return Err(RateLimitError::Limited {
@@ -97,27 +103,30 @@ impl SharedCounter {
     ) -> Result<RateStatus, RateLimitError> {
         let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
         let (_, lead) = self
-            .bounded(self.run_raw(
+            .bounded(Box::pin(self.run_raw(
                 redis_key,
                 budget.emission(),
                 budget.burst(),
                 -i64::from(count),
-            ))
+            )))
             .await?;
         Ok(status_raw(budget.emission(), budget.burst(), lead))
     }
 
     pub(super) async fn clear_dynamic(&self, scope: &str, key: &str) -> Result<(), RateLimitError> {
         let connection = self.pool.next_connected();
-        self.bounded(connection.del::<i64, _>(dynamic_counter_key(&self.key_prefix, scope, key)))
-            .await
-            .map(drop)
+        let redis_key = dynamic_counter_key(&self.key_prefix, scope, key);
+        self.bounded(Box::pin(async move {
+            connection.del::<i64, _>(redis_key).await
+        }))
+        .await
+        .map(drop)
     }
 
     /// Redis 出错或超时按不可用拒绝，与 HTTP 层的 503 同一原则：放行会让每个进程各自不受限。
     async fn bounded<T>(
         &self,
-        operation: impl Future<Output = Result<T, Error>>,
+        operation: Pin<Box<dyn Future<Output = Result<T, Error>> + Send + '_>>,
     ) -> Result<T, RateLimitError> {
         match tokio::time::timeout(self.timeout, operation).await {
             Ok(Ok(value)) => Ok(value),

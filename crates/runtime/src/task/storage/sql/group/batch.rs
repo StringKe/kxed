@@ -270,13 +270,16 @@ impl SqlTaskStore {
     }
 }
 
-pub(super) async fn bounded<T>(
+pub(super) fn bounded<T>(
     limit: Option<Duration>,
     work: impl Future<Output = T>,
-) -> Option<T> {
-    match limit {
-        None => Some(work.await),
-        Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+) -> impl Future<Output = Option<T>> {
+    let work = Box::pin(work);
+    async move {
+        match limit {
+            None => Some(work.await),
+            Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+        }
     }
 }
 

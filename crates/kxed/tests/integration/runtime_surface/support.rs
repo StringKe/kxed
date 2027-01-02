@@ -74,7 +74,7 @@ pub(super) async fn assert_tcp_eof(stream: &mut tokio::net::TcpStream) {
 
 pub(super) async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) {
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        let mut buffer = [0_u8; 64 * 1024];
+        let mut buffer = vec![0_u8; 64 * 1024];
         loop {
             match stream.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,

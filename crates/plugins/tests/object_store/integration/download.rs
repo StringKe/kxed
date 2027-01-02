@@ -177,7 +177,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
 
 #[tokio::test]
 async fn memory_answers_ranges_and_inline_types() {
-    ranges_and_inline_types(ObjectStorePlugin::memory()).await;
+    Box::pin(ranges_and_inline_types(ObjectStorePlugin::memory())).await;
 }
 
 /// 本机目录的 ETag 不带引号，下发与 `If-Range` 比较都用带引号的形式。
@@ -185,5 +185,8 @@ async fn memory_answers_ranges_and_inline_types() {
 async fn a_local_directory_answers_ranges_and_inline_types_like_memory() {
     let directory = tempfile::tempdir().unwrap();
     let stores = ObjectStoreClient::local(directory.path().join("objects")).unwrap();
-    ranges_and_inline_types(ObjectStorePlugin::with_stores(stores)).await;
+    Box::pin(ranges_and_inline_types(ObjectStorePlugin::with_stores(
+        stores,
+    )))
+    .await;
 }

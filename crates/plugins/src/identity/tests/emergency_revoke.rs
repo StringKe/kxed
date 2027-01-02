@@ -26,6 +26,13 @@ async fn issue_key(h: &TestIdentityHarness, user: &User) -> IssuedApiKey {
 }
 
 async fn assert_emergency_revoke_covers_api_keys_of_that_realm(store: SharedIdentityStore) {
+    Box::pin(assert_emergency_revoke_covers_api_keys_of_that_realm_inner(
+        store,
+    ))
+    .await
+}
+
+async fn assert_emergency_revoke_covers_api_keys_of_that_realm_inner(store: SharedIdentityStore) {
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let (member, _) = h
         .register_email("member", "ops@example.com", "Pass#202612", true)

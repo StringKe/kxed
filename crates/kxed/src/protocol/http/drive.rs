@@ -41,7 +41,14 @@ pub(super) async fn drive<IO>(
     let io = WriteDeadline::new(io, write_idle_timeout);
     let upgraded = io.upgraded();
     if let Some(settings) = h2 {
-        return drive_h2(TokioIo::new(io), service, &settings, &closing, scope).await;
+        return Box::pin(drive_h2(
+            TokioIo::new(io),
+            service,
+            &settings,
+            &closing,
+            scope,
+        ))
+        .await;
     }
     // with_upgrades 保留 WebSocket 的 HTTP/1 upgrade：升级成交后这个 future 立刻返回，之后的连接归 child task 所有，不会把 HTTP 连接 drain 拖到 deadline。
     // 没有 timer 时 hyper 的 header_read_timeout 不生效。
@@ -54,14 +61,14 @@ pub(super) async fn drive<IO>(
         .serve_connection(TokioIo::new(io), service)
         .with_upgrades();
     let idle = std::future::pending();
-    run(
+    Box::pin(run(
         connection,
         |connection| connection.graceful_shutdown(),
         &closing,
         scope.cancel,
         idle,
         &upgraded,
-    )
+    ))
     .await;
 }
 

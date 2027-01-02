@@ -130,12 +130,12 @@ async fn verify_ownership(slot: bool) {
 
 #[tokio::test]
 async fn rejected_leases_cannot_free_an_exclusive_key() {
-    verify_ownership(false).await;
+    Box::pin(verify_ownership(false)).await;
 }
 
 #[tokio::test]
 async fn rejected_leases_cannot_free_a_global_slot() {
-    verify_ownership(true).await;
+    Box::pin(verify_ownership(true)).await;
 }
 
 fn keyed() -> kxed_runtime::task::storage::TaskAdmission {
@@ -220,10 +220,10 @@ async fn verify_reused_id(slot: bool) {
 
 #[tokio::test]
 async fn old_holders_cannot_free_the_exclusive_key_of_a_reused_id() {
-    verify_reused_id(false).await;
+    Box::pin(verify_reused_id(false)).await;
 }
 
 #[tokio::test]
 async fn old_holders_cannot_free_the_global_slot_of_a_reused_id() {
-    verify_reused_id(true).await;
+    Box::pin(verify_reused_id(true)).await;
 }

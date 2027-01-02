@@ -120,6 +120,14 @@ async fn signed_in_on(
     accounts: crate::livecell::FlyDatabaseAccountPlugin,
     notes: &Notes,
 ) -> (RunningPluginHarness, Browser) {
+    Box::pin(signed_in_on_inner(harness, accounts, notes)).await
+}
+
+async fn signed_in_on_inner(
+    harness: kxed_core::testing::PluginHarness,
+    accounts: crate::livecell::FlyDatabaseAccountPlugin,
+    notes: &Notes,
+) -> (RunningPluginHarness, Browser) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let resource = notes.clone();

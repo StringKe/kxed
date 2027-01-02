@@ -229,7 +229,7 @@ async fn serve_connection(
         tokio::select! {
             biased;
             () = cancel.cancelled() => {}
-            () = serve_tls(lingering, tls, h2, keep_alive, connection) => {}
+            () = Box::pin(serve_tls(lingering, tls, h2, keep_alive, connection)) => {}
         }
         return;
     }
@@ -264,7 +264,7 @@ async fn serve_tls(
         return;
     };
     let h2 = h2.filter(|_| crate::protocol::tls::negotiated_h2(&stream));
-    drive(stream, h2, keep_alive, connection).await;
+    Box::pin(drive(stream, h2, keep_alive, connection)).await;
 }
 
 #[cfg(not(any(feature = "tls", feature = "tls-ring")))]

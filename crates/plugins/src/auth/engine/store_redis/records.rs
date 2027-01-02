@@ -176,38 +176,40 @@ impl RedisEntityStore {
         parent: &EntityUid,
     ) -> Result<(), AuthzError> {
         tokio::try_join!(
-            async {
+            Box::pin(async {
                 let _: i64 = self
                     .client
                     .hdel(self.edges_key(child), parent.to_string())
                     .await
                     .map_err(|err| redis_err("hdel edge", err))?;
                 Ok::<_, AuthzError>(())
-            },
-            async {
+            }),
+            Box::pin(async {
                 let _: i64 = self
                     .client
                     .hdel(self.parent_edges_key(parent), child.to_string())
                     .await
                     .map_err(|err| redis_err("hdel parent edge", err))?;
                 Ok::<_, AuthzError>(())
-            },
-            async {
+            }),
+            Box::pin(async {
                 let _: i64 = self
                     .client
                     .hdel(self.all_edges_key(), Self::edge_field(child, parent))
                     .await
                     .map_err(|err| redis_err("hdel all_edges", err))?;
                 Ok::<_, AuthzError>(())
-            },
+            }),
         )?;
         Ok(())
     }
 
     pub(super) async fn cascade_delete_entity(&self, uid: &EntityUid) -> Result<(), AuthzError> {
         let (out_edges, in_edges) = tokio::try_join!(
-            self.read_records::<StoredEdge>(self.edges_key(uid), "hgetall edges"),
-            self.read_records::<StoredEdge>(self.parent_edges_key(uid), "hgetall parent_edges"),
+            Box::pin(self.read_records::<StoredEdge>(self.edges_key(uid), "hgetall edges")),
+            Box::pin(
+                self.read_records::<StoredEdge>(self.parent_edges_key(uid), "hgetall parent_edges")
+            ),
         )?;
         let mut parent_keys = BTreeSet::new();
         let mut child_keys = BTreeSet::new();
@@ -223,7 +225,7 @@ impl RedisEntityStore {
         let uid_str = uid.to_string();
         let all_fields: Vec<String> = all_edge_fields.into_iter().collect();
         tokio::try_join!(
-            try_join_all(parent_keys.into_iter().map(|key| {
+            Box::pin(try_join_all(parent_keys.into_iter().map(|key| {
                 let field = uid_str.clone();
                 async move {
                     let _: i64 = self
@@ -233,8 +235,8 @@ impl RedisEntityStore {
                         .map_err(|err| redis_err("hdel parent edge", err))?;
                     Ok::<_, AuthzError>(())
                 }
-            })),
-            try_join_all(child_keys.into_iter().map(|key| {
+            }))),
+            Box::pin(try_join_all(child_keys.into_iter().map(|key| {
                 let field = uid_str.clone();
                 async move {
                     let _: i64 = self
@@ -244,8 +246,8 @@ impl RedisEntityStore {
                         .map_err(|err| redis_err("hdel child edge", err))?;
                     Ok::<_, AuthzError>(())
                 }
-            })),
-            async {
+            }))),
+            Box::pin(async {
                 if !all_fields.is_empty() {
                     let _: i64 = self
                         .client
@@ -254,19 +256,19 @@ impl RedisEntityStore {
                         .map_err(|err| redis_err("hdel all_edges", err))?;
                 }
                 Ok::<_, AuthzError>(())
-            },
+            }),
         )?;
         let edge_keys = [self.edges_key(uid), self.parent_edges_key(uid)];
         tokio::try_join!(
-            async {
+            Box::pin(async {
                 let _: i64 = self
                     .client
                     .hdel(self.entities_key(), uid_str)
                     .await
                     .map_err(|err| redis_err("hdel entity", err))?;
                 Ok::<_, AuthzError>(())
-            },
-            self.del_keys(&edge_keys, "del entity edges"),
+            }),
+            Box::pin(self.del_keys(&edge_keys, "del entity edges")),
         )?;
         Ok(())
     }

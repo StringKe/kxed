@@ -75,7 +75,7 @@ pub(super) async fn active_loop<R: Resident>(
                     _ = shutdown.notified() => return DeactivateReason::Shutdown,
                     _ = relocate.notified() => return DeactivateReason::Relocated,
                     _ = token.lost() => return ownership_lost(shutdown),
-                    _ = run_tick::<R>(resident, ctx, metrics) => {},
+                    _ = Box::pin(run_tick::<R>(resident, ctx, metrics)) => {},
                 }
                 continue;
             }
@@ -100,9 +100,10 @@ pub(super) async fn active_loop<R: Resident>(
                 metrics.record_call_abandon();
             }
             Envelope::Notify { call, span, .. } => {
-                if run_notify::<R>(resident, call, ctx, call_timeout, metrics)
-                    .instrument(span)
-                    .await
+                if Box::pin(
+                    run_notify::<R>(resident, call, ctx, call_timeout, metrics).instrument(span),
+                )
+                .await
                 {
                     return DeactivateReason::Interrupted;
                 }
@@ -110,10 +111,10 @@ pub(super) async fn active_loop<R: Resident>(
             Envelope::Call(mut pending) => {
                 let call = pending.begin();
                 let span = pending.span();
-                let (reply, interrupted) =
-                    run_call::<R>(resident, call, ctx, call_timeout, metrics)
-                        .instrument(span)
-                        .await;
+                let (reply, interrupted) = Box::pin(
+                    run_call::<R>(resident, call, ctx, call_timeout, metrics).instrument(span),
+                )
+                .await;
                 pending.finish(reply);
                 // 被取消的外部写入可能稍后才落地，同一 fence 挡不住它；换一次激活抬高 fence。
                 if interrupted {

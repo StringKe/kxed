@@ -13,7 +13,10 @@ async fn assert_rejected(app: App, reason: &str) {
         report.errors.iter().any(|error| error.contains(reason)),
         "{report}"
     );
-    let error = app.start().await.err().expect("startup must fail");
+    let error = Box::pin(app.start())
+        .await
+        .err()
+        .expect("startup must fail");
     assert!(error.to_string().contains(reason), "{error}");
 }
 

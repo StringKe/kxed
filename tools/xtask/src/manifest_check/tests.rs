@@ -1,5 +1,5 @@
 use super::direction;
-use super::{shared_dependencies, violations};
+use super::{shared_dependencies, violations, workspace_lints_violations};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -264,5 +264,27 @@ fn a_rule_for_a_crate_that_no_longer_exists_fails_instead_of_passing_silently() 
             .iter()
             .any(|problem| problem.contains("names kxed-core,")),
         "{found:?}"
+    );
+}
+
+#[test]
+fn workspace_members_must_inherit_workspace_lints() {
+    let ok = "[package]\nname = \"a\"\n\n[lints]\nworkspace = true\n";
+    let inline = "lints.workspace = true\n\n[package]\nname = \"b\"\n";
+    let missing = "[package]\nname = \"c\"\n";
+    let disabled = "[package]\nname = \"d\"\n\n[lints]\nworkspace = false\n";
+    let members = vec![
+        ("a/Cargo.toml".to_owned(), ok.to_owned()),
+        ("b/Cargo.toml".to_owned(), inline.to_owned()),
+        ("c/Cargo.toml".to_owned(), missing.to_owned()),
+        ("d/Cargo.toml".to_owned(), disabled.to_owned()),
+    ];
+    let found = workspace_lints_violations(&members).unwrap();
+    assert_eq!(
+        found,
+        [
+            "c/Cargo.toml: must declare `[lints] workspace = true`",
+            "d/Cargo.toml: must declare `[lints] workspace = true`",
+        ]
     );
 }

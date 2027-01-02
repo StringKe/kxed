@@ -27,6 +27,13 @@ where
 
 /// 用例 9：绝对过期硬上限（滑动续期不突破）、单设备互踢与 `device_id` 强校验 401。
 pub async fn case_09_absolute_ttl_single_device_and_device_id(store: SharedIdentityStore) {
+    Box::pin(case_09_absolute_ttl_single_device_and_device_id_inner(
+        store,
+    ))
+    .await
+}
+
+async fn case_09_absolute_ttl_single_device_and_device_id_inner(store: SharedIdentityStore) {
     let clock = SerialClock::lock().await;
     let mut cfg = default_test_config();
     let app_cfg = &mut cfg
@@ -237,6 +244,10 @@ pub async fn case_10_disable_revoke_and_soft_delete_reopen_clears_permissions(
 
 /// 用例 11：账号删除 3 档再注册策略（`Forbid`、`ReopenOriginalAfterCooldown` 含轮换密钥、`AllowNewAccount` 多次删号零冲突）。
 pub async fn case_11_three_tier_erasure_and_reregistration(store: SharedIdentityStore) {
+    Box::pin(case_11_three_tier_erasure_and_reregistration_inner(store)).await
+}
+
+async fn case_11_three_tier_erasure_and_reregistration_inner(store: SharedIdentityStore) {
     let clock = SerialClock::lock().await;
     let mut cfg = default_test_config();
     cfg.policy

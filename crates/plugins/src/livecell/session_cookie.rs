@@ -27,17 +27,20 @@ pub(super) async fn mount(
     let scope = viewer.clone();
     as_viewer(runtime, &scope, async move {
         if let Some(session) = requested {
-            let mounted =
-                runtime.mount_localized(path, query, viewer.clone(), Some(session), locale.clone());
+            let mounted = Box::pin(runtime.mount_localized(
+                path,
+                query,
+                viewer.clone(),
+                Some(session),
+                locale.clone(),
+            ));
             match mounted.await {
                 Ok(mounted) => return Ok(mounted),
                 Err(MountError::SessionUnauthorized | MountError::SessionUnavailable) => {}
                 Err(error) => return Err(error),
             }
         }
-        runtime
-            .mount_localized(path, query, viewer, None, locale)
-            .await
+        Box::pin(runtime.mount_localized(path, query, viewer, None, locale)).await
     })
     .await
 }

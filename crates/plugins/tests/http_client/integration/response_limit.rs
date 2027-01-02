@@ -124,9 +124,9 @@ async fn discarding_excess_bytes_uses_the_request_deadline_and_releases_the_slot
         .get(&url)
         .max_response_bytes(1)
         .timeout(Duration::from_secs(1));
-    let (stream, result) = tokio::time::timeout(EVENT_LIMIT, async {
+    let (stream, result) = Box::pin(tokio::time::timeout(EVENT_LIMIT, async {
         tokio::join!(upstream, request.send())
-    })
+    }))
     .await
     .unwrap();
     assert!(

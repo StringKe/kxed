@@ -25,7 +25,7 @@ async fn start(plugin: McpPlugin) -> TestApp {
     let config = kxed::testing::config()
         .with_override("rpc.min_api_version", 2)
         .unwrap();
-    TestApp::start(App::new().plugin(plugin).config(config))
+    Box::pin(TestApp::start(App::new().plugin(plugin).config(config)))
         .await
         .expect("start")
 }

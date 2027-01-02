@@ -73,6 +73,10 @@ pub async fn case_13_settings_runtime_policy_overrides(store: SharedIdentityStor
 
 /// 用例 14：OAuth Login CSRF 浏览器 Cookie 不匹配拒绝 + 30s 一次性跨源 `SessionTicket` 换票与防重放。
 pub async fn case_14_oauth_login_csrf_and_session_ticket(store: SharedIdentityStore) {
+    Box::pin(case_14_oauth_login_csrf_and_session_ticket_inner(store)).await
+}
+
+async fn case_14_oauth_login_csrf_and_session_ticket_inner(store: SharedIdentityStore) {
     let _clock_read = super::shared_clock_guard().await;
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let start = h

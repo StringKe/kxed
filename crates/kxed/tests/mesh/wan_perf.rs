@@ -11,54 +11,57 @@ use std::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 async fn local_round_trip(app: App, path: &str, cidr: &str) {
-    let mut config = mesh_config(PSK_PRIMARY, &[], &[], "local-srv", vec![]);
-    config.path = path.to_owned();
-    config.allow_ips = vec![cidr.to_owned()];
-    let plugin = MeshPlugin::new().with_config(config).with_call_handler(
-        "local.echo",
-        |_peer, value: String| async move { Ok(value) },
-    );
-    let server = app
-        .without_logging()
-        .config(app_config("local_srv", None))
-        .plugin(plugin)
-        .start()
-        .await
-        .unwrap();
-    let url = format!("ws://{}{path}", mesh_addr_of(&server));
-    let mut request = url.as_str().into_client_request().unwrap();
-    request
-        .headers_mut()
-        .insert("Sec-WebSocket-Protocol", MESH_SUBPROTOCOL.parse().unwrap());
-    let (mut socket, response) = tokio_tungstenite::connect_async(request)
-        .await
-        .unwrap_or_else(|err| panic!("{path} {cidr}: {err}"));
-    assert_eq!(
-        response.headers()["Sec-WebSocket-Protocol"],
-        MESH_SUBPROTOCOL
-    );
-    socket.close(None).await.unwrap();
+    Box::pin(async move {
+        let mut config = mesh_config(PSK_PRIMARY, &[], &[], "local-srv", vec![]);
+        config.path = path.to_owned();
+        config.allow_ips = vec![cidr.to_owned()];
+        let plugin = MeshPlugin::new().with_config(config).with_call_handler(
+            "local.echo",
+            |_peer, value: String| async move { Ok(value) },
+        );
+        let server = app
+            .without_logging()
+            .config(app_config("local_srv", None))
+            .plugin(plugin)
+            .start()
+            .await
+            .unwrap();
+        let url = format!("ws://{}{path}", mesh_addr_of(&server));
+        let mut request = url.as_str().into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("Sec-WebSocket-Protocol", MESH_SUBPROTOCOL.parse().unwrap());
+        let (mut socket, response) = tokio_tungstenite::connect_async(request)
+            .await
+            .unwrap_or_else(|err| panic!("{path} {cidr}: {err}"));
+        assert_eq!(
+            response.headers()["Sec-WebSocket-Protocol"],
+            MESH_SUBPROTOCOL
+        );
+        socket.close(None).await.unwrap();
 
-    let peer = mesh_config(
-        PSK_PRIMARY,
-        &[],
-        &[],
-        "local-cli",
-        vec![("local_srv", vec![url])],
-    );
-    let client = start_peer("local_cli", MeshPlugin::new().with_config(peer)).await;
-    wait_for_peers(client.app(), "local_srv", 1).await;
-    let value = format!("{path} {cidr}");
-    let reply: String = client
-        .app()
-        .mesh()
-        .peer("local_srv")
-        .call("local.echo", &value)
-        .await
-        .unwrap();
-    assert_eq!(reply, value);
-    client.shutdown().await;
-    server.shutdown().await.unwrap();
+        let peer = mesh_config(
+            PSK_PRIMARY,
+            &[],
+            &[],
+            "local-cli",
+            vec![("local_srv", vec![url])],
+        );
+        let client = start_peer("local_cli", MeshPlugin::new().with_config(peer)).await;
+        wait_for_peers(client.app(), "local_srv", 1).await;
+        let value = format!("{path} {cidr}");
+        let reply: String = client
+            .app()
+            .mesh()
+            .peer("local_srv")
+            .call("local.echo", &value)
+            .await
+            .unwrap();
+        assert_eq!(reply, value);
+        client.shutdown().await;
+        server.shutdown().await.unwrap();
+    })
+    .await
 }
 
 #[cfg(feature = "security")]

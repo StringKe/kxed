@@ -98,6 +98,20 @@ impl App {
 
     /// `run_booted` 的一般形式：`body` 读启动后的 [`Running`]；非配置类的启动失败先交给 `startup_failed`，它给出结果时命令以这个结果结束（`doctor` 据此把连不上依赖的 plugin 列成一行），否则按启动失败退出。
     pub(crate) async fn run_booted_with<S, F, Fut>(
+        self,
+        name: &str,
+        startup_failed: S,
+        body: F,
+    ) -> Result<BuiltinOutcome, AppErr>
+    where
+        S: FnOnce(&(dyn Error + 'static)) -> Option<BuiltinOutcome>,
+        F: FnOnce(&Running) -> Fut,
+        Fut: Future<Output = Result<BuiltinOutcome, AppErr>>,
+    {
+        Box::pin(self.run_booted_inner(name, startup_failed, body)).await
+    }
+
+    async fn run_booted_inner<S, F, Fut>(
         mut self,
         name: &str,
         startup_failed: S,

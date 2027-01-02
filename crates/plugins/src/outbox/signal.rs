@@ -114,12 +114,12 @@ impl OutboxWakeup {
     pub(crate) async fn run_subscriber_bridge(&self, stop: PluginStopToken) {
         #[cfg(feature = "redis")]
         if let Some((bus, pool)) = &self.redis {
-            run_redis_wakeup_bridge(
+            Box::pin(run_redis_wakeup_bridge(
                 pool.clone(),
                 bus.channel().to_owned(),
                 Arc::clone(&self.local),
                 stop,
-            )
+            ))
             .await;
         }
         #[cfg(not(feature = "redis"))]

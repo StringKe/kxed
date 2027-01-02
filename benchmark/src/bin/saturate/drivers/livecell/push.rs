@@ -28,8 +28,7 @@ impl LiveComponent for Feed {
 
 async fn connect(runtime: &LivecellRuntime, index: usize) -> Result<ConnectedPage, String> {
     let viewer = Viewer::authenticated(format!("viewer-{index}"));
-    let mounted = runtime
-        .mount("/feed", None, viewer.clone())
+    let mounted = Box::pin(runtime.mount("/feed", None, viewer.clone()))
         .await
         .map_err(|error| format!("mount: {error:?}"))?;
     let message = ClientMessage {

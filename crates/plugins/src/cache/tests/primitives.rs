@@ -274,12 +274,12 @@ async fn debug_trace_records_get_set_and_invalidate_only_inside_active_scope() {
         DebugTraceLimits::default(),
         TraceThresholds::default(),
     ));
-    scope(Arc::clone(&session), async {
+    Box::pin(scope(Arc::clone(&session), async {
         assert!(cache.get("k1").await.unwrap().is_none());
         cache.insert("k1", &b"v1"[..]).await.unwrap();
         assert_eq!(cache.get("k1").await.unwrap().as_deref(), Some(&b"v1"[..]));
         cache.invalidate("k1").await.unwrap();
-    })
+    }))
     .await;
 
     let snap = session.snapshot();

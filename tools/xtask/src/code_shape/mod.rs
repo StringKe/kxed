@@ -10,6 +10,7 @@ mod css_source;
 mod css_tokens;
 mod frontend_inline;
 mod icons;
+mod large_futures;
 mod layout;
 mod limits;
 mod loom_cfg;
@@ -227,6 +228,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(request_context::failures(&shown, &lines));
     failures.extend(backend_kind::failures(&shown, &lines));
     failures.extend(loom_cfg::failures(&shown, &lines));
+    failures.extend(large_futures::failures(&shown, &lines));
     failures.extend(scaffolds::failures(&shown));
     failures.extend(solid_v2::failures(&shown, &lines));
     failures.extend(sql_isolation::failures(&shown, &lines));
@@ -274,6 +276,8 @@ mod css_tokens_tests;
 mod frontend_inline_tests;
 #[cfg(test)]
 mod icons_tests;
+#[cfg(test)]
+mod large_futures_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

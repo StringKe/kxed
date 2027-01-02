@@ -103,7 +103,7 @@ async fn dropped_with(
         line: registration.path.join(" "),
     };
     let app = App::new().without_logging().config(runtime_with(&[]));
-    let outcome = run(app, invocation, &mut console).await.map(drop);
+    let outcome = Box::pin(run(app, invocation, &mut console)).await.map(drop);
     Attempt {
         outcome,
         prompt: captured.stderr(),

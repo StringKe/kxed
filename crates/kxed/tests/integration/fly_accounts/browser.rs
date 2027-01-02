@@ -70,7 +70,7 @@ impl Browser {
         // 服务端可能在请求体写完前就应答并关闭（413），写入失败时仍读取已到达的响应。
         let _ = stream.write_all(request.as_bytes()).await;
         let mut bytes = Vec::new();
-        let mut chunk = [0_u8; 8192];
+        let mut chunk = vec![0_u8; 8192];
         while let Ok(read) = stream.read(&mut chunk).await {
             if read == 0 {
                 break;

@@ -53,7 +53,7 @@ async fn abandoned_write_releases_its_slot(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE"]
 async fn an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot() {
-    abandoned_write_releases_its_slot(|_| {}, Duration::ZERO).await;
+    Box::pin(abandoned_write_releases_its_slot(|_| {}, Duration::ZERO)).await;
 }
 
 /// 超过 `max_lifetime` 的连接在探测之前就被判定关闭，同样直接丢弃。
@@ -61,12 +61,12 @@ async fn an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot() {
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE"]
 async fn an_overage_connection_with_an_abandoned_write_frees_the_pool_slot() {
     let lifetime = Duration::from_millis(100);
-    abandoned_write_releases_its_slot(
+    Box::pin(abandoned_write_releases_its_slot(
         move |options| {
             options.max_lifetime(lifetime);
         },
         lifetime,
-    )
+    ))
     .await;
 }
 
@@ -110,9 +110,9 @@ async fn idle_on_a_blackholed_server(
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE"]
 async fn an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot() {
     let engine = Engine::of_round();
-    let (server, database, idle_since) = idle_on_a_blackholed_server(engine, |options| {
+    let (server, database, idle_since) = Box::pin(idle_on_a_blackholed_server(engine, |options| {
         options.idle_timeout(IDLE);
-    })
+    }))
     .await;
     assert!(
         idle_since.elapsed() < IDLE,
@@ -134,7 +134,7 @@ async fn an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot() 
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE"]
 async fn closing_a_pool_whose_idle_connection_is_blackholed_completes() {
     let engine = Engine::of_round();
-    let (server, database, _) = idle_on_a_blackholed_server(engine, |_| {}).await;
+    let (server, database, _) = Box::pin(idle_on_a_blackholed_server(engine, |_| {})).await;
     tokio::time::timeout(CLOSED_WITHIN, database.close())
         .await
         .expect("closing the pool must not wait for the blackholed server")

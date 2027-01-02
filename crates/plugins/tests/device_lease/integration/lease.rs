@@ -42,7 +42,9 @@ async fn renew_keeps_the_lease_and_a_takeover_makes_the_old_device_lose_it() {
     lease.renew(&held, TTL).await.unwrap();
     assert_eq!(lease.holder(&user).await.unwrap().as_deref(), Some("phone"));
 
-    let taken = lease.takeover(&user, "tablet", TTL).await.unwrap();
+    let taken = Box::pin(lease.takeover(&user, "tablet", TTL))
+        .await
+        .unwrap();
     assert_eq!(taken.device(), "tablet");
     assert_eq!(
         lease.holder(&user).await.unwrap().as_deref(),
@@ -61,7 +63,7 @@ async fn takeover_without_a_holder_behaves_like_acquire() {
     let lease = running.require_state::<DeviceLease>().unwrap();
     let user = uid("user-three");
 
-    let taken = lease.takeover(&user, "phone", TTL).await.unwrap();
+    let taken = Box::pin(lease.takeover(&user, "phone", TTL)).await.unwrap();
     assert_eq!(taken.device(), "phone");
     assert_eq!(lease.holder(&user).await.unwrap().as_deref(), Some("phone"));
     running.shutdown().await.unwrap();

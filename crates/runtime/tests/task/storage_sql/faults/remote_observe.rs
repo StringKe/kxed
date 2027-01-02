@@ -82,13 +82,13 @@ async fn host(
 /// 接收端首次核对租约时存储暂不可用且 handler 尚未运行：记录交还后重新投递，不按 attempt 超时结算为终态失败。
 #[tokio::test]
 async fn a_receiver_that_cannot_read_the_lease_hands_the_task_back_without_a_terminal_failure() {
-    run_with_failed_observations(false).await;
+    Box::pin(run_with_failed_observations(false)).await;
 }
 
 /// 执行中一次读租约失败不代表租约已失：沿用上次确认的期限继续跑，handler 正常完成。
 #[tokio::test]
 async fn a_transient_lease_read_during_execution_does_not_abort_the_handler() {
-    run_with_failed_observations(true).await;
+    Box::pin(run_with_failed_observations(true)).await;
 }
 
 async fn run_with_failed_observations(during_execution: bool) {
@@ -180,7 +180,7 @@ async fn a_running_remote_handler_observes_its_lease_at_the_renewal_cadence() {
 /// 接收端的 `Interrupted` 应答不区分 handler 是否开始过，所以交还用尽后不能断言它没运行。
 #[tokio::test]
 async fn a_receiver_that_never_reads_the_lease_exhausts_the_handoff_budget() {
-    let (outcome, handler_runs, metrics) = run_against_unreadable_lease(false).await;
+    let (outcome, handler_runs, metrics) = Box::pin(run_against_unreadable_lease(false)).await;
     assert_eq!(
         outcome,
         TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 })
@@ -199,7 +199,7 @@ async fn a_receiver_that_never_reads_the_lease_exhausts_the_handoff_budget() {
 /// 损坏的记录重读也不会恢复：接收端当作租约已失，不交还同一 attempt，直接计入这次 attempt。
 #[tokio::test]
 async fn a_corrupt_lease_record_counts_the_attempt_instead_of_handing_it_back() {
-    let (outcome, handler_runs, metrics) = run_against_unreadable_lease(true).await;
+    let (outcome, handler_runs, metrics) = Box::pin(run_against_unreadable_lease(true)).await;
     assert_eq!(
         outcome,
         TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 })

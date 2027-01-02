@@ -135,7 +135,7 @@ pub(super) async fn handle_inbound_connection(
     let ws_stream = match tokio::select! {
         biased;
         () = session_stop.cancelled() => return,
-        res = tokio::time::timeout(remaining, upgrade_future) => res,
+        res = tokio::time::timeout(remaining, Box::pin(upgrade_future)) => res,
     } {
         Ok(Ok(stream)) => stream,
         Ok(Err(WsError::Http(_))) => return,
@@ -178,8 +178,13 @@ pub(super) async fn handle_inbound_connection(
         app_ctx,
         stop: session_stop,
     };
-    if let Err(err) =
-        crate::mesh::session::run_session(reader, writer, MeshDirection::Inbound, session_ctx).await
+    if let Err(err) = Box::pin(crate::mesh::session::run_session(
+        reader,
+        writer,
+        MeshDirection::Inbound,
+        session_ctx,
+    ))
+    .await
     {
         tracing::debug!(
             target: "kxed::mesh",
@@ -198,7 +203,7 @@ async fn preflight_plain_http(
     remaining: Duration,
     stop: &CancellationToken,
 ) -> bool {
-    let mut buf = [0u8; PEEK_HEADER_BUF_BYTES];
+    let mut buf = vec![0u8; PEEK_HEADER_BUF_BYTES];
     let peeked = tokio::select! {
         biased;
         () = stop.cancelled() => return false,

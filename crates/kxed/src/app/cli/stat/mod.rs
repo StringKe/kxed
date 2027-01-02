@@ -84,7 +84,7 @@ async fn stat(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let remote = args.raw(REMOTE);
     let json = args.has_flag("json");
     if remote.is_empty() {
-        return local::stat(app, json).await;
+        return Box::pin(local::stat(app, json)).await;
     }
     let local = remote
         .iter()

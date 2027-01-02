@@ -340,7 +340,8 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
         assert_eq!(pk_sess.user.id, 2001);
     };
 
-    let res = futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(run)).await;
+    let res =
+        futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(Box::pin(run))).await;
     let _ = db.close().await;
     let _ = admin
         .execute_raw(Statement::from_string(

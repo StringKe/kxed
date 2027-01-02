@@ -96,57 +96,61 @@ fn app(overrides: &[(&str, &str)]) -> App {
 }
 
 async fn replays_failures_and_crashes(app: App, prefix: &str) {
-    let app = TestApp::start(app).await.unwrap();
-    let body = |name: &str| format!("{prefix} {name}");
-    let first = deliver(&app, &body("published"), "guid-1").await;
-    let replayed = deliver(&app, &body("published"), "guid-2").await;
-    let failed = deliver(&app, &body("fails once"), "guid-3").await;
-    let redelivered = deliver(&app, &body("fails once"), "guid-3").await;
-    let after_success = deliver(&app, &body("fails once"), "guid-3").await;
-    let panicked = deliver(&app, &body("panics once"), "guid-4").await;
-    let recovered = redeliver_until_processed(&app, &body("panics once")).await;
-    let after_recovery = deliver(&app, &body("panics once"), "guid-4").await;
-    let stalled = body("stalls once");
-    let crash = async {
-        HELD.notified().await;
-        let during = deliver(&app, &stalled, "guid-5").await;
-        app.clock()
-            .travel(WEBHOOK_PROCESSING_TTL + Duration::from_secs(1));
-        let after_expiry = deliver(&app, &stalled, "guid-5").await;
-        RELEASED.notify_one();
-        (during, after_expiry)
-    };
-    let ((held, (during, after_expiry)), after_crash) = tokio::time::timeout(EVENT_LIMIT, async {
-        let outcome = tokio::join!(deliver(&app, &stalled, "guid-5"), crash);
-        (outcome, deliver(&app, &stalled, "guid-5").await)
+    Box::pin(async move {
+        let app = TestApp::start(app).await.unwrap();
+        let body = |name: &str| format!("{prefix} {name}");
+        let first = deliver(&app, &body("published"), "guid-1").await;
+        let replayed = deliver(&app, &body("published"), "guid-2").await;
+        let failed = deliver(&app, &body("fails once"), "guid-3").await;
+        let redelivered = deliver(&app, &body("fails once"), "guid-3").await;
+        let after_success = deliver(&app, &body("fails once"), "guid-3").await;
+        let panicked = deliver(&app, &body("panics once"), "guid-4").await;
+        let recovered = redeliver_until_processed(&app, &body("panics once")).await;
+        let after_recovery = deliver(&app, &body("panics once"), "guid-4").await;
+        let stalled = body("stalls once");
+        let crash = async {
+            HELD.notified().await;
+            let during = deliver(&app, &stalled, "guid-5").await;
+            app.clock()
+                .travel(WEBHOOK_PROCESSING_TTL + Duration::from_secs(1));
+            let after_expiry = deliver(&app, &stalled, "guid-5").await;
+            RELEASED.notify_one();
+            (during, after_expiry)
+        };
+        let ((held, (during, after_expiry)), after_crash) =
+            tokio::time::timeout(EVENT_LIMIT, async {
+                let outcome = tokio::join!(deliver(&app, &stalled, "guid-5"), crash);
+                (outcome, deliver(&app, &stalled, "guid-5").await)
+            })
+            .await
+            .expect("the stalled delivery is released");
+        app.shutdown().await.unwrap();
+        assert_eq!(first, processed());
+        assert_eq!(replayed, duplicate());
+        assert_eq!(failed.0, 500);
+        assert_eq!(
+            redelivered,
+            processed(),
+            "a failed delivery is processed again"
+        );
+        assert_eq!(after_success, duplicate());
+        assert_eq!(panicked.0, 500);
+        assert_eq!(recovered, processed());
+        assert_eq!(after_recovery, duplicate());
+        assert_eq!(
+            during,
+            duplicate(),
+            "a delivery in progress counts as processed"
+        );
+        assert_eq!(
+            after_expiry,
+            processed(),
+            "a marker older than WEBHOOK_PROCESSING_TTL is left by a crash and no longer blocks"
+        );
+        assert_eq!(held, processed());
+        assert_eq!(after_crash, duplicate());
     })
     .await
-    .expect("the stalled delivery is released");
-    app.shutdown().await.unwrap();
-    assert_eq!(first, processed());
-    assert_eq!(replayed, duplicate());
-    assert_eq!(failed.0, 500);
-    assert_eq!(
-        redelivered,
-        processed(),
-        "a failed delivery is processed again"
-    );
-    assert_eq!(after_success, duplicate());
-    assert_eq!(panicked.0, 500);
-    assert_eq!(recovered, processed());
-    assert_eq!(after_recovery, duplicate());
-    assert_eq!(
-        during,
-        duplicate(),
-        "a delivery in progress counts as processed"
-    );
-    assert_eq!(
-        after_expiry,
-        processed(),
-        "a marker older than WEBHOOK_PROCESSING_TTL is left by a crash and no longer blocks"
-    );
-    assert_eq!(held, processed());
-    assert_eq!(after_crash, duplicate());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

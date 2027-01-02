@@ -30,7 +30,7 @@ impl ActionState {
                 .cloned()
         {
             if open {
-                self.load_modal_async_options(&key, ctx).await;
+                Box::pin(self.load_modal_async_options(&key, ctx)).await;
             } else {
                 let had_preview = self.previews.remove(&key).is_some();
                 let has_confirm = ctx
@@ -48,28 +48,8 @@ impl ActionState {
         let Some(key) = self.match_modal_event_key(event) else {
             return false;
         };
-        let resolved = self.resolve_modal_schema(&key, ctx, false);
-        let handled = if let Some((action, schema)) = resolved {
-            let Some(form) = self.forms.get_mut(&key) else {
-                return false;
-            };
-            match form.handle_schema_event(&schema, event, ctx).await {
-                Ok(outcome) if outcome.is_handled() => {
-                    if outcome.change().is_some_and(|change| change.is_changed()) {
-                        self.refresh_modal_async_options_after_change(&key, &action, &schema, ctx)
-                            .await;
-                    } else {
-                        self.sync_modal_async_options_to_store(&key, ctx);
-                    }
-                    true
-                }
-                Ok(_) => false,
-                Err(error) => {
-                    let err = ResourceError::from(error);
-                    apply_action_call_error(&action, &key, &err, ctx, false);
-                    true
-                }
-            }
+        let handled = if let Some((action, schema)) = self.resolve_modal_schema(&key, ctx, false) {
+            Box::pin(self.apply_modal_schema(&key, action, schema, event, ctx)).await
         } else {
             let Some(form) = self.forms.get_mut(&key) else {
                 return false;
@@ -83,6 +63,36 @@ impl ActionState {
             return true;
         }
         false
+    }
+
+    async fn apply_modal_schema(
+        &mut self,
+        key: &str,
+        action: ResourceAction,
+        schema: crate::sdui::Schema,
+        event: &ComponentEvent,
+        ctx: &mut EventCtx<'_>,
+    ) -> bool {
+        let Some(form) = self.forms.get_mut(key) else {
+            return false;
+        };
+        match form.handle_schema_event(&schema, event, ctx).await {
+            Ok(outcome) if outcome.is_handled() => {
+                if outcome.change().is_some_and(|change| change.is_changed()) {
+                    self.refresh_modal_async_options_after_change(key, &action, &schema, ctx)
+                        .await;
+                } else {
+                    self.sync_modal_async_options_to_store(key, ctx);
+                }
+                true
+            }
+            Ok(_) => false,
+            Err(error) => {
+                let err = ResourceError::from(error);
+                apply_action_call_error(&action, key, &err, ctx, false);
+                true
+            }
+        }
     }
 
     pub(super) fn prepare_submit(

@@ -74,11 +74,13 @@ pub(in crate::targets) async fn setup(mode: String) -> Result<Target, String> {
         let (runtime, stats) = opener.clone();
         Box::pin(async move {
             let viewer = Viewer::anonymous();
-            let mounted =
-                tokio::time::timeout(IO_LIMIT, runtime.mount(LIST_PATH, None, viewer.clone()))
-                    .await
-                    .map_err(|_| "Fly list mount timed out".to_string())?
-                    .map_err(|error| format!("Fly list mount: {error:?}"))?;
+            let mounted = tokio::time::timeout(
+                IO_LIMIT,
+                Box::pin(runtime.mount(LIST_PATH, None, viewer.clone())),
+            )
+            .await
+            .map_err(|_| "Fly list mount timed out".to_string())?
+            .map_err(|error| format!("Fly list mount: {error:?}"))?;
             Ok(Box::new(ListClient::new(runtime, viewer, mounted, stats)) as Box<dyn Client>)
         })
     };
@@ -234,7 +236,7 @@ impl ListClient {
             .map_err(|error| format!("decode {}: {error:?}", kind.name()))?;
         let handled = kxed::plugins::livecell::with_region_patch_cap(
             true,
-            self.runtime.handle_decoded(decoded, &self.viewer),
+            Box::pin(self.runtime.handle_decoded(decoded, &self.viewer)),
         )
         .await
         .map_err(|error| format!("{} event: {error:?}", kind.name()))?;

@@ -209,7 +209,7 @@ where
         .await
         .map_err(|error| Failed::database(Step::Begin, error))?;
     let txn = Arc::new(txn);
-    let result = work(txn.clone()).await;
+    let result = Box::pin(work(txn.clone())).await;
     let Ok(txn) = Arc::try_unwrap(txn) else {
         return Err(
             AppErr::invariant("the transaction handle outlived the transaction closure").into(),

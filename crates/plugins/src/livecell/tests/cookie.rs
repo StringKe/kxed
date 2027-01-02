@@ -5,6 +5,10 @@ use kxed_core::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 
 async fn issued_cookie(harness: PluginHarness) -> String {
+    Box::pin(issued_cookie_inner(harness)).await
+}
+
+async fn issued_cookie_inner(harness: PluginHarness) -> String {
     let mut fixture = Fixture::boot(harness).await;
     let response = fixture
         .running

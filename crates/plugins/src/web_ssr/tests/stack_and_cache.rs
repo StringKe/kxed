@@ -432,8 +432,10 @@ async fn ssr_renderer_default_compile_and_render_do_not_block_async_poll() {
         .await
         .expect("renderer");
     let template = renderer.compile(source).await.expect("compile");
-    let (res, max_poll) =
-        measure_max_poll(template.render(minimal_ssr_request("https://site.test/home"))).await;
+    let (res, max_poll) = Box::pin(measure_max_poll(
+        template.render(minimal_ssr_request("https://site.test/home")),
+    ))
+    .await;
     let rendered = res.expect("render ok");
     assert_eq!(rendered.html, "<main>https://site.test/home</main>");
     assert!(

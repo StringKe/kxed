@@ -175,7 +175,7 @@ where
 {
     let txn = super::transaction::open_immediate(db).await?;
     let txn = Arc::new(txn);
-    let result = work(Arc::clone(&txn)).await;
+    let result = Box::pin(work(Arc::clone(&txn))).await;
     let Ok(txn) = Arc::try_unwrap(txn) else {
         return Err(DbErr::Custom(
             "the transaction handle outlived the transaction closure".to_owned(),

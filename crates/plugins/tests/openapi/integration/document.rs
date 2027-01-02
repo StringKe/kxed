@@ -33,21 +33,24 @@ fn attached(tag: &str, scheme: &str, path: &str) -> OpenApi {
 }
 
 async fn document_of(plugin: OpenApiPlugin, docs: Option<RouteDocs>) -> Value {
-    let harness = PluginHarness::new().config_override("openapi.version", "2.0.0");
-    let harness = match docs {
-        Some(docs) => harness.state(docs),
-        None => harness,
-    };
-    let mut running = harness
-        .plugin(plugin)
-        .boot_http(Router::new(), None)
-        .await
-        .unwrap();
-    let http = running.http().unwrap();
-    let (status, _, body) = fetch(&http, "/openapi.json").await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    running.shutdown().await.unwrap();
-    serde_json::from_str(&body).unwrap()
+    Box::pin(async move {
+        let harness = PluginHarness::new().config_override("openapi.version", "2.0.0");
+        let harness = match docs {
+            Some(docs) => harness.state(docs),
+            None => harness,
+        };
+        let mut running = harness
+            .plugin(plugin)
+            .boot_http(Router::new(), None)
+            .await
+            .unwrap();
+        let http = running.http().unwrap();
+        let (status, _, body) = fetch(&http, "/openapi.json").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        running.shutdown().await.unwrap();
+        serde_json::from_str(&body).unwrap()
+    })
+    .await
 }
 
 fn tag_names(document: &Value) -> Vec<&str> {

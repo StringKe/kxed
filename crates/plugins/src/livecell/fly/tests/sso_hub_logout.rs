@@ -147,7 +147,7 @@ fn cleared_sso(cookies: &[String]) -> bool {
 
 #[tokio::test]
 async fn spoke_sign_out_ends_the_hub_session_so_the_hub_cannot_sign_the_user_back_in() {
-    let pair = Pair::boot().await;
+    let pair = Box::pin(Pair::boot()).await;
     let hub_rt = Pair::runtime(&pair.hub_run);
     Pair::runtime(&pair.mini_run).install_hub_session_ender(HubSessionEnder(Arc::new(
         move |ticket| {
@@ -182,7 +182,7 @@ async fn spoke_sign_out_ends_the_hub_session_so_the_hub_cannot_sign_the_user_bac
 
 #[tokio::test]
 async fn spoke_sign_out_without_mesh_says_the_hub_session_is_still_active() {
-    let pair = Pair::boot().await;
+    let pair = Box::pin(Pair::boot()).await;
     let (hub_sess, sso) = pair.sign_in().await;
 
     let (status, cookies, body) = pair.mini_logout(&sso).await;
@@ -202,7 +202,7 @@ async fn spoke_sign_out_without_mesh_says_the_hub_session_is_still_active() {
 
 #[tokio::test]
 async fn an_unreachable_hub_answers_503_instead_of_bouncing_to_the_hub_login() {
-    let pair = Pair::boot().await;
+    let pair = Box::pin(Pair::boot()).await;
     let (_, sso) = pair.sign_in().await;
     Pair::runtime(&pair.mini_run).install_mesh_revocation_check(MeshRevocationHook(Arc::new(
         |_| Box::pin(async { RevocationVerdict::Unavailable }),

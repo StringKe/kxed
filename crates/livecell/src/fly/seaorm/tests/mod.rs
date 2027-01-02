@@ -145,7 +145,7 @@ async fn backend(url: &str) {
     let url = url.to_owned();
     let result = tokio::spawn(async move {
         schema(&working).await;
-        cases::crud_and_query(&working).await;
+        Box::pin(cases::crud_and_query(&working)).await;
         cases::composite_keys(&working).await;
         cases::scope_revocation(&working).await;
         cases::write_scope_rollback(&working).await;
@@ -153,11 +153,11 @@ async fn backend(url: &str) {
         resource::contract_crud(&working).await;
         version::rejects_unusable_rules(&working);
         version::optimistic_lock(&working).await;
-        cursor::pagination(&working).await;
+        Box::pin(cursor::pagination(&working)).await;
         cursor::composite_keys(&working).await;
         cursor::pages_past_the_total(&working).await;
-        sorting::multi_sort_dedup_and_sql_perf(&working).await;
-        time::non_audited_columns(&working).await;
+        Box::pin(sorting::multi_sort_dedup_and_sql_perf(&working)).await;
+        Box::pin(time::non_audited_columns(&working)).await;
         relations::crud_and_association(&working).await;
         relations::composite_owner(&working).await;
         relations::revoke_and_race(&working).await;
@@ -165,11 +165,11 @@ async fn backend(url: &str) {
         relations::cursor_pagination(&working).await;
         many_to_many::crud_and_pivot(&working).await;
         many_to_many::composite_keys(&working).await;
-        many_to_many::scope_and_concurrency(&working).await;
+        Box::pin(many_to_many::scope_and_concurrency(&working)).await;
         many_to_many::target_lock(&working).await;
         many_to_many::concurrent_writers(&working).await;
         many_to_many::single_connection_writes(&url).await;
-        many_to_many::cursor_pagination(&working).await;
+        Box::pin(many_to_many::cursor_pagination(&working)).await;
         audit::stamps_and_soft_delete(&working).await;
         audit::visibility_and_scope(&working).await;
         audit::fail_closed(&working).await;

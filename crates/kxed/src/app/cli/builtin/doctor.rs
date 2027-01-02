@@ -210,7 +210,7 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
             )
             .await;
         }
-        doctor(app, json).await
+        Box::pin(doctor(app, json)).await
     })
 }
 

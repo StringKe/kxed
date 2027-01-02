@@ -30,11 +30,11 @@ async fn main() {
         _ => "DURABLE_TASKS",
     };
     let result = match args.as_slice() {
-        [] => run(false).await,
-        [mode] if mode == "--distribution-control" => run(true).await,
-        [mode] if mode == "--partition" => run_partition().await,
-        [mode] if mode == "--datasource-partition" => run_datasource_partition().await,
-        [mode] if mode == "--worker" => worker::run().await,
+        [] => Box::pin(run(false)).await,
+        [mode] if mode == "--distribution-control" => Box::pin(run(true)).await,
+        [mode] if mode == "--partition" => Box::pin(run_partition()).await,
+        [mode] if mode == "--datasource-partition" => Box::pin(run_datasource_partition()).await,
+        [mode] if mode == "--worker" => Box::pin(worker::run()).await,
         _ => Err("usage: kxed-task-orchestrator [--distribution-control | --partition | --datasource-partition]".into()),
     };
     if let Err(error) = result {
@@ -108,7 +108,14 @@ async fn run(distribution: bool) -> Result<(), String> {
             sustained_ms,
             ledger: false,
         };
-        let summary = run_case(&launcher, &url, case, baseline.as_ref(), &mut expected).await?;
+        let summary = Box::pin(run_case(
+            &launcher,
+            &url,
+            case,
+            baseline.as_ref(),
+            &mut expected,
+        ))
+        .await?;
         metrics.extend(summary.metrics(count));
         if let Some(reference) = &baseline {
             for (mode, actual, base) in [

@@ -18,6 +18,15 @@ impl AuthSessions {
         &self,
         ctx: &AppCtx,
         session: &Session,
+        target: AuthPrincipal,
+    ) -> Result<AuthSessionInfo, AppErr> {
+        Box::pin(self.impersonate_inner(ctx, session, target)).await
+    }
+
+    async fn impersonate_inner(
+        &self,
+        ctx: &AppCtx,
+        session: &Session,
         mut target: AuthPrincipal,
     ) -> Result<AuthSessionInfo, AppErr> {
         let actor = ctx.require_identity_of(&self.guard).await?;

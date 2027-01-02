@@ -96,7 +96,7 @@ pub(super) fn page_route(
                         #[cfg(feature = "cache")]
                         page_cache: ctx.app_state().get::<crate::cache::Cache>(),
                     };
-                    render_page(
+                    Box::pin(render_page(
                         runtime,
                         layout,
                         forward,
@@ -104,7 +104,7 @@ pub(super) fn page_route(
                         uri.query(),
                         &viewer,
                         ingress,
-                    )
+                    ))
                     .await
                 }
             },

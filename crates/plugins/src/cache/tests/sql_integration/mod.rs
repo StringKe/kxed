@@ -105,8 +105,7 @@ async fn device_lease_plugin_works_end_to_end_with_sql_cache() {
         .renew(&lease, Duration::from_secs(60))
         .await
         .unwrap();
-    let taken = lease_svc
-        .takeover(&uid, "dev-b", Duration::from_secs(30))
+    let taken = Box::pin(lease_svc.takeover(&uid, "dev-b", Duration::from_secs(30)))
         .await
         .unwrap();
     assert_eq!(

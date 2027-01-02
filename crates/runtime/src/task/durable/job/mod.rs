@@ -201,16 +201,18 @@ impl Job {
         }
         if envelope.mode != TaskMode::Normal {
             let span = trace.run_span(target.name, admission.id, envelope.attempt);
-            return super::graph::run(
-                shared,
-                target,
-                envelope,
-                lease,
-                signals,
-                memory.ok_or(TaskStoreError::CorruptRecord)?,
-                actor,
+            return Box::pin(
+                super::graph::run(
+                    shared,
+                    target,
+                    envelope,
+                    lease,
+                    signals,
+                    memory.ok_or(TaskStoreError::CorruptRecord)?,
+                    actor,
+                )
+                .instrument(span),
             )
-            .instrument(span)
             .await;
         }
         let attempt = envelope.attempt;

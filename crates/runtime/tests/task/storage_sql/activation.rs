@@ -104,7 +104,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     );
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(2)).unwrap();
-    manager.register(plugin(&fixture).await).unwrap();
+    manager.register(Box::pin(plugin(&fixture)).await).unwrap();
     manager.register(FailReadiness).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
@@ -160,7 +160,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     );
     let mut active = PluginManager::new();
     active.provide(ProbeState::new(3)).unwrap();
-    active.register(plugin(&fixture).await).unwrap();
+    active.register(Box::pin(plugin(&fixture)).await).unwrap();
     active.build().unwrap();
     active.start().await.unwrap();
     let service = active.app_state().require::<TaskService>().unwrap();

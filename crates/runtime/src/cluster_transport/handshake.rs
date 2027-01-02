@@ -158,8 +158,7 @@ pub async fn handshake(
     let mut remote = [0u8; PREAMBLE_LEN];
     stream.read_exact(&mut remote).await?;
     let prologue = build_prologue(profile, remote, role)?;
-    let mut message = [0u8; MAX_HANDSHAKE_MESSAGE];
-    let mut payload = [0u8; MAX_HANDSHAKE_MESSAGE];
+    let mut message = vec![0u8; MAX_HANDSHAKE_MESSAGE];
     let (mut state, slot) = match role {
         HandshakeRole::Initiator => {
             let mut state = build_noise_state(&prologue, keys.primary(), role)?;
@@ -170,6 +169,7 @@ pub async fn handshake(
             let received = recv_message(&mut stream, &mut message)
                 .await
                 .map_err(|_| permission_denied("cluster PSK handshake was cut short"))?;
+            let mut payload = vec![0u8; MAX_HANDSHAKE_MESSAGE];
             state
                 .read_message(&message[..received], &mut payload)
                 .map_err(|_| permission_denied("cluster PSK verification failed"))?;
@@ -283,14 +283,11 @@ async fn send_message(stream: &mut TcpStream, message: &[u8]) -> io::Result<()> 
     stream.write_all(&framed).await
 }
 
-async fn recv_message(
-    stream: &mut TcpStream,
-    buffer: &mut [u8; MAX_HANDSHAKE_MESSAGE],
-) -> io::Result<usize> {
+async fn recv_message(stream: &mut TcpStream, buffer: &mut [u8]) -> io::Result<usize> {
     let mut prefix = [0u8; 2];
     stream.read_exact(&mut prefix).await?;
     let len = usize::from(u16::from_le_bytes(prefix));
-    if len > MAX_HANDSHAKE_MESSAGE {
+    if len > MAX_HANDSHAKE_MESSAGE || len > buffer.len() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "cluster handshake message length",

@@ -179,12 +179,15 @@ mod sqlite {
 
     #[tokio::test]
     async fn history_version_conflict_leaves_no_line() {
-        tenant::version_conflict_leaves_no_line(&memory().await).await;
+        Box::pin(tenant::version_conflict_leaves_no_line(&memory().await)).await;
     }
 
     #[tokio::test]
     async fn history_in_reads_only_the_current_tenant() {
-        tenant::history_in_reads_only_the_current_tenant(&memory().await).await;
+        Box::pin(tenant::history_in_reads_only_the_current_tenant(
+            &memory().await,
+        ))
+        .await;
     }
 
     #[cfg(feature = "seaorm-migration")]
@@ -221,9 +224,9 @@ async fn shared_database_history_contract() {
     create(&db).await;
     tenant::cross_tenant_update_leaves_no_line(&db).await;
     create(&db).await;
-    tenant::version_conflict_leaves_no_line(&db).await;
+    Box::pin(tenant::version_conflict_leaves_no_line(&db)).await;
     create(&db).await;
-    tenant::history_in_reads_only_the_current_tenant(&db).await;
+    Box::pin(tenant::history_in_reads_only_the_current_tenant(&db)).await;
     business::shared_database_contract(&db).await;
     drop_tables(&db).await;
     db.close().await.unwrap();
