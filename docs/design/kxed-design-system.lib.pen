@@ -108738,7 +108738,7 @@
                   "fontSize": "$kxed-font-size-xs",
                   "fontWeight": "$kxed-font-weight-regular",
                   "lineHeight": "$kxed-line-height-xs",
-                  "content": ".kxed-table-row：行间 1px divider；可点行 hover subtle 底（不可点的行无悬停）；selected surface 叠 primary-light，悬停叠 primary-light-hover；密度 data-density large / middle / small（中文名 宽松 / 中等 / 小号），行高 56 / 48 / 30，表头 48 / 40 / 30；表头、汇总行与分组行都是白底，汇总行 bold，分组行 medium；kxed 没有整行禁用样式，禁用指该行控件按 row_editable_if 置灰",
+                  "content": ".kxed-table-row：行间 1px divider；可点行 hover surface 叠 50% primary-light（不可点的行无悬停）；selected surface 叠 primary-light，悬停叠 primary-light-hover；密度 data-density large / middle / small（中文名 宽松 / 中等 / 小号），行高 56 / 48 / 30，表头 48 / 40 / 30；表头、汇总行与分组行都是白底，汇总行 bold，分组行 medium；kxed 没有整行禁用样式，禁用指该行控件按 row_editable_if 置灰",
                   "textGrowth": "fixed-width"
                 }
               ]
@@ -109138,7 +109138,7 @@
                                 "top": 1
                               },
                               "strokeAlignment": "inner",
-                              "fill": "$kxed-subtle",
+                              "fill": "$kxed-table-row-hover",
                               "reusable": {
                                 "state": "hover"
                               },
@@ -252073,6 +252073,23 @@
     "kxed-stat-amount-min-size": {
       "type": "number",
       "value": 14
+    },
+    "kxed-table-row-hover": {
+      "type": "color",
+      "value": [
+        {
+          "value": "$kxed-blue-0",
+          "theme": {
+            "mode": "light"
+          }
+        },
+        {
+          "value": "#1D3042",
+          "theme": {
+            "mode": "dark"
+          }
+        }
+      ]
     }
   },
   "fileToken": "1cba2765-0ead-4200-8e74-e0234c886b01"
