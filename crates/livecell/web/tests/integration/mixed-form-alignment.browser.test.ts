@@ -116,8 +116,8 @@ it('路由占位把首个字段画在各种表单形状实际落点的位置', a
     for (const width of [390, 1440]) {
       for (const { page } of [source, target]) await page.setViewportSize({ width, height: 900 })
       for (const [index, { path, main }] of PAGES.entries()) {
-        // 夹具不接 runtime，不让 Alpine 求值；本该由它摘掉的首个页签面板的 x-cloak 手动去掉。
-        const expected = await firstField(target.page, main.replace('<main', '<main x-ignore').replace(' x-cloak=""', ''))
+        // 夹具不接 runtime，不让 Alpine 求值；本该由它摘掉的首个页签面板的 x-cloak 手动去掉。页头菜单等浮层的 x-cloak 留着，否则面板会摊开把页面撑高。
+        const expected = await firstField(target.page, main.replace('<main', '<main x-ignore').replace(/(<[^>]*class="kxed-tab-panel"[^>]*?) x-cloak=""/, '$1'))
         if (!BOXED_FIRST_FIELD.has(path) && Math.abs(expected.foot - expected.x) > 1) moved.push({ path, width, keys: ['actions'], expected })
         for (const [from, { page }] of Object.entries({ source, revisit: target })) {
           const got = await firstField(page, skeletons[index])
